@@ -70,12 +70,12 @@ describe("course consumer semantic colours", () => {
     expect(getComputedStyle(missedHotspot, "::before").backgroundColor).toBe("rgb(254, 226, 226)");
     expect(
       cssRuleText(
-        ".sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-categorise__remove-action:hover",
+        ":where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-categorise__remove-action:hover",
       ),
     ).toContain("var(--accent-11)");
     expect(
       cssRuleText(
-        ".sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-dropdown-select__trigger:focus-visible",
+        ":where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-dropdown-select__trigger:focus-visible",
       ),
     ).toContain("var(--accent-9)");
   });
@@ -134,8 +134,8 @@ function cssRuleText(selector: string): string {
       ) {
         return rule.cssText;
       }
-      if ("cssRules" in rule) {
-        const nested = visit((rule as CSSGroupingRule).cssRules);
+      if (rule instanceof CSSGroupingRule) {
+        const nested = visit(rule.cssRules);
         if (nested) return nested;
       }
     }

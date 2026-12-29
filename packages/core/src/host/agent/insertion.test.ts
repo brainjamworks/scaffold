@@ -1,4 +1,4 @@
-import type { Icon } from "@phosphor-icons/react";
+import { CircleIcon } from "@phosphor-icons/react";
 import { Schema } from "@tiptap/pm/model";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -7,7 +7,6 @@ import { createInsertCatalog } from "@/editor/insertion/insert-catalog";
 
 import { createCatalogNodeChecked } from "./insertion";
 
-const TestIcon = (() => null) as unknown as Icon;
 const schema = new Schema({
   nodes: {
     doc: { content: "block+" },
@@ -26,7 +25,7 @@ const coreAction: InsertAction = {
   nodeType: "paragraph",
   title: "Paragraph",
   description: "Insert a Core paragraph",
-  icon: TestIcon,
+  icon: CircleIcon,
   category: "content",
   content: () => ({
     type: "paragraph",
@@ -39,7 +38,7 @@ const plusAction: InsertAction = {
   nodeType: "plus_block",
   title: "Private Plus Block",
   description: "Insert a private Plus Block",
-  icon: TestIcon,
+  icon: CircleIcon,
   category: "content",
   content: () => ({
     type: "plus_block",

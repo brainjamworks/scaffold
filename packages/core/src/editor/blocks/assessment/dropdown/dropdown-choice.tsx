@@ -1,3 +1,4 @@
+import type { Transaction } from "@tiptap/pm/state";
 import type { Editor } from "@tiptap/core";
 import { InfoIcon as Info } from "@phosphor-icons/react";
 import {
@@ -7,7 +8,7 @@ import {
   useEditorState,
   type NodeViewProps,
 } from "@tiptap/react";
-import { useEffect, useId, useMemo, useRef } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   DropdownPrivateAssessmentSchema,
   type AssessmentFeedbackContent,
@@ -35,7 +36,7 @@ import {
   AssessmentChoiceAuthoringAction,
   AssessmentChoiceAuthoringRow,
 } from "@/ui/components/course/AssessmentChoiceAuthoringRow/AssessmentChoiceAuthoringRow";
-import "@/editor/blocks/assessment/shared/chrome/assessment-feedback-popover.css";
+import "@/editor/assessment/shared/chrome/assessment-feedback-popover.css";
 import { containedMovementTargetAttributes } from "@/editor/movement/view/movement-dom";
 import { ContainedMovementHandle } from "@/editor/movement/view/ContainedMovementHandle";
 import {
@@ -111,6 +112,7 @@ function setDropdownChoiceFeedback(
   choicePos: number,
   choiceId: string,
   feedback: AssessmentFeedbackContent | null,
+  dispatch: (transaction: Transaction) => void,
 ) {
   if (!choiceId) return;
   const parent = resolveAssessmentAttrParent(editor, choicePos, [
@@ -119,14 +121,19 @@ function setDropdownChoiceFeedback(
   ]);
   if (!parent) return;
   const assessment = DropdownPrivateAssessmentSchema.parse(parent.node.attrs["assessment"] ?? {});
-  setAssessmentAttr(editor, parent, {
-    ...assessment,
-    feedbackByOptionId: nextAssessmentFeedbackRecord(
-      assessment.feedbackByOptionId,
-      choiceId,
-      feedback,
-    ),
-  });
+  setAssessmentAttr(
+    editor,
+    parent,
+    {
+      ...assessment,
+      feedbackByOptionId: nextAssessmentFeedbackRecord(
+        assessment.feedbackByOptionId,
+        choiceId,
+        feedback,
+      ),
+    },
+    dispatch,
+  );
 }
 
 export const DropdownChoiceLabelNode = createDropdownChoiceLabelNode({
@@ -150,7 +157,7 @@ export const DropdownChoicesGroupNode = createDropdownChoicesGroupNode({
 });
 
 function DropdownChoiceNodeView(props: NodeViewProps) {
-  const presentationRef = useRef<HTMLDivElement | null>(null);
+  const [presentationElement, setPresentationElement] = useState<HTMLDivElement | null>(null);
   const reorderProjection = useMemo(
     () =>
       createAuthoringContainedReorderProjection({
@@ -160,9 +167,9 @@ function DropdownChoiceNodeView(props: NodeViewProps) {
             sourceElement,
             (element) => element.getAttribute("data-node") === "dropdown-choice",
           ),
-        getSourceElement: () => presentationRef.current,
+        getSourceElement: () => presentationElement,
       }),
-    [],
+    [presentationElement],
   );
   const attrs = dropdownChoiceAttrsFromNode(props.node.attrs);
   const popoverId = useId();
@@ -227,7 +234,10 @@ function DropdownChoiceNodeView(props: NodeViewProps) {
             )
           : null;
       },
-      write: (nextDocument: ScaffoldRichTextDocument) => {
+      write: (
+        nextDocument: ScaffoldRichTextDocument,
+        dispatch: (transaction: Transaction) => void,
+      ) => {
         const latest = latestTargetContext.current;
         const currentPos = resolveDropdownChoicePos(latest.editor, latest.getPos);
         if (currentPos === null) return;
@@ -236,6 +246,7 @@ function DropdownChoiceNodeView(props: NodeViewProps) {
           currentPos,
           attrs.id,
           richTextDocumentToAssessmentFeedback(nextDocument),
+          dispatch,
         );
       },
     }),
@@ -294,7 +305,7 @@ function DropdownChoiceNodeView(props: NodeViewProps) {
 
   return (
     <NodeViewWrapper
-      ref={presentationRef}
+      ref={setPresentationElement}
       {...props.HTMLAttributes}
       data-node="dropdown-choice"
       data-choice-id={attrs.id}
@@ -315,7 +326,7 @@ function DropdownChoiceNodeView(props: NodeViewProps) {
         }}
         movementControl={
           <ContainedMovementHandle
-            getPresentationElement={() => presentationRef.current}
+            getPresentationElement={() => presentationElement}
             getSourcePos={() => safeGetPos(props.getPos)}
             label="choice"
             projection={reorderProjection}

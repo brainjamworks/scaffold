@@ -26,7 +26,7 @@ type BlockPublicationClassification =
 
 interface LayoutPublicationClassification {
   readonly kind: "layout-sections";
-  readonly hiddenSectionActivation: true;
+  readonly hiddenSectionActivation: boolean;
 }
 
 type SurfacePublicationClassification =
@@ -40,11 +40,12 @@ type SurfacePublicationClassification =
       readonly contentRootNodeType: string;
     };
 
-const BLOCK_PUBLICATION = {
+const BLOCK_PUBLICATION: Readonly<Record<string, BlockPublicationClassification>> = {
   code_block: { kind: "root-only" },
   callout: { kind: "root-only" },
   comparison: { kind: "published-members", childNodeTypes: ["comparison_row"] },
   flashcard: { kind: "published-members", childNodeTypes: ["flashcard_card"] },
+  reveal_reflect: { kind: "root-only" },
   categorise: { kind: "assessment-root-only" },
   dropdown: { kind: "assessment-root-only" },
   drag_drop: { kind: "assessment-root-only" },
@@ -80,16 +81,20 @@ const BLOCK_PUBLICATION = {
   sidebar: { kind: "root-only" },
   stat_highlight: { kind: "root-only" },
   timeline: { kind: "published-members", childNodeTypes: ["timeline_item"] },
-} as const satisfies Readonly<Record<string, BlockPublicationClassification>>;
+} as const;
 
-const LAYOUT_PUBLICATION = {
+const LAYOUT_PUBLICATION: Readonly<Record<string, LayoutPublicationClassification>> = {
   accordion: { kind: "layout-sections", hiddenSectionActivation: true },
+  "editorial-lead": { kind: "layout-sections", hiddenSectionActivation: false },
+  "illustrated-explanation": { kind: "layout-sections", hiddenSectionActivation: false },
   paginated: { kind: "layout-sections", hiddenSectionActivation: true },
+  "sticky-illustration": { kind: "layout-sections", hiddenSectionActivation: false },
   tabs: { kind: "layout-sections", hiddenSectionActivation: true },
-} as const satisfies Readonly<Record<string, LayoutPublicationClassification>>;
+} as const;
 
-const SURFACE_PUBLICATION = {
+const SURFACE_PUBLICATION: Readonly<Record<string, SurfacePublicationClassification>> = {
   "page-default": surface("direct-rich-text"),
+  "page-activity": surface("direct-rich-text"),
   "slide-cover": surface("title-and-subtitle"),
   "slide-content": surface("title"),
   "slide-two-columns": surface("title"),
@@ -117,7 +122,7 @@ const SURFACE_PUBLICATION = {
   "slide-multiselect-question": assessmentSurface("surface_multiselect_question"),
   "slide-quiz": assessmentSurface("surface_quiz"),
   "slide-sequencing-question": assessmentSurface("surface_sequencing_question"),
-} as const satisfies Readonly<Record<string, SurfacePublicationClassification>>;
+} as const;
 
 const VISUAL_ACTION_IDS = ["reveal", "hide", "emphasize"] as const;
 
@@ -255,9 +260,19 @@ describe("built-in document tree exposure coverage", () => {
     ]);
 
     for (const definition of builtInLayoutDefinitions) {
-      const classification = LAYOUT_PUBLICATION[definition.id as keyof typeof LAYOUT_PUBLICATION];
+      const classification = LAYOUT_PUBLICATION[definition.id];
+      if (!classification) {
+        throw new Error(`Missing mounted Layout publication for ${definition.id}.`);
+      }
+
+      if (!classification.hiddenSectionActivation) {
+        expect(definition.documentTree?.projectChildren).toBeUndefined();
+        expect(definition.documentTree?.presentation?.actionIds).toEqual(VISUAL_ACTION_IDS);
+        continue;
+      }
+
       const projectChildren = definition.documentTree?.projectChildren;
-      if (!classification || !projectChildren) {
+      if (!projectChildren) {
         throw new Error(`Missing mounted Layout publication for ${definition.id}.`);
       }
 
@@ -289,7 +304,7 @@ describe("built-in document tree exposure coverage", () => {
     const schema = DOCUMENT_TREE_LIFECYCLE_AUTHORING_STATE.schema;
 
     for (const definition of builtInSurfaceVariantDefinitions) {
-      const classification = SURFACE_PUBLICATION[definition.id as keyof typeof SURFACE_PUBLICATION];
+      const classification = SURFACE_PUBLICATION[definition.id];
       const projectChildren = definition.documentTree?.projectChildren;
       if (!classification || !projectChildren) {
         throw new Error(`Missing mounted Surface publication for ${definition.id}.`);
@@ -325,7 +340,7 @@ describe("built-in document tree exposure coverage", () => {
 });
 
 function requireBlockClassification(nodeType: string): BlockPublicationClassification {
-  const classification = BLOCK_PUBLICATION[nodeType as keyof typeof BLOCK_PUBLICATION];
+  const classification = BLOCK_PUBLICATION[nodeType];
   if (!classification) throw new Error(`Missing Block publication classification for ${nodeType}.`);
   return classification;
 }
@@ -339,7 +354,7 @@ function emptyProjectionHelpers() {
 }
 
 function withPersistedIds(source: JSONContent, rootId: string): JSONContent {
-  const root = JSON.parse(JSON.stringify(source)) as JSONContent;
+  const root = structuredClone(source);
   let descendantOrdinal = 1;
   const visit = (node: JSONContent, isRoot: boolean): void => {
     if (node.type !== "text") {

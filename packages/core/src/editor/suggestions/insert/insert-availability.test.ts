@@ -14,10 +14,7 @@ import {
   CellAuthoringNode,
   GridAuthoringNode,
 } from "@/editor/arrangements/grid/authoring/grid-nodes";
-import {
-  LayoutAuthoringNode,
-  SectionAuthoringNode,
-} from "@/editor/arrangements/layout/authoring/layout-nodes";
+import { createBuiltInLayoutAuthoringTestNodes } from "@/editor/arrangements/layout/tests/authoring-fixtures";
 import { builtInLayoutRegistry } from "@/editor/arrangements/layout/model/built-in-layout-definitions";
 import { TEXT_CONTENT } from "@/document/model/content-model/content-groups";
 import { ExtendedParagraph } from "@/editor/rich-text/model/paragraph";
@@ -46,6 +43,9 @@ import { pageDefaultSurfaceDefinition } from "@/editor/surfaces/model/templates/
 import { slideContentSurfaceDefinition } from "@/editor/surfaces/model/templates/slide-content";
 import { slideCoverSurfaceDefinition } from "@/editor/surfaces/model/templates/slide-cover";
 import { createEmbeddedNodeId } from "@/document/model/identity/stable-ids";
+
+const { layoutNode: LayoutAuthoringNode, sectionNode: SectionAuthoringNode } =
+  createBuiltInLayoutAuthoringTestNodes();
 
 const TestCourseBlock = Node.create({
   name: "test_course_block",

@@ -208,9 +208,9 @@ function handleTabsKeyDown({
   sections: readonly TabsSectionSummary[];
   commitLearnerSelection: (sectionId: string) => void;
 }) {
-  const next = nextTabForKey({ key: event.key, sectionId, sections });
+  const next = nextTabForKey({ key: event.key, sectionId, sections, source: event.currentTarget });
   if (!next) return;
   event.preventDefault();
+  focusTabTrigger(event.currentTarget, layoutId, next.id);
   commitLearnerSelection(next.id);
-  focusTabTrigger(layoutId, next.id);
 }

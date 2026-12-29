@@ -128,6 +128,9 @@ export function QuizStrip({
       profile="sortable-horizontal"
       renderPreview={(active) => <QuizStripPreview data={active} />}
       sessionId={`quiz-strip-${sessionId}`}
+      getActiveDataIdentity={(data) => data.childKey}
+      validateActiveData={isQuizStripDragData}
+      validateOverData={isQuizStripDragData}
     >
       <div
         className="sc-app-quiz__strip"
@@ -173,9 +176,27 @@ export function QuizStrip({
 const quizMenuItemClass = "sc-app-quiz__strip-menu-item";
 
 interface QuizStripDragData {
+  readonly dragKind: "quiz-strip-item";
   readonly childKey: string;
   readonly index: number;
   readonly type: string | undefined;
+}
+
+function isQuizStripDragData(value: unknown): value is QuizStripDragData {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    "dragKind" in value &&
+    value.dragKind === "quiz-strip-item" &&
+    "childKey" in value &&
+    typeof value.childKey === "string" &&
+    "index" in value &&
+    typeof value.index === "number" &&
+    Number.isInteger(value.index) &&
+    value.index >= 0 &&
+    "type" in value &&
+    (value.type === undefined || typeof value.type === "string")
+  );
 }
 
 function QuizStripPill({
@@ -199,7 +220,7 @@ function QuizStripPill({
 }) {
   const overlayBoundary = useOverlayBoundary();
   const sortable = useInteractionSortable<QuizStripDragData>({
-    data: { childKey, index, type },
+    data: { childKey, dragKind: "quiz-strip-item", index, type },
     id: childKey,
     index,
     label: `Drag question ${index + 1}`,

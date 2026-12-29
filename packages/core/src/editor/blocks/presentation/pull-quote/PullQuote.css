@@ -58,14 +58,15 @@
     margin: 0;
   }
 
+  .sc-course-pull-quote__attribution--hidden {
+    display: none;
+  }
+
+  /* The rich-text renderer writes alignment inline, including the default. */
   .sc-course-pull-quote
     :is(.sc-course-pull-quote__body, .sc-course-pull-quote__attribution)
     [data-node-view-content-react]
     > * {
     text-align: inherit !important;
-  }
-
-  .sc-course-pull-quote__attribution--hidden {
-    display: none;
   }
 }

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { requirePresent } from "../require-present.test-helper";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { JSONContent } from "@tiptap/core";
@@ -213,7 +214,14 @@ it("deletes the requested glossary term from a disposable editor fixture", async
 it("recomputes the remaining delete action after a sibling is deleted", async () => {
   const user = userEvent.setup();
   const content = glossaryFixture();
-  content.content![0]!.content = content.content![0]!.content?.slice(0, 2) ?? [];
+  requirePresent(
+    requirePresent(content.content, "content.content")[0],
+    "content.content[0]",
+  ).content =
+    requirePresent(
+      requirePresent(content.content, "content.content")[0],
+      "content.content[0]",
+    ).content?.slice(0, 2) ?? [];
   const fixture = renderGlossaryEditor(content);
 
   await user.click(await screen.findByRole("button", { name: "Delete term 1" }));
@@ -223,9 +231,9 @@ it("recomputes the remaining delete action after a sibling is deleted", async ()
     expect(deleteButton.getAttribute("aria-disabled")).toBe("true");
     const explanationId = deleteButton.getAttribute("aria-describedby");
     expect(explanationId).not.toBeNull();
-    expect(document.getElementById(explanationId!)).toHaveTextContent(
-      "A glossary must contain at least one term.",
-    );
+    expect(
+      document.getElementById(requirePresent(explanationId, "explanationId")),
+    ).toHaveTextContent("A glossary must contain at least one term.");
   });
   expect(fixture.json().content?.[0]?.content).toHaveLength(1);
 
@@ -235,7 +243,14 @@ it("recomputes the remaining delete action after a sibling is deleted", async ()
 it("keeps the final delete action focusable and explains why it is unavailable", async () => {
   const user = userEvent.setup();
   const content = glossaryFixture();
-  content.content![0]!.content = content.content![0]!.content?.slice(0, 1) ?? [];
+  requirePresent(
+    requirePresent(content.content, "content.content")[0],
+    "content.content[0]",
+  ).content =
+    requirePresent(
+      requirePresent(content.content, "content.content")[0],
+      "content.content[0]",
+    ).content?.slice(0, 1) ?? [];
   const fixture = renderGlossaryEditor(content);
   const deleteButton = await screen.findByRole("button", { name: "Delete term 1" });
 
@@ -243,7 +258,7 @@ it("keeps the final delete action focusable and explains why it is unavailable",
   expect(deleteButton.hasAttribute("disabled")).toBe(false);
   const explanationId = deleteButton.getAttribute("aria-describedby");
   expect(explanationId).not.toBeNull();
-  expect(document.getElementById(explanationId!)).toHaveTextContent(
+  expect(document.getElementById(requirePresent(explanationId, "explanationId"))).toHaveTextContent(
     "A glossary must contain at least one term.",
   );
 
@@ -257,7 +272,10 @@ it("keeps the final delete action focusable and explains why it is unavailable",
 
 it("keeps semantic learner content while suppressing empty fields and authoring controls", async () => {
   const content = glossaryFixture();
-  content.content![0]!.content = [
+  requirePresent(
+    requirePresent(content.content, "content.content")[0],
+    "content.content[0]",
+  ).content = [
     {
       type: GLOSSARY_ENTRY_NODE,
       attrs: { id: "glossary-entry-empty" },
@@ -268,9 +286,7 @@ it("keeps semantic learner content while suppressing empty fields and authoring 
   const section = await screen.findByRole("region", { name: "Glossary" });
   const list = section.querySelector(':scope > [role="list"]');
   const term = list?.querySelector('[role="term"][data-slot="glossary-term"]');
-  const definition = list?.querySelector(
-    '[role="definition"][data-slot="glossary-definition"]',
-  );
+  const definition = list?.querySelector('[role="definition"][data-slot="glossary-definition"]');
 
   expect(list).not.toBeNull();
   expect(term?.getAttribute("aria-hidden")).toBe("true");

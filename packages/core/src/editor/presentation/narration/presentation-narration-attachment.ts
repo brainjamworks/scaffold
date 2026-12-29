@@ -1,5 +1,7 @@
+import type { NarrationMetadataAudio } from "@/editor/presentation/narration/presentation-narration-metadata";
 import {
   PresentationConfigurationV1Schema,
+  sameNarrationAsset,
   type EmbeddedNodeId,
   type MediaSource,
   type SurfacePresentationNarrationV1,
@@ -57,12 +59,24 @@ export interface AttachPresentationSurfaceNarrationInput {
   readonly surfaceId: EmbeddedNodeId;
   readonly source: MediaSource;
   readonly mediaPort: MediaPort | null;
-  readonly createAudioElement?: () => HTMLAudioElement;
-  /** Receives exactly one settlement once the narration duration is known or unavailable. */
+  readonly createAudioElement?: () => NarrationMetadataAudio;
+  /** Receives one settlement after duration resolution or supersession, unless explicitly cancelled. */
   readonly onDurationSettled?: (result: PresentationNarrationDurationResult) => void;
 }
 
 const createNarrationAudioElement = () => new Audio();
+interface PendingNarrationAttachment {
+  readonly supersede: () => void;
+}
+
+const pendingAttachments = new WeakMap<Editor, Map<EmbeddedNodeId, PendingNarrationAttachment>>();
+
+export function supersedePendingPresentationNarration(
+  editor: Editor,
+  surfaceId: EmbeddedNodeId,
+): void {
+  pendingAttachments.get(editor)?.get(surfaceId)?.supersede();
+}
 
 /**
  * Attach or replace one Surface narration and then expand the Surface to cover it.
@@ -83,17 +97,41 @@ export function attachPresentationSurfaceNarration({
   createAudioElement = createNarrationAudioElement,
   onDurationSettled,
 }: AttachPresentationSurfaceNarrationInput): PresentationAuthoringCommandResult<() => void> {
-  const attached = setPresentationSurfaceNarration({ editor, surfaceId, narration: { source } });
+  const existingTranscript = readExistingTranscript(editor, surfaceId);
+  const nextNarration: SurfacePresentationNarrationV1 = existingTranscript
+    ? { source, transcript: existingTranscript }
+    : { source };
+  const attached = setPresentationSurfaceNarration({ editor, surfaceId, narration: nextNarration });
   if (attached.isErr()) return Result.err(attached.error);
 
-  const cancel = resolvePresentationNarrationMetadata({
+  const pending =
+    pendingAttachments.get(editor) ?? new Map<EmbeddedNodeId, PendingNarrationAttachment>();
+  const previous = pending.get(surfaceId);
+  pendingAttachments.set(editor, pending);
+  const cancelMetadata = resolvePresentationNarrationMetadata({
     source,
     mediaPort,
     createAudioElement,
     onResult: (metadata) => {
-      onDurationSettled?.(settleNarrationDuration(editor, surfaceId, source, metadata));
+      pending.delete(surfaceId);
+      const result = settleNarrationDuration(editor, surfaceId, source, metadata);
+      onDurationSettled?.(result);
     },
   });
+  const cancel = () => {
+    if (pending.get(surfaceId) === operation) pending.delete(surfaceId);
+    cancelMetadata();
+  };
+  const operation: PendingNarrationAttachment = {
+    supersede() {
+      cancel();
+      onDurationSettled?.(
+        Result.ok(Object.freeze({ kind: "narration-superseded", surfaceId, source })),
+      );
+    },
+  };
+  pending.set(surfaceId, operation);
+  previous?.supersede();
   return Result.ok(cancel);
 }
 
@@ -103,13 +141,13 @@ function settleNarrationDuration(
   source: MediaSource,
   metadata: ResultType<{ readonly durationMs: number }, PresentationNarrationMetadataError>,
 ): PresentationNarrationDurationResult {
-  if (metadata.isErr()) return Result.err(metadata.error);
   if (editor.isDestroyed) return Result.err(Object.freeze({ reason: "editor-destroyed" }));
 
   const current = readSurfaceTimeline(editor, surfaceId);
-  if (!current || !sameNarrationSource(current.narration?.source, source)) {
+  if (!current || !current.narration || !sameNarrationAsset(current.narration.source, source)) {
     return Result.ok(Object.freeze({ kind: "narration-superseded", surfaceId, source }));
   }
+  if (metadata.isErr()) return Result.err(metadata.error);
   const narrationDurationMs = metadata.value.durationMs;
   if (narrationDurationMs <= current.durationMs) {
     return Result.ok(
@@ -140,7 +178,10 @@ function settleNarrationDuration(
 function readSurfaceTimeline(
   editor: Editor,
   surfaceId: EmbeddedNodeId,
-): { readonly narration: SurfacePresentationNarrationV1 | null; readonly durationMs: number } | null {
+): {
+  readonly narration: SurfacePresentationNarrationV1 | null;
+  readonly durationMs: number;
+} | null {
   const courseDocument = editor.state.doc.firstChild;
   if (!courseDocument) throw new Error("The Course Document is missing.");
   const value = courseDocument.attrs["presentation"];
@@ -151,10 +192,10 @@ function readSurfaceTimeline(
   return { narration: timeline.narration ?? null, durationMs: timeline.durationMs };
 }
 
-function sameNarrationSource(current: MediaSource | undefined, expected: MediaSource): boolean {
-  if (!current || current.mode !== expected.mode) return false;
-  if (current.mode === "managed") {
-    return expected.mode === "managed" && current.mediaId === expected.mediaId;
-  }
-  return expected.mode === "external" && current.src === expected.src;
+function readExistingTranscript(
+  editor: Editor,
+  surfaceId: EmbeddedNodeId,
+): SurfacePresentationNarrationV1["transcript"] | undefined {
+  if (editor.isDestroyed) return undefined;
+  return readSurfaceTimeline(editor, surfaceId)?.narration?.transcript;
 }

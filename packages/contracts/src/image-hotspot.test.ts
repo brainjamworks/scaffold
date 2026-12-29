@@ -91,9 +91,7 @@ describe("image-hotspot authored persisted contracts", () => {
   it("reports dangling private references against the complete owner payload", () => {
     const result = ImageHotspotPayloadSchema.safeParse({
       canvas: {
-        hotspots: [
-          { id: "hotsp_000001", centerX: 20, centerY: 30, radius: 8, label: "Region" },
-        ],
+        hotspots: [{ id: "hotsp_000001", centerX: 20, centerY: 30, radius: 8, label: "Region" }],
       },
       assessment: {
         correctHotspotIds: ["hotsp_000002"],
@@ -180,17 +178,13 @@ describe("image-hotspot authored persisted contracts", () => {
           alt: "  Map  ",
           ignored: true,
         },
-        hotspots: [
-          { id: "hotsp_000001", centerX: 20, centerY: 30, radius: 8, label: "Capital" },
-        ],
+        hotspots: [{ id: "hotsp_000001", centerX: 20, centerY: 30, radius: 8, label: "Capital" }],
         maxClicks: 2,
         editorOnly: true,
       }),
     ).toEqual({
       image: { mode: "external", src: "https://example.com/map.png", alt: "  Map  " },
-      hotspots: [
-        { id: "hotsp_000001", centerX: 20, centerY: 30, radius: 8, label: "Capital" },
-      ],
+      hotspots: [{ id: "hotsp_000001", centerX: 20, centerY: 30, radius: 8, label: "Capital" }],
       maxClicks: 2,
     });
     expect(

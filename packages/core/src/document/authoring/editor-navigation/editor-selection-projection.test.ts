@@ -30,7 +30,7 @@ import { projectEditorSelection } from "./editor-selection-projection";
 describe("projectEditorSelection", () => {
   it("prefers the selected structural node ID for a NodeSelection", () => {
     const context = createContext();
-    const layoutId = context.fixture.surfaces[0]!.layout;
+    const layoutId = requirePresent(context.fixture.surfaces[0]).layout;
     const selection = NodeSelection.create(
       context.state.doc,
       findPosition(context.state.doc, layoutId),
@@ -41,7 +41,9 @@ describe("projectEditorSelection", () => {
 
   it("maps text carets and ranges through deepest published ancestors", () => {
     const context = createContext();
-    const [firstParagraphId, secondParagraphId] = context.fixture.surfaces[0]!.repeatedParagraphs;
+    const [firstParagraphId, secondParagraphId] = requirePresent(
+      context.fixture.surfaces[0],
+    ).repeatedParagraphs;
     const firstText = findPosition(context.state.doc, firstParagraphId) + 1;
     const secondText = findPosition(context.state.doc, secondParagraphId) + 2;
 
@@ -61,9 +63,9 @@ describe("projectEditorSelection", () => {
 
   it("skips an unpublished leading paragraph and selects its published list item", () => {
     const context = createContext();
-    const listItemId = context.fixture.surfaces[0]!.listItem;
+    const listItemId = requirePresent(context.fixture.surfaces[0]).listItem;
     const listItem = findNode(context.state.doc, listItemId);
-    const privateParagraphId = listItem.child(0).attrs["id"] as EmbeddedNodeId;
+    const privateParagraphId = EmbeddedNodeIdSchema.parse(listItem.child(0).attrs["id"]);
     const privateText = findPosition(context.state.doc, privateParagraphId) + 1;
 
     expect(context.snapshot.itemById.has(privateParagraphId)).toBe(false);
@@ -77,7 +79,9 @@ describe("projectEditorSelection", () => {
 
   it("keeps private assessment content at its published Block boundary", () => {
     const context = createContext();
-    const { assessmentBlock, privateAssessmentParagraph } = context.fixture.surfaces[0]!;
+    const { assessmentBlock, privateAssessmentParagraph } = requirePresent(
+      context.fixture.surfaces[0],
+    );
     const privateText = findPosition(context.state.doc, privateAssessmentParagraph) + 1;
 
     expect(context.snapshot.itemById.has(privateAssessmentParagraph)).toBe(false);
@@ -91,7 +95,7 @@ describe("projectEditorSelection", () => {
 
   it("uses membership probes without iterating semantic items or ranges", () => {
     const context = createContext();
-    const paragraphId = context.fixture.surfaces[0]!.repeatedParagraphs[0];
+    const paragraphId = requirePresent(context.fixture.surfaces[0]).repeatedParagraphs[0];
     const textPosition = findPosition(context.state.doc, paragraphId) + 1;
     const has = vi.fn((id: EmbeddedNodeId) => context.snapshot.itemById.has(id));
     const index = {
@@ -99,7 +103,7 @@ describe("projectEditorSelection", () => {
       [Symbol.iterator]: () => {
         throw new Error("semantic item iteration is forbidden during selection projection");
       },
-    } as unknown as ReadonlyMap<EmbeddedNodeId, unknown>;
+    };
 
     expect(
       projectEditorSelection(TextSelection.create(context.state.doc, textPosition), index),
@@ -117,7 +121,7 @@ describe("EditorNavigationController selection", () => {
     InteractionTargetKind.Section,
   ] as const)("records explicit %s selection when the descendant caret stays put", (kind) => {
     const context = createContext();
-    const surface = context.fixture.surfaces[0]!;
+    const surface = requirePresent(context.fixture.surfaces[0]);
     const id =
       kind === InteractionTargetKind.Region
         ? surface.region
@@ -151,7 +155,7 @@ describe("EditorNavigationController selection", () => {
     "does not attach structural editor intent for invalid stable ID %s",
     (targetId) => {
       const context = createContext();
-      const layoutId = context.fixture.surfaces[0]!.layout;
+      const layoutId = requirePresent(context.fixture.surfaces[0]).layout;
       const target = {
         kind: InteractionTargetKind.Layout,
         pos: findPosition(context.state.doc, layoutId),
@@ -174,8 +178,8 @@ describe("EditorNavigationController selection", () => {
     (origin) => {
       const context = createContext();
       const controller = createNavigation(context.state, context.fixture.definitions);
-      const physicalParagraphId = context.fixture.surfaces[0]!.repeatedParagraphs[0];
-      const intendedId = context.fixture.surfaces[0]!.publishedContainer;
+      const physicalParagraphId = requirePresent(context.fixture.surfaces[0]).repeatedParagraphs[0];
+      const intendedId = requirePresent(context.fixture.surfaces[0]).publishedContainer;
       const transaction = context.state.tr.setSelection(
         TextSelection.create(
           context.state.doc,
@@ -183,7 +187,7 @@ describe("EditorNavigationController selection", () => {
         ),
       );
       setEditorSelectionTransactionMeta(transaction, {
-        intendedId: context.fixture.surfaces[0]!.layout,
+        intendedId: requirePresent(context.fixture.surfaces[0]).layout,
         origin: "editor",
       });
       setEditorSelectionTransactionMeta(transaction, { intendedId, origin });
@@ -197,8 +201,8 @@ describe("EditorNavigationController selection", () => {
   it("tracks component, controller and later editor origins without feedback", () => {
     const context = createContext();
     const controller = createNavigation(context.state, context.fixture.definitions);
-    const componentId = context.fixture.surfaces[0]!.publishedContainer;
-    const privateId = context.fixture.surfaces[0]!.privateAssessmentParagraph;
+    const componentId = requirePresent(context.fixture.surfaces[0]).publishedContainer;
+    const privateId = requirePresent(context.fixture.surfaces[0]).privateAssessmentParagraph;
 
     controller.reportComponentSelection(componentId);
     expectSelection(controller, componentId, "component");
@@ -206,7 +210,7 @@ describe("EditorNavigationController selection", () => {
     controller.reportComponentSelection(privateId);
     expectSelection(controller, componentId, "component");
 
-    const paragraphId = context.fixture.surfaces[0]!.repeatedParagraphs[0];
+    const paragraphId = requirePresent(context.fixture.surfaces[0]).repeatedParagraphs[0];
     const transaction = context.state.tr.setSelection(
       TextSelection.create(context.state.doc, findPosition(context.state.doc, paragraphId) + 1),
     );
@@ -218,7 +222,7 @@ describe("EditorNavigationController selection", () => {
     controller.applySelectionTransaction(transaction, controllerState);
     expectSelection(controller, componentId, "document-outline");
 
-    const secondParagraphId = context.fixture.surfaces[0]!.repeatedParagraphs[1];
+    const secondParagraphId = requirePresent(context.fixture.surfaces[0]).repeatedParagraphs[1];
     const editorTransaction = controllerState.tr.setSelection(
       TextSelection.create(
         controllerState.doc,
@@ -363,4 +367,9 @@ function paragraphJson(id: EmbeddedNodeId, text: string): JSONContent {
 
 function makeId(kind: "c" | "p" | "s", value: string): EmbeddedNodeId {
   return EmbeddedNodeIdSchema.parse(`${kind}${value}`.padEnd(12, "0").slice(0, 12));
+}
+
+function requirePresent<T>(value: T): NonNullable<T> {
+  if (value === null || value === undefined) throw new Error("Expected a fixture value.");
+  return value;
 }

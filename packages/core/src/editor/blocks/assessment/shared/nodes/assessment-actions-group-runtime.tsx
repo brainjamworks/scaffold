@@ -15,7 +15,7 @@ import { findAncestorAssessmentBlockId } from "@/editor/assessment/shared/model/
 import {
   shouldShowAnswerToggle,
   useAssessmentRuntimeById,
-} from "../runtime/use-assessment-runtime";
+} from "@/editor/assessment/shared/runtime/use-assessment-runtime";
 import { isAssessmentQuestionNode } from "./assessment-meta";
 
 export const AssessmentActionsGroupRuntimeNode = Node.create({

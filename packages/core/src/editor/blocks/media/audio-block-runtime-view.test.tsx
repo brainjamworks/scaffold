@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 
-import type { EmbeddedNodeId } from "@scaffold/contracts";
+import { requirePresent } from "./require-present.test-helper";
+import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import type { Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import type { NodeViewProps } from "@tiptap/react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -22,10 +22,18 @@ vi.mock("@/runtime/learning-events/LearningEventRuntimeProvider", async (importO
   return { ...actual, useLearningEventReporter: () => learningEventReporter };
 });
 
-const OWNER_ID = "audioOwnr001" as EmbeddedNodeId;
+import {
+  createAudioTestEditor,
+  createAudioTestNode,
+  audioTestNodeViewProps,
+} from "./audio-editor.testing";
+
+const editors: Editor[] = [];
+const OWNER_ID = EmbeddedNodeIdSchema.parse("audioOwnr001");
 
 afterEach(() => {
   cleanup();
+  for (const editor of editors.splice(0)) editor.destroy();
   learningEventReporter.report.mockReset();
   vi.restoreAllMocks();
 });
@@ -173,45 +181,37 @@ async function requireBinding(fixture: ReturnType<typeof runtimeFixture>) {
 
 function runtimeFixture(initialNode: ProseMirrorNode) {
   const registry = createControlBindingRegistry({
-    requireOwnerControlDefinition: () => audioBlockDefinition.control!,
+    requireOwnerControlDefinition: () =>
+      requirePresent(audioBlockDefinition.control, "audioBlockDefinition.control"),
     requireOwnedTargetCapabilities: (ownerId, targetId) => {
       if (ownerId !== OWNER_ID || targetId !== OWNER_ID) throw new Error("foreign Audio target");
-      return audioBlockDefinition.control!.owner!;
+      return requirePresent(
+        requirePresent(audioBlockDefinition.control, "audioBlockDefinition.control").owner,
+        "audioBlockDefinition.control.owner",
+      );
     },
   });
-  let node = initialNode;
-  const editor = {
-    storage: { controlBindingRegistryStorage: { getRegistry: () => registry } },
-    state: { doc: { nodeAt: () => node } },
-  } as unknown as Editor;
+  const editor = createAudioTestEditor(initialNode, registry);
+  editors.push(editor);
   return {
     registry,
-    props: () => ({ editor, getPos: () => 4, node }) as unknown as NodeViewProps,
+    props: () => audioTestNodeViewProps(editor),
     setNode(next: ProseMirrorNode) {
-      node = next;
+      editor.commands.setContent({ type: "doc", content: [next.toJSON()] });
     },
   };
 }
 
 function externalAudioNode(src: string): ProseMirrorNode {
-  return {
-    type: { name: "audio_block" },
-    attrs: { id: OWNER_ID, data: { mode: "external", src } },
-  } as unknown as ProseMirrorNode;
+  return createAudioTestNode({ id: OWNER_ID, data: { mode: "external", src } });
 }
 
 function missingAudioNode(): ProseMirrorNode {
-  return {
-    type: { name: "audio_block" },
-    attrs: { id: OWNER_ID, data: null },
-  } as unknown as ProseMirrorNode;
+  return createAudioTestNode({ id: OWNER_ID, data: null });
 }
 
 function managedAudioNode(): ProseMirrorNode {
-  return {
-    type: { name: "audio_block" },
-    attrs: { id: OWNER_ID, data: { mode: "managed", mediaId: "missing-audio" } },
-  } as unknown as ProseMirrorNode;
+  return createAudioTestNode({ id: OWNER_ID, data: { mode: "managed", mediaId: "missing-audio" } });
 }
 
 function installNativeAudio(audio: HTMLAudioElement) {

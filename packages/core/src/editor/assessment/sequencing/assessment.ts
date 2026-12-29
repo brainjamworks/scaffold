@@ -31,7 +31,13 @@ import {
 
 export const SequencingResponseSchema = z
   .object({
-    order: z.array(EmbeddedNodeIdSchema).default([]),
+    order: z
+      .array(EmbeddedNodeIdSchema)
+      .refine(
+        (ids) => new Set(ids).size === ids.length,
+        "Sequence response item ids must be unique.",
+      )
+      .default([]),
   })
   .strict();
 export type SequencingResponse = z.infer<typeof SequencingResponseSchema>;
@@ -129,7 +135,6 @@ export function toSequencingContractResponse(
   interaction?: AssessmentInteractionContract,
 ) {
   const local = SequencingResponseSchema.parse(response);
-  assertUniqueOrderedItemIds(local.order);
   const itemIds = currentSequencingItemIds(interaction);
   const orderedItemIds =
     !itemIds || isExactItemPermutation(local.order, itemIds) ? local.order : [];
@@ -155,7 +160,6 @@ export function hasSequencingResponse(
   interaction?: AssessmentInteractionContract,
 ): boolean {
   const order = SequencingResponseSchema.parse(response).order;
-  assertUniqueOrderedItemIds(order);
   const itemIds = currentSequencingItemIds(interaction);
   return itemIds ? isExactItemPermutation(order, itemIds) : order.length > 0;
 }

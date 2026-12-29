@@ -1,3 +1,4 @@
+import { EmbeddedDataIdSchema, EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import type { EmbeddedDataId, EmbeddedNodeId } from "@scaffold/contracts";
 import { Result } from "better-result";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -12,14 +13,26 @@ import type { SemanticTargetInteractionResult } from "@/document/semantic-target
 import type {
   CompiledInternalClockSurfaceTimeline,
   CompiledLearnerRequirement,
+  CompiledNavigateSurfacePresentationCue,
   CompiledPresentationCue,
   CompiledPresentationWait,
+  CompiledTargetPresentationCue,
   PresentationWaitId,
 } from "./compiled-presentation-program";
+import { projectInternalClockSurfaceTimeline } from "./compiled-presentation-program";
+import type { CompiledSurfacePresentationTimeline } from "@/presentation/model";
+import {
+  malformedSurfaceChangePort,
+  projectMalformedCue,
+  reconstructMalformedCommand,
+} from "./malformed-playback-cases.mjs";
 import type { PresentationSurfaceNarrationSnapshot } from "./narration";
 import type {
+  PresentationCueCommand,
   PresentationCueExecutionOutcome,
   PresentationCueExecutor,
+  PresentationNavigateSurfaceCommand,
+  PresentationSurfaceNavigationRefusal,
   PresentationTargetCommand,
 } from "./presentation-cue-executor";
 import { createPresentationCueExecutor } from "./presentation-cue-executor";
@@ -38,6 +51,8 @@ import {
   type PresentationSeekResult,
 } from "./presentation-playback-session";
 import type { PresentationGatePort } from "./presentation-progression-gate";
+
+const fixtureIds = new Map<string, string>();
 
 function createManualClock(initialNowMs = 1_000) {
   let nowMs = initialNowMs;
@@ -85,7 +100,7 @@ function createManualClock(initialNowMs = 1_000) {
   };
 }
 
-function createNarrationClock(initialTimeMs: number, surfaceId = "surface-1" as EmbeddedNodeId) {
+function createNarrationClock(initialTimeMs: number, surfaceId = fixtureNodeId("surface-1")) {
   let liveTimeMs = initialTimeMs;
   let snapshot: PresentationSurfaceNarrationSnapshot = {
     status: "playing" as const,
@@ -140,7 +155,7 @@ function createNarrationClock(initialTimeMs: number, surfaceId = "surface-1" as 
 
 function createDeferredCueExecutor() {
   interface PendingExecution {
-    readonly command: PresentationTargetCommand;
+    readonly command: PresentationCueCommand;
     readonly signal: AbortSignal;
     readonly resolve: (outcome: PresentationCueExecutionOutcome) => void;
     readonly reject: (reason?: unknown) => void;
@@ -162,23 +177,43 @@ function createDeferredCueExecutor() {
 function cue(
   id: string,
   atMs: number,
-  seekBehavior: CompiledPresentationCue["seekBehavior"] = "consume",
-): CompiledPresentationCue {
+  seekBehavior: CompiledTargetPresentationCue["seekBehavior"] = "consume",
+): CompiledTargetPresentationCue {
   return Object.freeze({
-    id: id as EmbeddedDataId,
+    id: fixtureDataId(id),
     atMs,
     seekBehavior,
     command: Object.freeze({
       kind: "target-command",
-      ownerId: `owner-${id}` as EmbeddedNodeId,
-      targetId: `target-${id}` as EmbeddedNodeId,
+      ownerId: fixtureNodeId(`owner-${id}`),
+      targetId: fixtureNodeId(`target-${id}`),
       type: `command-${id}`,
     }),
   });
 }
 
+function commandLabel(command: PresentationCueCommand): string {
+  return command.kind === "target-command" ? command.type : `navigate-surface:${command.surfaceId}`;
+}
+
+function navigateSurfaceCue(
+  id: string,
+  atMs: number,
+  surfaceId: EmbeddedNodeId,
+): CompiledNavigateSurfacePresentationCue {
+  return Object.freeze({
+    id: fixtureDataId(id),
+    atMs,
+    seekBehavior: "consume",
+    command: Object.freeze({
+      kind: "navigate-surface",
+      surfaceId,
+    }),
+  });
+}
+
 function waitId(id: string): PresentationWaitId {
-  return id as EmbeddedDataId;
+  return fixtureDataId(id);
 }
 
 function beforeManualWait(id: string, atMs: number): CompiledPresentationWait {
@@ -204,8 +239,8 @@ function beforeLearnerWait(
   atMs: number,
   requirement: CompiledLearnerRequirement = Object.freeze({
     kind: "event",
-    ownerId: `owner-${id}` as EmbeddedNodeId,
-    targetId: `target-${id}` as EmbeddedNodeId,
+    ownerId: fixtureNodeId(`owner-${id}`),
+    targetId: fixtureNodeId(`target-${id}`),
     type: `event-${id}`,
   }),
 ): CompiledPresentationWait {
@@ -237,6 +272,12 @@ function createDeferredGatePort() {
   return { gatePort, pending, waitUntilSatisfied };
 }
 
+async function flushMicrotasks(): Promise<void> {
+  for (let index = 0; index < 8; index += 1) {
+    await Promise.resolve();
+  }
+}
+
 async function settleCue(
   execution: { readonly resolve: (outcome: PresentationCueExecutionOutcome) => void },
   outcome: PresentationCueExecutionOutcome = { kind: "succeeded" },
@@ -261,7 +302,7 @@ function createHarness(
   deferredGatePort = createDeferredGatePort(),
 ) {
   const timeline: CompiledInternalClockSurfaceTimeline = Object.freeze({
-    surfaceId: "surface-1",
+    surfaceId: fixtureNodeId("surface-1"),
     durationMs,
     cues: Object.freeze([...cues]),
     waits: Object.freeze([...waits]),
@@ -305,7 +346,7 @@ function expectAdvanceOk(result: PresentationAdvanceResult): void {
     throw new Error(`Expected successful advance: ${JSON.stringify(result.error)}`);
 }
 
-function createHarnessInPhase(phase: PresentationPlaybackPhase) {
+function createHarnessInPhase(phase: Exclude<PresentationPlaybackPhase, "held">) {
   const harness = createHarness();
 
   switch (phase) {
@@ -363,8 +404,8 @@ function expectDisposedSessionDefects(
 
 describe("createPresentationCueExecutor", () => {
   it("confirms semantic reachability before ordinary execution through a mounted owner", async () => {
-    const ownerId = "owner-current" as EmbeddedNodeId;
-    const targetId = "target-current" as EmbeddedNodeId;
+    const ownerId = fixtureNodeId("owner-current");
+    const targetId = fixtureNodeId("target-current");
     const signal = new AbortController().signal;
     const order: string[] = [];
     const eventSubscribe = vi.fn();
@@ -406,6 +447,7 @@ describe("createPresentationCueExecutor", () => {
     expect(semanticTargets.activate).toHaveBeenCalledWith(targetId, {
       origin: "configured-presentation",
       signal,
+      commandOwnerId: ownerId,
     });
     expect(controlBindings.get).toHaveBeenCalledWith(ownerId);
     expect(execute).toHaveBeenCalledWith({ targetId, type: "show-answer", signal });
@@ -413,9 +455,12 @@ describe("createPresentationCueExecutor", () => {
     expect(eventSubscribe).not.toHaveBeenCalled();
   });
 
-  it("reconstructs through an already mounted owner without reactivating its semantic target", async () => {
-    const ownerId = "owner-current" as EmbeddedNodeId;
-    const targetId = "target-current" as EmbeddedNodeId;
+  it("checks strict ancestors during reconstruction even when the owner binding is already mounted", async () => {
+    const ownerId = fixtureNodeId("owner-current");
+    const targetId = fixtureNodeId("target-current");
+    const regionId = fixtureNodeId("region-outer");
+    const layerAId = fixtureNodeId("layer-a");
+    const layerBId = fixtureNodeId("layer-b");
     const signal = new AbortController().signal;
     const execute = vi.fn(async () => Result.ok());
     const semanticTargets = {
@@ -424,28 +469,240 @@ describe("createPresentationCueExecutor", () => {
     const controlBindings = {
       get: vi.fn(() => ({ ownerId, commandExecutor: { execute } })),
     };
+    const requestSurfaceChange = vi.fn(() => Result.ok());
     const executor = createPresentationCueExecutor({
       semanticTargets,
       controlBindings,
       origin: "configured-presentation",
+      requestSurfaceChange,
+      layerTracks: [
+        {
+          ownerId: regionId,
+          initialLayerId: layerAId,
+          switches: [
+            { id: EmbeddedDataIdSchema.parse("sw0000000001"), atMs: 1_000, layerId: layerBId },
+          ],
+        },
+      ],
     });
 
     await expect(
       executor.reconstruct({
         command: { kind: "target-command", ownerId, targetId, type: "select" },
+        atMs: 500,
         signal,
       }),
     ).resolves.toEqual({ kind: "succeeded" });
 
+    expect(semanticTargets.activate).toHaveBeenCalledWith(targetId, {
+      origin: "configured-presentation",
+      signal,
+      commandOwnerId: ownerId,
+      selectedLayerByOwnerId: new Map([[regionId, layerAId]]),
+    });
     expect(controlBindings.get).toHaveBeenCalledOnce();
-    expect(semanticTargets.activate).not.toHaveBeenCalled();
     expect(execute).toHaveBeenCalledWith({ targetId, type: "select", signal });
+    expect(requestSurfaceChange).not.toHaveBeenCalled();
+  });
+
+  it.each(["hidden-layer-ancestor", "authority-boundary"] as const)(
+    "refuses reconstruction on %s even when the owner binding is mounted",
+    async (reason) => {
+      const ownerId = fixtureNodeId("owner-mounted");
+      const targetId = fixtureNodeId("target-hidden");
+      const ancestorOwnerId = fixtureNodeId("ancestor-owner");
+      const hiddenChildId = fixtureNodeId("hidden-child");
+      const execute = vi.fn(async () => Result.ok());
+      const refusal = {
+        kind: "refused" as const,
+        requestedId: targetId,
+        ownerId: ancestorOwnerId,
+        childId: hiddenChildId,
+        nearestReachableOwnerId: ancestorOwnerId,
+        reason,
+      };
+      const controlBindings = {
+        get: vi.fn(() => ({ ownerId, commandExecutor: { execute } })),
+      };
+      const executor = createPresentationCueExecutor({
+        semanticTargets: { activate: vi.fn(async () => refusal) },
+        controlBindings,
+        origin: "configured-presentation",
+      });
+
+      await expect(
+        executor.reconstruct({
+          command: { kind: "target-command", ownerId, targetId, type: "select" },
+          atMs: 400,
+          signal: new AbortController().signal,
+        }),
+      ).resolves.toEqual({ kind: "target-not-reached", result: refusal });
+      expect(controlBindings.get).not.toHaveBeenCalled();
+      expect(execute).not.toHaveBeenCalled();
+    },
+  );
+
+  it("evaluates live playback cues crossing a Layer cut in one large tick against each cue's scheduled layerTracks position", async () => {
+    const regionId = fixtureNodeId("region000001");
+    const layerAId = fixtureNodeId("layer0000001");
+    const layerBId = fixtureNodeId("layer0000002");
+    const ownerA = fixtureNodeId("owner0000001");
+    const targetA = fixtureNodeId("target000001");
+    const ownerB = fixtureNodeId("owner0000002");
+    const targetB = fixtureNodeId("target000002");
+    const executed: string[] = [];
+    const cueExecutor = createPresentationCueExecutor({
+      semanticTargets: {
+        activate: vi.fn(async (requestedId, options) => {
+          const activeLayer = options.selectedLayerByOwnerId?.get(regionId);
+          const requiredLayer = requestedId === targetA ? layerAId : layerBId;
+          return activeLayer === requiredLayer
+            ? { kind: "reached" as const, requestedId }
+            : {
+                kind: "refused" as const,
+                requestedId,
+                ownerId: regionId,
+                childId: requiredLayer,
+                nearestReachableOwnerId: regionId,
+                reason: "hidden-layer-ancestor" as const,
+              };
+        }),
+      },
+      controlBindings: {
+        get: (ownerId) => ({
+          ownerId,
+          commandExecutor: {
+            execute: async ({ targetId, type }) => {
+              executed.push(`${ownerId}:${targetId}:${type}`);
+              return Result.ok();
+            },
+          },
+        }),
+      },
+      origin: "configured-presentation",
+      layerTracks: [
+        {
+          ownerId: regionId,
+          initialLayerId: layerAId,
+          switches: [
+            { id: EmbeddedDataIdSchema.parse("sw0000000001"), atMs: 1_000, layerId: layerBId },
+          ],
+        },
+      ],
+    });
+
+    const manualClock = createManualClock(0);
+    const session = createPresentationPlaybackSession({
+      timeline: Object.freeze({
+        surfaceId: "surface-large-tick",
+        durationMs: 1_500,
+        cues: Object.freeze([
+          {
+            id: EmbeddedDataIdSchema.parse("cue000000001"),
+            atMs: 500,
+            command: {
+              kind: "target-command" as const,
+              ownerId: ownerA,
+              targetId: targetA,
+              type: "select",
+            },
+            seekBehavior: "reconstruct-state" as const,
+          },
+          {
+            id: EmbeddedDataIdSchema.parse("cue000000002"),
+            atMs: 600,
+            command: {
+              kind: "target-command" as const,
+              ownerId: ownerB,
+              targetId: targetB,
+              type: "select",
+            },
+            seekBehavior: "reconstruct-state" as const,
+          },
+          {
+            id: EmbeddedDataIdSchema.parse("cue000000003"),
+            atMs: 1_000,
+            command: {
+              kind: "target-command" as const,
+              ownerId: ownerB,
+              targetId: targetB,
+              type: "select",
+            },
+            seekBehavior: "reconstruct-state" as const,
+          },
+          {
+            id: EmbeddedDataIdSchema.parse("cue000000004"),
+            atMs: 1_100,
+            command: {
+              kind: "target-command" as const,
+              ownerId: ownerA,
+              targetId: targetA,
+              type: "select",
+            },
+            seekBehavior: "reconstruct-state" as const,
+          },
+        ]),
+        waits: Object.freeze([]),
+      }),
+      monotonicClock: manualClock.clock,
+      cueExecutor,
+      gatePort: createDeferredGatePort().gatePort,
+      autoAdvance: false,
+    });
+
+    const reports: PresentationCueReport[] = [];
+    const allReported = new Promise<void>((resolve) => {
+      session.subscribeCueReports((report) => {
+        reports.push(report);
+        if (reports.length === 4) resolve();
+      });
+    });
+
+    session.play();
+    // Single large tick jumps from 0ms straight past the 1_000ms Layer cut to 1_200ms.
+    manualClock.emitAt(1_200);
+    await allReported;
+
+    expect(reports.map(({ cueId, outcome }) => ({ cueId, outcome }))).toEqual([
+      { cueId: "cue000000001", outcome: { kind: "succeeded" } },
+      {
+        cueId: "cue000000002",
+        outcome: {
+          kind: "target-not-reached",
+          result: {
+            kind: "refused",
+            requestedId: targetB,
+            ownerId: regionId,
+            childId: layerBId,
+            nearestReachableOwnerId: regionId,
+            reason: "hidden-layer-ancestor",
+          },
+        },
+      },
+      { cueId: "cue000000003", outcome: { kind: "succeeded" } },
+      {
+        cueId: "cue000000004",
+        outcome: {
+          kind: "target-not-reached",
+          result: {
+            kind: "refused",
+            requestedId: targetA,
+            ownerId: regionId,
+            childId: layerAId,
+            nearestReachableOwnerId: regionId,
+            reason: "hidden-layer-ancestor",
+          },
+        },
+      },
+    ]);
+    expect(executed).toEqual([`${ownerA}:${targetA}:select`, `${ownerB}:${targetB}:select`]);
+    session.dispose();
   });
 
   it("does not let a mounted binding bypass an ordinary semantic authority refusal", async () => {
-    const ownerId = "owner-hidden" as EmbeddedNodeId;
-    const targetId = "target-hidden" as EmbeddedNodeId;
-    const childId = "hidden-tab" as EmbeddedNodeId;
+    const ownerId = fixtureNodeId("owner-hidden");
+    const targetId = fixtureNodeId("target-hidden");
+    const childId = fixtureNodeId("hidden-tab");
     const execute = vi.fn(async () => Result.ok());
     const refusal = {
       kind: "refused" as const,
@@ -475,8 +732,8 @@ describe("createPresentationCueExecutor", () => {
   });
 
   it("uses semantic reachability to mount an absent owner before command lookup", async () => {
-    const ownerId = "owner-later" as EmbeddedNodeId;
-    const targetId = "target-later" as EmbeddedNodeId;
+    const ownerId = fixtureNodeId("owner-later");
+    const targetId = fixtureNodeId("target-later");
     const signal = new AbortController().signal;
     const execute = vi.fn(async () => Result.ok());
     let binding: ControlBinding | undefined;
@@ -503,6 +760,7 @@ describe("createPresentationCueExecutor", () => {
     expect(semanticTargets.activate).toHaveBeenCalledWith(targetId, {
       origin: "configured-presentation",
       signal,
+      commandOwnerId: ownerId,
     });
     expect(controlBindings.get).toHaveBeenCalledOnce();
     expect(execute).toHaveBeenCalledWith({ targetId, type: "show-answer", signal });
@@ -511,27 +769,27 @@ describe("createPresentationCueExecutor", () => {
   it.each([
     {
       kind: "missing-target",
-      requestedId: "target-semantic" as EmbeddedNodeId,
+      requestedId: fixtureNodeId("target-semantic"),
     },
     {
       kind: "unavailable",
-      requestedId: "target-semantic" as EmbeddedNodeId,
-      ownerId: "owner-semantic" as EmbeddedNodeId,
-      childId: "child-semantic" as EmbeddedNodeId,
-      nearestReachableOwnerId: "nearest-semantic" as EmbeddedNodeId,
+      requestedId: fixtureNodeId("target-semantic"),
+      ownerId: fixtureNodeId("owner-semantic"),
+      childId: fixtureNodeId("child-semantic"),
+      nearestReachableOwnerId: fixtureNodeId("nearest-semantic"),
       reason: "owner-unmounted",
     },
     {
       kind: "refused",
-      requestedId: "target-semantic" as EmbeddedNodeId,
-      ownerId: "owner-semantic" as EmbeddedNodeId,
-      childId: "child-semantic" as EmbeddedNodeId,
+      requestedId: fixtureNodeId("target-semantic"),
+      ownerId: fixtureNodeId("owner-semantic"),
+      childId: fixtureNodeId("child-semantic"),
       nearestReachableOwnerId: null,
       reason: "authority-boundary",
     },
     {
       kind: "interrupted",
-      requestedId: "target-semantic" as EmbeddedNodeId,
+      requestedId: fixtureNodeId("target-semantic"),
     },
   ] satisfies readonly Exclude<SemanticTargetInteractionResult, { readonly kind: "reached" }>[])(
     "maps semantic $kind after finding no mounted Control Binding",
@@ -544,8 +802,8 @@ describe("createPresentationCueExecutor", () => {
       });
       const command = {
         kind: "target-command",
-        ownerId: "owner-semantic" as EmbeddedNodeId,
-        targetId: "target-semantic" as EmbeddedNodeId,
+        ownerId: fixtureNodeId("owner-semantic"),
+        targetId: fixtureNodeId("target-semantic"),
         type: "show-answer",
       } as const satisfies PresentationTargetCommand;
 
@@ -570,8 +828,8 @@ describe("createPresentationCueExecutor", () => {
   ] satisfies readonly ControlCommandError[])(
     "maps Control Command $reason with exact facts",
     async (error) => {
-      const ownerId = "owner-command" as EmbeddedNodeId;
-      const targetId = "target-command" as EmbeddedNodeId;
+      const ownerId = fixtureNodeId("owner-command");
+      const targetId = fixtureNodeId("target-command");
       const signal = new AbortController().signal;
       const execute = vi.fn(async () => Result.err(error));
       const executor = createPresentationCueExecutor({
@@ -629,7 +887,7 @@ describe("createPresentationCueExecutor", () => {
       origin: "author-preview",
     });
     const timeline: CompiledInternalClockSurfaceTimeline = Object.freeze({
-      surfaceId: "surface-1",
+      surfaceId: fixtureNodeId("surface-1"),
       durationMs: 100,
       cues: Object.freeze([firstCue, secondCue]),
       waits: Object.freeze([]),
@@ -654,7 +912,7 @@ describe("createPresentationCueExecutor", () => {
 
     expect(reports.map(({ cueId, outcome }) => ({ cueId, outcome }))).toEqual([
       {
-        cueId: "missing-adapter",
+        cueId: fixtureDataId("missing-adapter"),
         outcome: {
           kind: "target-not-reached",
           result: {
@@ -663,20 +921,20 @@ describe("createPresentationCueExecutor", () => {
           },
         },
       },
-      { cueId: "successful-adapter", outcome: { kind: "succeeded" } },
+      { cueId: fixtureDataId("successful-adapter"), outcome: { kind: "succeeded" } },
     ]);
     expect(execute).toHaveBeenCalledTimes(1);
     expect(eventSubscribe).not.toHaveBeenCalled();
   });
 
   it("rejects a reached result for a different target before binding lookup", async () => {
-    const targetId = "target-requested" as EmbeddedNodeId;
+    const targetId = fixtureNodeId("target-requested");
     const controlBindings = { get: vi.fn() };
     const executor = createPresentationCueExecutor({
       semanticTargets: {
         activate: vi.fn(async () => ({
           kind: "reached" as const,
-          requestedId: "target-other" as EmbeddedNodeId,
+          requestedId: fixtureNodeId("target-other"),
         })),
       },
       controlBindings,
@@ -687,7 +945,7 @@ describe("createPresentationCueExecutor", () => {
       executor.execute({
         command: {
           kind: "target-command",
-          ownerId: "owner-requested" as EmbeddedNodeId,
+          ownerId: fixtureNodeId("owner-requested"),
           targetId,
           type: "show-answer",
         },
@@ -698,7 +956,7 @@ describe("createPresentationCueExecutor", () => {
   });
 
   it("rejects a missing current owner binding", async () => {
-    const targetId = "target-unmounted" as EmbeddedNodeId;
+    const targetId = fixtureNodeId("target-unmounted");
     const executor = createPresentationCueExecutor({
       semanticTargets: {
         activate: vi.fn(async () => ({ kind: "reached" as const, requestedId: targetId })),
@@ -711,7 +969,7 @@ describe("createPresentationCueExecutor", () => {
       executor.execute({
         command: {
           kind: "target-command",
-          ownerId: "owner-unmounted" as EmbeddedNodeId,
+          ownerId: fixtureNodeId("owner-unmounted"),
           targetId,
           type: "show-answer",
         },
@@ -721,8 +979,8 @@ describe("createPresentationCueExecutor", () => {
   });
 
   it("rejects a current binding without a Command Executor", async () => {
-    const ownerId = "owner-no-executor" as EmbeddedNodeId;
-    const targetId = "target-no-executor" as EmbeddedNodeId;
+    const ownerId = fixtureNodeId("owner-no-executor");
+    const targetId = fixtureNodeId("target-no-executor");
     const executor = createPresentationCueExecutor({
       semanticTargets: {
         activate: vi.fn(async () => ({ kind: "reached" as const, requestedId: targetId })),
@@ -740,8 +998,8 @@ describe("createPresentationCueExecutor", () => {
   });
 
   it("preserves a Semantic Target rejection", async () => {
-    const ownerId = "owner-rejection" as EmbeddedNodeId;
-    const targetId = "target-rejection" as EmbeddedNodeId;
+    const ownerId = fixtureNodeId("owner-rejection");
+    const targetId = fixtureNodeId("target-rejection");
     const signal = new AbortController().signal;
     const semanticDefect = new Error("Semantic Target port rejected.");
     const controlBindings = { get: vi.fn() };
@@ -761,8 +1019,8 @@ describe("createPresentationCueExecutor", () => {
   });
 
   it("preserves a Command Executor rejection", async () => {
-    const ownerId = "owner-rejection" as EmbeddedNodeId;
-    const targetId = "target-rejection" as EmbeddedNodeId;
+    const ownerId = fixtureNodeId("owner-rejection");
+    const targetId = fixtureNodeId("target-rejection");
     const signal = new AbortController().signal;
     const commandDefect = new Error("Command Executor rejected.");
     const commandExecutor = createPresentationCueExecutor({
@@ -784,6 +1042,356 @@ describe("createPresentationCueExecutor", () => {
         signal,
       }),
     ).rejects.toBe(commandDefect);
+  });
+
+  it("routes navigate-surface cues through requestSurfaceChange without touching semantic targets or bindings", async () => {
+    const targetSurfaceId = fixtureNodeId("surface-destination");
+    const semanticTargets = { activate: vi.fn() };
+    const controlBindings = { get: vi.fn() };
+    const requestSurfaceChange = vi.fn(() => Result.ok());
+    const executor = createPresentationCueExecutor({
+      semanticTargets,
+      controlBindings,
+      origin: "configured-presentation",
+      requestSurfaceChange,
+    });
+    const command = {
+      kind: "navigate-surface",
+      surfaceId: targetSurfaceId,
+    } as const satisfies PresentationNavigateSurfaceCommand;
+
+    const outcome = await executor.execute({ command, signal: new AbortController().signal });
+
+    expect(outcome).toEqual({ kind: "succeeded" });
+    expect(Object.isFrozen(outcome)).toBe(true);
+    expect(requestSurfaceChange).toHaveBeenCalledOnce();
+    expect(requestSurfaceChange).toHaveBeenCalledWith(targetSurfaceId);
+    expect(requestSurfaceChange.mock.calls[0]).toHaveLength(1);
+    expect(semanticTargets.activate).not.toHaveBeenCalled();
+    expect(controlBindings.get).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      reason: "surface-exit-blocked",
+      activeSurfaceId: fixtureNodeId("surface-1"),
+      targetSurfaceId: fixtureNodeId("surface-2"),
+      blockers: [
+        {
+          reason: "quiz-not-complete",
+          ownerId: "quiz-1",
+          surfaceId: fixtureNodeId("surface-1"),
+          attemptStatus: "not_started",
+        },
+      ],
+    },
+    {
+      reason: "surface-exit-blocked",
+      activeSurfaceId: fixtureNodeId("surface-1"),
+      targetSurfaceId: fixtureNodeId("surface-2"),
+      blockers: [
+        {
+          reason: "quiz-not-complete",
+          ownerId: "quiz-1",
+          surfaceId: fixtureNodeId("surface-1"),
+          attemptStatus: "in_progress",
+        },
+        {
+          reason: "presentation-learner-wait",
+          ownerId: `presentation-wait:${fixtureNodeId("surface-1")}`,
+          surfaceId: fixtureNodeId("surface-1"),
+          waitId: waitId("wait00000001"),
+        },
+      ],
+    },
+    {
+      reason: "cancelled",
+      targetSurfaceId: fixtureNodeId("surface-2"),
+    },
+  ] satisfies readonly PresentationSurfaceNavigationRefusal[])(
+    "maps expected Surface navigation refusal $reason with frozen exact facts",
+    async (refusal) => {
+      const requestSurfaceChange = vi.fn(() => Result.err(refusal));
+      const executor = createPresentationCueExecutor({
+        semanticTargets: { activate: vi.fn() },
+        controlBindings: { get: vi.fn() },
+        origin: "configured-presentation",
+        requestSurfaceChange,
+      });
+
+      const outcome = await executor.execute({
+        command: { kind: "navigate-surface", surfaceId: refusal.targetSurfaceId },
+        signal: new AbortController().signal,
+      });
+
+      expect(outcome).toEqual({ kind: "surface-navigation-refused", error: refusal });
+      expect(Object.isFrozen(outcome)).toBe(true);
+      if (outcome.kind !== "surface-navigation-refused") {
+        throw new Error("Expected a Surface navigation refusal outcome.");
+      }
+      expect(Object.isFrozen(outcome.error)).toBe(true);
+      if (outcome.error.reason === "surface-exit-blocked") {
+        expect(Object.isFrozen(outcome.error.blockers)).toBe(true);
+        expect(outcome.error.blockers.every((blocker) => Object.isFrozen(blocker))).toBe(true);
+      }
+    },
+  );
+
+  it("rejects a typed blocker from the wrong Surface", async () => {
+    const activeSurfaceId = fixtureNodeId("surface-1");
+    const targetSurfaceId = fixtureNodeId("surface-2");
+    const refusal: PresentationSurfaceNavigationRefusal = {
+      reason: "surface-exit-blocked",
+      activeSurfaceId,
+      targetSurfaceId,
+      blockers: [
+        {
+          reason: "presentation-learner-wait",
+          ownerId: `presentation-wait:${activeSurfaceId}`,
+          surfaceId: targetSurfaceId,
+          waitId: waitId("wait00000001"),
+        },
+      ],
+    };
+    const requestSurfaceChange = vi.fn(() => Result.err(refusal));
+    const executor = createPresentationCueExecutor({
+      semanticTargets: { activate: vi.fn() },
+      controlBindings: { get: vi.fn() },
+      origin: "configured-presentation",
+      requestSurfaceChange,
+    });
+
+    await expect(
+      executor.execute({
+        command: { kind: "navigate-surface", surfaceId: targetSurfaceId },
+        signal: new AbortController().signal,
+      }),
+    ).rejects.toThrow(/Invalid Surface exit blocker/);
+    expect(requestSurfaceChange).toHaveBeenCalledExactlyOnceWith(targetSurfaceId);
+  });
+
+  it("returns typed cancellation without invoking requestSurfaceChange when already aborted", async () => {
+    const targetSurfaceId = fixtureNodeId("surface-cancelled");
+    const requestSurfaceChange = vi.fn(() => Result.ok());
+    const controller = new AbortController();
+    controller.abort();
+    const executor = createPresentationCueExecutor({
+      semanticTargets: { activate: vi.fn() },
+      controlBindings: { get: vi.fn() },
+      origin: "configured-presentation",
+      requestSurfaceChange,
+    });
+
+    const outcome = await executor.execute({
+      command: { kind: "navigate-surface", surfaceId: targetSurfaceId },
+      signal: controller.signal,
+    });
+
+    expect(outcome).toEqual({
+      kind: "surface-navigation-refused",
+      error: { reason: "cancelled", targetSurfaceId },
+    });
+    expect(requestSurfaceChange).not.toHaveBeenCalled();
+  });
+
+  it("keeps navigate-surface programming defects observable", async () => {
+    const targetSurfaceId = fixtureNodeId("surface-2");
+    const signal = new AbortController().signal;
+    const missingHandler = createPresentationCueExecutor({
+      semanticTargets: { activate: vi.fn() },
+      controlBindings: { get: vi.fn() },
+      origin: "configured-presentation",
+    });
+    await expect(
+      missingHandler.execute({
+        command: { kind: "navigate-surface", surfaceId: targetSurfaceId },
+        signal,
+      }),
+    ).rejects.toThrow(/Surface change handler/i);
+
+    const syncDefect = new Error("Cannot request unknown Slideshow Surface.");
+    const throwingExecutor = createPresentationCueExecutor({
+      semanticTargets: { activate: vi.fn() },
+      controlBindings: { get: vi.fn() },
+      origin: "configured-presentation",
+      requestSurfaceChange: vi.fn(() => {
+        throw syncDefect;
+      }),
+    });
+    await expect(
+      throwingExecutor.execute({
+        command: { kind: "navigate-surface", surfaceId: targetSurfaceId },
+        signal,
+      }),
+    ).rejects.toBe(syncDefect);
+
+    const asyncDefect = new Error("Async Surface change defect.");
+    const rejectingExecutor = createPresentationCueExecutor({
+      semanticTargets: { activate: vi.fn() },
+      controlBindings: { get: vi.fn() },
+      origin: "configured-presentation",
+      requestSurfaceChange: vi.fn(async () => Promise.reject(asyncDefect)),
+    });
+    await expect(
+      rejectingExecutor.execute({
+        command: { kind: "navigate-surface", surfaceId: targetSurfaceId },
+        signal,
+      }),
+    ).rejects.toBe(asyncDefect);
+
+    const mismatchedTargetExecutor = createPresentationCueExecutor({
+      semanticTargets: { activate: vi.fn() },
+      controlBindings: { get: vi.fn() },
+      origin: "configured-presentation",
+      requestSurfaceChange: vi.fn(() =>
+        Result.err({ reason: "cancelled" as const, targetSurfaceId: fixtureNodeId("other") }),
+      ),
+    });
+    await expect(
+      mismatchedTargetExecutor.execute({
+        command: { kind: "navigate-surface", surfaceId: targetSurfaceId },
+        signal,
+      }),
+    ).rejects.toThrow(/does not match/i);
+  });
+
+  const activeSurfaceId = fixtureNodeId("surface-1");
+  const targetSurfaceId = fixtureNodeId("surface-2");
+
+  it.each([
+    {
+      name: "invalid wait ID",
+      refusal: {
+        reason: "surface-exit-blocked",
+        activeSurfaceId,
+        targetSurfaceId,
+        blockers: [
+          {
+            reason: "presentation-learner-wait",
+            ownerId: `presentation-wait:${activeSurfaceId}`,
+            surfaceId: activeSurfaceId,
+            waitId: "invalid",
+          },
+        ],
+      },
+      message: /Invalid Surface exit blocker/,
+    },
+    {
+      name: "empty blockers",
+      refusal: { reason: "surface-exit-blocked", activeSurfaceId, targetSurfaceId, blockers: [] },
+      message: /no blockers/i,
+    },
+    {
+      name: "unknown refusal reason",
+      refusal: { reason: "unexpected-reason" },
+      message: /Unexpected Presentation Surface navigation refusal/i,
+    },
+  ])("rejects a malformed Surface navigation refusal with $name", async ({ refusal, message }) => {
+    const requestSurfaceChange = vi.fn(malformedSurfaceChangePort(refusal));
+    const executor = createPresentationCueExecutor({
+      semanticTargets: { activate: vi.fn() },
+      controlBindings: { get: vi.fn() },
+      origin: "configured-presentation",
+      requestSurfaceChange,
+    });
+
+    await expect(
+      executor.execute({
+        command: { kind: "navigate-surface", surfaceId: targetSurfaceId },
+        signal: new AbortController().signal,
+      }),
+    ).rejects.toThrow(message);
+    expect(requestSurfaceChange).toHaveBeenCalledExactlyOnceWith(targetSurfaceId);
+  });
+
+  it("rejects navigate-surface during feature reconstruction without requesting a Surface change", async () => {
+    const requestSurfaceChange = vi.fn(() => Result.ok());
+    const activate = vi.fn();
+    const get = vi.fn();
+    const executor = createPresentationCueExecutor({
+      semanticTargets: { activate },
+      controlBindings: { get },
+      origin: "configured-presentation",
+      requestSurfaceChange,
+    });
+
+    await expect(
+      reconstructMalformedCommand(
+        executor,
+        { kind: "navigate-surface", surfaceId: targetSurfaceId },
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow(/cannot execute command "navigate-surface"/i);
+    expect(requestSurfaceChange).not.toHaveBeenCalled();
+    expect(activate).not.toHaveBeenCalled();
+    expect(get).not.toHaveBeenCalled();
+  });
+});
+
+describe("projectInternalClockSurfaceTimeline", () => {
+  function neutralTimeline(
+    cues: CompiledSurfacePresentationTimeline["cues"],
+  ): CompiledSurfacePresentationTimeline {
+    const surfaceId = fixtureNodeId("surface-1");
+    return Object.freeze({
+      surfaceId,
+      durationMs: 1_000,
+      transition: null,
+      cues,
+      waits: Object.freeze([]),
+      layerTracks: Object.freeze([]),
+      layerTrackByOwnerId: new Map(),
+      visualProgram: Object.freeze({
+        surfaceId,
+        durationMs: 1_000,
+        targetById: new Map(),
+        segments: Object.freeze([]),
+      }),
+    });
+  }
+
+  it("projects compiled target-command and navigate-surface cues cleanly", () => {
+    const projected = projectInternalClockSurfaceTimeline(
+      neutralTimeline([
+        cue("target-1", 100, "reconstruct-state"),
+        navigateSurfaceCue("nav-1", 500, fixtureNodeId("surface-2")),
+      ]),
+    );
+
+    expect(projected.cues).toEqual([
+      cue("target-1", 100, "reconstruct-state"),
+      navigateSurfaceCue("nav-1", 500, fixtureNodeId("surface-2")),
+    ]);
+    expect(Object.isFrozen(projected)).toBe(true);
+    expect(Object.isFrozen(projected.cues)).toBe(true);
+    expect(Object.isFrozen(projected.cues[1])).toBe(true);
+    expect(Object.isFrozen(projected.cues[1]?.command)).toBe(true);
+  });
+
+  it("rejects navigate-surface cues that declare reconstruct-state seek behavior", () => {
+    expect(() =>
+      projectInternalClockSurfaceTimeline(
+        neutralTimeline([
+          {
+            id: fixtureDataId("nav-bad"),
+            atMs: 500,
+            command: { kind: "navigate-surface", surfaceId: fixtureNodeId("surface-2") },
+            seekBehavior: "reconstruct-state",
+          },
+        ]),
+      ),
+    ).toThrow(/cannot use seek behavior "reconstruct-state"/i);
+  });
+
+  it("rejects unsupported compiled cue command kinds", () => {
+    expect(() =>
+      projectMalformedCue(neutralTimeline([]), {
+        id: fixtureDataId("unknown-cue"),
+        atMs: 500,
+        seekBehavior: "consume",
+        command: { kind: "unsupported-command" },
+      }),
+    ).toThrow(/unsupported command "unsupported-command"/i);
   });
 });
 
@@ -829,8 +1437,8 @@ describe("createPresentationPlaybackSession", () => {
   it("passes an event requirement to the gate only after every due cue settles", async () => {
     const requirement: CompiledLearnerRequirement = Object.freeze({
       kind: "event",
-      ownerId: "owner-event-gate" as EmbeddedNodeId,
-      targetId: "target-event-gate" as EmbeddedNodeId,
+      ownerId: fixtureNodeId("owner-event-gate"),
+      targetId: fixtureNodeId("target-event-gate"),
       type: "selected",
     });
     const { deferredCueExecutor, deferredGatePort, manualClock, session } = createHarness(
@@ -934,7 +1542,7 @@ describe("createPresentationPlaybackSession", () => {
       position: { timeMs: 100, side: "after-actions" },
       advancement: "suspended",
     });
-    expect(deferredCueExecutor.pending.map(({ command }) => command.type)).toEqual([
+    expect(deferredCueExecutor.pending.map(({ command }) => commandLabel(command))).toEqual([
       "command-same-time-ready",
     ]);
     const sameTimeCue = deferredCueExecutor.pending[0];
@@ -1114,8 +1722,8 @@ describe("createPresentationPlaybackSession", () => {
   it("auto-advances inline after observing the exact state requirement", async () => {
     const requirement: CompiledLearnerRequirement = Object.freeze({
       kind: "state",
-      ownerId: "owner-state-gate" as EmbeddedNodeId,
-      targetId: "target-state-gate" as EmbeddedNodeId,
+      ownerId: fixtureNodeId("owner-state-gate"),
+      targetId: fixtureNodeId("target-state-gate"),
       key: "completed",
       equals: true,
     });
@@ -1142,7 +1750,7 @@ describe("createPresentationPlaybackSession", () => {
       advancement: "advancing",
       outstandingLearnerWait: { waitId: waitId("later-gate") },
     });
-    expect(deferredCueExecutor.pending.map(({ command }) => command.type)).toEqual([
+    expect(deferredCueExecutor.pending.map(({ command }) => commandLabel(command))).toEqual([
       "command-same-time-auto",
     ]);
     expect(manualClock.activeSubscriptions).toBe(1);
@@ -1208,8 +1816,8 @@ describe("createPresentationPlaybackSession", () => {
       const defect = new Error("Presentation gate threw.");
       const requirement: CompiledLearnerRequirement = Object.freeze({
         kind: "event",
-        ownerId: "owner-throwing-gate" as EmbeddedNodeId,
-        targetId: "target-throwing-gate" as EmbeddedNodeId,
+        ownerId: fixtureNodeId("owner-throwing-gate"),
+        targetId: fixtureNodeId("target-throwing-gate"),
         type: "activated",
       });
       const waitUntilSatisfied = vi.fn(
@@ -1219,7 +1827,7 @@ describe("createPresentationPlaybackSession", () => {
       );
       const session = createPresentationPlaybackSession({
         timeline: Object.freeze({
-          surfaceId: "surface-1",
+          surfaceId: fixtureNodeId("surface-1"),
           durationMs: 1_000,
           cues: Object.freeze([]),
           waits: Object.freeze([beforeLearnerWait("throwing-gate", 0, requirement)]),
@@ -1260,7 +1868,7 @@ describe("createPresentationPlaybackSession", () => {
       phase: "held",
       hold: { kind: "manual", waitId: waitId("zero") },
       runNumber: 1,
-      surfaceId: "surface-1",
+      surfaceId: fixtureNodeId("surface-1"),
       position: { timeMs: 0, side: "before-actions" },
       advancement: "suspended",
       durationMs: 1_000,
@@ -1296,7 +1904,7 @@ describe("createPresentationPlaybackSession", () => {
 
     session.play();
     expect(deferredCueExecutor.pending).toHaveLength(1);
-    await settleCue(deferredCueExecutor.pending[0]!);
+    await settleCue(requirePresent(deferredCueExecutor.pending[0]));
     expect(session.getSnapshot()).toMatchObject({
       phase: "held",
       runNumber: 1,
@@ -1316,7 +1924,7 @@ describe("createPresentationPlaybackSession", () => {
 
     session.play();
     expect(deferredCueExecutor.pending).toHaveLength(2);
-    await settleCue(deferredCueExecutor.pending[1]!);
+    await settleCue(requirePresent(deferredCueExecutor.pending[1]));
     expect(session.getSnapshot()).toMatchObject({
       phase: "held",
       runNumber: 2,
@@ -1348,11 +1956,11 @@ describe("createPresentationPlaybackSession", () => {
     expect(deferredCueExecutor.pending).toHaveLength(0);
 
     expectAdvanceOk(session.advance());
-    expect(deferredCueExecutor.pending.map(({ command }) => command.type)).toEqual([
+    expect(deferredCueExecutor.pending.map(({ command }) => commandLabel(command))).toEqual([
       "command-state-zero",
     ]);
-    await settleCue(deferredCueExecutor.pending[0]!);
-    expect(deferredCueExecutor.pending.map(({ command }) => command.type)).toEqual([
+    await settleCue(requirePresent(deferredCueExecutor.pending[0]));
+    expect(deferredCueExecutor.pending.map(({ command }) => commandLabel(command))).toEqual([
       "command-state-zero",
       "command-consume-zero",
     ]);
@@ -1394,11 +2002,11 @@ describe("createPresentationPlaybackSession", () => {
       position: { timeMs: 100, side: "before-actions" },
       advancement: "suspended",
     });
-    expect(deferredCueExecutor.pending.map(({ command }) => command.type)).toEqual([
+    expect(deferredCueExecutor.pending.map(({ command }) => commandLabel(command))).toEqual([
       "command-earlier",
     ]);
 
-    await settleCue(deferredCueExecutor.pending[0]!);
+    await settleCue(requirePresent(deferredCueExecutor.pending[0]));
     expect(session.getSnapshot()).toMatchObject({
       phase: "held",
       position: { timeMs: 100, side: "before-actions" },
@@ -1411,7 +2019,7 @@ describe("createPresentationPlaybackSession", () => {
       position: { timeMs: 100, side: "after-actions" },
       advancement: "advancing",
     });
-    expect(deferredCueExecutor.pending.map(({ command }) => command.type)).toEqual([
+    expect(deferredCueExecutor.pending.map(({ command }) => commandLabel(command))).toEqual([
       "command-earlier",
       "command-same-time",
     ]);
@@ -1469,7 +2077,7 @@ describe("createPresentationPlaybackSession", () => {
 
     manualClock.emitAt(1_500);
     expect(session.getSnapshot()).toMatchObject({ phase: "playing", position: { timeMs: 200 } });
-    expect(deferredCueExecutor.pending.map(({ command }) => command.type)).toEqual([
+    expect(deferredCueExecutor.pending.map(({ command }) => commandLabel(command))).toEqual([
       "command-between-waits",
     ]);
 
@@ -1556,7 +2164,7 @@ describe("createPresentationPlaybackSession", () => {
       advancement: "suspended",
     });
     expect(manualClock.activeSubscriptions).toBe(0);
-    expect(deferredCueExecutor.pending.map(({ command }) => command.type)).toEqual([
+    expect(deferredCueExecutor.pending.map(({ command }) => commandLabel(command))).toEqual([
       "command-earlier",
     ]);
 
@@ -1583,12 +2191,16 @@ describe("createPresentationPlaybackSession", () => {
       position: { timeMs: 100, side: "after-actions" },
       advancement: "suspended",
     });
-    expect(deferredCueExecutor.pending.map(({ command }) => command.type)).toEqual([
+    expect(deferredCueExecutor.pending.map(({ command }) => commandLabel(command))).toEqual([
       "command-earlier",
       "command-same-first",
       "command-same-second",
     ]);
-    expect(reports.map(({ cueId }) => cueId)).toEqual(["earlier", "same-first", "same-second"]);
+    expect(reports.map(({ cueId }) => cueId)).toEqual([
+      fixtureDataId("earlier"),
+      fixtureDataId("same-first"),
+      fixtureDataId("same-second"),
+    ]);
   });
 
   it.each([
@@ -1616,20 +2228,20 @@ describe("createPresentationPlaybackSession", () => {
     const { deferredCueExecutor, manualClock, session } = createHarness(1_000, cues);
 
     session.play();
-    expect(deferredCueExecutor.pending.map(({ command }) => command.type)).toEqual([
+    expect(deferredCueExecutor.pending.map(({ command }) => commandLabel(command))).toEqual([
       "command-zero",
     ]);
 
     manualClock.emitAt(1_200);
     expect(session.getSnapshot().position.timeMs).toBe(200);
-    expect(deferredCueExecutor.pending.map(({ command }) => command.type)).toEqual([
+    expect(deferredCueExecutor.pending.map(({ command }) => commandLabel(command))).toEqual([
       "command-zero",
     ]);
 
     const zero = deferredCueExecutor.pending[0];
     if (!zero) throw new Error("Expected the time-zero cue execution.");
     await settleCue(zero);
-    expect(deferredCueExecutor.pending.map(({ command }) => command.type)).toEqual([
+    expect(deferredCueExecutor.pending.map(({ command }) => commandLabel(command))).toEqual([
       "command-zero",
       "command-first",
     ]);
@@ -1644,7 +2256,7 @@ describe("createPresentationPlaybackSession", () => {
     if (!later) throw new Error("Expected the later cue execution.");
     await settleCue(later);
 
-    expect(deferredCueExecutor.pending.map(({ command }) => command.type)).toEqual([
+    expect(deferredCueExecutor.pending.map(({ command }) => commandLabel(command))).toEqual([
       "command-zero",
       "command-first",
       "command-second",
@@ -1668,7 +2280,7 @@ describe("createPresentationPlaybackSession", () => {
       kind: "target-not-reached",
       result: {
         kind: "missing-target",
-        requestedId: "target-missing" as EmbeddedNodeId,
+        requestedId: fixtureNodeId("target-missing"),
       },
     });
 
@@ -1688,18 +2300,18 @@ describe("createPresentationPlaybackSession", () => {
     expect(reports).toEqual([
       {
         runNumber: 1,
-        surfaceId: "surface-1",
-        cueId: "missing",
+        surfaceId: fixtureNodeId("surface-1"),
+        cueId: fixtureDataId("missing"),
         scheduledAtMs: 100,
         outcome: {
           kind: "target-not-reached",
-          result: { kind: "missing-target", requestedId: "target-missing" },
+          result: { kind: "missing-target", requestedId: fixtureNodeId("target-missing") },
         },
       },
       {
         runNumber: 1,
-        surfaceId: "surface-1",
-        cueId: "refused",
+        surfaceId: fixtureNodeId("surface-1"),
+        cueId: fixtureDataId("refused"),
         scheduledAtMs: 100,
         outcome: {
           kind: "control-command-error",
@@ -1708,8 +2320,8 @@ describe("createPresentationPlaybackSession", () => {
       },
       {
         runNumber: 1,
-        surfaceId: "surface-1",
-        cueId: "success",
+        surfaceId: fixtureNodeId("surface-1"),
+        cueId: fixtureDataId("success"),
         scheduledAtMs: 100,
         outcome: { kind: "succeeded" },
       },
@@ -1776,8 +2388,8 @@ describe("createPresentationPlaybackSession", () => {
     expect(reports).toEqual([
       {
         runNumber: 1,
-        surfaceId: "surface-1",
-        cueId: "at-end",
+        surfaceId: fixtureNodeId("surface-1"),
+        cueId: fixtureDataId("at-end"),
         scheduledAtMs: 100,
         outcome: { kind: "session-interrupted", reason: "seek" },
       },
@@ -1807,13 +2419,13 @@ describe("createPresentationPlaybackSession", () => {
 
     session.play();
     manualClock.emitAt(1_100);
-    expect(deferredCueExecutor.pending.map(({ command }) => command.type)).toEqual([
+    expect(deferredCueExecutor.pending.map(({ command }) => commandLabel(command))).toEqual([
       "command-early",
     ]);
-    await settleCue(deferredCueExecutor.pending[0]!);
+    await settleCue(requirePresent(deferredCueExecutor.pending[0]));
 
     manualClock.emitAt(1_250);
-    expect(deferredCueExecutor.pending.map(({ command }) => command.type)).toEqual([
+    expect(deferredCueExecutor.pending.map(({ command }) => commandLabel(command))).toEqual([
       "command-early",
     ]);
   });
@@ -1839,22 +2451,22 @@ describe("createPresentationPlaybackSession", () => {
     expect(deferredCueExecutor.pending).toHaveLength(0);
 
     expectAdvanceOk(session.advance());
-    expect(deferredCueExecutor.pending.map(({ command }) => command.type)).toEqual([
+    expect(deferredCueExecutor.pending.map(({ command }) => commandLabel(command))).toEqual([
       "command-state",
     ]);
-    await settleCue(deferredCueExecutor.pending[0]!);
-    expect(deferredCueExecutor.pending.map(({ command }) => command.type)).toEqual([
+    await settleCue(requirePresent(deferredCueExecutor.pending[0]));
+    expect(deferredCueExecutor.pending.map(({ command }) => commandLabel(command))).toEqual([
       "command-state",
       "command-one-shot",
     ]);
-    await settleCue(deferredCueExecutor.pending[1]!);
+    await settleCue(requirePresent(deferredCueExecutor.pending[1]));
     session.pause();
 
     session.seek(boundary.value);
     session.play();
     await Promise.resolve();
     expectAdvanceOk(session.advance());
-    expect(deferredCueExecutor.pending.map(({ command }) => command.type)).toEqual([
+    expect(deferredCueExecutor.pending.map(({ command }) => commandLabel(command))).toEqual([
       "command-state",
       "command-one-shot",
       "command-state",
@@ -1887,14 +2499,14 @@ describe("createPresentationPlaybackSession", () => {
   it("bypasses Wait playback on forward Seek without satisfying learner requirements", async () => {
     const skippedRequirement: CompiledLearnerRequirement = Object.freeze({
       kind: "event",
-      ownerId: "owner-skipped" as EmbeddedNodeId,
-      targetId: "target-skipped" as EmbeddedNodeId,
+      ownerId: fixtureNodeId("owner-skipped"),
+      targetId: fixtureNodeId("target-skipped"),
       type: "skipped-event",
     });
     const reachedRequirement: CompiledLearnerRequirement = Object.freeze({
       kind: "event",
-      ownerId: "owner-reached" as EmbeddedNodeId,
-      targetId: "target-reached" as EmbeddedNodeId,
+      ownerId: fixtureNodeId("owner-reached"),
+      targetId: fixtureNodeId("target-reached"),
       type: "reached-event",
     });
     const { deferredCueExecutor, deferredGatePort, manualClock, session } = createHarness(
@@ -1942,8 +2554,8 @@ describe("createPresentationPlaybackSession", () => {
       requirementKind: "event",
       requirement: Object.freeze({
         kind: "event",
-        ownerId: "owner-rearmed-event" as EmbeddedNodeId,
-        targetId: "target-rearmed-event" as EmbeddedNodeId,
+        ownerId: fixtureNodeId("owner-rearmed-event"),
+        targetId: fixtureNodeId("target-rearmed-event"),
         type: "completed",
       }) satisfies CompiledLearnerRequirement,
     },
@@ -1951,8 +2563,8 @@ describe("createPresentationPlaybackSession", () => {
       requirementKind: "state",
       requirement: Object.freeze({
         kind: "state",
-        ownerId: "owner-rearmed-state" as EmbeddedNodeId,
-        targetId: "target-rearmed-state" as EmbeddedNodeId,
+        ownerId: fixtureNodeId("owner-rearmed-state"),
+        targetId: fixtureNodeId("target-rearmed-state"),
         key: "complete",
         equals: true,
       }) satisfies CompiledLearnerRequirement,
@@ -2097,7 +2709,7 @@ describe("createPresentationPlaybackSession", () => {
       const gate = createDeferredGatePort();
       const session = createPresentationPlaybackSession({
         timeline: Object.freeze({
-          surfaceId: "surface-1",
+          surfaceId: fixtureNodeId("surface-1"),
           durationMs: 1_000,
           cues: Object.freeze([cue("throwing", 0)]),
           waits: Object.freeze([afterManualWait("blocked", 0)]),
@@ -2144,20 +2756,24 @@ describe("createPresentationPlaybackSession", () => {
       runNumber: 2,
     });
     expect(reports.map(({ cueId, outcome }) => [cueId, outcome])).toEqual([
-      ["first", { kind: "session-interrupted", reason: "restart" }],
-      ["second", { kind: "session-interrupted", reason: "restart" }],
+      [fixtureDataId("first"), { kind: "session-interrupted", reason: "restart" }],
+      [fixtureDataId("second"), { kind: "session-interrupted", reason: "restart" }],
     ]);
 
     session.play();
     manualClock.emitAt(1_500);
-    expect(deferredCueExecutor.pending[1]?.command.type).toBe("command-first");
+    expect(
+      deferredCueExecutor.pending[1] ? commandLabel(deferredCueExecutor.pending[1].command) : null,
+    ).toBe("command-first");
     const newFirst = deferredCueExecutor.pending[1];
     if (!newFirst) throw new Error("Expected first cue in the restarted run.");
     await settleCue(oldFirst);
     expect(reports).toHaveLength(2);
     expect(deferredCueExecutor.pending).toHaveLength(2);
     await settleCue(newFirst);
-    expect(deferredCueExecutor.pending[2]?.command.type).toBe("command-second");
+    expect(
+      deferredCueExecutor.pending[2] ? commandLabel(deferredCueExecutor.pending[2].command) : null,
+    ).toBe("command-second");
     const newSecond = deferredCueExecutor.pending[2];
     if (!newSecond) throw new Error("Expected second cue in the restarted run.");
     await settleCue(newSecond);
@@ -2168,8 +2784,8 @@ describe("createPresentationPlaybackSession", () => {
         outcome,
       })),
     ).toEqual([
-      { runNumber: 2, cueId: "first", outcome: { kind: "succeeded" } },
-      { runNumber: 2, cueId: "second", outcome: { kind: "succeeded" } },
+      { runNumber: 2, cueId: fixtureDataId("first"), outcome: { kind: "succeeded" } },
+      { runNumber: 2, cueId: fixtureDataId("second"), outcome: { kind: "succeeded" } },
     ]);
   });
 
@@ -2255,8 +2871,8 @@ describe("createPresentationPlaybackSession", () => {
       interrupt(session);
       expect(active.signal.aborted).toBe(true);
       expect(reports.map(({ cueId, outcome }) => [cueId, outcome])).toEqual([
-        ["first", { kind: "session-interrupted", reason }],
-        ["second", { kind: "session-interrupted", reason }],
+        [fixtureDataId("first"), { kind: "session-interrupted", reason }],
+        [fixtureDataId("second"), { kind: "session-interrupted", reason }],
       ]);
 
       await settleCue(active);
@@ -2323,8 +2939,8 @@ describe("createPresentationPlaybackSession", () => {
       expect(reports).toEqual([
         {
           runNumber: 1,
-          surfaceId: "surface-1",
-          cueId: "before",
+          surfaceId: fixtureNodeId("surface-1"),
+          cueId: fixtureDataId("before"),
           scheduledAtMs: 50,
           outcome: { kind: "session-interrupted", reason },
         },
@@ -2371,8 +2987,8 @@ describe("createPresentationPlaybackSession", () => {
     expect(reports).toEqual([
       {
         runNumber: 1,
-        surfaceId: "surface-1",
-        cueId: "old-passage",
+        surfaceId: fixtureNodeId("surface-1"),
+        cueId: fixtureDataId("old-passage"),
         scheduledAtMs: 50,
         outcome: { kind: "session-interrupted", reason: "seek" },
       },
@@ -2410,8 +3026,8 @@ describe("createPresentationPlaybackSession", () => {
     expect(reports).toEqual([
       {
         runNumber: 1,
-        surfaceId: "surface-1",
-        cueId: "before",
+        surfaceId: fixtureNodeId("surface-1"),
+        cueId: fixtureDataId("before"),
         scheduledAtMs: 50,
         outcome: { kind: "session-interrupted", reason: "pause" },
       },
@@ -2460,7 +3076,10 @@ describe("createPresentationPlaybackSession", () => {
     await settleCue(second);
 
     expect(session.getSnapshot()).toMatchObject({ phase: "paused", position: { timeMs: 250 } });
-    expect(reports.map(({ cueId }) => cueId)).toEqual(["first", "second"]);
+    expect(reports.map(({ cueId }) => cueId)).toEqual([
+      fixtureDataId("first"),
+      fixtureDataId("second"),
+    ]);
   });
 
   it("Dispose aborts cue work and closes both streams without a disposal report", async () => {
@@ -2547,7 +3166,7 @@ describe("createPresentationPlaybackSession", () => {
     expect(snapshot).toEqual({
       phase: "awaiting-start",
       runNumber: 1,
-      surfaceId: "surface-1",
+      surfaceId: fixtureNodeId("surface-1"),
       position: { timeMs: 0, side: "before-actions" },
       advancement: "suspended",
       durationMs: 1_000,
@@ -2769,11 +3388,11 @@ describe("createPresentationPlaybackSession", () => {
 
   it("rejects a narration clock owned by another Surface as an invariant defect", () => {
     const { session } = createHarness();
-    const narration = createNarrationClock(0, "surface-2" as EmbeddedNodeId);
+    const narration = createNarrationClock(0, fixtureNodeId("surface-2"));
 
     expect(() => session.useNarrationClock(narration.source)).toThrowError(/different Surface/i);
     expect(session.getSnapshot()).toMatchObject({
-      surfaceId: "surface-1",
+      surfaceId: fixtureNodeId("surface-1"),
       position: { timeMs: 0 },
     });
   });
@@ -2945,7 +3564,7 @@ describe("createPresentationPlaybackSession", () => {
     expect(session.getSnapshot()).toEqual({
       phase: "awaiting-start",
       runNumber: 2,
-      surfaceId: "surface-1",
+      surfaceId: fixtureNodeId("surface-1"),
       position: { timeMs: 0, side: "before-actions" },
       advancement: "suspended",
       durationMs: 1_000,
@@ -2969,7 +3588,7 @@ describe("createPresentationPlaybackSession", () => {
       expect(session.getSnapshot()).toEqual({
         phase: "awaiting-start",
         runNumber: 2,
-        surfaceId: "surface-1",
+        surfaceId: fixtureNodeId("surface-1"),
         position: { timeMs: 0, side: "before-actions" },
         advancement: "suspended",
         durationMs: 1_000,
@@ -3004,6 +3623,396 @@ describe("createPresentationPlaybackSession", () => {
       expectDisposedSessionDefects(session);
     },
   );
+
+  it("commits cross-surface navigation cues, stops playback on the single clock, and interrupts queued cues", async () => {
+    const destinationSurfaceId = fixtureNodeId("surface-2");
+    const secondDestinationSurfaceId = fixtureNodeId("surface-3");
+    const requestSurfaceChange = vi.fn(() => Result.ok());
+    const targetExecute = vi.fn(async () => Result.ok());
+    const cueExecutor = createPresentationCueExecutor({
+      semanticTargets: {
+        activate: vi.fn(async (requestedId) => ({ kind: "reached" as const, requestedId })),
+      },
+      controlBindings: {
+        get: vi.fn((ownerId) => ({ ownerId, commandExecutor: { execute: targetExecute } })),
+      },
+      origin: "configured-presentation",
+      requestSurfaceChange,
+    });
+    const manualClock = createManualClock();
+    const session = createPresentationPlaybackSession({
+      timeline: Object.freeze({
+        surfaceId: fixtureNodeId("surface-1"),
+        durationMs: 1_000,
+        cues: Object.freeze([
+          navigateSurfaceCue("nav-first", 500, destinationSurfaceId),
+          cue("after-nav", 500),
+          navigateSurfaceCue("nav-second", 500, secondDestinationSurfaceId),
+        ]),
+        waits: Object.freeze([]),
+      }),
+      monotonicClock: manualClock.clock,
+      cueExecutor,
+      gatePort: createDeferredGatePort().gatePort,
+      autoAdvance: false,
+    });
+    const reports: PresentationCueReport[] = [];
+    session.subscribeCueReports((report) => reports.push(report));
+
+    session.play();
+    manualClock.emitAt(1_500);
+    await flushMicrotasks();
+
+    expect(requestSurfaceChange).toHaveBeenCalledOnce();
+    expect(requestSurfaceChange).toHaveBeenCalledWith(destinationSurfaceId);
+    expect(targetExecute).not.toHaveBeenCalled();
+    expect(session.getSnapshot().phase).toBe("stopped");
+    expect(manualClock.activeSubscriptions).toBe(0);
+    expect(reports.map(({ cueId, outcome }) => [cueId, outcome])).toEqual([
+      [fixtureDataId("nav-first"), { kind: "succeeded" }],
+      [fixtureDataId("after-nav"), { kind: "session-interrupted", reason: "stop" }],
+      [fixtureDataId("nav-second"), { kind: "session-interrupted", reason: "stop" }],
+    ]);
+  });
+
+  it("transitions to stopped instead of completed when cross-surface navigation commits at duration", async () => {
+    const destinationSurfaceId = fixtureNodeId("surface-3");
+    const requestSurfaceChange = vi.fn(() => Result.ok());
+    const cueExecutor = createPresentationCueExecutor({
+      semanticTargets: { activate: vi.fn() },
+      controlBindings: { get: vi.fn() },
+      origin: "configured-presentation",
+      requestSurfaceChange,
+    });
+    const manualClock = createManualClock();
+    const session = createPresentationPlaybackSession({
+      timeline: Object.freeze({
+        surfaceId: fixtureNodeId("surface-1"),
+        durationMs: 1_000,
+        cues: Object.freeze([navigateSurfaceCue("nav-end", 1_000, destinationSurfaceId)]),
+        waits: Object.freeze([]),
+      }),
+      monotonicClock: manualClock.clock,
+      cueExecutor,
+      gatePort: createDeferredGatePort().gatePort,
+      autoAdvance: true,
+    });
+    const phases: PresentationPlaybackPhase[] = [];
+    session.subscribe(() => phases.push(session.getSnapshot().phase));
+
+    session.play();
+    manualClock.emitAt(2_000);
+    await flushMicrotasks();
+
+    expect(requestSurfaceChange).toHaveBeenCalledOnce();
+    expect(requestSurfaceChange).toHaveBeenCalledWith(destinationSurfaceId);
+    expect(session.getSnapshot().phase).toBe("stopped");
+    expect(phases).not.toContain("completed");
+  });
+
+  it("tolerates synchronous disposal inside requestSurfaceChange without emitting late cue reports", async () => {
+    const destinationSurfaceId = fixtureNodeId("surface-2");
+    let session!: PresentationPlaybackSessionWithReplaceableClock;
+    const targetExecute = vi.fn(async () => Result.ok());
+    const requestSurfaceChange = vi.fn(() => {
+      session.dispose();
+      return Result.ok();
+    });
+    const cueExecutor = createPresentationCueExecutor({
+      semanticTargets: {
+        activate: vi.fn(async (requestedId) => ({ kind: "reached" as const, requestedId })),
+      },
+      controlBindings: {
+        get: vi.fn((ownerId) => ({ ownerId, commandExecutor: { execute: targetExecute } })),
+      },
+      origin: "configured-presentation",
+      requestSurfaceChange,
+    });
+    const manualClock = createManualClock();
+    session = createPresentationPlaybackSession({
+      timeline: Object.freeze({
+        surfaceId: fixtureNodeId("surface-1"),
+        durationMs: 1_000,
+        cues: Object.freeze([
+          navigateSurfaceCue("nav-sync-dispose", 500, destinationSurfaceId),
+          cue("never-runs", 500),
+        ]),
+        waits: Object.freeze([]),
+      }),
+      monotonicClock: manualClock.clock,
+      cueExecutor,
+      gatePort: createDeferredGatePort().gatePort,
+      autoAdvance: false,
+    });
+    const reports: PresentationCueReport[] = [];
+    session.subscribeCueReports((report) => reports.push(report));
+
+    session.play();
+    manualClock.emitAt(1_500);
+    await flushMicrotasks();
+
+    expect(requestSurfaceChange).toHaveBeenCalledOnce();
+    expect(targetExecute).not.toHaveBeenCalled();
+    expect(reports).toEqual([]);
+    expect(manualClock.activeSubscriptions).toBe(0);
+  });
+
+  it("continues playback on the single clock after a self-navigation cue or expected refusal", async () => {
+    const selfSurfaceId = fixtureNodeId("surface-1");
+    const blockedSurfaceId = fixtureNodeId("surface-2");
+    const refusal: PresentationSurfaceNavigationRefusal = {
+      reason: "surface-exit-blocked",
+      activeSurfaceId: selfSurfaceId,
+      targetSurfaceId: blockedSurfaceId,
+      blockers: [
+        {
+          reason: "quiz-not-complete",
+          ownerId: "quiz-1",
+          surfaceId: selfSurfaceId,
+          attemptStatus: "in_progress",
+        },
+      ],
+    };
+    const requestSurfaceChange = vi.fn((targetId: EmbeddedNodeId) =>
+      targetId === blockedSurfaceId ? Result.err(refusal) : Result.ok(),
+    );
+    const targetExecute = vi.fn(async () => Result.ok());
+    const cueExecutor = createPresentationCueExecutor({
+      semanticTargets: {
+        activate: vi.fn(async (requestedId) => ({ kind: "reached" as const, requestedId })),
+      },
+      controlBindings: {
+        get: vi.fn((ownerId) => ({ ownerId, commandExecutor: { execute: targetExecute } })),
+      },
+      origin: "configured-presentation",
+      requestSurfaceChange,
+    });
+    const manualClock = createManualClock();
+    const session = createPresentationPlaybackSession({
+      timeline: Object.freeze({
+        surfaceId: selfSurfaceId,
+        durationMs: 1_000,
+        cues: Object.freeze([
+          navigateSurfaceCue("nav-blocked", 200, blockedSurfaceId),
+          navigateSurfaceCue("nav-self", 400, selfSurfaceId),
+          cue("after-both", 600),
+        ]),
+        waits: Object.freeze([]),
+      }),
+      monotonicClock: manualClock.clock,
+      cueExecutor,
+      gatePort: createDeferredGatePort().gatePort,
+      autoAdvance: false,
+    });
+    const reports: PresentationCueReport[] = [];
+    session.subscribeCueReports((report) => reports.push(report));
+
+    session.play();
+    manualClock.emitAt(1_200);
+    await flushMicrotasks();
+    manualClock.emitAt(1_400);
+    await flushMicrotasks();
+    manualClock.emitAt(1_600);
+    await flushMicrotasks();
+    manualClock.emitAt(2_000);
+    await flushMicrotasks();
+
+    expect(session.getSnapshot().phase).toBe("completed");
+    expect(targetExecute).toHaveBeenCalledOnce();
+    expect(reports.map(({ cueId, outcome }) => [cueId, outcome])).toEqual([
+      [fixtureDataId("nav-blocked"), { kind: "surface-navigation-refused", error: refusal }],
+      [fixtureDataId("nav-self"), { kind: "succeeded" }],
+      [fixtureDataId("after-both"), { kind: "succeeded" }],
+    ]);
+  });
+
+  it("never replays a navigate-surface cue on forward or backward seek and only re-arms on restart", async () => {
+    const blockedSurfaceId = fixtureNodeId("surface-2");
+    const refusal: PresentationSurfaceNavigationRefusal = {
+      reason: "surface-exit-blocked",
+      activeSurfaceId: fixtureNodeId("surface-1"),
+      targetSurfaceId: blockedSurfaceId,
+      blockers: [
+        {
+          reason: "quiz-not-complete",
+          ownerId: "quiz-1",
+          surfaceId: fixtureNodeId("surface-1"),
+          attemptStatus: "not_started",
+        },
+      ],
+    };
+    const requestSurfaceChange = vi.fn(() => Result.err(refusal));
+    const cueExecutor = createPresentationCueExecutor({
+      semanticTargets: { activate: vi.fn() },
+      controlBindings: { get: vi.fn() },
+      origin: "configured-presentation",
+      requestSurfaceChange,
+    });
+    const manualClock = createManualClock();
+    const session = createPresentationPlaybackSession({
+      timeline: Object.freeze({
+        surfaceId: fixtureNodeId("surface-1"),
+        durationMs: 1_000,
+        cues: Object.freeze([navigateSurfaceCue("nav-once", 300, blockedSurfaceId)]),
+        waits: Object.freeze([]),
+      }),
+      monotonicClock: manualClock.clock,
+      cueExecutor,
+      gatePort: createDeferredGatePort().gatePort,
+      autoAdvance: false,
+    });
+
+    expectSeekOk(seek(session, 500));
+    expect(requestSurfaceChange).not.toHaveBeenCalled();
+
+    expectSeekOk(seek(session, 100));
+    session.play();
+    manualClock.emitAt(1_400);
+    await flushMicrotasks();
+    expect(requestSurfaceChange).not.toHaveBeenCalled();
+
+    session.restart();
+    session.play();
+    manualClock.emitAt(1_800);
+    await flushMicrotasks();
+    expect(requestSurfaceChange).toHaveBeenCalledTimes(1);
+
+    expectSeekOk(seek(session, 100));
+    manualClock.emitAt(2_300);
+    await flushMicrotasks();
+    expect(requestSurfaceChange).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    {
+      name: "seek",
+      interrupt: (session: PresentationPlaybackSession) => expectSeekOk(seek(session, 50)),
+      reason: "seek" as const,
+      waits: [] as readonly CompiledPresentationWait[],
+    },
+    {
+      name: "restart",
+      interrupt: (session: PresentationPlaybackSession) => session.restart(),
+      reason: "restart" as const,
+      waits: [] as readonly CompiledPresentationWait[],
+    },
+    {
+      name: "stop",
+      interrupt: (session: PresentationPlaybackSession) => session.stop(),
+      reason: "stop" as const,
+      waits: [] as readonly CompiledPresentationWait[],
+    },
+    {
+      name: "pause during wait settlement",
+      interrupt: (session: PresentationPlaybackSession) => session.pause(),
+      reason: "pause" as const,
+      waits: [afterManualWait("wait-at-200", 200)],
+    },
+  ])(
+    "cancels a queued navigate-surface cue on $name before navigation executes",
+    async ({ interrupt, reason, waits }) => {
+      const deferredCueExecutor = createDeferredCueExecutor();
+      const destinationSurfaceId = fixtureNodeId("surface-2");
+      const { manualClock, session } = createHarness(
+        1_000,
+        [cue("before-nav", 200), navigateSurfaceCue("queued-nav", 200, destinationSurfaceId)],
+        deferredCueExecutor,
+        waits,
+      );
+      const reports: PresentationCueReport[] = [];
+      session.subscribeCueReports((report) => reports.push(report));
+
+      session.play();
+      manualClock.emitAt(1_200);
+      expect(deferredCueExecutor.pending).toHaveLength(1);
+      expect(deferredCueExecutor.pending[0]?.command.kind).toBe("target-command");
+
+      interrupt(session);
+      expect(deferredCueExecutor.pending[0]?.signal.aborted).toBe(true);
+      await settleCue(requirePresent(deferredCueExecutor.pending[0]));
+
+      expect(deferredCueExecutor.pending).toHaveLength(1);
+      expect(reports.map(({ cueId, outcome }) => [cueId, outcome])).toEqual([
+        [fixtureDataId("before-nav"), { kind: "session-interrupted", reason }],
+        [fixtureDataId("queued-nav"), { kind: "session-interrupted", reason }],
+      ]);
+    },
+  );
+
+  it("aborts an in-flight navigate-surface cue on seek and ignores its late resolution", async () => {
+    const deferredCueExecutor = createDeferredCueExecutor();
+    const destinationSurfaceId = fixtureNodeId("surface-2");
+    const { manualClock, session } = createHarness(
+      1_000,
+      [navigateSurfaceCue("in-flight-nav", 200, destinationSurfaceId)],
+      deferredCueExecutor,
+    );
+    const reports: PresentationCueReport[] = [];
+    session.subscribeCueReports((report) => reports.push(report));
+
+    session.play();
+    manualClock.emitAt(1_200);
+    const activeNavigation = deferredCueExecutor.pending[0];
+    if (!activeNavigation) throw new Error("Expected active navigation cue.");
+    expect(activeNavigation.command).toEqual({
+      kind: "navigate-surface",
+      surfaceId: destinationSurfaceId,
+    });
+
+    expectSeekOk(seek(session, 50));
+    expect(activeNavigation.signal.aborted).toBe(true);
+    await settleCue(activeNavigation, { kind: "succeeded" });
+
+    expect(session.getSnapshot().phase).toBe("playing");
+    expect(reports.map(({ cueId, outcome }) => [cueId, outcome])).toEqual([
+      [fixtureDataId("in-flight-nav"), { kind: "session-interrupted", reason: "seek" }],
+    ]);
+  });
+
+  it("drives navigate-surface cues from the replaceable narration clock and unsubscribes it on commit", async () => {
+    const destinationSurfaceId = fixtureNodeId("surface-2");
+    const requestSurfaceChange = vi.fn(() => Result.ok());
+    const cueExecutor = createPresentationCueExecutor({
+      semanticTargets: { activate: vi.fn() },
+      controlBindings: { get: vi.fn() },
+      origin: "configured-presentation",
+      requestSurfaceChange,
+    });
+    const manualClock = createManualClock();
+    const narration = createNarrationClock(0);
+    const session = createPresentationPlaybackSession({
+      timeline: Object.freeze({
+        surfaceId: fixtureNodeId("surface-1"),
+        durationMs: 1_000,
+        cues: Object.freeze([navigateSurfaceCue("nav-narration", 400, destinationSurfaceId)]),
+        waits: Object.freeze([]),
+      }),
+      monotonicClock: manualClock.clock,
+      cueExecutor,
+      gatePort: createDeferredGatePort().gatePort,
+      autoAdvance: false,
+    });
+
+    session.useNarrationClock(narration.source);
+    session.play();
+    expect(manualClock.activeSubscriptions).toBe(1);
+    expect(narration.activeSubscriptions).toBe(0);
+
+    narration.setLiveTimeMs(350);
+    manualClock.emitAt(1_050);
+    await flushMicrotasks();
+    expect(requestSurfaceChange).not.toHaveBeenCalled();
+
+    narration.setLiveTimeMs(400);
+    manualClock.emitAt(1_100);
+    await flushMicrotasks();
+
+    expect(requestSurfaceChange).toHaveBeenCalledOnce();
+    expect(requestSurfaceChange).toHaveBeenCalledWith(destinationSurfaceId);
+    expect(session.getSnapshot().phase).toBe("stopped");
+    expect(manualClock.activeSubscriptions).toBe(0);
+    expect(narration.maximumActiveSubscriptions).toBe(0);
+  });
 });
 
 describe("createAnimationFramePresentationMonotonicClock", () => {
@@ -3050,3 +4059,26 @@ describe("createAnimationFramePresentationMonotonicClock", () => {
     }
   });
 });
+
+function requirePresent<T>(value: T | null | undefined): T {
+  if (value == null) throw new Error("Expected a fixture value.");
+  return value;
+}
+
+function fixtureId(label: string): string {
+  if (/^[0-9A-Za-z_-]{12}$/.test(label)) return label;
+  let id = fixtureIds.get(label);
+  if (id === undefined) {
+    id = `fixture${String(fixtureIds.size).padStart(5, "0")}`;
+    fixtureIds.set(label, id);
+  }
+  return id;
+}
+
+function fixtureNodeId(label: string): EmbeddedNodeId {
+  return EmbeddedNodeIdSchema.parse(fixtureId(label));
+}
+
+function fixtureDataId(label: string): EmbeddedDataId {
+  return EmbeddedDataIdSchema.parse(fixtureId(label));
+}

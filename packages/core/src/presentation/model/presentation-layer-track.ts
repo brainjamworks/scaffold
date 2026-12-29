@@ -54,7 +54,10 @@ export function compilePresentationLayerTracks(
     const source = sources[0]?.track;
     if (!source) {
       if (layerIds.length === 1) {
-        tracks.push(freezeTrack({ ownerId: owner.id, initialLayerId: layerIds[0]!, switches: [] }));
+        const [initialLayerId] = layerIds;
+        if (initialLayerId === undefined)
+          throw new Error(`Missing sole layer for owner "${owner.id}".`);
+        tracks.push(freezeTrack({ ownerId: owner.id, initialLayerId, switches: [] }));
       } else {
         diagnostics.push(
           Object.freeze({

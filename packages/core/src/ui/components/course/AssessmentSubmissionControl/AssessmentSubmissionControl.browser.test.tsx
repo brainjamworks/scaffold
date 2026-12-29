@@ -1,7 +1,9 @@
 import { Theme } from "@radix-ui/themes";
 import { createRoot, type Root } from "react-dom/client";
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
+import { userEvent } from "vite-plus/test/browser/context";
 import { afterEach, describe, expect, it } from "vite-plus/test";
+import { requirePresent } from "@/ui/testing/require-present";
 
 import "@/styles/globals.css";
 import "@/theme/course/designs/pocket-atlas/v1/theme.css";
@@ -21,6 +23,71 @@ afterEach(() => {
 });
 
 describe("assessment Course control geometry", () => {
+  it.each(["correct", "submitted"] as const)(
+    "hands dropped Submit focus to the %s result without adding a tab stop",
+    async (state) => {
+      const container = document.createElement("div");
+      host = container;
+      document.body.append(container);
+      root = createRoot(container);
+      let finish!: () => void;
+      const response = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      function Submission() {
+        const [phase, setPhase] = useState<"ready" | "pending" | "done">("ready");
+        if (phase === "done") return <AssessmentSubmissionControl state={state} />;
+        return (
+          <AssessmentSubmissionControl
+            state="submit"
+            disabled={phase === "pending"}
+            onAction={async () => {
+              setPhase("pending");
+              await response;
+              setPhase("done");
+            }}
+          />
+        );
+      }
+      root.render(<Submission />);
+      await waitForCondition(() => container.querySelector("button"));
+      const submit = requireElement<HTMLButtonElement>(container, "button");
+      submit.focus();
+      expect(document.activeElement).toBe(submit);
+      await userEvent.keyboard("{Enter}");
+      await waitForCondition(() => submit.disabled);
+      finish();
+      await waitForCondition(() => container.querySelector('[role="status"]'));
+      const result = requireElement<HTMLElement>(container, '[role="status"]');
+      expect(document.activeElement).toBe(result.parentElement);
+      expect(result.parentElement?.tabIndex).toBe(-1);
+      expect(result.hasAttribute("tabindex")).toBe(false);
+    },
+  );
+
+  it("leaves focus alone when a learner leaves a pending submission and the next control disappears", async () => {
+    const container = document.createElement("div");
+    host = container;
+    document.body.append(container);
+    root = createRoot(container);
+    root.render(
+      <AssessmentSubmissionControl state="submit" disabled={false} onAction={() => {}} />,
+    );
+    await waitForCondition(() => container.querySelector("button"));
+    const submit = requireElement<HTMLButtonElement>(container, "button");
+    submit.focus();
+    root.render(<AssessmentSubmissionControl state="submit" disabled onAction={() => {}} />);
+    await waitForCondition(() => submit.disabled);
+    const sibling = document.createElement("button");
+    container.after(sibling);
+    sibling.focus();
+    expect(document.activeElement).toBe(sibling);
+    sibling.remove();
+    root.render(<AssessmentSubmissionControl state="correct" />);
+    await waitForCondition(() => container.querySelector('[role="status"]'));
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it.each(["sc-course-theme-scaffold-flow-v1", "sc-course-theme-pocket-atlas-v1"] as const)(
     "keeps support controls separate and exactly 44px tall in %s",
     async (themeClass) => {
@@ -45,8 +112,8 @@ describe("assessment Course control geometry", () => {
         host.querySelectorAll<HTMLElement>(".sc-course-assessment-support-button"),
       );
       expect(supportControls).toHaveLength(2);
-      const support = supportControls[0]!;
-      const adjacentSupport = supportControls[1]!;
+      const support = requirePresent(supportControls[0]);
+      const adjacentSupport = requirePresent(supportControls[1]);
       const submission = requireElement<HTMLElement>(
         host,
         ".sc-course-assessment-submission-control__button",

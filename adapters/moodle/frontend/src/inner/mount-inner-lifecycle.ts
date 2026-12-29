@@ -1,3 +1,4 @@
+import { resolveUiLocale } from "@scaffold/core/ports";
 import {
   MOODLE_AJAX_METHODS,
   createMoodleAjaxRequest,
@@ -5,7 +6,7 @@ import {
   validateMoodleBridgeEvent,
   type MoodleBridgeResponse,
 } from "../bridge/protocol";
-import type { MoodleApplicationConfig } from "../types";
+import type { MoodleApplicationConfig, MoodleInnerInitConfig } from "../types";
 import { MoodleServiceError } from "../api";
 
 interface MoodleInnerLifecycle {
@@ -42,7 +43,7 @@ export function mountMoodleInner({
   };
 
   const ajaxBridge = {
-    call<T>(methodName: string, args: Record<string, unknown>): Promise<T> {
+    call(methodName: string, args: Record<string, unknown>): Promise<unknown> {
       if (destroyed) return Promise.reject(new Error("Moodle bridge is destroyed."));
       const allowedMethod = MOODLE_AJAX_METHODS.find((method) => method === methodName);
       if (!allowedMethod) {
@@ -56,11 +57,9 @@ export function mountMoodleInner({
         methodName: allowedMethod,
         args,
       });
-      return new Promise<T>((resolve, reject) => {
+      return new Promise<unknown>((resolve, reject) => {
         pending.set(requestId, {
-          resolve(value) {
-            resolve(value as T);
-          },
+          resolve,
           reject,
         });
         postToParent(message);
@@ -106,7 +105,7 @@ export function mountMoodleInner({
     );
   };
 
-  const handleInit = (config: MoodleApplicationConfig) => {
+  const handleInit = ({ uiLocaleCandidates, ...config }: MoodleInnerInitConfig) => {
     if (initialized) return;
     initialized = true;
     document.documentElement.dataset["scaffoldSurface"] = config.surface;
@@ -114,7 +113,13 @@ export function mountMoodleInner({
     root.replaceChildren();
 
     try {
-      unmount = mount(root, config) ?? null;
+      const candidates: readonly unknown[] = Array.isArray(uiLocaleCandidates)
+        ? uiLocaleCandidates
+        : [];
+      const uiLocale = resolveUiLocale(
+        ...candidates.filter((candidate): candidate is string => typeof candidate === "string"),
+      );
+      unmount = mount(root, { ...config, uiLocale }) ?? null;
     } catch (error) {
       failMount(error);
       return;

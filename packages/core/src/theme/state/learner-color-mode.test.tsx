@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -51,6 +53,19 @@ describe("useLearnerColorMode", () => {
     },
   );
 
+  it("uses the host override or a light fallback on the server", () => {
+    installMatchMedia(true);
+    const matchMedia = vi.spyOn(window, "matchMedia");
+
+    function ServerAppearance({ mode }: { mode?: ScaffoldColorMode }) {
+      return useLearnerColorMode(mode);
+    }
+
+    expect(renderToString(createElement(ServerAppearance))).toBe("light");
+    expect(renderToString(createElement(ServerAppearance, { mode: "dark" }))).toBe("dark");
+    expect(matchMedia).not.toHaveBeenCalled();
+  });
+
   it("updates when the browser preference changes", () => {
     const media = installMatchMedia(false);
     const { result } = renderHook(() => useLearnerColorMode());
@@ -91,14 +106,22 @@ describe("useLearnerColorMode", () => {
 
 function installMatchMedia(initialMatches: boolean) {
   let matches = initialMatches;
-  const listeners = new Set<(event: MediaQueryListEvent) => void>();
+  const listeners = new Set<
+    (event: Event & Pick<MediaQueryListEvent, "matches" | "media">) => void
+  >();
   const addEventListener = vi.fn(
-    (_type: "change", listener: (event: MediaQueryListEvent) => void) => {
+    (
+      _type: "change",
+      listener: (event: Event & Pick<MediaQueryListEvent, "matches" | "media">) => void,
+    ) => {
       listeners.add(listener);
     },
   );
   const removeEventListener = vi.fn(
-    (_type: "change", listener: (event: MediaQueryListEvent) => void) => {
+    (
+      _type: "change",
+      listener: (event: Event & Pick<MediaQueryListEvent, "matches" | "media">) => void,
+    ) => {
       listeners.delete(listener);
     },
   );
@@ -113,7 +136,7 @@ function installMatchMedia(initialMatches: boolean) {
     addListener: vi.fn(),
     removeListener: vi.fn(),
     dispatchEvent: vi.fn(),
-  } as unknown as MediaQueryList;
+  };
 
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
@@ -125,7 +148,7 @@ function installMatchMedia(initialMatches: boolean) {
     removeEventListener,
     setMatches(next: boolean) {
       matches = next;
-      const event = { matches, media: mediaQueryList.media } as MediaQueryListEvent;
+      const event = Object.assign(new Event("change"), { matches, media: mediaQueryList.media });
       for (const listener of listeners) listener(event);
     },
   };

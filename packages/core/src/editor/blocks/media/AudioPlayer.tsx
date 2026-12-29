@@ -4,12 +4,17 @@ import {
   SpeakerHighIcon as SpeakerHigh,
   SpeakerSlashIcon as SpeakerSlash,
 } from "@phosphor-icons/react";
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 
+import { useUiLocale } from "@/host/providers/UiLocaleProvider";
 import { CourseButton, CourseIconButton } from "@/ui/components/course/CourseActions/CourseActions";
 import { CourseMediaSlider } from "@/ui/components/course/CourseInputs/CourseInputs";
 
-import type { AudioRuntimeController } from "./audio-runtime-controller";
+import {
+  classifyPlayFailure,
+  type AudioCommandOutcome,
+  type AudioRuntimeController,
+} from "./audio-runtime-controller";
 
 import "./AudioPlayer.css";
 
@@ -17,24 +22,31 @@ import "./AudioPlayer.css";
 
 const PLAYBACK_RATES = [0.5, 1, 1.5, 2] as const;
 
-function formatTime(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
-  const total = Math.floor(seconds);
-  const m = Math.floor(total / 60);
-  const s = total % 60;
-  return `${m}:${s.toString().padStart(2, "0")}`;
+function createAudioFormats(locale: string) {
+  const number = new Intl.NumberFormat(locale, { useGrouping: false });
+  const padded = new Intl.NumberFormat(locale, { minimumIntegerDigits: 2 });
+  const percent = new Intl.NumberFormat(locale, { style: "percent" });
+
+  function time(seconds: number) {
+    const total = Number.isFinite(seconds) && seconds >= 0 ? Math.floor(seconds) : 0;
+    const minutes = Math.floor(total / 60);
+    const remainder = total % 60;
+    const secondsText = `${number.format(remainder)} ${remainder === 1 ? "second" : "seconds"}`;
+    return {
+      clock: `${number.format(minutes)}:${padded.format(remainder)}`,
+      spoken:
+        minutes === 0
+          ? secondsText
+          : `${number.format(minutes)} ${minutes === 1 ? "minute" : "minutes"} ${secondsText}`,
+    };
+  }
+
+  return { number, percent, time };
 }
 
-function spokenTime(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds < 0) return "0 seconds";
-  const total = Math.floor(seconds);
-  const m = Math.floor(total / 60);
-  const s = total % 60;
-  const parts: string[] = [];
-  if (m > 0) parts.push(`${m} ${m === 1 ? "minute" : "minutes"}`);
-  parts.push(`${s} ${s === 1 ? "second" : "seconds"}`);
-  return parts.join(" ");
-}
+export type AudioSourceFailure =
+  | { kind: "native-error"; cause: MediaError | Event }
+  | Extract<AudioCommandOutcome, { kind: "media-unavailable" }>;
 
 interface AudioPlayerProps {
   /** Audio source URL. */
@@ -49,6 +61,7 @@ interface AudioPlayerProps {
   controller?: AudioRuntimeController;
   /** Reports whether the runtime controller has a real mounted native authority. */
   onAuthorityMountedChange?: (mounted: boolean) => void;
+  onSourceFailure?: (failure: AudioSourceFailure, element: HTMLAudioElement) => void;
 }
 
 export function AudioPlayer({
@@ -56,11 +69,14 @@ export function AudioPlayer({
   onAuthorityMountedChange,
   onEnded,
   onStarted,
+  onSourceFailure,
   src,
   title,
 }: AudioPlayerProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
+  const playRevision = useRef(0);
+  const [permissionFailure, setPermissionFailure] = useState<DOMException | null>(null);
   const [playing, setPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
@@ -76,6 +92,7 @@ export function AudioPlayer({
     if (controller) onAuthorityMountedChange?.(true);
     const onPlay = () => {
       setPlaying(true);
+      setPermissionFailure(null);
       onStarted?.();
     };
     const onPause = () => setPlaying(false);
@@ -123,22 +140,46 @@ export function AudioPlayer({
     };
   }, [controller, onAuthorityMountedChange, onEnded, onStarted, src]);
 
+  useEffect(() => {
+    const audio = audioRef.current;
+    const cause = audio?.error;
+    if (audio && cause && cause.code !== cause.MEDIA_ERR_ABORTED) {
+      onSourceFailure?.({ kind: "native-error", cause }, audio);
+    }
+  }, [onSourceFailure, src]);
+
+  async function playFromControl(audio: HTMLAudioElement, revision: number) {
+    let outcome: AudioCommandOutcome;
+    if (controller) {
+      outcome = await controller.play("learner", new AbortController().signal);
+    } else {
+      try {
+        await audio.play();
+        return;
+      } catch (error) {
+        outcome = classifyPlayFailure(audio, error);
+      }
+    }
+
+    if (audioRef.current !== audio || playRevision.current !== revision) return;
+    if (outcome.kind === "playback-not-allowed") setPermissionFailure(outcome.cause);
+    if (outcome.kind === "media-unavailable") onSourceFailure?.(outcome, audio);
+  }
+
   const togglePlay = (event: MouseEvent) => {
     event.stopPropagation();
     const audio = audioRef.current;
     if (!audio) return;
+    playRevision.current += 1;
+    setPermissionFailure(null);
     if (audio.paused) {
-      if (controller) {
-        void controller.play("learner", new AbortController().signal);
-      } else {
-        void audio.play();
-      }
+      void playFromControl(audio, playRevision.current).catch((error: unknown) =>
+        globalThis.reportError(error),
+      );
+    } else if (controller) {
+      void controller.pause("learner", new AbortController().signal);
     } else {
-      if (controller) {
-        void controller.pause("learner", new AbortController().signal);
-      } else {
-        audio.pause();
-      }
+      audio.pause();
     }
   };
 
@@ -176,14 +217,31 @@ export function AudioPlayer({
     if (next > 0 && audio.muted) audio.muted = false;
   };
 
-  const seekValueText = `${spokenTime(currentTime)} of ${spokenTime(duration)}`;
-  const volumeValueText = `${Math.round(volume * 100)}%`;
+  const locale = useUiLocale();
+  const formats = useMemo(() => createAudioFormats(locale), [locale]);
+  const elapsed = formats.time(currentTime);
+  const length = formats.time(duration);
+  const speed = `${formats.number.format(rate)}x`;
+  const seekValueText = `${elapsed.spoken} of ${length.spoken}`;
   const effectiveVolume = muted ? 0 : volume;
+  const volumeValueText = formats.percent.format(effectiveVolume);
 
   return (
     <div className="sc-course-audio-player" onClick={(event) => event.stopPropagation()}>
       {/* Hidden native element for codec support + a11y fallback. */}
-      <audio ref={audioRef} src={src} preload="metadata" />
+      <audio
+        ref={audioRef}
+        src={src}
+        preload="metadata"
+        onError={(event) => {
+          const audio = event.currentTarget;
+          const cause = audio.error;
+          if (cause && cause.code === cause.MEDIA_ERR_ABORTED) return;
+          onSourceFailure?.({ kind: "native-error", cause: cause ?? event.nativeEvent }, audio);
+        }}
+      />
+
+      {permissionFailure && <p role="alert">Playback was blocked. Try Play again.</p>}
 
       {title ? <div className="sc-course-audio-player__title">{title}</div> : null}
 
@@ -217,21 +275,21 @@ export function AudioPlayer({
           className="sc-course-audio-player__progress"
         />
 
-        <span className="sc-course-audio-player__time">
-          {formatTime(currentTime)}
+        <span className="sc-course-audio-player__time" dir="ltr">
+          {elapsed.clock}
           <span aria-hidden> / </span>
-          {formatTime(duration)}
+          {length.clock}
         </span>
 
         <CourseButton
           type="button"
           onClick={cycleRate}
-          aria-label={`Playback speed, ${rate}x`}
+          aria-label={`Playback speed, ${speed}`}
           className="sc-course-audio-player__rate"
           size="compact"
           emphasis="quiet"
         >
-          {rate}x
+          {speed}
         </CourseButton>
 
         <div className="sc-course-audio-player__volume-group">

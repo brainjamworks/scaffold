@@ -14,6 +14,32 @@ export interface PresentSurfaceTransitionInput {
   readonly scheduleFrame?: SurfaceTransitionFrameScheduler;
 }
 
+interface PresentMountedSurfaceTransitionInput {
+  readonly transition: SlideshowSurfaceTransitionState;
+  readonly outgoingRoot: HTMLElement | null;
+  readonly incomingRoot: HTMLElement | null;
+  readonly onSettled: (painted: boolean) => void;
+}
+
+export function presentMountedSurfaceTransition({
+  transition,
+  outgoingRoot,
+  incomingRoot,
+  onSettled,
+}: PresentMountedSurfaceTransitionInput): SurfaceTransitionPresentation | null {
+  if (!outgoingRoot || !incomingRoot) {
+    // Without both real roots there is nothing to paint.
+    onSettled(false);
+    return null;
+  }
+  return presentSurfaceTransition({
+    transition,
+    outgoingRoot,
+    incomingRoot,
+    onSettled: () => onSettled(true),
+  });
+}
+
 export interface SurfaceTransitionPresentation {
   /** Jumps the pair to its settled destination, clears paint and reports settlement once. */
   settle(): void;
@@ -119,14 +145,14 @@ function animationFrameScheduler(root: HTMLElement): SurfaceTransitionFrameSched
   };
 }
 
-const CUBIC_BEZIER = /^cubicBezier\(\s*([\d.]+)\s*,\s*([-\d.]+)\s*,\s*([\d.]+)\s*,\s*([-\d.]+)\s*\)$/;
+const CUBIC_BEZIER =
+  /^cubicBezier\(\s*([\d.]+)\s*,\s*([-\d.]+)\s*,\s*([\d.]+)\s*,\s*([-\d.]+)\s*\)$/;
 
 function createEasing(easing: string): (progress: number) => number {
   if (easing === "linear") return (progress) => progress;
   const match = CUBIC_BEZIER.exec(easing);
   if (!match) throw new Error(`Unsupported Surface transition easing "${easing}".`);
-  const [x1, y1, x2, y2] = match.slice(1, 5).map(Number) as [number, number, number, number];
-  return cubicBezier(x1, y1, x2, y2);
+  return cubicBezier(Number(match[1]), Number(match[2]), Number(match[3]), Number(match[4]));
 }
 
 function cubicBezier(x1: number, y1: number, x2: number, y2: number): (t: number) => number {

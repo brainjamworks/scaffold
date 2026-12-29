@@ -1,11 +1,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { useStore } from "zustand";
 
-import type {
-  ShellLayoutActions,
-  ShellLayoutState,
-  ShellLayoutStore,
-} from "./shell-layout-store";
+import type { ShellLayoutActions, ShellLayoutState, ShellLayoutStore } from "./shell-layout-store";
 
 export const ShellLayoutContext = createContext<ShellLayoutStore | null>(null);
 

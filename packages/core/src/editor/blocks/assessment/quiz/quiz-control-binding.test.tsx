@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 
-import type { EmbeddedNodeId, QuizAttemptState } from "@scaffold/contracts";
+import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
+import { requirePresent } from "@/document/authoring/testing/require-present";
+import type { QuizAttemptState } from "@scaffold/contracts";
 import { Editor, Node } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { cleanup, render, waitFor } from "@testing-library/react";
@@ -25,9 +27,12 @@ import type {
 } from "@/runtime/assessment/types";
 
 import { quizControlDefinition } from "./quiz-control-definition";
-import { createQuizControlBinding, useQuizControlBinding } from "@/editor/assessment/quiz/quiz-control-binding";
+import {
+  createQuizControlBinding,
+  useQuizControlBinding,
+} from "@/editor/assessment/quiz/quiz-control-binding";
 
-const OWNER_ID = "quiz00000001" as EmbeddedNodeId;
+const OWNER_ID = EmbeddedNodeIdSchema.parse("quiz00000001");
 const CHILD_ID = "quest0000001";
 const GROUP_ID = scopeAssessmentGroupId("artifact-one", OWNER_ID);
 const editors: Editor[] = [];
@@ -95,7 +100,10 @@ describe("Quiz Control Binding", () => {
     expect(binding.stateReader?.read({ targetId: OWNER_ID, key: "outcome" })).toBe("failed");
 
     expect(() =>
-      binding.stateReader?.read({ targetId: "foreign00001" as EmbeddedNodeId, key: "status" }),
+      binding.stateReader?.read({
+        targetId: EmbeddedNodeIdSchema.parse("foreign00001"),
+        key: "status",
+      }),
     ).toThrow(`Quiz Control Binding target "foreign00001" is not owner "${OWNER_ID}".`);
     expect(() => binding.stateReader?.read({ targetId: OWNER_ID, key: "score" })).toThrow(
       'Unsupported Quiz Control state "score".',
@@ -198,7 +206,7 @@ describe("Quiz Control Binding", () => {
   it("mounts only a current registered non-empty runtime owner and unregisters on teardown", async () => {
     const store = createStore();
     const editor = createEditor();
-    const node = editor.state.doc.firstChild!;
+    const node = requirePresent(editor.state.doc.firstChild);
     const view = render(<Harness editor={editor} enabled={false} node={node} store={store} />);
 
     expect(getControlBindingRegistryForEditor(editor).get(OWNER_ID)).toBeUndefined();
@@ -207,9 +215,9 @@ describe("Quiz Control Binding", () => {
       expect(getControlBindingRegistryForEditor(editor).get(OWNER_ID)).toBeDefined(),
     );
 
-    const binding = getControlBindingRegistryForEditor(editor).get(OWNER_ID)!;
+    const binding = requirePresent(getControlBindingRegistryForEditor(editor).get(OWNER_ID));
     editor.commands.updateAttributes("quiz", { revision: 1 });
-    const revisedNode = editor.state.doc.firstChild!;
+    const revisedNode = requirePresent(editor.state.doc.firstChild);
     view.rerender(<Harness editor={editor} enabled node={revisedNode} store={store} />);
     expect(getControlBindingRegistryForEditor(editor).get(OWNER_ID)).toBe(binding);
     expect(binding.stateReader?.read({ targetId: OWNER_ID, key: "status" })).toBe("not-started");
@@ -230,16 +238,15 @@ describe("Quiz Control Binding", () => {
     expect(getControlBindingRegistryForEditor(editor).get(OWNER_ID)).toBeUndefined();
 
     const emptyEditor = createEditor(false);
-    const emptyNode = emptyEditor.state.doc.firstChild!;
+    const emptyNode = requirePresent(emptyEditor.state.doc.firstChild);
     render(<Harness editor={emptyEditor} enabled={false} node={emptyNode} store={createStore()} />);
     expect(getControlBindingRegistryForEditor(emptyEditor).get(OWNER_ID)).toBeUndefined();
 
-    const unsafeEditor = createEditor(true, "unsafe");
-    const unsafeNode = unsafeEditor.state.doc.firstChild!;
+    const onRegister = vi.fn();
+    const unsafeEditor = createEditor(true, "unsafe", onRegister);
+    const unsafeNode = requirePresent(unsafeEditor.state.doc.firstChild);
     render(<Harness editor={unsafeEditor} enabled node={unsafeNode} store={createStore()} />);
-    expect(getControlBindingRegistryForEditor(unsafeEditor).get("unsafe" as EmbeddedNodeId)).toBe(
-      undefined,
-    );
+    expect(onRegister).not.toHaveBeenCalled();
   });
 });
 
@@ -265,14 +272,25 @@ function Harness({
   return null;
 }
 
-function createEditor(withChild = true, ownerId: string = OWNER_ID): Editor {
+function createEditor(
+  withChild = true,
+  ownerId: string = OWNER_ID,
+  onRegister?: () => void,
+): Editor {
   const registry = createControlBindingRegistry({
     requireOwnerControlDefinition: () => quizControlDefinition,
     requireOwnedTargetCapabilities: (ownerId, targetId) => {
       if (ownerId !== OWNER_ID || targetId !== OWNER_ID) throw new Error("foreign target");
-      return quizControlDefinition.owner!;
+      return requirePresent(quizControlDefinition.owner);
     },
   });
+  const registryPort = {
+    ...registry,
+    register(binding: Parameters<typeof registry.register>[0]) {
+      onRegister?.();
+      return registry.register(binding);
+    },
+  };
   const QuestionNode = Node.create({
     name: "mcq",
     group: "assessment_question",
@@ -304,7 +322,7 @@ function createEditor(withChild = true, ownerId: string = OWNER_ID): Editor {
       StarterKit.configure({ undoRedo: false }),
       QuestionNode,
       QuizNode,
-      createControlBindingRegistryStorageExtension({ getRegistry: () => registry }),
+      createControlBindingRegistryStorageExtension({ getRegistry: () => registryPort }),
     ],
   });
   editors.push(editor);

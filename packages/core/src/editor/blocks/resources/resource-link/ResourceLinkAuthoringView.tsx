@@ -98,7 +98,7 @@ export function ResourceLinkKindPicker({
       value={value}
       onValueChange={(next) => onChange(ResourceLinkKindSchema.parse(next))}
     >
-      {(Object.keys(RESOURCE_LINK_KIND_LABELS) as ResourceLinkKind[]).map((kind) => {
+      {ResourceLinkKindSchema.options.map((kind) => {
         const Icon = RESOURCE_LINK_KIND_ICONS[kind];
         const selected = value === kind;
         return (

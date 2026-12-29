@@ -1,6 +1,6 @@
 import type { Editor as TiptapEditor, JSONContent } from "@tiptap/core";
 import { Result, type Result as ResultType } from "better-result";
-import { useRef, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 import type { CourseDocumentAuthoringFailure } from "@/document/authoring/CourseDocumentEditor";
 import { canonicalizeDocumentTitle } from "@/editor/shell/chrome/Header";
@@ -205,11 +205,14 @@ export function useAuthoringDocument({
   source,
   artifact,
 }: UseAuthoringDocumentInput): AuthoringDocumentBinding {
-  const ownerRef = useRef<AuthoringDocumentBindingOwner | null>(null);
-  if (!ownerRef.current || !Object.is(ownerRef.current.source, source)) {
-    ownerRef.current = new AuthoringDocumentBindingOwner({ source, artifact });
+  const [currentOwner, setOwner] = useState(
+    () => new AuthoringDocumentBindingOwner({ source, artifact }),
+  );
+  let owner = currentOwner;
+  if (!Object.is(currentOwner.source, source)) {
+    owner = new AuthoringDocumentBindingOwner({ source, artifact });
+    setOwner(owner);
   }
-  const owner = ownerRef.current;
   useSyncExternalStore(owner.subscribe, owner.getSnapshot, owner.getSnapshot);
   return owner;
 }
@@ -233,6 +236,10 @@ function cloneSnapshot(snapshot: AuthoringDocumentSnapshot): AuthoringDocumentSn
   return deepFreeze({ revision: snapshot.revision, artifact: structuredClone(snapshot.artifact) });
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
 function valuesEqual(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true;
   if (left === null || right === null || typeof left !== "object" || typeof right !== "object") {
@@ -242,8 +249,9 @@ function valuesEqual(left: unknown, right: unknown): boolean {
     if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
     return left.every((value, index) => valuesEqual(value, right[index]));
   }
-  const leftRecord = left as Record<string, unknown>;
-  const rightRecord = right as Record<string, unknown>;
+  if (!isRecord(left) || !isRecord(right)) return false;
+  const leftRecord = left;
+  const rightRecord = right;
   const leftKeys = Object.keys(leftRecord);
   const rightKeys = Object.keys(rightRecord);
   return (

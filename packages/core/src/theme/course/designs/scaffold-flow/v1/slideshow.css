@@ -1,7 +1,6 @@
-.sc-course.sc-course-theme-scaffold-flow-v1
-  :is(
-    .scaffold-authoring-surface-view,
-    .scaffold-runtime-surface-view
+:where(.sc-course.sc-course-theme-scaffold-flow-v1)
+  :where(
+    :is(.scaffold-authoring-surface-view, .scaffold-runtime-surface-view)
   )[data-course-mode="slideshow"]
   [data-surface][data-surface-variant] {
   background-color: var(--gray-1);

@@ -1,20 +1,33 @@
+import "@/styles/globals.css";
+
+import { ScaffoldDocumentContentSchema } from "@scaffold/contracts";
 import type { Editor as TiptapEditor, JSONContent } from "@tiptap/core";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vite-plus/test";
+import { render as renderBrowserReact } from "vitest-browser-react";
 
+import { prepareLearnerContent } from "@/authoring/publication/prepare-learner-content";
 import { createEmbeddedNodeId } from "@/document/model/identity/stable-ids";
+import { createScaffoldApplication } from "@/composition/application/create-scaffold-application";
+import {
+  createCourseDocumentAuthoringEnvironment,
+  getCourseDocumentAuthoringEnvironmentState,
+} from "@/composition/authoring/create-authoring-composition";
+import { createActivityDocumentContent } from "@/editor/shell/authoring/create-activity-document";
+import { PAGE_ACTIVITY_SURFACE_VARIANT } from "@/editor/surfaces/model/templates/page-activity";
 import { createScaffoldDocumentContent } from "@/format/artifact";
 import { createCoreScaffoldRuntimeComposition } from "@/composition/runtime/scaffold-runtime-composition";
+import { ScaffoldLearnerApp } from "@/runtime/app/ScaffoldLearnerApp";
 import { createAssessmentRuntimeTestRoot } from "@/runtime/assessment/test-utils";
+import { LearnerActivityRuntimeProvider } from "@/runtime/learner-activity/LearnerActivityRuntimeProvider";
+import { requirePresent } from "@/runtime/foundation/testing/require-present";
 import { checkRuntimeDocumentReadiness } from "@/runtime/renderer/CourseDocumentRuntimeRenderer";
 import { CourseThemeProvider } from "@/theme/course/CourseThemeProvider";
 import { createDefaultPersistedCourseTheme } from "@/theme/course/default-course-theme";
-import "@/styles/globals.css";
 
-import { PagePlayer } from "./PagePlayer";
+import { PagePlayer, type PagePlayerProps } from "./PagePlayer";
 
 const runtimeComposition = createCoreScaffoldRuntimeComposition();
-const coreProductAccess = { scaffoldPlusAuthorized: false } as const;
 
 let roots: Root[] = [];
 let hosts: HTMLElement[] = [];
@@ -27,15 +40,80 @@ afterEach(() => {
 });
 
 describe("PagePlayer presentation", () => {
+  it.each([
+    { appearance: "light", host: "#ffffff", poorControl: false },
+    { appearance: "dark", host: "#111113", poorControl: false },
+    { appearance: "dark", host: "#ffffff", poorControl: false },
+    { appearance: "light", host: "#ffffff", poorControl: true },
+  ] as const)(
+    "measures learner text contrast ($appearance on $host, custom Page background: $poorControl)",
+    async ({ appearance, host, poorControl }) => {
+      const content = pageDocumentWithRuntimeHint("Choose one letter.");
+      const surface = requirePresent(content.content?.[0]?.content?.[0]);
+      surface.content?.unshift(pageParagraph("Read the question below."));
+      if (poorControl) {
+        surface.attrs = {
+          ...surface.attrs,
+          settings: { ...surface.attrs?.settings, background: { color: "#222222" } },
+        };
+      }
+
+      const learner = await renderBrowserReact(
+        <div style={{ backgroundColor: host }}>
+          <ScaffoldLearnerApp
+            bootstrap={{
+              artifactId: "learner-page-contrast",
+              title: "Learner page contrast",
+              mode: "page",
+              publication: { status: "supported", learnerContent: content },
+            }}
+            composition={runtimeComposition}
+            hostColorMode={appearance}
+            services={{}}
+          />
+        </div>,
+      );
+      const body = learner.getByText("Read the question below.", { exact: true });
+      await expect.element(body).toBeVisible();
+      expect(body.element().closest(".sc-course")).toHaveClass(appearance);
+
+      const samples = [
+        ["Body text", body.element()],
+        [
+          "Assessment instructions",
+          learner.getByText("Choose one letter.", { exact: true }).element(),
+        ],
+        ["Choice label", learner.getByText("B", { exact: true }).element()],
+      ] as const;
+      const measurements = samples.map(([label, element]) => ({
+        label,
+        ...measureSolidTextContrast(element),
+      }));
+      for (const { label, ratio, background } of measurements) {
+        if (label === "Body text" && poorControl) {
+          expect(background).toEqual([34, 34, 34]);
+          expect(ratio, label).toBeLessThan(4.5);
+        } else if (label === "Body text" && appearance === "dark" && host === "#ffffff") {
+          // A transparent Page on the white host currently inherits light text in dark mode.
+          expect(background).toEqual([255, 255, 255]);
+          expect(ratio, label).toBeLessThan(4.5);
+        } else {
+          expect(ratio, label).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    },
+  );
+
   it("applies dark theme-derived colours while preserving an explicit surface colour", async () => {
     const content = pageDocumentWithParagraphs(["Dark learner page"]);
     const courseDocument = content.content?.[0];
     const surface = courseDocument?.content?.[0];
     if (!courseDocument || !surface) throw new Error("Page browser theme fixture is incomplete.");
+    const settings: unknown = surface.attrs?.settings;
     surface.attrs = {
       ...surface.attrs,
       settings: {
-        ...(surface.attrs?.settings as Record<string, unknown>),
+        ...(typeof settings === "object" && settings !== null ? settings : {}),
         background: { color: "#123456" },
       },
     };
@@ -90,7 +168,7 @@ describe("PagePlayer presentation", () => {
       insets.push(Number.parseFloat(getComputedStyle(runtimeContent).paddingTop));
     }
 
-    expect(insets[0]).toBeGreaterThan(insets[1]!);
+    expect(insets[0]).toBeGreaterThan(requirePresent(insets[1]));
   });
 
   it("grows with Page content while retaining the reader measure", async () => {
@@ -145,7 +223,7 @@ describe("PagePlayer presentation", () => {
       expect(host).not.toBeNull();
       expect(host?.contains(popover)).toBe(true);
       expect(host?.parentElement).toBe(player);
-      expect(getComputedStyle(host!).position).toBe("fixed");
+      expect(getComputedStyle(requirePresent(host)).position).toBe("fixed");
 
       popover.style.width = `${width + 480}px`;
       popover.style.height = `${before.height + 480}px`;
@@ -174,7 +252,108 @@ describe("PagePlayer presentation", () => {
       expect(closed.height).toBeCloseTo(before.height, 3);
     }
   });
+
+  it("renders validated page-activity compactly for single and two-block activities while existing page-default with identical blocks stays standard", async () => {
+    const singleBlockActivity = activityDocument(["flashcard"]);
+    const twoBlockActivity = activityDocument(["flashcard", "mcq"]);
+    const identicalPageDefault = structuredClone(twoBlockActivity);
+    const clonedSurface = identicalPageDefault.content?.[0]?.content?.[0];
+    if (!clonedSurface) throw new Error("Expected surface in cloned two-block activity.");
+    clonedSurface.attrs = { ...clonedSurface.attrs, variant: "page-default" };
+
+    const mountedSingle = await mountPage(singleBlockActivity, 1200);
+    const singlePlayer = uniqueElement<HTMLElement>(mountedSingle.host, ".sc-page-player");
+    expect(singlePlayer).toHaveAttribute("data-page-presentation", "compact");
+    expect(singlePlayer.querySelector(".sc-course-flashcard-block")).not.toBeNull();
+    expect(singlePlayer.querySelector('[data-testid="slideshow-controls"]')).toBeNull();
+
+    for (const width of [1200, 360]) {
+      const mountedActivity = await mountPage(twoBlockActivity, width);
+      const mountedPage = await mountPage(identicalPageDefault, width);
+
+      const activityPlayer = uniqueElement<HTMLElement>(mountedActivity.host, ".sc-page-player");
+      const pagePlayer = uniqueElement<HTMLElement>(mountedPage.host, ".sc-page-player");
+      const activitySurfaceHost = uniqueElement<HTMLElement>(activityPlayer, "[data-surface]");
+      const pageSurfaceHost = uniqueElement<HTMLElement>(pagePlayer, "[data-surface]");
+      const activitySurface = uniqueElement<HTMLElement>(
+        activitySurfaceHost,
+        ".sc-page-activity-surface-runtime-view",
+      );
+      const pageSurface = uniqueElement<HTMLElement>(
+        pageSurfaceHost,
+        ".sc-page-default-surface-runtime-view",
+      );
+      const activityContent = uniqueElement<HTMLElement>(activitySurface, "[data-surface-content]");
+      const pageContent = uniqueElement<HTMLElement>(pageSurface, "[data-surface-content]");
+
+      expect(activityPlayer).toHaveAttribute("data-page-presentation", "compact");
+      expect(pagePlayer).toHaveAttribute("data-page-presentation", "default");
+      expect(activitySurfaceHost).toHaveAttribute(
+        "data-surface-variant",
+        PAGE_ACTIVITY_SURFACE_VARIANT,
+      );
+      expect(pageSurfaceHost).toHaveAttribute("data-surface-variant", "page-default");
+
+      const activityInset = Number.parseFloat(getComputedStyle(activityContent).paddingTop);
+      const pageInset = Number.parseFloat(getComputedStyle(pageContent).paddingTop);
+      expect(activityInset).toBeGreaterThan(0);
+      expect(activityInset).toBeLessThan(pageInset);
+
+      expect(
+        getComputedStyle(activityPlayer)
+          .getPropertyValue("--sc-page-player-content-max-width")
+          .trim(),
+      ).toBe("44rem");
+      expect(
+        getComputedStyle(pagePlayer).getPropertyValue("--sc-page-player-content-max-width").trim(),
+      ).toBe("calc(72ch + 8rem)");
+
+      // No slide chrome and natural height growth for two-block Activity.
+      expect(activityPlayer.querySelector('[data-testid="slideshow-controls"]')).toBeNull();
+      expect(getComputedStyle(activityPlayer).minHeight).toBe("0px");
+      expect(
+        Math.abs(activityPlayer.scrollHeight - activityPlayer.getBoundingClientRect().height),
+      ).toBeLessThanOrEqual(1);
+      expect(activityPlayer.querySelector(".sc-course-flashcard-block")).not.toBeNull();
+      expect(activityPlayer.querySelector(".sc-course-assessment-shell")).not.toBeNull();
+    }
+  });
+
+  it("supports explicit host compact presentation override on PagePlayer without counting blocks", async () => {
+    const pageContent = pageDocumentWithParagraphs(["Host-requested compact page"]);
+    const mounted = await mountPage(pageContent, 1200, "light", "compact");
+    const player = uniqueElement<HTMLElement>(mounted.host, ".sc-page-player");
+
+    expect(player).toHaveAttribute("data-page-presentation", "compact");
+    expect(
+      getComputedStyle(player).getPropertyValue("--sc-page-player-content-max-width").trim(),
+    ).toBe("44rem");
+  });
 });
+
+function activityDocument(blockActionIds: readonly [string, ...string[]]): JSONContent {
+  const application = createScaffoldApplication();
+  const authoringEnvironment = createCourseDocumentAuthoringEnvironment({
+    composition: application.authoring,
+  });
+  const result = createActivityDocumentContent({
+    authoringEnvironment,
+    blockActionIds,
+    surfaceId: "pagebrowse01",
+  });
+  if (result.isErr()) {
+    throw new Error(`Expected Activity browser fixture, got ${result.error.reason}.`);
+  }
+  const envState = getCourseDocumentAuthoringEnvironmentState(authoringEnvironment);
+  const projected = prepareLearnerContent(ScaffoldDocumentContentSchema.parse(result.value), {
+    capabilities: envState.capabilities,
+    authoringSchema: envState.schema,
+  });
+  if (projected.isErr()) {
+    throw new Error(`Expected projected Activity browser fixture, got ${projected.error.reason}.`);
+  }
+  return projected.value.learnerContent;
+}
 
 function pageDocumentWithParagraphs(paragraphs: string[]): JSONContent {
   const content = createScaffoldDocumentContent({
@@ -190,7 +369,7 @@ function pageDocumentWithParagraphs(paragraphs: string[]): JSONContent {
   return content;
 }
 
-function pageDocumentWithRuntimeHint(): JSONContent {
+function pageDocumentWithRuntimeHint(instructions?: string): JSONContent {
   const content = pageDocumentWithParagraphs(["Hinted learner page"]);
   const surface = content.content?.[0]?.content?.[0];
 
@@ -217,7 +396,7 @@ function pageDocumentWithRuntimeHint(): JSONContent {
       },
       content: [
         pageAssessmentField("assessment_title"),
-        pageAssessmentField("assessment_instructions"),
+        pageAssessmentField("assessment_instructions", instructions),
         {
           type: "assessment_prompt",
           attrs: { id: createEmbeddedNodeId() },
@@ -267,11 +446,14 @@ function selectableChoice(id: string, text: string): JSONContent {
   };
 }
 
-function pageAssessmentField(type: "assessment_title" | "assessment_instructions"): JSONContent {
+function pageAssessmentField(
+  type: "assessment_title" | "assessment_instructions",
+  text?: string,
+): JSONContent {
   return {
     type,
     attrs: { id: createEmbeddedNodeId() },
-    content: [pageParagraph()],
+    content: [pageParagraph(text)],
   };
 }
 
@@ -299,12 +481,9 @@ async function mountPage(
   initialContent: JSONContent,
   width = 1200,
   appearance: "light" | "dark" = "light",
+  presentation?: PagePlayerProps["presentation"],
 ): Promise<{ host: HTMLElement }> {
-  const readiness = checkRuntimeDocumentReadiness(
-    initialContent,
-    runtimeComposition,
-    coreProductAccess,
-  );
+  const readiness = checkRuntimeDocumentReadiness(initialContent, runtimeComposition);
   if (readiness.status !== "supported") {
     throw new Error(`Expected a prepared Page fixture, received ${readiness.status}.`);
   }
@@ -319,19 +498,22 @@ async function mountPage(
   root.render(
     createAssessmentRuntimeTestRoot({
       children: (
-        <CourseThemeProvider
-          theme={createDefaultPersistedCourseTheme()}
-          appearance={appearance}
-          hasBackground={false}
-        >
-          <PagePlayer
-            preparedDocument={readiness.preparedDocument}
-            surfaceId="pagebrowse01"
-            onRendererReady={(readyEditor) => {
-              editor = readyEditor;
-            }}
-          />
-        </CourseThemeProvider>
+        <LearnerActivityRuntimeProvider>
+          <CourseThemeProvider
+            theme={createDefaultPersistedCourseTheme()}
+            appearance={appearance}
+            hasBackground={false}
+          >
+            <PagePlayer
+              preparedDocument={readiness.preparedDocument}
+              {...(presentation === undefined ? {} : { presentation })}
+              surfaceId="pagebrowse01"
+              onRendererReady={(readyEditor) => {
+                editor = readyEditor;
+              }}
+            />
+          </CourseThemeProvider>
+        </LearnerActivityRuntimeProvider>
       ),
     }),
   );
@@ -361,4 +543,45 @@ async function waitForCondition(condition: () => unknown): Promise<void> {
 
 async function nextAnimationFrame(): Promise<void> {
   await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+}
+
+// Composite this fixture's solid CSS backgrounds in paint order. The canvas resolves
+// computed CSS colours to sRGB and applies alpha before we compare luminances.
+function measureSolidTextContrast(element: Element) {
+  const backgrounds: string[] = [];
+  for (let ancestor: Element | null = element; ancestor; ancestor = ancestor.parentElement) {
+    const style = getComputedStyle(ancestor);
+    expect(style.backgroundImage).toBe("none");
+    expect(style.opacity).toBe("1");
+    backgrounds.unshift(style.backgroundColor);
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = 1;
+  canvas.height = 1;
+  const context = requirePresent(canvas.getContext("2d", { willReadFrequently: true }));
+  const paint = (color: string) => {
+    context.fillStyle = color;
+    context.fillRect(0, 0, 1, 1);
+  };
+  paint("#fff"); // Chromium's canvas backdrop for this fixture.
+  for (const color of backgrounds) paint(color);
+  const readPixel = () => Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3));
+  const background = readPixel();
+  paint(getComputedStyle(element).color);
+  const foreground = readPixel();
+
+  const luminance = (rgb: number[]) => {
+    const weights = [0.2126, 0.7152, 0.0722];
+    return rgb.reduce((total, channel, index) => {
+      const srgb = channel / 255;
+      const linear = srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+      return total + linear * requirePresent(weights[index]);
+    }, 0);
+  };
+  const levels = [luminance(background), luminance(foreground)];
+  return {
+    foreground,
+    background,
+    ratio: (Math.max(...levels) + 0.05) / (Math.min(...levels) + 0.05),
+  };
 }

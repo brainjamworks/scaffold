@@ -2,6 +2,9 @@ import type { ReactNode } from "react";
 
 import { createAriaElementId } from "@/ui/accessibility/aria-element-id";
 
+import { isLayoutOptionsRecord } from "../shared/model/is-layout-options-record";
+import { focusLayoutButton } from "../shared/view/focus-layout-button";
+
 export type AccordionVariant = "default" | "borderless";
 
 export interface AccordionOptions {
@@ -99,11 +102,12 @@ export function nextAccordionSectionForKey({
   return sections[wrapIndex(nextIndexForKey, sections.length)] ?? null;
 }
 
-export function focusAccordionTrigger(layoutId: string, sectionId: string): void {
-  window.requestAnimationFrame(() => {
-    const next = document.getElementById(accordionTriggerId(layoutId, sectionId));
-    if (next instanceof HTMLButtonElement) next.focus();
-  });
+export function focusAccordionTrigger(
+  source: HTMLButtonElement,
+  layoutId: string,
+  sectionId: string,
+): void {
+  focusLayoutButton(source, "[data-scaffold-accordion]", accordionTriggerId(layoutId, sectionId));
 }
 
 export function accordionTriggerId(layoutId: string, sectionId: string): string {
@@ -169,9 +173,7 @@ export function AccordionSectionFrame({
 }
 
 function readObject(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
+  return isLayoutOptionsRecord(value) ? value : {};
 }
 
 function parseText(value: unknown): string | null {

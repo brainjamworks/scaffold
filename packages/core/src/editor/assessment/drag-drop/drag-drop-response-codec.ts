@@ -134,10 +134,8 @@ function assertCurrentPlacementIds(
   response: DragDropResponse,
   interaction: SpatialPlacementInteraction,
 ): void {
-  const currentIds = new Set(interaction.markers.map(({ id }) => id));
-  const obsoleteId = Object.keys(response.placements).find(
-    (markerId) => !currentIds.has(markerId as EmbeddedDataId),
-  );
+  const currentIds = new Set<string>(interaction.markers.map(({ id }) => id));
+  const obsoleteId = Object.keys(response.placements).find((markerId) => !currentIds.has(markerId));
   if (obsoleteId) {
     throw new Error(`Drag and Drop local response references unknown marker "${obsoleteId}".`);
   }

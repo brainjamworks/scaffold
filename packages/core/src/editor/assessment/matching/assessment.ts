@@ -145,8 +145,9 @@ function projectMatchingProjectionFromGroup(
   blockId: string,
 ): { items: MatchingProjectedPair[]; targets: MatchingProjectedPair[] } {
   const pairs = childrenOfType(group, "matching_pair").map((pair) => {
-    const item = childByType(pair, "matching_item")!;
-    const target = childByType(pair, "matching_target")!;
+    const item = childByType(pair, "matching_item");
+    const target = childByType(pair, "matching_target");
+    if (!item || !target) throw new Error("Matching pair requires an item and a target.");
     const itemLabel = textBetween(item).trim();
     const targetLabel = textBetween(target).trim();
     return {

@@ -67,7 +67,7 @@ const IDS = {
 const mounted: MountedLiveOutline[] = [];
 
 afterEach(async () => {
-  while (mounted.length > 0) await mounted.pop()!.dispose();
+  for (const harness of mounted.splice(0).reverse()) await harness.dispose();
   document.body.replaceChildren();
 });
 
@@ -242,10 +242,7 @@ describe("Document Outline live mounted updates", () => {
     const surfaceLabel = semanticLabel(tree, IDS.surface);
     if (!surfaceLabel) throw new Error("Expected Surface semantic label");
     expectOutlineLabelGap(requireOutlineRow(surfaceLabel), ".sc-document-outline-disclosure");
-    expectOutlineLabelGap(
-      requireOutlineRow("Alpha paragraph"),
-      ".sc-document-outline-disclosure-placeholder",
-    );
+    expectOutlineLabelGap(requireOutlineRow("Alpha paragraph"));
   });
 
   it("renames inline with F2, isolates input events, resets the override and preserves undo history", async () => {
@@ -579,14 +576,22 @@ function requireElement<ElementType extends Element>(selector: string): ElementT
   return element;
 }
 
-function expectOutlineLabelGap(row: HTMLElement, leadingSelector: string): void {
-  const leading = row.querySelector<HTMLElement>(leadingSelector);
+function expectOutlineLabelGap(row: HTMLElement, leadingSelector?: string): void {
+  const leading = leadingSelector ? row.querySelector<HTMLElement>(leadingSelector) : null;
   const copy = row.querySelector<HTMLElement>(".sc-document-outline-row-copy");
-  if (!leading || !copy) throw new Error(`Expected row geometry for ${row.ariaLabel}`);
+  if (!copy || (leadingSelector && !leading))
+    throw new Error(`Expected row geometry for ${row.ariaLabel}`);
 
-  expect(getComputedStyle(leading).width).toBe("32px");
   expect(getComputedStyle(copy).marginInlineStart).toBe("4px");
-  expect(copy.getBoundingClientRect().left - leading.getBoundingClientRect().right).toBeCloseTo(4);
+  if (leading) {
+    expect(getComputedStyle(leading).width).toBe("32px");
+    expect(copy.getBoundingClientRect().left - leading.getBoundingClientRect().right).toBeCloseTo(
+      4,
+    );
+  } else {
+    // One nesting level, the disclosure slot, and the label gap.
+    expect(copy.getBoundingClientRect().left - row.getBoundingClientRect().left).toBeCloseTo(50);
+  }
 }
 
 const AnnotatedFigureNode = Node.create({

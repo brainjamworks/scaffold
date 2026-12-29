@@ -7,7 +7,7 @@ import type {
   LearnerInteractionAuthoringProjection,
   ProjectedLearnerInteractionCommandSource,
   ProjectedLearnerInteractionRule,
-} from "@/editor/learner-interaction/model/learner-interaction-authoring-projection";
+} from "@/learner-interaction/model/learner-interaction-configuration-projection";
 import type {
   LearnerInteractionCommandOutcome,
   LearnerInteractionRuleEvaluation,

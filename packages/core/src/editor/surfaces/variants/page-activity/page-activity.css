@@ -1,0 +1,20 @@
+@layer sc-reset, sc-base, sc-components, sc-overlays, sc-adapters;
+
+@layer sc-components {
+  .scaffold-authoring-surface-view[data-surface-size="fluid"]
+    :where([data-surface]).sc-page-activity-surface-view {
+    max-width: 48rem;
+    min-height: 0;
+  }
+
+  :where(.scaffold-authoring-surface-view)[data-surface-size="fluid"]
+    :where([data-surface])[data-empty="true"].sc-page-activity-surface-view {
+    min-height: 12rem;
+  }
+
+  :where(.scaffold-authoring-surface-view)[data-course-mode="page"]
+    :where([data-surface]).sc-page-activity-surface-authoring-view
+    :where([data-resize-container]):has(> [data-authoring-frame-wrapper-active]) {
+    --sc-authoring-node-flow-gap: calc(var(--sc-surface-flow-gap) + 2rem);
+  }
+}

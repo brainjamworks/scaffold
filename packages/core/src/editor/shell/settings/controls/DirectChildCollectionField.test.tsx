@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { requirePresent } from "@/document/authoring/testing/require-present";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Editor, Node } from "@tiptap/core";
@@ -138,7 +139,10 @@ describe("DirectChildCollectionField", () => {
     expect(screen.getByRole("group", { name: "Image (a)" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Image (b)" })).toBeInTheDocument();
 
-    await userEvent.type(screen.getAllByRole("textbox", { name: "Caption" })[0]!, "Caption A");
+    await userEvent.type(
+      requirePresent(screen.getAllByRole("textbox", { name: "Caption" })[0]),
+      "Caption A",
+    );
     await waitFor(() => {
       expect(JSON.stringify(readItems(editor)[0]?.caption)).toContain("Caption A");
     });
@@ -147,7 +151,9 @@ describe("DirectChildCollectionField", () => {
     expect(editor.commands.redo()).toBe(true);
     expect(JSON.stringify(readItems(editor)[0]?.caption)).toContain("Caption A");
 
-    await userEvent.click(screen.getAllByRole("button", { name: "Replace image" })[0]!);
+    await userEvent.click(
+      requirePresent(screen.getAllByRole("button", { name: "Replace image" })[0]),
+    );
     await userEvent.click(screen.getByRole("button", { name: "Resolve managed image" }));
 
     await waitFor(() => {

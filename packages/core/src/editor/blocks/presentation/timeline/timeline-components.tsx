@@ -10,12 +10,16 @@ import {
   type ReactNode,
 } from "react";
 
+import { useUiLocale } from "@/host/providers/UiLocaleProvider";
+import { scrollTimelineEventIntoView, type TimelinePresentation } from "./timeline-event-scroll";
 import type { TimelineRuntimeController } from "./timeline-runtime-controller";
+
+export { scrollTimelineEventIntoView } from "./timeline-event-scroll";
 
 export interface TimelineOptions {
   showAxis: boolean;
   alignment: "alternate" | "left" | "right";
-  presentation: "vertical" | "carousel";
+  presentation: TimelinePresentation;
 }
 
 export function readTimelineOptions(value: unknown): TimelineOptions {
@@ -45,6 +49,7 @@ export function TimelineTrack({
   footer,
   onTrackElementChange,
   options,
+  runtime = false,
 }: {
   children: ReactNode;
   controller?: TimelineRuntimeController;
@@ -52,7 +57,9 @@ export function TimelineTrack({
   footer?: ReactNode;
   onTrackElementChange?: (element: HTMLDivElement | null) => void;
   options: TimelineOptions;
+  runtime?: boolean;
 }) {
+  const locale = useUiLocale();
   const trackRef = useRef<HTMLDivElement>(null);
   const initialisedPresentationRef = useRef<TimelineOptions["presentation"] | null>(null);
   const trackId = useId();
@@ -87,23 +94,23 @@ export function TimelineTrack({
           : track.scrollHeight > track.clientHeight + 1;
       track.toggleAttribute("data-timeline-scrollable", hasOverflow);
 
-      if (options.presentation !== "carousel") {
-        setNavigation((current) =>
-          current.visible
-            ? { canNext: false, canPrevious: false, currentIndex: 0, visible: false }
-            : current,
-        );
-        return;
-      }
-
-      const events = timelineEvents(track);
-      const currentIndex = nearestTimelineEventIndex(track, events);
-      setNavigation({
+      const isCarousel = options.presentation === "carousel";
+      const events = isCarousel ? timelineEvents(track) : [];
+      const currentIndex = isCarousel ? nearestTimelineEventIndex(track, events) : 0;
+      const next = {
         canNext: hasOverflow && currentIndex < events.length - 1,
         canPrevious: hasOverflow && currentIndex > 0,
         currentIndex,
         visible: hasOverflow && events.length > 1,
-      });
+      };
+      setNavigation((current) =>
+        current.canNext === next.canNext &&
+        current.canPrevious === next.canPrevious &&
+        current.currentIndex === next.currentIndex &&
+        current.visible === next.visible
+          ? current
+          : next,
+      );
     };
 
     updateNavigation();
@@ -135,6 +142,17 @@ export function TimelineTrack({
       0,
       Math.min(events.length - 1, navigation.currentIndex + direction),
     );
+    const button = event.currentTarget;
+    const endpoint = direction === 1 ? events.length - 1 : 0;
+    if (
+      runtime &&
+      events[targetIndex] &&
+      targetIndex === endpoint &&
+      button.ownerDocument.activeElement === button
+    ) {
+      // The navigation remains available when its focused step becomes disabled.
+      button.closest("nav")?.focus({ preventScroll: true });
+    }
     const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
     const behavior = event.detail === 0 || reduceMotion ? "auto" : "smooth";
     const targetId = events[targetIndex]?.dataset.timelineEntryId;
@@ -153,11 +171,17 @@ export function TimelineTrack({
           {footer}
         </div>
       </div>
+      {runtime && navigation.visible ? (
+        <span role="status" aria-atomic="true" className="sc-sr-only">
+          {`Event ${(navigation.currentIndex + 1).toLocaleString(locale)} of ${eventCount.toLocaleString(locale)}`}
+        </span>
+      ) : null}
       {navigation.visible ? (
         <TimelineNavigation
           canNext={navigation.canNext}
           canPrevious={navigation.canPrevious}
           controls={trackId}
+          runtime={runtime}
           onNext={(event) => scrollByOneEvent(1, event)}
           onPrevious={(event) => scrollByOneEvent(-1, event)}
         />
@@ -201,18 +225,21 @@ function TimelineNavigation({
   controls,
   onNext,
   onPrevious,
+  runtime,
 }: {
   canNext: boolean;
   canPrevious: boolean;
   controls: string;
   onNext: (event: MouseEvent<HTMLButtonElement>) => void;
   onPrevious: (event: MouseEvent<HTMLButtonElement>) => void;
+  runtime: boolean;
 }) {
   return (
     <nav
       className="sc-course-timeline__navigation"
       contentEditable={false}
       aria-label="Timeline navigation"
+      tabIndex={runtime ? -1 : undefined}
     >
       <button
         type="button"
@@ -270,27 +297,10 @@ function scrollTimelineEventAtIndex(
   scrollTimelineEventIntoView(track, timelineEvent, "carousel", behavior);
 }
 
-export function scrollTimelineEventIntoView(
-  track: HTMLElement,
-  timelineEvent: HTMLElement,
-  presentation: TimelineOptions["presentation"],
-  behavior: ScrollBehavior,
-) {
-  const trackRect = track.getBoundingClientRect();
-  const eventRect = timelineEvent.getBoundingClientRect();
-  if (presentation === "vertical") {
-    const centeredTop =
-      track.scrollTop + eventRect.top - trackRect.top - (track.clientHeight - eventRect.height) / 2;
-    track.scrollTo({ top: centeredTop, behavior });
-    return;
-  }
-  const centeredLeft =
-    track.scrollLeft + eventRect.left - trackRect.left - (track.clientWidth - eventRect.width) / 2;
-  track.scrollTo({ left: centeredLeft, behavior });
+function readObject(value: unknown): Record<string, unknown> {
+  return isRecord(value) ? value : {};
 }
 
-function readObject(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }

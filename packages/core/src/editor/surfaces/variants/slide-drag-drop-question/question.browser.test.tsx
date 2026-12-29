@@ -1,3 +1,4 @@
+import { requireSurfaceFixtureValue } from "../../testing/surface-fixture-values";
 import type { JSONContent } from "@tiptap/core";
 import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import { fireEvent } from "@testing-library/react";
@@ -220,9 +221,7 @@ function mountRuntimeSlide({
   const root = createRoot(host);
   mountedRoots.push(root);
   const content = dragDropQuestionDocument(markerCount);
-  const readiness = checkRuntimeDocumentReadiness(content, runtimeComposition, {
-    scaffoldPlusAuthorized: false,
-  });
+  const readiness = checkRuntimeDocumentReadiness(content, runtimeComposition);
   if (readiness.status !== "supported") {
     throw new Error(`Expected supported Drag and Drop fixture: ${JSON.stringify(readiness)}`);
   }
@@ -362,7 +361,7 @@ function normalizeRuntimeFixtureIds(content: JSONContent): void {
   const seen = new Set<string>();
   const stack = [content];
   while (stack.length > 0) {
-    const node = stack.pop()!;
+    const node = requireSurfaceFixtureValue(stack.pop());
     if (node.type !== "doc" && node.type !== "text") {
       const id = node.attrs?.["id"];
       if (!EmbeddedNodeIdSchema.safeParse(id).success || seen.has(String(id))) {
@@ -415,8 +414,9 @@ function expectMarkerInsideImage(surface: HTMLElement, marker: HTMLElement): voi
 async function attemptRealFullscreen(host: HTMLElement, assert: () => void): Promise<void> {
   try {
     await host.requestFullscreen();
-  } catch {
-    return;
+  } catch (error) {
+    if (error instanceof TypeError || error instanceof DOMException) return;
+    throw error;
   }
   if (document.fullscreenElement !== host) return;
   try {

@@ -352,38 +352,39 @@ final class external_api_test extends \advanced_testcase {
         $this->assertSame([], get_object_vars($empty->activities));
 
         $checklistjson = '{"activityKind":"checklist","data":{'
-            . '"0":"zero","1":"one"},"completed":false}';
+            . '"checked":{"0":true,"1":false},"total":2},"completed":false}';
         $flashcardjson = '{"activityKind":"flashcard","data":{'
-            . '"nestedNumericKeys":{"0":{"0":"deep-zero","1":"deep-one"},"1":"nested-one"},'
-            . '"genuineArray":["array-zero",{"0":"object-zero","1":"object-one"}],'
-            . '"emptyObject":{}},"completed":true}';
+            . '"currentCardId":"card-1",'
+            . '"flipped":{"0":true,"1":false},'
+            . '"mastery":{},'
+            . '"order":["card-1","card-2"],'
+            . '"total":2},"completed":true}';
         $checklist = $this->decode(save_learner_activity::execute(
             $cmid,
             $artifactid,
-            'checklist-1',
+            'chklblk00001',
             $checklistjson,
         )['recordJson']);
         $flashcard = $this->decode(save_learner_activity::execute(
             $cmid,
             $artifactid,
-            'flashcard-1',
+            'flshblk00001',
             $flashcardjson,
         )['recordJson']);
 
-        $this->assertSame('zero', $checklist->data->{'0'});
-        $this->assertSame('one', $checklist->data->{'1'});
-        $this->assertSame('deep-zero', $flashcard->data->nestedNumericKeys->{'0'}->{'0'});
-        $this->assertSame('deep-one', $flashcard->data->nestedNumericKeys->{'0'}->{'1'});
-        $this->assertSame('nested-one', $flashcard->data->nestedNumericKeys->{'1'});
-        $this->assertIsArray($flashcard->data->genuineArray);
-        $this->assertInstanceOf(\stdClass::class, $flashcard->data->genuineArray[1]);
-        $this->assertInstanceOf(\stdClass::class, $flashcard->data->emptyObject);
+        $this->assertTrue($checklist->data->checked->{'0'});
+        $this->assertFalse($checklist->data->checked->{'1'});
+        $this->assertTrue($flashcard->data->flipped->{'0'});
+        $this->assertFalse($flashcard->data->flipped->{'1'});
+        $this->assertIsArray($flashcard->data->order);
+        $this->assertSame(['card-1', 'card-2'], $flashcard->data->order);
+        $this->assertInstanceOf(\stdClass::class, $flashcard->data->mastery);
         $this->assertTrue($flashcard->completed);
 
         $loadedjson = load_learner_activity::execute($cmid, $artifactid)['snapshotJson'];
         $loaded = $this->decode($loadedjson);
-        $this->assertEquals($checklist, $loaded->activities->{'checklist-1'});
-        $this->assertEquals($flashcard, $loaded->activities->{'flashcard-1'});
+        $this->assertEquals($checklist, $loaded->activities->{'chklblk00001'});
+        $this->assertEquals($flashcard, $loaded->activities->{'flshblk00001'});
         $this->assertSame(1, $DB->count_records('scaffold_learner_activity', [
             'scaffoldid' => $scaffoldid,
             'userid' => $learner->id,
@@ -455,43 +456,43 @@ final class external_api_test extends \advanced_testcase {
             static fn(): array => save_learner_activity::execute(
                 $cmid,
                 $artifactid,
-                'checklist-1',
+                'chklblk00001',
                 '{"activityKind":"flashcard","data":{},"completed":false}',
             ),
             static fn(): array => save_learner_activity::execute(
                 $cmid,
                 $artifactid,
-                'checklist-1',
+                'chklblk00001',
                 '{bad json',
             ),
             static fn(): array => save_learner_activity::execute(
                 $cmid,
                 $artifactid,
-                'checklist-1',
+                'chklblk00001',
                 '[]',
             ),
             static fn(): array => save_learner_activity::execute(
                 $cmid,
                 $artifactid,
-                'checklist-1',
+                'chklblk00001',
                 '{"activityKind":"checklist","data":{},"completed":false,"updatedAt":null}',
             ),
             static fn(): array => save_learner_activity::execute(
                 $cmid,
                 $artifactid,
-                'checklist-1',
+                'chklblk00001',
                 '{"activityKind":"checklist","data":{},"completed":false,"unexpected":true}',
             ),
             static fn(): array => save_learner_activity::execute(
                 $cmid,
                 $artifactid,
-                'checklist-1',
+                'chklblk00001',
                 '{"activityKind":"   ","data":{},"completed":false}',
             ),
             static fn(): array => save_learner_activity::execute(
                 $cmid,
                 $artifactid,
-                'checklist-1',
+                'chklblk00001',
                 str_repeat('x', 262145),
             ),
             ] as $operation
@@ -575,7 +576,6 @@ final class external_api_test extends \advanced_testcase {
                 'id' => 'moodle-cm-' . $cmid,
                 'title' => 'Explicitly published title',
                 'mode' => 'page',
-                'requiresScaffoldPlus' => false,
             ], JSON_THROW_ON_ERROR),
             json_encode($this->learner_content(), JSON_THROW_ON_ERROR),
             $afterSave->assessmenttargetsjson,
@@ -707,14 +707,13 @@ final class external_api_test extends \advanced_testcase {
             ['id' => $scaffoldid],
         );
         $publication = [
-            'publicationVersion' => 1,
+            'publicationVersion' => 2,
             'sourceArtifactRevision' => 'published-revision',
             'publishedAt' => '2026-08-09T10:00:00Z',
             'artifact' => [
                 'id' => 'moodle-cm-' . $cmid,
                 'title' => 'External API fixture',
                 'mode' => 'page',
-                'requiresScaffoldPlus' => false,
             ],
             'learnerContent' => $this->learner_content(),
         ];
@@ -898,19 +897,18 @@ final class external_api_test extends \advanced_testcase {
                 'type' => 'courseDocument',
                 'attrs' => [
                     'mode' => 'page',
-                    'schemaVersion' => 4,
-                    'requiresScaffoldPlus' => false,
+                    'schemaVersion' => 6,
                 ],
                 'content' => [[
                     'type' => 'surface',
                     'content' => [
                         [
                             'type' => 'checklist',
-                            'attrs' => ['id' => 'checklist-1'],
+                            'attrs' => ['id' => 'chklblk00001'],
                         ],
                         [
                             'type' => 'flashcard',
-                            'attrs' => ['id' => 'flashcard-1'],
+                            'attrs' => ['id' => 'flshblk00001'],
                         ],
                         [
                             'type' => 'mcq',

@@ -30,31 +30,32 @@ beforeEach(() => {
       y: 48,
     }),
   );
-  vi.spyOn(Element.prototype, "getClientRects").mockImplementation(
-    function mockClientRects(this: Element) {
-      return [this.getBoundingClientRect()] as unknown as DOMRectList;
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(
-    function clientWidth(this: HTMLElement) {
-      return this === document.documentElement || this === document.body ? 1024 : 96;
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(
-    function clientHeight(this: HTMLElement) {
-      return this === document.documentElement || this === document.body ? 768 : 32;
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(
-    function scrollWidth(this: HTMLElement) {
-      return this.clientWidth;
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(
-    function scrollHeight(this: HTMLElement) {
-      return this.clientHeight;
-    },
-  );
+  vi.spyOn(Element.prototype, "getClientRects").mockImplementation(function mockClientRects(
+    this: Element,
+  ) {
+    const rect = this.getBoundingClientRect();
+    return Object.assign([rect], { item: (index: number) => (index === 0 ? rect : null) });
+  });
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function clientWidth(
+    this: HTMLElement,
+  ) {
+    return this === document.documentElement || this === document.body ? 1024 : 96;
+  });
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function clientHeight(
+    this: HTMLElement,
+  ) {
+    return this === document.documentElement || this === document.body ? 768 : 32;
+  });
+  vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function scrollWidth(
+    this: HTMLElement,
+  ) {
+    return this.clientWidth;
+  });
+  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function scrollHeight(
+    this: HTMLElement,
+  ) {
+    return this.clientHeight;
+  });
 });
 
 afterEach(() => {
@@ -373,28 +374,46 @@ describe("BlockStrip", () => {
     editor.destroy();
   });
 
-  it("connects block row names, descriptions, and disabled reasons", async () => {
-    const editor = makeEditor();
+  it("connects an enabled Gallery row to its description in an empty bounded region", async () => {
+    const editor = makeEditor(emptyBoundedRegionDocument());
+    setCursorInFirstEmptyParagraph(editor);
 
     renderBuiltInBlockStrip(editor);
-
     await userEvent.click(screen.getByRole("button", { name: "Media" }));
 
     const gallery = screen.getByRole("button", { name: "Gallery" });
-    const describedBy = gallery.getAttribute("aria-describedby") ?? "";
-    const describedByIds = describedBy.split(/\s+/);
-
-    expect(describedByIds).toContain("block-strip-item-gallery-description");
+    expect(gallery).toBeEnabled();
+    expect(gallery.getAttribute("aria-describedby")?.split(/\s+/)).toContain(
+      "block-strip-item-gallery-description",
+    );
     expect(document.getElementById("block-strip-item-gallery-description")?.textContent).toBe(
       "Multi-image carousel or grid with fullscreen viewer",
     );
+    expect(gallery).toHaveAccessibleDescription(
+      "Multi-image carousel or grid with fullscreen viewer",
+    );
 
-    if (gallery.hasAttribute("disabled")) {
-      expect(describedByIds).toContain("block-strip-item-gallery-disabled-reason");
-      expect(document.getElementById("block-strip-item-gallery-disabled-reason")?.textContent).toBe(
-        "Cannot insert this block here.",
-      );
-    }
+    editor.destroy();
+  });
+
+  it("describes why Gallery is disabled in a bounded region with sibling content", async () => {
+    const editor = makeEditor(boundedRegionDocument());
+    setCursorInFirstEmptyParagraph(editor);
+
+    renderBuiltInBlockStrip(editor);
+    await userEvent.click(screen.getByRole("button", { name: "Media" }));
+
+    const gallery = screen.getByRole("button", { name: "Gallery" });
+    expect(gallery).toBeDisabled();
+    expect(gallery.getAttribute("aria-describedby")?.split(/\s+/)).toContain(
+      "block-strip-item-gallery-disabled-reason",
+    );
+    expect(document.getElementById("block-strip-item-gallery-disabled-reason")?.textContent).toBe(
+      "Cannot insert this block here.",
+    );
+    expect(gallery).toHaveAccessibleDescription(
+      "Multi-image carousel or grid with fullscreen viewer Cannot insert this block here.",
+    );
 
     editor.destroy();
   });
@@ -496,7 +515,7 @@ describe("BlockStrip", () => {
     expect(chartTrigger.getAttribute("aria-label")).toBe("Chart, opens variants");
     expect(chartTrigger.getAttribute("aria-haspopup")).toBe("dialog");
 
-    fireEvent.focus(chartTrigger);
+    chartTrigger.focus();
     await userEvent.keyboard("{ArrowRight}");
 
     await waitFor(() => {

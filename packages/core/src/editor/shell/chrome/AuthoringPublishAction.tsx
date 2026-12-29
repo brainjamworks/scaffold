@@ -1,7 +1,10 @@
 import { CircleNotchIcon as CircleNotch } from "@phosphor-icons/react";
-import { useId, type MouseEvent } from "react";
+import { useId, useState, type MouseEvent } from "react";
 
-import type { ScaffoldAuthoringPublishState } from "@/editor/shell/authoring/authoring-publication-controller";
+import type {
+  AuthoringPublicationSnapshot,
+  ScaffoldAuthoringPublishState,
+} from "@/editor/shell/authoring/authoring-publication-controller";
 import { iconSm } from "@/ui/tokens/icon-sizes";
 
 import "./AuthoringPublishAction.css";
@@ -52,10 +55,10 @@ const authoringPublishPolicy = {
     description: "Unavailable content cannot be published.",
     presentation: "primary",
   },
-  "requires-scaffold-plus": {
+  "unknown-destination": {
     label: "Publish",
     enabled: false,
-    description: "Scaffold Plus is required to publish.",
+    description: "Destination capabilities are unknown and cannot be verified for publishing.",
     presentation: "primary",
   },
   "unsupported-core-format": {
@@ -104,17 +107,106 @@ const authoringPublishPolicy = {
 
 export interface AuthoringPublishActionProps {
   readonly onPublish: () => void | Promise<boolean>;
+  readonly onRetryStatus?: () => void;
+  readonly publication?: AuthoringPublicationSnapshot | null | undefined;
+  readonly publishOwner?: object | null | undefined;
   readonly publishState: ScaffoldAuthoringPublishState;
 }
 
-export function AuthoringPublishAction({ onPublish, publishState }: AuthoringPublishActionProps) {
+const STATUS_READ_FAILED = "Publication status could not be loaded.";
+const RETRY_STATUS = "Retry publication status";
+const RETRYING_STATUS = "Retrying publication status.";
+const PUBLICATION_COMPLETE = "Publication complete. This version is now live for learners.";
+
+interface PublishAnnouncement {
+  readonly owner: AuthoringPublishActionProps["publishOwner"];
+  readonly state: ScaffoldAuthoringPublishState;
+  readonly revision:
+    | NonNullable<AuthoringPublicationSnapshot["status"]>["publishedArtifactRevision"]
+    | undefined;
+  readonly failure: AuthoringPublicationSnapshot["lastFailure"] | undefined;
+  readonly message: string;
+}
+
+function describePublicationTransition(previous: PublishAnnouncement, next: PublishAnnouncement) {
+  if (next.failure?.reason === "status-load-failed") {
+    return next.state === "loading" ? RETRYING_STATUS : `${STATUS_READ_FAILED} ${RETRY_STATUS}.`;
+  }
+  if (previous.failure?.reason === "status-load-failed" && !next.failure) {
+    return "Publication status loaded.";
+  }
+  if (next.failure?.reason === "publication-not-activated") {
+    return authoringPublishPolicy.error.description;
+  }
+  if (next.state === "publishing") return authoringPublishPolicy.publishing.label;
+  if (
+    !next.failure &&
+    ((previous.revision !== undefined &&
+      next.revision != null &&
+      previous.revision !== next.revision) ||
+      (previous.state === "publishing" && next.state === "published"))
+  ) {
+    return PUBLICATION_COMPLETE;
+  }
+  if (next.failure?.reason === "status-not-loaded") return "Publication status is still loading.";
+  if (next.state === "error") return authoringPublishPolicy.error.description;
+  if (next.state === "loading" || (next.state === "unsaved" && !next.failure)) return "";
+  if (next.failure || previous.state === "publishing") {
+    const policy: AuthoringPublishPresentation = authoringPublishPolicy[next.state];
+    return policy.description ?? "";
+  }
+  return "";
+}
+
+export function AuthoringPublishAction({
+  onPublish,
+  onRetryStatus,
+  publication,
+  publishOwner,
+  publishState,
+}: AuthoringPublishActionProps) {
   const descriptionId = useId();
-  const policy: AuthoringPublishPresentation = authoringPublishPolicy[publishState];
+  const statusReadFailed = publication?.lastFailure?.reason === "status-load-failed";
+  const retryingStatus = statusReadFailed && publishState === "loading";
+  const policy: AuthoringPublishPresentation = statusReadFailed
+    ? {
+        label: retryingStatus ? "Retrying publication status…" : RETRY_STATUS,
+        enabled: !retryingStatus && onRetryStatus !== undefined,
+        description: retryingStatus ? RETRYING_STATUS : STATUS_READ_FAILED,
+        presentation: "primary",
+      }
+    : authoringPublishPolicy[publishState];
   const publishing = publishState === "publishing";
+  const current: PublishAnnouncement = {
+    owner: publishOwner,
+    state: publication?.inFlight ? "publishing" : publishState,
+    revision: publication?.status?.publishedArtifactRevision,
+    failure: publication?.lastFailure,
+    message: "",
+  };
+  const [announcement, setAnnouncement] = useState(current);
+  if (
+    announcement.owner !== current.owner ||
+    announcement.state !== current.state ||
+    announcement.revision !== current.revision ||
+    announcement.failure !== current.failure
+  ) {
+    setAnnouncement({
+      ...current,
+      message:
+        announcement.owner === current.owner
+          ? describePublicationTransition(announcement, current)
+          : "",
+    });
+  }
 
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     if (!policy.enabled) {
       event.preventDefault();
+      return;
+    }
+    if (statusReadFailed) {
+      onRetryStatus?.();
       return;
     }
     void onPublish();
@@ -122,8 +214,11 @@ export function AuthoringPublishAction({ onPublish, publishState }: AuthoringPub
 
   return (
     <>
+      <span role="status" aria-live="polite" aria-atomic="true" className="sc-sr-only">
+        {announcement.message}
+      </span>
       <button
-        aria-busy={publishing || undefined}
+        aria-busy={publishing || retryingStatus || undefined}
         aria-describedby={policy.description ? descriptionId : undefined}
         aria-disabled={!policy.enabled}
         className="sc-app-publish-action"
@@ -132,7 +227,7 @@ export function AuthoringPublishAction({ onPublish, publishState }: AuthoringPub
         onClick={handleClick}
         type="button"
       >
-        {publishing ? (
+        {publishing || retryingStatus ? (
           <CircleNotch
             aria-hidden
             className="sc-app-publish-action__spinner"

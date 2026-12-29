@@ -128,15 +128,24 @@ describe("Audio runtime controller", () => {
     const controller = createAudioRuntimeController();
     controller.attach(media.audio, "source-a");
 
-    media.play.mockRejectedValueOnce(new DOMException("blocked", "NotAllowedError"));
+    const blocked = new DOMException("blocked", "NotAllowedError");
+    media.play.mockRejectedValueOnce(blocked);
     await expect(controller.play("control-command", new AbortController().signal)).resolves.toEqual(
-      { kind: "playback-not-allowed" },
+      { kind: "playback-not-allowed", cause: blocked },
     );
 
-    media.native.error = { code: 4 } as MediaError;
-    media.play.mockRejectedValueOnce(new DOMException("unsupported", "NotSupportedError"));
+    media.native.error = {
+      code: 4,
+      message: "",
+      MEDIA_ERR_ABORTED: 1,
+      MEDIA_ERR_NETWORK: 2,
+      MEDIA_ERR_DECODE: 3,
+      MEDIA_ERR_SRC_NOT_SUPPORTED: 4,
+    };
+    const unsupported = new DOMException("unsupported", "NotSupportedError");
+    media.play.mockRejectedValueOnce(unsupported);
     await expect(controller.play("control-command", new AbortController().signal)).resolves.toEqual(
-      { kind: "media-unavailable", mediaErrorCode: 4 },
+      { kind: "media-unavailable", mediaErrorCode: 4, cause: unsupported },
     );
 
     const defect = new Error("broken play implementation");
@@ -165,6 +174,149 @@ describe("Audio runtime controller", () => {
     expect(commits).toEqual([{ type: "played", origin: "reconciliation" }]);
   });
 
+  it.each([false, true])(
+    "ignores an obsolete play rejection with element replacement = %s",
+    async (replace) => {
+      const first = createTestAudio();
+      const current = replace ? createTestAudio() : first;
+      const controller = createAudioRuntimeController();
+      const detachFirst = controller.attach(first.audio, "source");
+      const firstAttempt = deferredPlay();
+      const currentAttempt = deferredPlay();
+      const firstAbort = new AbortController();
+      const currentAbort = new AbortController();
+      const removeFirstAbort = vi.spyOn(firstAbort.signal, "removeEventListener");
+      const removeCurrentAbort = vi.spyOn(currentAbort.signal, "removeEventListener");
+      const commits = vi.fn();
+      controller.subscribeToCommits(commits);
+
+      first.play.mockReturnValueOnce(firstAttempt.promise);
+      const obsolete = controller.play("learner", firstAbort.signal);
+      firstAbort.abort();
+      await expect(obsolete).resolves.toEqual({ kind: "cancelled" });
+      expect(removeFirstAbort).toHaveBeenCalledWith("abort", expect.any(Function));
+
+      if (replace) detachFirst();
+      const detachCurrent = replace ? controller.attach(current.audio, "source") : detachFirst;
+      current.play.mockReturnValueOnce(currentAttempt.promise);
+      const play = controller.play("control-command", currentAbort.signal);
+
+      firstAttempt.reject(new DOMException("obsolete", "NotAllowedError"));
+      await Promise.resolve();
+      expect(removeCurrentAbort).not.toHaveBeenCalled();
+      if (replace) first.confirmPlay();
+      expect(commits).not.toHaveBeenCalled();
+
+      current.confirmPlay();
+      currentAttempt.resolve();
+      await expect(play).resolves.toEqual({ kind: "success" });
+      expect(removeCurrentAbort).toHaveBeenCalledOnce();
+      expect(commits).toHaveBeenCalledExactlyOnceWith({
+        type: "played",
+        origin: "control-command",
+      });
+      detachCurrent();
+      current.confirmPause();
+      expect(commits).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("surfaces the current asynchronous play defect even when the obsolete play rejects later", async () => {
+    const media = createTestAudio();
+    const controller = createAudioRuntimeController();
+    controller.attach(media.audio, "source");
+    const obsoleteAttempt = deferredPlay();
+    const currentAttempt = deferredPlay();
+    media.play
+      .mockReturnValueOnce(obsoleteAttempt.promise)
+      .mockReturnValueOnce(currentAttempt.promise);
+    const obsolete = controller.play("learner", new AbortController().signal);
+    const current = controller.play("control-command", new AbortController().signal);
+    await expect(obsolete).resolves.toEqual({ kind: "cancelled" });
+
+    const defect = new Error("broken asynchronous play implementation");
+    currentAttempt.reject(defect);
+    await expect(current).rejects.toBe(defect);
+    obsoleteAttempt.reject(new DOMException("obsolete", "AbortError"));
+    await Promise.resolve();
+    expect(controller.getStatus()).toBe("idle");
+  });
+
+  it.each(["detach", "replace", "reattach", "abort", "supersede"] as const)(
+    "stops a seek after metadata when its command is interrupted by %s",
+    async (interruption) => {
+      const media = createTestAudio();
+      const replacement = createTestAudio();
+      media.native.duration = Number.NaN;
+      const controller = createAudioRuntimeController();
+      const detach = controller.attach(media.audio, "source");
+      const abort = new AbortController();
+      const removeAbort = vi.spyOn(abort.signal, "removeEventListener");
+
+      const seek = controller.seekTo(20, "control-command", abort.signal);
+      media.native.duration = 120;
+      media.audio.dispatchEvent(new Event("loadedmetadata"));
+      expect(removeAbort).toHaveBeenCalledOnce();
+
+      let newerPlay: ReturnType<typeof controller.play> | undefined;
+      switch (interruption) {
+        case "detach":
+          detach();
+          break;
+        case "replace":
+          detach();
+          controller.attach(replacement.audio, "source");
+          break;
+        case "reattach":
+          detach();
+          controller.attach(media.audio, "source");
+          break;
+        case "abort":
+          abort.abort();
+          break;
+        case "supersede":
+          newerPlay = controller.play("learner", new AbortController().signal);
+          break;
+      }
+
+      const outcome = expect(seek).resolves.toEqual(
+        interruption === "abort" || interruption === "supersede"
+          ? { kind: "cancelled" }
+          : { kind: "media-unavailable", mediaErrorCode: null },
+      );
+      await Promise.resolve();
+      media.audio.dispatchEvent(new Event("seeked"));
+      replacement.audio.dispatchEvent(new Event("seeked"));
+      media.confirmPlay();
+      await outcome;
+      if (interruption === "supersede") {
+        await expect(newerPlay).resolves.toEqual({ kind: "success" });
+      }
+      expect(media.currentTimeAssignments).toEqual([]);
+      expect(replacement.currentTimeAssignments).toEqual([]);
+    },
+  );
+
+  it("continues an uninterrupted metadata wait through native seek confirmation", async () => {
+    const media = createTestAudio();
+    media.native.duration = Number.NaN;
+    const controller = createAudioRuntimeController();
+    controller.attach(media.audio, "source");
+    const abort = new AbortController();
+    const removeAbort = vi.spyOn(abort.signal, "removeEventListener");
+
+    const seek = controller.seekTo(20, "control-command", abort.signal);
+    media.native.duration = 120;
+    media.audio.dispatchEvent(new Event("durationchange"));
+    await Promise.resolve();
+    expect(media.currentTimeAssignments).toEqual([20]);
+    expect(removeAbort).toHaveBeenCalledOnce();
+
+    media.audio.dispatchEvent(new Event("seeked"));
+    await expect(seek).resolves.toEqual({ kind: "success" });
+    expect(removeAbort).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps metadata failure typed and contradictory native seek confirmation observable", async () => {
     const media = createTestAudio();
     media.native.duration = Number.NaN;
@@ -172,9 +324,20 @@ describe("Audio runtime controller", () => {
     controller.attach(media.audio, "source-a");
 
     const unavailable = controller.seekTo(10, "control-command", new AbortController().signal);
-    media.native.error = { code: 3 } as MediaError;
+    media.native.error = {
+      code: 3,
+      message: "",
+      MEDIA_ERR_ABORTED: 1,
+      MEDIA_ERR_NETWORK: 2,
+      MEDIA_ERR_DECODE: 3,
+      MEDIA_ERR_SRC_NOT_SUPPORTED: 4,
+    };
     media.audio.dispatchEvent(new Event("error"));
-    await expect(unavailable).resolves.toEqual({ kind: "media-unavailable", mediaErrorCode: 3 });
+    await expect(unavailable).resolves.toEqual({
+      kind: "media-unavailable",
+      mediaErrorCode: 3,
+      cause: media.native.error,
+    });
 
     media.native.error = null;
     media.native.duration = 60;
@@ -186,6 +349,16 @@ describe("Audio runtime controller", () => {
     );
   });
 });
+
+function deferredPlay() {
+  let resolve!: () => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<void>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+  return { promise, resolve, reject };
+}
 
 function createTestAudio() {
   const audio = document.createElement("audio");
@@ -211,7 +384,7 @@ function createTestAudio() {
     error: { configurable: true, get: () => native.error },
     paused: { configurable: true, get: () => native.paused },
   });
-  const play = vi.fn(async () => undefined);
+  const play = vi.fn(async (): Promise<void> => undefined);
   Object.defineProperty(audio, "play", {
     configurable: true,
     value: play,

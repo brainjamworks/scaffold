@@ -1695,6 +1695,246 @@
           "marker_00002": { "correct": true, "expected": true, "given": true }
         }
       }
+    },
+    {
+      "id": "single-select-visual-cards-reordered-correct",
+      "target": {
+        "schemaVersion": 2,
+        "targetId": "target_00002",
+        "blockId": "block_000002",
+        "blockType": "mcq",
+        "interaction": {
+          "kind": "single-select",
+          "options": [
+            { "id": "option_00003", "label": "Open switch diagram" },
+            { "id": "option_00001", "label": "Parallel circuit diagram" },
+            { "id": "option_00002", "label": "Series circuit diagram" }
+          ]
+        },
+        "assessment": {
+          "kind": "single-select",
+          "correctOptionId": "option_00001",
+          "feedbackByOptionId": {
+            "option_00001": {
+              "kind": "rich-text",
+              "document": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [{ "type": "text", "text": "Both branches share full voltage." }]
+                  }
+                ]
+              }
+            },
+            "option_00003": {
+              "kind": "rich-text",
+              "document": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [{ "type": "text", "text": "An open switch breaks current flow." }]
+                  }
+                ]
+              }
+            }
+          },
+          "summaryFeedback": {
+            "kind": "rich-text",
+            "document": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [{ "type": "text", "text": "Compare current paths in each circuit." }]
+                }
+              ]
+            }
+          }
+        },
+        "settings": {
+          "feedbackMode": "on_submit",
+          "isGraded": true,
+          "showAnswer": true,
+          "points": 2,
+          "maxAttempts": 2
+        }
+      },
+      "response": { "kind": "single-select", "optionId": "option_00001" },
+      "expected": {
+        "isCorrect": true,
+        "score": { "scaled": 1, "raw": 1, "min": 0, "max": 1 },
+        "feedback": {
+          "kind": "rich-text",
+          "document": {
+            "type": "doc",
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [{ "type": "text", "text": "Compare current paths in each circuit." }]
+              }
+            ]
+          }
+        },
+        "items": {
+          "option_00003": {
+            "correct": false,
+            "expected": false,
+            "given": false,
+            "feedback": {
+              "kind": "rich-text",
+              "document": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [{ "type": "text", "text": "An open switch breaks current flow." }]
+                  }
+                ]
+              }
+            }
+          },
+          "option_00001": {
+            "correct": true,
+            "expected": true,
+            "given": true,
+            "feedback": {
+              "kind": "rich-text",
+              "document": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [{ "type": "text", "text": "Both branches share full voltage." }]
+                  }
+                ]
+              }
+            }
+          },
+          "option_00002": { "correct": false, "expected": false, "given": false }
+        }
+      }
+    },
+    {
+      "id": "single-select-visual-cards-reordered-wrong",
+      "target": {
+        "schemaVersion": 2,
+        "targetId": "target_00002",
+        "blockId": "block_000002",
+        "blockType": "mcq",
+        "interaction": {
+          "kind": "single-select",
+          "options": [
+            { "id": "option_00003", "label": "Open switch diagram" },
+            { "id": "option_00001", "label": "Parallel circuit diagram" },
+            { "id": "option_00002", "label": "Series circuit diagram" }
+          ]
+        },
+        "assessment": {
+          "kind": "single-select",
+          "correctOptionId": "option_00001",
+          "feedbackByOptionId": {
+            "option_00001": {
+              "kind": "rich-text",
+              "document": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [{ "type": "text", "text": "Both branches share full voltage." }]
+                  }
+                ]
+              }
+            },
+            "option_00003": {
+              "kind": "rich-text",
+              "document": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [{ "type": "text", "text": "An open switch breaks current flow." }]
+                  }
+                ]
+              }
+            }
+          },
+          "summaryFeedback": {
+            "kind": "rich-text",
+            "document": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [{ "type": "text", "text": "Compare current paths in each circuit." }]
+                }
+              ]
+            }
+          }
+        },
+        "settings": {
+          "feedbackMode": "on_submit",
+          "isGraded": true,
+          "showAnswer": true,
+          "points": 2,
+          "maxAttempts": 2
+        }
+      },
+      "response": { "kind": "single-select", "optionId": "option_00003" },
+      "expected": {
+        "isCorrect": false,
+        "score": { "scaled": 0, "raw": 0, "min": 0, "max": 1 },
+        "feedback": {
+          "kind": "rich-text",
+          "document": {
+            "type": "doc",
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [{ "type": "text", "text": "Compare current paths in each circuit." }]
+              }
+            ]
+          }
+        },
+        "items": {
+          "option_00003": {
+            "correct": false,
+            "expected": false,
+            "given": true,
+            "feedback": {
+              "kind": "rich-text",
+              "document": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [{ "type": "text", "text": "An open switch breaks current flow." }]
+                  }
+                ]
+              }
+            }
+          },
+          "option_00001": {
+            "correct": false,
+            "expected": true,
+            "given": false,
+            "feedback": {
+              "kind": "rich-text",
+              "document": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [{ "type": "text", "text": "Both branches share full voltage." }]
+                  }
+                ]
+              }
+            }
+          },
+          "option_00002": { "correct": false, "expected": false, "given": false }
+        }
+      }
     }
   ]
 }

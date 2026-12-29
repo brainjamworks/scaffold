@@ -399,7 +399,7 @@
       color: var(--sc-app-color-text-primary);
     }
 
-    .sc-app-quiz__stage-action[data-tone="danger"]:hover:not(:disabled) {
+    .sc-app-quiz__stage-action[data-tone="danger"]:hover:where(:not(:disabled)) {
       background: var(--sc-app-color-error-background);
       color: var(--sc-app-color-error);
     }

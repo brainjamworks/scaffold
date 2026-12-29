@@ -1,5 +1,6 @@
 import type { Editor } from "@tiptap/react";
 
+import { sectionSupportsSettings } from "@/editor/arrangements/layout/model/layout-definition";
 import type { BlockDefinitionLookup } from "@/editor/blocks/block-registry";
 import {
   InteractionTargetKind,
@@ -13,9 +14,7 @@ import {
 import type { NodeSettingsSheetDefinition } from "@/editor/configuration/settings-sheet";
 import type { SurfaceAuthoringChromeResolver } from "@/editor/surfaces/authoring/surface-authoring-view-registry";
 
-export type InteractionNodeSettingsSheetDefinition = Omit<NodeSettingsSheetDefinition, "attr"> & {
-  attr: string;
-};
+export type InteractionNodeSettingsSheetDefinition = NodeSettingsSheetDefinition;
 
 /**
  * Shell-owned render input for `ConfigurationSettingsSheet`, resolved from a
@@ -100,6 +99,15 @@ function resolveStructuralSettingsFacts(
       };
 
     case InteractionTargetKind.Section: {
+      if (
+        !sectionSupportsSettings(descriptor.layoutDefinition, {
+          layout: descriptor.layoutNode,
+          section: descriptor.node,
+          sectionIndex: descriptor.sectionIndex,
+        })
+      ) {
+        return null;
+      }
       const title = descriptor.sectionDefinition?.label ?? descriptor.layoutDefinition?.title;
       return {
         entry: descriptor.sectionDefinition?.settingsSheet,

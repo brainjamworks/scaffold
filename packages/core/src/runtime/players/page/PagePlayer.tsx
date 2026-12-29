@@ -6,16 +6,24 @@ import { InteractionDragEnvironmentProvider } from "@/editor/interactions/drag/r
 import { CourseThemePortalBoundary } from "@/theme/course/CourseThemeProvider";
 import { OverlayBoundary } from "@/ui/overlays/OverlayBoundary";
 
+import { resolvePagePlayerPresentation } from "../player-selection";
+import type { PagePlayerPresentation } from "../player-types";
 import {
   PreparedCourseDocumentRuntimeRenderer,
   type PreparedRuntimeDocument,
 } from "../../renderer/CourseDocumentRuntimeRenderer";
+import { usePageFlowReveal } from "./page-flow-reveal";
 import "./PagePlayer.css";
 
 export interface PagePlayerProps {
   artifactId?: string | null;
   preparedDocument: PreparedRuntimeDocument;
   surfaceId: string;
+  /**
+   * Explicit supported host presentation override. When omitted, presentation
+   * is derived solely from the validated page Surface variant (never block counting).
+   */
+  presentation?: PagePlayerPresentation;
   onRendererReady?: (editor: TiptapEditor) => void;
 }
 
@@ -23,9 +31,11 @@ export function PagePlayer({
   artifactId,
   preparedDocument,
   surfaceId,
+  presentation,
   onRendererReady,
 }: PagePlayerProps) {
   const [playerElement, setPlayerElement] = useState<HTMLDivElement | null>(null);
+  usePageFlowReveal(playerElement);
   const coordinateSpace = useMemo(
     () =>
       playerElement
@@ -36,8 +46,11 @@ export function PagePlayer({
         : null,
     [playerElement],
   );
+  const resolvedPresentation =
+    presentation ?? resolvePagePlayerPresentation(preparedDocument.content);
   const playerAttributes = {
     "data-runtime-player": "page",
+    "data-page-presentation": resolvedPresentation,
     "data-runtime-surface-id": surfaceId,
   };
 

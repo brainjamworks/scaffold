@@ -1,4 +1,4 @@
-import { SelectableChoiceCourseInteraction } from "@/editor/blocks/assessment/shared/runtime/SelectableChoiceCourseInteraction";
+import { SelectableChoiceCourseInteraction } from "@/editor/assessment/shared/runtime/SelectableChoiceCourseInteraction";
 
 import type { McqCourseContent } from "./mcq-course-content";
 

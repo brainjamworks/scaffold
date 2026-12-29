@@ -2,10 +2,24 @@ import { describe, expect, it } from "vite-plus/test";
 import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import type { JSONContent } from "@tiptap/core";
 
-import { createCourseDocumentAuthoringEnvironment } from "@/composition/authoring/create-authoring-composition";
+import { createScaffoldApplication } from "@/composition/application/create-scaffold-application";
+import {
+  HOST_EXTENSION_PACK_IDS,
+  createTestHostExtensionPack,
+} from "@/composition/application/fixtures/host-extension-pack-fixture";
+import {
+  createCourseDocumentAuthoringEnvironment,
+  getCourseDocumentAuthoringEnvironmentState,
+} from "@/composition/authoring/create-authoring-composition";
 import { createCoreScaffoldAuthoringComposition } from "@/composition/authoring/scaffold-authoring-composition";
 import { prepareScaffoldArtifactForAuthoring as prepareScaffoldArtifactForAuthoringInternal } from "@/document/authoring/prepare-scaffold-artifact-for-authoring";
+import { getCourseDocumentAuthoringMountState } from "@/document/authoring/prepared-authoring-mount";
 import { getCourseDocumentDefaultsForMode } from "@/document/model/course-document-defaults";
+import {
+  canonicalizeAuthoringDocument,
+  checkLearnerProjectionReadiness,
+  documentCapabilityLookupsFromCapabilities,
+} from "@/document/model/establishment";
 import { SCAFFOLD_DOCUMENT_FORMAT_VERSION } from "@/schemas/course-document";
 import { createDefaultPersistedCourseTheme } from "@/theme/course/default-course-theme";
 
@@ -18,10 +32,9 @@ import {
 const authoringEnvironment = createCourseDocumentAuthoringEnvironment({
   composition: createCoreScaffoldAuthoringComposition(),
 });
-const coreProductAccess = { scaffoldPlusAuthorized: false } as const;
 
-function prepareScaffoldArtifactForAuthoring(value: unknown, productAccess = coreProductAccess) {
-  return prepareScaffoldArtifactForAuthoringInternal(value, authoringEnvironment, productAccess);
+function prepareScaffoldArtifactForAuthoring(value: unknown) {
+  return prepareScaffoldArtifactForAuthoringInternal(value, authoringEnvironment);
 }
 
 describe("Scaffold format", () => {
@@ -38,7 +51,6 @@ describe("Scaffold format", () => {
           type: "courseDocument",
           attrs: {
             schemaVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION,
-            requiresScaffoldPlus: false,
             mode: "page",
             surfaceSize: "fluid",
             overflowMode: "grow",
@@ -55,6 +67,7 @@ describe("Scaffold format", () => {
       ],
     });
     expect(EmbeddedNodeIdSchema.safeParse(content.content?.[0]?.attrs?.["id"]).success).toBe(true);
+    expect(content.content?.[0]?.attrs).not.toHaveProperty("requiresScaffoldPlus");
     expect(content.content?.[0]?.attrs?.["presentation"]).toBeUndefined();
   });
 
@@ -86,32 +99,43 @@ describe("Scaffold format", () => {
     expect(prepared.artifact.content.content?.[0]?.attrs?.["presentation"]).toEqual(presentation);
   });
 
-  it("creates an explicitly Scaffold Plus-required artifact without changing format version", () => {
+  it("creates v6 artifacts without removed product flags and rejects v5 and legacy-flagged drafts", () => {
     const artifact = createScaffoldArtifact({
-      id: "artifact-plus",
-      title: "Plus course",
+      id: "artifact-v6",
+      title: "Current v6 course",
       mode: "page",
-      requiresScaffoldPlus: true,
     });
 
     expect(artifact.content.content?.[0]?.attrs).toMatchObject({
-      schemaVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION,
-      requiresScaffoldPlus: true,
+      schemaVersion: 6,
     });
-    expect(SCAFFOLD_DOCUMENT_FORMAT_VERSION).toBe(5);
-  });
+    expect(artifact.content.content?.[0]?.attrs).not.toHaveProperty("requiresScaffoldPlus");
+    expect(SCAFFOLD_DOCUMENT_FORMAT_VERSION).toBe(6);
 
-  it("refuses to prepare a Plus-required artifact without product access", () => {
-    const artifact = createScaffoldArtifact({
-      id: "artifact-plus",
-      title: "Plus course",
-      mode: "page",
-      requiresScaffoldPlus: true,
-    });
+    for (const legacyFlag of [false, true]) {
+      const legacyV5 = structuredClone(artifact);
+      const legacyV5Root = requirePresent(legacyV5.content.content?.[0]);
+      legacyV5Root.attrs = {
+        ...legacyV5Root.attrs,
+        schemaVersion: 5,
+        requiresScaffoldPlus: legacyFlag,
+      };
+      expect(prepareScaffoldArtifactForAuthoring(legacyV5)).toMatchObject({
+        status: "unsupported-core-format",
+        documentVersion: 5,
+        supportedVersion: 6,
+      });
 
-    expect(prepareScaffoldArtifactForAuthoring(artifact)).toEqual({
-      status: "requires-scaffold-plus",
-    });
+      const legacyV6 = structuredClone(artifact);
+      const legacyV6Root = requirePresent(legacyV6.content.content?.[0]);
+      legacyV6Root.attrs = {
+        ...legacyV6Root.attrs,
+        requiresScaffoldPlus: legacyFlag,
+      };
+      expect(prepareScaffoldArtifactForAuthoring(legacyV6)).toMatchObject({
+        status: "invalid",
+      });
+    }
   });
 
   it("keeps the surface definition identity separate from the occurrence identity", () => {
@@ -338,7 +362,8 @@ describe("Scaffold format", () => {
 
   it("preserves the unsupported-format branch without preparing mountable content", () => {
     const content = createScaffoldDocumentContent({ mode: "page" });
-    content.content![0]!.attrs!["schemaVersion"] = SCAFFOLD_DOCUMENT_FORMAT_VERSION + 1;
+    requirePresent(content.content?.[0]?.attrs)["schemaVersion"] =
+      SCAFFOLD_DOCUMENT_FORMAT_VERSION + 1;
 
     const prepared = prepareScaffoldArtifactForAuthoring({
       id: "artifact-future",
@@ -520,6 +545,194 @@ describe("Scaffold format", () => {
       message: 'Scaffold artifact mode "slideshow" does not match content mode "page".',
     });
   });
+
+  it("round-trips a missing-pack artifact with two unavailable features without mutations and blocks unsafe projection", () => {
+    const hostApp = createScaffoldApplication({ packs: [createTestHostExtensionPack()] });
+    const coreApp = createScaffoldApplication();
+    const hostEnv = createCourseDocumentAuthoringEnvironment({ composition: hostApp.authoring });
+    const hostState = getCourseDocumentAuthoringEnvironmentState(hostEnv);
+    const coreEnv = createCourseDocumentAuthoringEnvironment({ composition: coreApp.authoring });
+    const coreState = getCourseDocumentAuthoringEnvironmentState(coreEnv);
+
+    const blockId = EmbeddedNodeIdSchema.parse("artblck00001");
+    const layoutId = EmbeddedNodeIdSchema.parse("artlyot00001");
+    const artifact = createScaffoldArtifact({
+      id: "artifact-missing-pack-roundtrip",
+      title: "Host Pack Lesson",
+      mode: "page",
+      surfaceId: EmbeddedNodeIdSchema.parse("artsurf00001"),
+    });
+    const surface = artifact.content.content?.[0]?.content?.[0];
+    if (!surface) throw new Error("Expected default page Surface.");
+    surface.content = [
+      {
+        type: "paragraph",
+        attrs: { id: EmbeddedNodeIdSchema.parse("artpara00001") },
+        content: [{ type: "text", text: "Core copy" }],
+      },
+      {
+        type: HOST_EXTENSION_PACK_IDS.blockNodeType,
+        attrs: {
+          id: blockId,
+          data: { label: HOST_EXTENSION_PACK_IDS.blockDefaultLabel },
+        },
+      },
+      {
+        type: "layout",
+        attrs: { id: layoutId, variant: HOST_EXTENSION_PACK_IDS.layoutId, options: {} },
+        content: [
+          {
+            type: "section",
+            attrs: {
+              id: EmbeddedNodeIdSchema.parse("artsect00001"),
+              role: "host-panel",
+              label: "Panel 1",
+              options: {},
+            },
+            content: [
+              {
+                type: "layer",
+                attrs: { id: EmbeddedNodeIdSchema.parse("artlayr00001") },
+                content: [
+                  {
+                    type: "paragraph",
+                    attrs: { id: EmbeddedNodeIdSchema.parse("artpara00002") },
+                    content: [{ type: "text", text: HOST_EXTENSION_PACK_IDS.layoutDefaultText }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ];
+    const originalSnapshot = structuredClone(artifact);
+
+    // 1. Opening in missing-pack Core reports BOTH unavailable features with stable IDs and locations.
+    const preparedInCore = prepareScaffoldArtifactForAuthoringInternal(artifact, coreEnv);
+    expect(preparedInCore.status).toBe("unavailable");
+    if (preparedInCore.status !== "unavailable") throw new Error("Expected unavailable in Core.");
+    expect(preparedInCore.unavailableContent).toEqual([
+      {
+        kind: "block",
+        capabilityId: HOST_EXTENSION_PACK_IDS.blockNodeType,
+        stableId: blockId,
+        path: ["content", 0, "content", 0, "content", 1],
+      },
+      {
+        kind: "layout",
+        capabilityId: HOST_EXTENSION_PACK_IDS.layoutId,
+        stableId: layoutId,
+        path: ["content", 0, "content", 0, "content", 2],
+      },
+    ]);
+    expect(preparedInCore.artifact.content).toEqual(originalSnapshot.content);
+    expect(artifact).toEqual(originalSnapshot);
+
+    // 2. Canonicalizing the Core working mount preserves both unavailable features losslessly.
+    const coreMountState = getCourseDocumentAuthoringMountState(preparedInCore.authoringMount);
+    const savedFromCore = canonicalizeAuthoringDocument({
+      workingDocument: coreMountState.workingDocument,
+      capabilities: coreState.capabilities,
+      authoringSchema: coreState.schema,
+    });
+    expect(savedFromCore.status).toBe("ready");
+    if (savedFromCore.status !== "ready") throw new Error("Expected lossless canonical save.");
+    expect(savedFromCore.canonicalDocument).toEqual(originalSnapshot.content);
+
+    // 3. Learner projection readiness blocks unsafe publication from Core AND from Host targeting Core.
+    expect(
+      checkLearnerProjectionReadiness({
+        workingDocument: coreMountState.workingDocument,
+        capabilities: coreState.capabilities,
+        authoringSchema: coreState.schema,
+      }),
+    ).toEqual({
+      status: "unavailable-content",
+      unavailableContent: preparedInCore.unavailableContent,
+    });
+
+    expect(
+      checkLearnerProjectionReadiness({
+        workingDocument: savedFromCore.canonicalDocument,
+        capabilities: hostState.capabilities,
+        authoringSchema: hostState.schema,
+        destination: {
+          status: "known",
+          capabilities: documentCapabilityLookupsFromCapabilities(coreApp.runtime.capabilities),
+        },
+      }),
+    ).toEqual({
+      status: "unavailable-content",
+      unavailableContent: preparedInCore.unavailableContent,
+    });
+
+    // 4. Unknown destination is distinguished from unsupported variant.
+    expect(
+      checkLearnerProjectionReadiness({
+        workingDocument: savedFromCore.canonicalDocument,
+        capabilities: hostState.capabilities,
+        authoringSchema: hostState.schema,
+        destination: { status: "unknown", destinationId: "unverified-lms" },
+      }),
+    ).toEqual({
+      status: "unknown-destination",
+      destinationId: "unverified-lms",
+    });
+
+    // 5. Re-preparing the preserved artifact in hostApp restores full support and publishes to hostApp.
+    const restoredInHost = prepareScaffoldArtifactForAuthoringInternal(
+      { ...artifact, content: savedFromCore.canonicalDocument },
+      hostEnv,
+    );
+    expect(restoredInHost.status).toBe("supported");
+    expect(
+      checkLearnerProjectionReadiness({
+        workingDocument: savedFromCore.canonicalDocument,
+        capabilities: hostState.capabilities,
+        authoringSchema: hostState.schema,
+        destination: {
+          status: "known",
+          capabilities: documentCapabilityLookupsFromCapabilities(hostApp.runtime.capabilities),
+        },
+      }),
+    ).toEqual({
+      status: "supported",
+      canonicalDocument: originalSnapshot.content,
+    });
+  });
+
+  it("allows a Core-only artifact authored in a host-pack app to target a Core destination without hosted Agent", () => {
+    const hostApp = createScaffoldApplication({ packs: [createTestHostExtensionPack()] });
+    const coreApp = createScaffoldApplication();
+    const hostEnv = createCourseDocumentAuthoringEnvironment({ composition: hostApp.authoring });
+    const hostState = getCourseDocumentAuthoringEnvironmentState(hostEnv);
+
+    const artifact = createScaffoldArtifact({
+      id: "artifact-core-reachable",
+      title: "Core Reachable",
+      mode: "slideshow",
+      initialCourseSectionTitle: "Introduction",
+    });
+    const prepared = prepareScaffoldArtifactForAuthoringInternal(artifact, hostEnv);
+    expect(prepared.status).toBe("supported");
+    if (prepared.status !== "supported") return;
+
+    expect(
+      checkLearnerProjectionReadiness({
+        workingDocument: prepared.artifact.content,
+        capabilities: hostState.capabilities,
+        authoringSchema: hostState.schema,
+        destination: {
+          status: "known",
+          capabilities: documentCapabilityLookupsFromCapabilities(coreApp.runtime.capabilities),
+        },
+      }),
+    ).toEqual({
+      status: "supported",
+      canonicalDocument: artifact.content,
+    });
+  });
 });
 
 function courseContent(
@@ -547,4 +760,9 @@ function surfaceWithId(surface: JSONContent, id: string): JSONContent {
 
 function courseSection(id: string, title: string): JSONContent {
   return { type: "courseSection", attrs: { id, title } };
+}
+
+function requirePresent<T>(value: T): NonNullable<T> {
+  if (value == null) throw new Error("Expected a fixture value.");
+  return value;
 }

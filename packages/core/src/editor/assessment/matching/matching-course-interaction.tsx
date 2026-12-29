@@ -9,7 +9,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { AssessmentItemDetail } from "@scaffold/contracts";
 import { AssessmentFeedbackContentSchema } from "@scaffold/contracts";
 
-import { RichFeedbackRuntimePopover } from "@/editor/blocks/assessment/shared/chrome/RichFeedbackRuntimePopover";
+import { RichFeedbackRuntimePopover } from "@/editor/assessment/shared/chrome/RichFeedbackRuntimePopover";
 import { useAssessmentRuntimeById } from "@/editor/assessment/shared/runtime/use-assessment-runtime";
 import { observeInteractionGeometry } from "@/editor/interactions/drag/dom/observe-interaction-geometry";
 import { InteractionDragActivationArea } from "@/editor/interactions/drag/react/InteractionDragActivationArea";
@@ -43,12 +43,38 @@ const EMPTY_FEEDBACK_ITEMS: Record<string, AssessmentItemDetail> = {};
 type MatchingPresentation = "inline" | "full-slide";
 
 interface MatchingDragData {
+  readonly dragKind: "matching-item";
   readonly itemHtml: string;
   readonly itemId: string;
 }
 
+function isMatchingDragData(value: unknown): value is MatchingDragData {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    "dragKind" in value &&
+    value.dragKind === "matching-item" &&
+    "itemHtml" in value &&
+    typeof value.itemHtml === "string" &&
+    "itemId" in value &&
+    typeof value.itemId === "string"
+  );
+}
+
 interface MatchingDropData {
+  readonly dragKind: "matching-target";
   readonly targetId: string;
+}
+
+function isMatchingDropData(value: unknown): value is MatchingDropData {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    "dragKind" in value &&
+    value.dragKind === "matching-target" &&
+    "targetId" in value &&
+    typeof value.targetId === "string"
+  );
 }
 
 interface MatchingCourseInteractionProps {
@@ -112,14 +138,12 @@ export function MatchingCourseInteraction({
   const connectorRevision = createMatchingConnectorRevision(displayMatches, feedbackItems);
   const inline = presentation === "inline";
 
-  useLayoutEffect(() => {
-    if (
-      selectedItemId !== null &&
-      (!pairByItemId.has(selectedItemId) || displayMatches[selectedItemId] !== undefined)
-    ) {
-      setSelectedItemId(null);
-    }
-  }, [displayMatches, pairByItemId, selectedItemId]);
+  if (
+    selectedItemId !== null &&
+    (!pairByItemId.has(selectedItemId) || displayMatches[selectedItemId] !== undefined)
+  ) {
+    setSelectedItemId(null);
+  }
 
   useLayoutEffect(() => {
     const container = matchingCanvasRef.current;
@@ -356,6 +380,9 @@ export function MatchingCourseInteraction({
               </div>
             )}
             sessionId={`matching-${assessmentTargetId ?? "runtime"}`}
+            getActiveDataIdentity={(data) => data.itemId}
+            validateActiveData={isMatchingDragData}
+            validateOverData={isMatchingDropData}
           >
             <div ref={matchingCanvasRef} className="sc-course-matching__canvas">
               <svg
@@ -460,7 +487,7 @@ function MatchingRuntimeItem({
   const descriptionId = useId();
   const disabled = interactionLocked || matched;
   const drag = useInteractionDragSource<MatchingDragData>({
-    data: { itemHtml: pair.itemHtml, itemId: pair.itemId },
+    data: { dragKind: "matching-item", itemHtml: pair.itemHtml, itemId: pair.itemId },
     disabled,
     id: `matching-runtime-item:${pair.itemId}`,
     label: `Matching item ${index + 1} of ${count}: ${pair.itemLabel}`,
@@ -535,7 +562,7 @@ function MatchingRuntimeTarget({
 }) {
   const descriptionId = useId();
   const drop = useInteractionDropTarget<MatchingDropData>({
-    data: { targetId },
+    data: { dragKind: "matching-target", targetId },
     disabled: interactionLocked,
     id: `matching-runtime-target:${targetId}`,
   });

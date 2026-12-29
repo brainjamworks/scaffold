@@ -42,7 +42,6 @@ const payload: LearnerPublicationPayload = {
     id: "moodle-cm-42",
     title: "Published title",
     mode: "page",
-    requiresScaffoldPlus: false,
   },
   learnerContent: { type: "doc", content: [] },
   assessmentTargets: [],

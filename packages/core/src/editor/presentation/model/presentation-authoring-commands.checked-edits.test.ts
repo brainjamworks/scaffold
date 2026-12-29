@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { requirePresent } from "@/document/authoring/testing/require-present";
 import {
   EmbeddedDataIdSchema,
   EmbeddedNodeIdSchema,
@@ -20,8 +21,12 @@ import {
   createPresentationAction,
   removePresentationAction,
   setPresentationActionEnabled,
+  setPresentationSurfaceDuration,
   updatePresentationAction,
 } from "./presentation-authoring-commands";
+import { getEditorNavigationForEditor } from "@/document/authoring/editor-navigation";
+import { addLayer, deleteLayer } from "@/document/authoring/layers/layer-authoring-commands";
+import { Selection } from "@tiptap/pm/state";
 
 const IDS = Object.freeze({
   surface: EmbeddedNodeIdSchema.parse("surface00001"),
@@ -165,9 +170,109 @@ describe("presentation authoring checked edits under the production Layer gramma
     expect(changedTransactions()).toBe(2);
     expect(readActions(editor)).toMatchObject([{ id: IDS.firstAction, isEnabled: false }]);
   });
+
+  it("preserves Layer tracks established by addLayer and retains deleted Layer switch guards across Presentation edits", async () => {
+    const editor = createEditor([], { presentation: null });
+    const navigation = getEditorNavigationForEditor(editor);
+    navigation.setEditor({
+      dispatch: (transaction) => editor.view.dispatch(transaction),
+      focus: () => editor.commands.focus(),
+    });
+    navigation.setEnvironment({
+      presentSurface: async () => undefined,
+      bringIntoView: async () => undefined,
+      createActivationTransaction(location) {
+        const pos =
+          location.selectionTarget.kind === "text"
+            ? location.selectionTarget.from
+            : location.selectionTarget.pos + 1;
+        return editor.state.tr.setSelection(Selection.near(editor.state.doc.resolve(pos), 1));
+      },
+    });
+
+    let regionNode = null as ReturnType<typeof editor.state.doc.nodeAt>;
+    editor.state.doc.descendants((node) => {
+      if (node.type.name === "region") {
+        regionNode = node;
+        return false;
+      }
+      return true;
+    });
+    if (!regionNode) throw new Error("Expected Region in slide fixture.");
+    const regionId = EmbeddedNodeIdSchema.parse(regionNode.attrs["id"]);
+    const initialLayerId = EmbeddedNodeIdSchema.parse(
+      requirePresent(regionNode.firstChild).attrs["id"],
+    );
+
+    const added = await addLayer({
+      editor,
+      destination: { ownerId: regionId, ownerType: "region", capturedSlotId: regionId },
+    });
+    expect(added.isOk()).toBe(true);
+    if (added.isErr()) return;
+
+    // Setting duration preserves the atomically established Layer track.
+    const durationSet = setPresentationSurfaceDuration({
+      editor,
+      surfaceId: IDS.surface,
+      durationMs: 3_000,
+    });
+    expect(durationSet.isOk()).toBe(true);
+    expect(readPresentation(editor).surfaces[0]?.layerTracks).toEqual([
+      { ownerId: regionId, initialLayerId, switches: [] },
+    ]);
+
+    // Add a switch targeting the 2nd Layer, then delete the 2nd Layer; retained switch still guards duration shortening.
+    const switchId = EmbeddedDataIdSchema.parse("switch000001");
+    const withSwitch: PresentationConfigurationV1 = {
+      ...readPresentation(editor),
+      surfaces: [
+        {
+          ...requirePresent(readPresentation(editor).surfaces[0]),
+          layerTracks: [
+            {
+              ownerId: regionId,
+              initialLayerId,
+              switches: [{ id: switchId, atMs: 1_500, layerId: added.value.layerId }],
+            },
+          ],
+        },
+      ],
+    };
+    editor.view.dispatch(editor.state.tr.setNodeAttribute(0, "presentation", withSwitch));
+
+    const deleted = deleteLayer({
+      editor,
+      destination: {
+        ownerId: regionId,
+        ownerType: "region",
+        capturedSlotId: regionId,
+        layerId: added.value.layerId,
+      },
+    });
+    expect(deleted.isOk()).toBe(true);
+
+    const shortened = setPresentationSurfaceDuration({
+      editor,
+      surfaceId: IDS.surface,
+      durationMs: 1_000,
+    });
+    expect(shortened.isErr() && shortened.error).toEqual({
+      reason: "surface-duration-before-layer-switch",
+      surfaceId: IDS.surface,
+      durationMs: 1_000,
+      ownerId: regionId,
+      switchId,
+      switchAtMs: 1_500,
+      requiredDurationMs: 1_501,
+    });
+  });
 });
 
-function createEditor(actions: readonly TimelineActionV1[]): Editor {
+function createEditor(
+  actions: readonly TimelineActionV1[],
+  options?: { readonly presentation?: PresentationConfigurationV1 | null },
+): Editor {
   const composition = createCoreScaffoldAuthoringComposition();
   const extensions = createCourseDocumentAuthoringExtensions({ editable: true, composition });
   const surface = slideContentSurfaceDefinition.createSurface({ surfaceId: IDS.surface });
@@ -188,14 +293,17 @@ function createEditor(actions: readonly TimelineActionV1[]): Editor {
   ];
   assignMissingNodeIds(surface);
 
-  const presentation: PresentationConfigurationV1 = {
-    schemaVersion: 1,
-    autoAdvance: false,
-    allowPrevious: true,
-    surfaces: [
-      { surfaceId: IDS.surface, durationMs: 2_000, layerTracks: [], actions: [...actions] },
-    ],
-  };
+  const presentation: PresentationConfigurationV1 | null =
+    options && "presentation" in options
+      ? (options.presentation ?? null)
+      : {
+          schemaVersion: 1,
+          autoAdvance: false,
+          allowPrevious: true,
+          surfaces: [
+            { surfaceId: IDS.surface, durationMs: 2_000, layerTracks: [], actions: [...actions] },
+          ],
+        };
   const editor = new Editor({
     editable: true,
     extensions,
@@ -241,9 +349,13 @@ function countChangedTransactions(editor: Editor): () => number {
   return () => count;
 }
 
-function readActions(editor: Editor): readonly TimelineActionV1[] {
+function readPresentation(editor: Editor): PresentationConfigurationV1 {
   const value = editor.getJSON().content?.[0]?.attrs?.["presentation"];
-  return PresentationConfigurationV1Schema.parse(value).surfaces[0]!.actions;
+  return PresentationConfigurationV1Schema.parse(value);
+}
+
+function readActions(editor: Editor): readonly TimelineActionV1[] {
+  return requirePresent(readPresentation(editor).surfaces[0]).actions;
 }
 
 function manualWait(

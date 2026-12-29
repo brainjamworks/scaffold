@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { requirePresent } from "@/document/authoring/testing/require-present";
 
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -44,7 +45,7 @@ describe("ContentAuthorHost", () => {
       mode: "slideshow",
       initialCourseSectionTitle: "Presentation",
     });
-    const onEditorReady = vi.fn();
+    const onEditorReady = vi.fn<(editor: TiptapEditor) => void>();
     const { rerender } = render(
       <ContentAuthorHost
         composition={coreAuthoringComposition}
@@ -55,7 +56,7 @@ describe("ContentAuthorHost", () => {
       />,
     );
     await waitFor(() => expect(onEditorReady).toHaveBeenCalledTimes(1));
-    const editor = onEditorReady.mock.calls[0]?.[0] as TiptapEditor;
+    const editor = requirePresent(onEditorReady.mock.calls[0]?.[0]);
 
     rerender(
       <ContentAuthorHost
@@ -87,7 +88,7 @@ describe("ContentAuthorHost", () => {
 
   it("mounts the editor with the unavailable Agent integration", async () => {
     const content = createScaffoldDocumentContent({ mode: "page" });
-    const onEditorReady = vi.fn();
+    const onEditorReady = vi.fn<(editor: TiptapEditor) => void>();
 
     render(
       <ContentAuthorHost
@@ -101,7 +102,7 @@ describe("ContentAuthorHost", () => {
 
     await waitFor(() => expect(onEditorReady).toHaveBeenCalledTimes(1));
 
-    const editor = onEditorReady.mock.calls[0]?.[0];
+    const editor = requirePresent(onEditorReady.mock.calls[0]?.[0]);
     const courseDocument = editor.getJSON().content?.[0];
 
     expect(screen.getByTestId("course-document-editor")).toBeInTheDocument();
@@ -116,7 +117,7 @@ describe("ContentAuthorHost", () => {
       mode: "slideshow",
       initialCourseSectionTitle: "Section",
     });
-    const onEditorReady = vi.fn();
+    const onEditorReady = vi.fn<(editor: TiptapEditor) => void>();
 
     const { container } = render(
       <ContentAuthorHost
@@ -145,7 +146,7 @@ describe("ContentAuthorHost", () => {
 
   it("provides the initial null editor before the live editor without remounting", async () => {
     const content = createScaffoldDocumentContent({ mode: "page" });
-    const onEditorReady = vi.fn();
+    const onEditorReady = vi.fn<(editor: TiptapEditor) => void>();
     const observedEditors: Array<TiptapEditor | null> = [];
 
     function TrackingIntegration({ editor, renderWorkspace }: ScaffoldAgentIntegrationProps) {
@@ -169,7 +170,7 @@ describe("ContentAuthorHost", () => {
     expect(container.querySelectorAll(".sc-editor-rail-slot")).toHaveLength(2);
     expect(container.querySelectorAll(".sc-editor-rail-viewport")).toHaveLength(0);
     await waitFor(() => expect(onEditorReady).toHaveBeenCalledTimes(1));
-    const liveEditor = onEditorReady.mock.calls[0]?.[0];
+    const liveEditor = requirePresent(onEditorReady.mock.calls[0]?.[0]);
     await waitFor(() => expect(observedEditors).toContain(liveEditor));
 
     expect(container.querySelectorAll(".sc-editor-rail-viewport")).toHaveLength(2);
@@ -179,7 +180,7 @@ describe("ContentAuthorHost", () => {
 
   it("applies Course appearance without extending Course scope to the workspace or rails", async () => {
     const content = createScaffoldDocumentContent({ mode: "page" });
-    const onEditorReady = vi.fn();
+    const onEditorReady = vi.fn<(editor: TiptapEditor) => void>();
 
     const { container } = render(
       <ContentAuthorHost
@@ -216,7 +217,7 @@ describe("ContentAuthorHost", () => {
       mode: "page",
       surfaceId: "nextsurf0001",
     });
-    const onEditorReady = vi.fn();
+    const onEditorReady = vi.fn<(editor: TiptapEditor) => void>();
     const { rerender } = render(
       <ContentAuthorHost
         composition={coreAuthoringComposition}
@@ -228,7 +229,7 @@ describe("ContentAuthorHost", () => {
     );
 
     await waitFor(() => expect(onEditorReady).toHaveBeenCalledTimes(1));
-    const firstEditor = onEditorReady.mock.calls[0]?.[0] as TiptapEditor;
+    const firstEditor = requirePresent(onEditorReady.mock.calls[0]?.[0]);
 
     rerender(
       <ContentAuthorHost
@@ -241,7 +242,7 @@ describe("ContentAuthorHost", () => {
     );
 
     await waitFor(() => expect(onEditorReady).toHaveBeenCalledTimes(2));
-    const nextEditor = onEditorReady.mock.calls[1]?.[0] as TiptapEditor;
+    const nextEditor = requirePresent(onEditorReady.mock.calls[1]?.[0]);
     expect(firstEditor.isDestroyed).toBe(true);
     expect(nextEditor).not.toBe(firstEditor);
     const nextCourseDocument = nextEditor.getJSON().content?.[0] as JSONContent | undefined;
@@ -252,7 +253,7 @@ describe("ContentAuthorHost", () => {
     const content = createScaffoldDocumentContent({ mode: "page" });
     const firstApplication = createScaffoldApplication();
     const nextApplication = createScaffoldApplication();
-    const onEditorReady = vi.fn();
+    const onEditorReady = vi.fn<(editor: TiptapEditor) => void>();
     const { rerender } = render(
       <ContentAuthorHost
         agentIntegration={ScaffoldUnavailableAgentIntegration}
@@ -264,7 +265,7 @@ describe("ContentAuthorHost", () => {
     );
 
     await waitFor(() => expect(onEditorReady).toHaveBeenCalledTimes(1));
-    const firstEditor = onEditorReady.mock.calls[0]?.[0] as TiptapEditor;
+    const firstEditor = requirePresent(onEditorReady.mock.calls[0]?.[0]);
 
     rerender(
       <ContentAuthorHost
@@ -295,7 +296,7 @@ describe("ContentAuthorHost", () => {
 
   it("gates contributed dock content on readiness, open state, and editability", async () => {
     const content = createScaffoldDocumentContent({ mode: "page" });
-    const onEditorReady = vi.fn();
+    const onEditorReady = vi.fn<(editor: TiptapEditor) => void>();
 
     function DockIntegration({ renderWorkspace }: ScaffoldAgentIntegrationProps) {
       return renderWorkspace({
@@ -344,7 +345,7 @@ describe("ContentAuthorHost", () => {
 
   it("mounts the authoring navigator beside an independently open Agent dock", async () => {
     const content = createScaffoldDocumentContent({ mode: "page" });
-    const onEditorReady = vi.fn();
+    const onEditorReady = vi.fn<(editor: TiptapEditor) => void>();
 
     function DockIntegration({ renderWorkspace }: ScaffoldAgentIntegrationProps) {
       return renderWorkspace({
@@ -413,7 +414,7 @@ describe("ContentAuthorHost", () => {
   it("suspends and resumes the same editor from the review discriminant", async () => {
     const user = userEvent.setup();
     const content = createScaffoldDocumentContent({ mode: "page" });
-    const onEditorReady = vi.fn();
+    const onEditorReady = vi.fn<(editor: TiptapEditor) => void>();
 
     function ReviewStage() {
       const identity = useScaffoldArtifactIdentity();
@@ -449,7 +450,7 @@ describe("ContentAuthorHost", () => {
     );
 
     await waitFor(() => expect(onEditorReady).toHaveBeenCalledTimes(1));
-    const liveEditor = onEditorReady.mock.calls[0]?.[0];
+    const liveEditor = requirePresent(onEditorReady.mock.calls[0]?.[0]);
     await user.click(await screen.findByRole("button", { name: "Review draft" }));
 
     await waitFor(() => expect(liveEditor.isEditable).toBe(false));
@@ -464,5 +465,99 @@ describe("ContentAuthorHost", () => {
     expect(screen.queryByText("Reviewing review-artifact")).toBeNull();
     expect(liveEditor.isDestroyed).toBe(false);
     expect(onEditorReady).toHaveBeenCalledTimes(1);
+  });
+
+  it("activates an optionally opened Agent dock over an already active Outline in overlay space", async () => {
+    const content = createScaffoldDocumentContent({ mode: "page" });
+    const onEditorReady = vi.fn<(editor: TiptapEditor) => void>();
+    const observedLayouts: Array<{
+      activeOverlaySide: string | null;
+      hiddenOverlaySide: string | null;
+    }> = [];
+
+    function OptionalAgentIntegration({ renderWorkspace }: ScaffoldAgentIntegrationProps) {
+      return renderWorkspace({
+        mode: "editing",
+        dock: (
+          <aside data-testid="optional-agent-dock" style={{ width: 380 }}>
+            Optional Agent
+          </aside>
+        ),
+      });
+    }
+
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.classList.contains("sc-editor-shell")) {
+        return new DOMRect(0, 0, 390, 844);
+      }
+      if (this.classList.contains("sc-editor-rem-probe")) {
+        return new DOMRect(0, 0, 16, 0);
+      }
+      return new DOMRect(0, 0, 0, 0);
+    });
+
+    const { container, rerender } = render(
+      <ContentAuthorHost
+        composition={coreAuthoringComposition}
+        agentIntegration={OptionalAgentIntegration}
+        agentOpen={false}
+        authoringNavigatorDock={() => (
+          <aside data-testid="active-outline-dock" style={{ width: 300 }}>
+            Document Outline
+          </aside>
+        )}
+        content={content}
+        onDockLayoutChange={(layout) => {
+          observedLayouts.push({
+            activeOverlaySide: layout.activeOverlaySide,
+            hiddenOverlaySide: layout.hiddenOverlaySide,
+          });
+        }}
+        onEditorReady={onEditorReady}
+      />,
+    );
+
+    await waitFor(() => expect(onEditorReady).toHaveBeenCalledTimes(1));
+    await screen.findByTestId("active-outline-dock");
+    expect(screen.queryByTestId("optional-agent-dock")).toBeNull();
+
+    // Controlled host opens Agent while Outline is already active.
+    rerender(
+      <ContentAuthorHost
+        composition={coreAuthoringComposition}
+        agentIntegration={OptionalAgentIntegration}
+        agentOpen
+        authoringNavigatorDock={() => (
+          <aside data-testid="active-outline-dock" style={{ width: 300 }}>
+            Document Outline
+          </aside>
+        )}
+        content={content}
+        onDockLayoutChange={(layout) => {
+          observedLayouts.push({
+            activeOverlaySide: layout.activeOverlaySide,
+            hiddenOverlaySide: layout.hiddenOverlaySide,
+          });
+        }}
+        onEditorReady={onEditorReady}
+      />,
+    );
+
+    await screen.findByTestId("optional-agent-dock");
+    const leftSlot = requirePresent(
+      container.querySelector<HTMLElement>('.sc-editor-dock-slot[data-side="left"]'),
+    );
+    const rightSlot = requirePresent(
+      container.querySelector<HTMLElement>('.sc-editor-dock-slot[data-side="right"]'),
+    );
+    expect(rightSlot.dataset["presentation"]).toBe("overlay");
+    expect(rightSlot.dataset["overlayHidden"]).toBeUndefined();
+    expect(leftSlot.dataset["overlayHidden"]).toBe("true");
+    expect(observedLayouts.at(-1)).toEqual({
+      activeOverlaySide: "right",
+      hiddenOverlaySide: "left",
+    });
   });
 });

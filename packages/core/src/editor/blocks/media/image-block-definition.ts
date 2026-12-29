@@ -6,13 +6,19 @@ import { defineBlock } from "@/editor/blocks/block-definition";
 import { MEDIA_ACCESSIBILITY_COPY } from "@/editor/media/accessibility/media-accessibility";
 import { ImageBlockAttrsSchema } from "@scaffold/contracts";
 
-import { applyImageAccessibilitySettings } from "./media-settings";
+import {
+  applyImageAccessibilitySettings,
+  imageAccessibilityDraftSchema,
+  readImageAccessibilityDraft,
+} from "./image-accessibility-settings";
 
 export const IMAGE_BLOCK_ID = "image";
 
 const imageBlockConfiguration = defineConfiguration({
   attr: "data",
   schema: ImageBlockAttrsSchema.nullable(),
+  editSchema: imageAccessibilityDraftSchema,
+  toDraft: readImageAccessibilityDraft,
   apply: applyImageAccessibilitySettings,
   sheet: {
     title: "Image settings",
@@ -24,8 +30,18 @@ const imageBlockConfiguration = defineConfiguration({
       kind: "text",
       name: "alt",
       label: MEDIA_ACCESSIBILITY_COPY.altText.label,
-      description: MEDIA_ACCESSIBILITY_COPY.altText.description,
+      description:
+        "Describe what the image conveys. Blank alt text leaves the image open for review.",
+      visibleWhen: { name: "decorative", equals: false },
       placeholder: MEDIA_ACCESSIBILITY_COPY.altText.placeholder,
+      placement: { sheet: { section: "accessibility" } },
+    },
+    {
+      kind: "boolean",
+      name: "decorative",
+      presentation: "checkbox",
+      label: "Decorative or already described nearby",
+      description: "Choose this if the image needs no separate description for screen readers.",
       placement: { sheet: { section: "accessibility" } },
     },
   ],

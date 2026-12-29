@@ -5,7 +5,7 @@ import type { EmbeddedNodeId } from "@scaffold/contracts";
 import type {
   SurfaceWorkspaceKind,
   SurfaceWorkspaceRequest,
-} from "../workspaces/surface-workspace-request";
+} from "../workspaces/surface-workspace-request-contract";
 
 export type ShellLeftDock = "outline";
 export type ShellRightDock = "agent";
@@ -28,17 +28,14 @@ export interface ShellLayoutActions {
 
 export type ShellLayoutStore = StoreApi<ShellLayoutState & ShellLayoutActions>;
 
-export function createShellLayoutStore(
-  initial: Partial<ShellLayoutState> = {},
-): ShellLayoutStore {
+export function createShellLayoutStore(initial: Partial<ShellLayoutState> = {}): ShellLayoutStore {
   return createStore<ShellLayoutState & ShellLayoutActions>((set) => ({
     leftDock: initial.leftDock ?? null,
     rightDock: initial.rightDock ?? null,
     bottomPanel: initial.bottomPanel ?? null,
     setLeftDock: (kind) => set({ leftDock: kind }),
     setRightDock: (kind) => set({ rightDock: kind }),
-    toggleLeftDock: (kind) =>
-      set((state) => ({ leftDock: state.leftDock === kind ? null : kind })),
+    toggleLeftDock: (kind) => set((state) => ({ leftDock: state.leftDock === kind ? null : kind })),
     toggleRightDock: (kind) =>
       set((state) => ({ rightDock: state.rightDock === kind ? null : kind })),
     openBottomPanel: (workspace, surfaceId) =>

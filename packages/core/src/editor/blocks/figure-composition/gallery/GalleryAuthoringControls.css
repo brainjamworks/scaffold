@@ -88,7 +88,7 @@
   border: 1px solid color-mix(in oklch, var(--sc-app-color-border) 70%, transparent);
   border-radius: var(--sc-app-radius-control);
   background: color-mix(in oklch, var(--sc-app-color-background) 88%, transparent);
-  box-shadow: 0 1px 3px rgb(9 9 11 / 16%);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--black-a4) 80%, transparent);
   content: "";
   pointer-events: none;
   transition:
@@ -106,7 +106,7 @@
   inset-inline-end: 0.5625rem;
 }
 
-.radix-themes
+:where(.radix-themes)
   .sc-icon-button:is(.sc-app-gallery__thumb-delete, .sc-app-gallery__tile-delete):focus-visible {
   outline: 0;
   background: transparent;
@@ -114,7 +114,7 @@
   color: var(--sc-app-color-error);
 }
 
-.radix-themes
+:where(.radix-themes)
   .sc-icon-button:is(
     .sc-app-gallery__thumb-delete,
     .sc-app-gallery__tile-delete
@@ -127,22 +127,22 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .radix-themes
-    .sc-icon-button:is(.sc-app-gallery__thumb-delete, .sc-app-gallery__tile-delete):hover:not(
-      :disabled
+  :where(.radix-themes)
+    .sc-icon-button:is(.sc-app-gallery__thumb-delete, .sc-app-gallery__tile-delete):hover:where(
+      :not(:disabled)
     ) {
     background: transparent;
     color: var(--sc-app-color-error);
     opacity: 1;
   }
 
-  .radix-themes
-    .sc-icon-button:is(.sc-app-gallery__thumb-delete, .sc-app-gallery__tile-delete):hover:not(
-      :disabled
+  :where(.radix-themes)
+    .sc-icon-button:is(.sc-app-gallery__thumb-delete, .sc-app-gallery__tile-delete):hover:where(
+      :not(:disabled)
     )::before {
     border-color: color-mix(in oklch, var(--sc-app-color-error) 34%, var(--sc-app-color-border));
     background: var(--sc-app-color-error-background);
-    box-shadow: 0 1px 3px rgb(9 9 11 / 12%);
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--black-a4) 60%, transparent);
   }
 }
 
@@ -158,7 +158,7 @@
     box-shadow: none;
   }
 
-  .radix-themes
+  :where(.radix-themes)
     .sc-icon-button:is(
       .sc-app-gallery__thumb-delete,
       .sc-app-gallery__tile-delete

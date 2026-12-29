@@ -7,10 +7,18 @@ import {
   builtInCourseColourSystemRegistry,
   builtInCourseDesignThemeRegistry,
   createCourseColourSystemRegistry,
+  createCourseThemeRegistries,
   createDefaultPersistedCourseTheme,
   resolveCourseTheme,
+  resolveCourseThemeWithFallback,
   type CourseColourSystemRevision,
 } from ".";
+import {
+  EXAMPLE_HOST_EDITORIAL_COLOUR_SYSTEM_V1,
+  EXAMPLE_HOST_EDITORIAL_DESIGN_V1,
+  createExampleHostPersistedCourseTheme,
+  createExampleHostThemeExtension,
+} from "./fixtures/host-course-theme-fixture";
 import { SCAFFOLD_INDIGO_COLOUR_SYSTEM_V1 } from "./colour-systems/scaffold-indigo/v1";
 
 const COURSE_AUTHOR_STYLE_PROPERTIES = [
@@ -236,12 +244,15 @@ describe("Course theme resolution", () => {
   });
 
   it("rejects malformed runtime semantic and boolean overrides before projection", () => {
-    const invalidRoundness = withOverrides({ design: { roundness: "rounded" } });
-    Reflect.set(invalidRoundness.overrides.design!, "roundness", "pill");
-    const invalidTextSize = withOverrides({ typography: { courseTextSize: "standard" } });
-    Reflect.set(invalidTextSize.overrides.typography!, "courseTextSize", "giant");
-    const invalidUppercase = withOverrides({ typography: { uppercaseHeadings: false } });
-    Reflect.set(invalidUppercase.overrides.typography!, "uppercaseHeadings", "yes");
+    const roundness = { roundness: "rounded" } as const;
+    Reflect.set(roundness, "roundness", "pill");
+    const invalidRoundness = withOverrides({ design: roundness });
+    const courseTextSize = { courseTextSize: "standard" } as const;
+    Reflect.set(courseTextSize, "courseTextSize", "giant");
+    const invalidTextSize = withOverrides({ typography: courseTextSize });
+    const uppercaseHeadings = { uppercaseHeadings: false } as const;
+    Reflect.set(uppercaseHeadings, "uppercaseHeadings", "yes");
+    const invalidUppercase = withOverrides({ typography: uppercaseHeadings });
 
     for (const theme of [invalidRoundness, invalidTextSize, invalidUppercase]) {
       expect(() =>
@@ -276,8 +287,9 @@ describe("Course theme resolution", () => {
   });
 
   it("rejects an out-of-contract effective weight before resolution", () => {
-    const theme = withOverrides({ typography: { headingWeight: 800 } });
-    Reflect.set(theme.overrides.typography!, "headingWeight", 900);
+    const headingWeight = { headingWeight: 800 } as const;
+    Reflect.set(headingWeight, "headingWeight", 900);
+    const theme = withOverrides({ typography: headingWeight });
 
     expect(() =>
       resolveCourseTheme({
@@ -314,12 +326,8 @@ describe("Course theme resolution", () => {
           key === "--default-font-family" ||
           key === "--heading-font-family" ||
           key === "--code-font-family" ||
-          COURSE_AUTHOR_STYLE_PROPERTIES.includes(
-            key as (typeof COURSE_AUTHOR_STYLE_PROPERTIES)[number],
-          ) ||
-          COURSE_DATA_SERIES_PROPERTIES.includes(
-            key as (typeof COURSE_DATA_SERIES_PROPERTIES)[number],
-          ) ||
+          COURSE_AUTHOR_STYLE_PROPERTIES.some((property) => property === key) ||
+          COURSE_DATA_SERIES_PROPERTIES.some((property) => property === key) ||
           key.startsWith("--sc-course-state-"),
       ),
     ).toBe(true);
@@ -413,6 +421,106 @@ describe("Course theme resolution", () => {
       missing: "design",
       reference: { id: "missing-design", revision: "1" },
     });
+  });
+
+  it.each(["light", "dark"] as const)(
+    "resolves a host design with built-in style base and approved token overrides in %s mode",
+    (appearance) => {
+      const hostRegistries = createCourseThemeRegistries(createExampleHostThemeExtension());
+      const result = resolveCourseTheme({
+        theme: createExampleHostPersistedCourseTheme(),
+        appearance,
+        designs: hostRegistries.designs,
+        colourSystems: hostRegistries.colourSystems,
+      });
+
+      expect(result.status).toBe("ready");
+      if (result.status !== "ready") throw new Error("Expected ready host Course theme");
+      expect(result.design).toEqual({
+        id: EXAMPLE_HOST_EDITORIAL_DESIGN_V1.id,
+        revision: EXAMPLE_HOST_EDITORIAL_DESIGN_V1.revision,
+      });
+      expect(result.colourSystem).toEqual({
+        id: EXAMPLE_HOST_EDITORIAL_COLOUR_SYSTEM_V1.id,
+        revision: EXAMPLE_HOST_EDITORIAL_COLOUR_SYSTEM_V1.revision,
+      });
+      expect(result.radixThemeProps).toEqual({
+        appearance,
+        radius: "small",
+        scaling: "105%",
+        panelBackground: "translucent",
+        accentColor: "mint",
+        grayColor: "sand",
+      });
+      expect(result.rootClassNames).toEqual([
+        "sc-course",
+        "sc-course-theme-scaffold-flow-v1",
+        "sc-course-theme-acme-editorial-v1",
+      ]);
+      expect(result.rootStyle).toMatchObject({
+        "--default-font-family": '"Source Serif 4", serif',
+        "--heading-font-family": '"Poppins", sans-serif',
+        "--sc-container-flow-gap": "1.25rem",
+        "--sc-course-assessment-control-min-height": "3rem",
+        "--sc-course-data-series-1":
+          EXAMPLE_HOST_EDITORIAL_COLOUR_SYSTEM_V1.dataSeries[appearance][0],
+      });
+    },
+  );
+
+  it("falls back safely for a missing host design without mutating the saved reference", () => {
+    const savedTheme = createExampleHostPersistedCourseTheme({
+      typography: { courseTextSize: "larger" },
+    });
+    const originalSnapshot = structuredClone(savedTheme);
+
+    const fallback = resolveCourseThemeWithFallback({
+      theme: savedTheme,
+      appearance: "dark",
+      designs: builtInCourseDesignThemeRegistry,
+      colourSystems: builtInCourseColourSystemRegistry,
+    });
+
+    expect(savedTheme).toEqual(originalSnapshot);
+    expect(fallback.status).toBe("fallback");
+    if (fallback.status !== "fallback") throw new Error("Expected fallback resolution");
+    expect(fallback.unavailable).toEqual({
+      status: "unavailable",
+      missing: "design",
+      reference: { id: "acme-editorial", revision: "1" },
+    });
+    expect(fallback.theme.design).toEqual({ id: "scaffold-flow", revision: "1" });
+    expect(fallback.theme.colourSystem).toEqual({ id: "scaffold-indigo", revision: "1" });
+    expect(fallback.theme.rootStyle["--sc-course-author-text-scale"]).toBe("1.1");
+
+    const hostRegistries = createCourseThemeRegistries(createExampleHostThemeExtension());
+    const restored = resolveCourseThemeWithFallback({
+      theme: savedTheme,
+      appearance: "dark",
+      designs: hostRegistries.designs,
+      colourSystems: hostRegistries.colourSystems,
+    });
+    expect(restored.status).toBe("ready");
+    expect(restored.unavailable).toBeNull();
+    expect(restored.theme.design).toEqual({ id: "acme-editorial", revision: "1" });
+    expect(restored.theme.rootStyle["--sc-container-flow-gap"]).toBe("1.25rem");
+  });
+
+  it("falls back cleanly to empty overrides if saved overrides are invalid against the safe default", () => {
+    const themeWithUnknownFont = createExampleHostPersistedCourseTheme({
+      typography: { defaultFontId: "nonexistent-font" },
+    });
+
+    const fallback = resolveCourseThemeWithFallback({
+      theme: themeWithUnknownFont,
+      appearance: "light",
+      designs: builtInCourseDesignThemeRegistry,
+      colourSystems: builtInCourseColourSystemRegistry,
+    });
+
+    expect(fallback.status).toBe("fallback");
+    expect(fallback.theme.design).toEqual({ id: "scaffold-flow", revision: "1" });
+    expect(fallback.theme.rootStyle["--default-font-family"]).toBe('"Satoshi", sans-serif');
   });
 });
 

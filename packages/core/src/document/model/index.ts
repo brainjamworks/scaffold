@@ -4,10 +4,26 @@ export {
   duplicateNodeChecked,
   insertNodeChecked,
   replaceRangeWithNodeChecked,
+  replaceRangeWithNodesChecked,
   type CheckedDuplicateNodeResult,
   type CheckedMutationIssue,
   type CheckedMutationResult,
 } from "./commands/checked-transactions";
+export {
+  collectManagedMediaReferences,
+  copyActivityIntoSlotChecked,
+  validateCopyActivityAssets,
+  type CopyActivityAssetAvailability,
+  type CopyActivityCapabilities,
+  type CopyActivityDanglingTargetDiagnostic,
+  type CopyActivityDestination,
+  type CopyActivityDiagnostic,
+  type CopyActivityIncompatibleFillRule,
+  type CopyActivityIntoSlotInput,
+  type CopyActivitySource,
+  type CopyActivitySuccess,
+  type ManagedMediaReference,
+} from "./commands/copy-activity";
 export {
   NON_LAYER_DOCUMENT_MUTATION_ACCESS,
   type LayerMutationAccess,

@@ -3,7 +3,7 @@
 import { Node } from "@tiptap/core";
 import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
-import { describe, expect, it } from "vite-plus/test";
+import { assert, describe, expect, it } from "vite-plus/test";
 
 import {
   ASSESSMENT_QUESTION_CONTENT,
@@ -323,14 +323,14 @@ describe("content groups", () => {
     const image = editor.schema.nodes["test_text_content_image"]?.create();
     const math = editor.schema.nodes["test_text_content_math"]?.create();
 
-    expect(body).toBeDefined();
-    expect(paragraph).toBeDefined();
-    expect(image).toBeDefined();
-    expect(math).toBeDefined();
+    assert.exists(body);
+    assert.exists(paragraph);
+    assert.exists(image);
+    assert.exists(math);
 
-    expect(() => body?.createChecked(null, [paragraph!])).not.toThrow();
-    expect(() => body?.createChecked(null, [image!])).toThrow();
-    expect(() => body?.createChecked(null, [math!])).toThrow();
+    expect(() => body.createChecked(null, [paragraph])).not.toThrow();
+    expect(() => body.createChecked(null, [image])).toThrow();
+    expect(() => body.createChecked(null, [math])).toThrow();
 
     editor.destroy();
   });
@@ -353,40 +353,40 @@ describe("content groups", () => {
     const courseBlock = editor.schema.nodes["test_course_block"]?.createAndFill();
     const arrangement = editor.schema.nodes["test_arrangement"]?.create();
 
-    expect(field).toBeDefined();
-    expect(optionalField).toBeDefined();
-    expect(paragraph).toBeDefined();
-    expect(heading).toBeDefined();
-    expect(bulletList).toBeDefined();
-    expect(orderedList).toBeDefined();
-    expect(blockquote).toBeDefined();
-    expect(codeBlock).toBeDefined();
-    expect(horizontalRule).toBeDefined();
-    expect(image).toBeDefined();
-    expect(math).toBeDefined();
-    expect(code).toBeDefined();
-    expect(plainBlock).toBeDefined();
-    expect(courseBlock).toBeDefined();
-    expect(arrangement).toBeDefined();
+    assert.exists(field);
+    assert.exists(optionalField);
+    assert.exists(paragraph);
+    assert.exists(heading);
+    assert.exists(bulletList);
+    assert.exists(orderedList);
+    assert.exists(blockquote);
+    assert.exists(codeBlock);
+    assert.exists(horizontalRule);
+    assert.exists(image);
+    assert.exists(math);
+    assert.exists(code);
+    assert.exists(plainBlock);
+    assert.exists(courseBlock);
+    assert.exists(arrangement);
 
     expect(() =>
-      field?.createChecked(null, [
-        paragraph!,
-        heading!,
-        bulletList!,
-        orderedList!,
-        blockquote!,
-        codeBlock!,
-        horizontalRule!,
-        image!,
-        math!,
-        code!,
+      field.createChecked(null, [
+        paragraph,
+        heading,
+        bulletList,
+        orderedList,
+        blockquote,
+        codeBlock,
+        horizontalRule,
+        image,
+        math,
+        code,
       ]),
     ).not.toThrow();
-    expect(() => optionalField?.createChecked()).not.toThrow();
-    expect(() => field?.createChecked(null, [plainBlock!])).toThrow();
-    expect(() => field?.createChecked(null, [courseBlock!])).toThrow();
-    expect(() => field?.createChecked(null, [arrangement!])).toThrow();
+    expect(() => optionalField.createChecked()).not.toThrow();
+    expect(() => field.createChecked(null, [plainBlock])).toThrow();
+    expect(() => field.createChecked(null, [courseBlock])).toThrow();
+    expect(() => field.createChecked(null, [arrangement])).toThrow();
 
     editor.destroy();
   });
@@ -402,22 +402,22 @@ describe("content groups", () => {
     const assessmentBlock = editor.schema.nodes["test_assessment_question_block"]?.createAndFill();
     const arrangement = editor.schema.nodes["test_arrangement"]?.create();
 
-    expect(field).toBeDefined();
-    expect(optionalField).toBeDefined();
-    expect(paragraph).toBeDefined();
-    expect(richBlock).toBeDefined();
-    expect(plainBlock).toBeDefined();
-    expect(courseBlock).toBeDefined();
-    expect(assessmentBlock).toBeDefined();
-    expect(arrangement).toBeDefined();
+    assert.exists(field);
+    assert.exists(optionalField);
+    assert.exists(paragraph);
+    assert.exists(richBlock);
+    assert.exists(plainBlock);
+    assert.exists(courseBlock);
+    assert.exists(assessmentBlock);
+    assert.exists(arrangement);
 
-    expect(() => field?.createChecked(null, [paragraph!, richBlock!, paragraph!])).not.toThrow();
-    expect(() => field?.createChecked(null, [richBlock!])).not.toThrow();
-    expect(() => optionalField?.createChecked()).not.toThrow();
-    expect(() => field?.createChecked(null, [plainBlock!])).toThrow();
-    expect(() => field?.createChecked(null, [courseBlock!])).toThrow();
-    expect(() => field?.createChecked(null, [assessmentBlock!])).toThrow();
-    expect(() => field?.createChecked(null, [arrangement!])).toThrow();
+    expect(() => field.createChecked(null, [paragraph, richBlock, paragraph])).not.toThrow();
+    expect(() => field.createChecked(null, [richBlock])).not.toThrow();
+    expect(() => optionalField.createChecked()).not.toThrow();
+    expect(() => field.createChecked(null, [plainBlock])).toThrow();
+    expect(() => field.createChecked(null, [courseBlock])).toThrow();
+    expect(() => field.createChecked(null, [assessmentBlock])).toThrow();
+    expect(() => field.createChecked(null, [arrangement])).toThrow();
 
     editor.destroy();
   });

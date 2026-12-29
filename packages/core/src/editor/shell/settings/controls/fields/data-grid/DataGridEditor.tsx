@@ -27,6 +27,8 @@ import * as ToolbarPrimitive from "@/ui/components/Toolbar/Toolbar";
 import { createEmbeddedDataId } from "@/document/model/identity/stable-ids";
 import { iconSm, iconXs } from "@/ui/tokens/icon-sizes";
 
+import { isSettingsRecord } from "../../is-settings-record";
+
 import {
   inferDataGridColumnTypes,
   parseClipboardTable,
@@ -570,21 +572,23 @@ function getColumnProp(index: number): string {
 function parseRevoGridEdit(
   detail: unknown,
 ): { columnIndex: number; rowIndex: number; value: string } | null {
-  if (!detail || typeof detail !== "object") return null;
+  if (!isSettingsRecord(detail)) return null;
 
-  const edit = detail as { prop?: unknown; rowIndex?: unknown; val?: unknown };
-  if (typeof edit.rowIndex !== "number" || !Number.isInteger(edit.rowIndex) || edit.rowIndex < 0) {
+  const { prop, rowIndex, val } = detail;
+  if (typeof rowIndex !== "number" || !Number.isInteger(rowIndex) || rowIndex < 0) return null;
+
+  const columnIndex = getColumnIndexFromProp(prop);
+  if (columnIndex === null) return null;
+  if (
+    val != null &&
+    typeof val !== "string" &&
+    typeof val !== "number" &&
+    typeof val !== "boolean"
+  ) {
     return null;
   }
 
-  const columnIndex = getColumnIndexFromProp(edit.prop);
-  if (columnIndex === null) return null;
-
-  return {
-    columnIndex,
-    rowIndex: edit.rowIndex,
-    value: edit.val == null ? "" : String(edit.val),
-  };
+  return { columnIndex, rowIndex, value: val == null ? "" : String(val) };
 }
 
 function getColumnIndexFromProp(prop: unknown): number | null {

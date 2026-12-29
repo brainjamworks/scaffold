@@ -1,3 +1,5 @@
+export { resolveUiLocale } from "@/host/ports/ui-locale";
+
 export {
   SCAFFOLD_MEDIA_CONTEXTS,
   MEDIA_UPLOAD_TYPES,
@@ -19,6 +21,8 @@ export type {
 export { artifactSaveFailed, artifactSaveSucceeded } from "@/host/ports/artifact-persistence";
 export type {
   ArtifactRevision,
+  LearnerPublicationDestination,
+  LearnerPublicationDestinationComposition,
   LearnerPublicationRefusal,
   LearnerPublicationPayload,
   LearnerPublicationPort,
@@ -44,6 +48,7 @@ export type {
 export {
   AssessmentProblemCommandOutcomeSchema,
   AssessmentQuizCommandOutcomeSchema,
+  QuizQuestionNotDispatchedError,
   LearningEventIriSchema,
   LearningEventSchema,
 } from "@/host/ports";

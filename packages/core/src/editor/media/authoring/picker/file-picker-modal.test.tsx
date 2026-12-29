@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, within, waitFor } from "@testing-librar
 import { useState } from "react";
 import { expect, it, vi } from "vite-plus/test";
 
+import { MediaUploadValidationError } from "@/host/media-policy";
 import { ScaffoldServicesProvider } from "@/host/providers/ScaffoldServicesProvider";
 import type { MediaListItem, MediaPort } from "@/host/ports/media";
 import { OverlayBoundary } from "@/ui/overlays/OverlayBoundary";
@@ -215,6 +216,45 @@ it("stays open when the consumer rejects a resolved value", async () => {
   expect(screen.getByRole("dialog", { name: "Add image" })).toBeInTheDocument();
 });
 
+it.each(["the opener", "a reopened picker"])(
+  "keeps old source-tab focus work away from %s",
+  async (nextTarget) => {
+    renderFilePicker({ media: uploadOnlyMediaPort() });
+    const opener = screen.getByRole("button", { name: "Open picker" });
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = await screen.findByRole("dialog", { name: "Add image" });
+    const tab = within(dialog).getByRole("tab", { name: "Upload" });
+    const frames: FrameRequestCallback[] = [];
+    const frameSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+    try {
+      tab.focus();
+      fireEvent.keyDown(tab, { key: "ArrowRight" });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    } finally {
+      frameSpy.mockRestore();
+    }
+
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    await waitFor(() => expect(opener).toHaveFocus());
+
+    let focused = opener;
+    if (nextTarget === "a reopened picker") {
+      fireEvent.click(opener);
+      const replacement = await screen.findByRole("dialog", { name: "Add image" });
+      focused = within(replacement).getByRole("button", { name: "Cancel" });
+      focused.focus();
+    }
+
+    expect(frames.length).toBeGreaterThan(0);
+    for (const callback of frames) callback(0);
+    expect(focused).toHaveFocus();
+  },
+);
+
 it("supports keyboard source switching and connects URL errors to the field", async () => {
   renderFilePicker({ media: uploadOnlyMediaPort() });
 
@@ -286,13 +326,11 @@ it("does not restart a pending library request across provider rerenders", async
   const list = vi.fn<NonNullable<MediaPort["list"]>>(() => library.promise);
   const onResolved = vi.fn<(result: FilePickerResult) => void>();
 
+  const media = { ...uploadOnlyMediaPort(), list };
+
   function Harness() {
     const [open, setOpen] = useState(false);
     const [revision, setRevision] = useState(0);
-    const media: MediaPort = {
-      ...uploadOnlyMediaPort(),
-      list: async (filter) => list(filter),
-    };
 
     return (
       <ScaffoldServicesProvider ports={{ media }}>
@@ -438,12 +476,15 @@ it("does not resolve an upload after the author cancels it", async () => {
   });
 });
 
-it("replaces host upload failures with recovery copy", async () => {
+it.each([
+  new Error("upstream storage token expired"),
+  new MediaUploadValidationError("host validation detail"),
+])("replaces host upload failures with recovery copy (%s)", async (failure) => {
   renderFilePicker({
     media: {
       resolve: async () => "https://example.com/image-1.jpg",
       upload: async () => {
-        throw new Error("upstream storage token expired");
+        throw failure;
       },
     },
   });
@@ -459,6 +500,30 @@ it("replaces host upload failures with recovery copy", async () => {
   expect((await within(dialog).findByRole("alert")).textContent).toBe(
     "Upload failed. Check the file and try again.",
   );
+});
+
+it("reports the original acceptance defect without showing an upload failure", async () => {
+  const defect = new Error("Acceptance callback defect");
+  const reportError = vi.fn<(error: unknown) => void>();
+  vi.stubGlobal("reportError", reportError);
+  try {
+    const { onResolved } = renderFilePicker({ media: uploadOnlyMediaPort() });
+    onResolved.mockImplementation(() => {
+      throw defect;
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Open picker" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add image" });
+    const file = new File(["image"], "photo.png", { type: "image/png" });
+    fireEvent.change(within(dialog).getByLabelText("Choose image"), {
+      target: { files: [file] },
+    });
+
+    await waitFor(() => expect(reportError).toHaveBeenCalledExactlyOnceWith(defect));
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 it("connects upload validation errors to the dropzone", async () => {
@@ -482,3 +547,251 @@ it("connects upload validation errors to the dropzone", async () => {
   expect(dropzone.getAttribute("aria-invalid")).toBe("true");
   expect(dropzone.getAttribute("aria-describedby")).toContain(alert.id);
 });
+
+it("does not resolve a pending upload after the modal unmounts", async () => {
+  const upload = deferred<Awaited<ReturnType<MediaPort["upload"]>>>();
+  const onResolved = vi.fn<(result: FilePickerResult) => void>();
+  const onOpenChange = vi.fn<(open: boolean) => void>();
+
+  const view = render(
+    <ScaffoldServicesProvider
+      ports={{
+        media: {
+          resolve: async () => "https://example.com/image-1.jpg",
+          upload: async () => upload.promise,
+        },
+      }}
+    >
+      <FilePickerModal
+        open={true}
+        onOpenChange={onOpenChange}
+        onResolved={onResolved}
+        kind="media"
+        allowedMediaTypes={["image"]}
+        defaultMediaType="image"
+        title="Add image"
+      />
+    </ScaffoldServicesProvider>,
+  );
+
+  const dialog = await screen.findByRole("dialog", { name: "Add image" });
+  const file = new File(["image"], "photo.png", { type: "image/png" });
+  fireEvent.change(within(dialog).getByLabelText("Choose image"), {
+    target: { files: [file] },
+  });
+
+  view.unmount();
+
+  await act(async () => {
+    upload.resolve({
+      id: "uploaded-after-unmount",
+      url: "https://example.com/uploaded.jpg",
+      mediaType: "image",
+      fileName: "photo.png",
+      mimeType: "image/png",
+      size: file.size,
+    });
+    await upload.promise;
+  });
+
+  expect(onResolved).not.toHaveBeenCalled();
+  expect(onOpenChange).not.toHaveBeenCalled();
+});
+
+function renderPickerSession(media: MediaPort) {
+  const onResolved = vi.fn<(result: FilePickerResult) => boolean>(() => false);
+  const picker = (port: MediaPort, kind: "media" | "all", open: boolean) => (
+    <ScaffoldServicesProvider ports={{ media: port }}>
+      <FilePickerModal
+        open={open}
+        onOpenChange={() => undefined}
+        onResolved={onResolved}
+        kind={kind}
+        allowedMediaTypes={["image"]}
+        title="Add image"
+      />
+    </ScaffoldServicesProvider>
+  );
+  const { rerender } = render(picker(media, "media", true));
+  return {
+    onResolved,
+    update: (port: MediaPort, kind: "media" | "all" = "media", open = true) =>
+      rerender(picker(port, kind, open)),
+  };
+}
+
+function libraryImage(fileName: string): MediaListItem {
+  return {
+    id: fileName,
+    url: `https://example.com/${fileName}`,
+    mediaType: "image",
+    fileName,
+    mimeType: "image/jpeg",
+    size: 1234,
+  };
+}
+
+it("removes loaded rows when the media port changes and resolves only a current row", async () => {
+  const first = mediaPortWithLibrary();
+  const next = deferred<MediaListItem[]>();
+  const second = { ...first, list: () => next.promise };
+  const { update, onResolved } = renderPickerSession(first);
+  await screen.findByRole("button", { name: "Choose image: first.jpg" });
+
+  update(second);
+  expect(screen.queryByRole("button", { name: "Choose image: first.jpg" })).toBeNull();
+
+  const item = libraryImage("second.jpg");
+  next.resolve([item]);
+  fireEvent.click(await screen.findByRole("button", { name: "Choose image: second.jpg" }));
+  expect(onResolved).toHaveBeenCalledExactlyOnceWith({
+    source: "browse",
+    mediaType: "image",
+    browse: item,
+  });
+});
+
+it("discards pending lists across A to B to A, including stale failures", async () => {
+  const previousA = deferred<MediaListItem[]>();
+  const pendingB = deferred<MediaListItem[]>();
+  const currentA = deferred<MediaListItem[]>();
+  const first = {
+    ...uploadOnlyMediaPort(),
+    list: vi
+      .fn<NonNullable<MediaPort["list"]>>()
+      .mockReturnValueOnce(previousA.promise)
+      .mockReturnValueOnce(currentA.promise),
+  };
+  const second = { ...first, list: vi.fn(() => pendingB.promise) };
+  const { update } = renderPickerSession(first);
+  update(second);
+  update(first);
+  expect(first.list).toHaveBeenCalledTimes(2);
+  expect(second.list).toHaveBeenCalledTimes(1);
+
+  await act(async () => {
+    previousA.resolve([libraryImage("stale.jpg")]);
+    pendingB.reject(new Error("Previous library unavailable"));
+  });
+  expect(screen.queryByRole("button", { name: "Choose image: stale.jpg" })).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole("status")).toHaveTextContent("Loading files");
+
+  currentA.resolve([libraryImage("current.jpg")]);
+  expect(
+    await screen.findByRole("button", { name: "Choose image: current.jpg" }),
+  ).toBeInTheDocument();
+});
+
+it("reloads a new kind, retries its failure, and refreshes on reopen", async () => {
+  const old = deferred<MediaListItem[]>();
+  const retry = deferred<MediaListItem[]>();
+  const port = {
+    ...uploadOnlyMediaPort(),
+    list: vi
+      .fn<NonNullable<MediaPort["list"]>>()
+      .mockReturnValueOnce(old.promise)
+      .mockRejectedValueOnce(new Error("Current library unavailable"))
+      .mockReturnValueOnce(retry.promise)
+      .mockResolvedValueOnce([libraryImage("reopened.jpg")]),
+  };
+  const { update } = renderPickerSession(port);
+
+  update(port, "all");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Files couldn’t be loaded");
+  fireEvent.click(screen.getByRole("button", { name: "Retry loading files" }));
+  expect(screen.getByRole("status")).toHaveTextContent("Loading files");
+
+  update(port, "all", false);
+  update(port, "all");
+  await act(async () => {
+    old.resolve([libraryImage("old-kind.jpg")]);
+    retry.reject(new Error("Closed library unavailable"));
+  });
+  expect(
+    await screen.findByRole("button", { name: "Choose image: reopened.jpg" }),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Choose image: old-kind.jpg" })).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(port.list.mock.calls).toEqual([
+    [{ kind: "media" }],
+    [{ kind: "all" }],
+    [{ kind: "all" }],
+    [{ kind: "all" }],
+  ]);
+});
+
+it("ignores upload progress, success and failure from previous ports and kinds", async () => {
+  type Uploaded = Awaited<ReturnType<MediaPort["upload"]>>;
+  const earlier = deferred<Uploaded>();
+  const later = deferred<Uploaded>();
+  const current = deferred<Uploaded>();
+  const first = {
+    ...uploadOnlyMediaPort(),
+    upload: vi
+      .fn<MediaPort["upload"]>()
+      .mockReturnValueOnce(earlier.promise)
+      .mockReturnValueOnce(current.promise),
+  };
+  const second = { ...first, upload: vi.fn<MediaPort["upload"]>(() => later.promise) };
+  const { update, onResolved } = renderPickerSession(first);
+  const file = new File(["image"], "photo.png", { type: "image/png" });
+  const upload = () =>
+    fireEvent.change(screen.getByLabelText("Choose image"), {
+      target: { files: [file] },
+    });
+  const result = libraryImage("uploaded.jpg");
+
+  upload();
+  update(second);
+  upload();
+  update(second, "all");
+  await act(async () => {
+    first.upload.mock.calls[0]?.[2]?.(70);
+    second.upload.mock.calls[0]?.[2]?.(80);
+    earlier.resolve(result);
+    later.reject(new Error("Previous upload failed"));
+  });
+  expect(onResolved).not.toHaveBeenCalled();
+  expect(screen.queryByRole("progressbar")).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
+
+  update(first, "all");
+  upload();
+  await act(async () => current.resolve(result));
+  expect(onResolved).toHaveBeenCalledExactlyOnceWith({
+    source: "upload",
+    mediaType: "image",
+    upload: result,
+  });
+});
+
+it.each(["documents", "disabled"] as const)(
+  "leaves the URL panel and clears its draft when URLs become unavailable via %s",
+  (reason) => {
+    const picker = (restrict: boolean) => (
+      <FilePickerModal
+        open
+        onOpenChange={() => undefined}
+        onResolved={vi.fn()}
+        kind={restrict && reason === "documents" ? "documents" : "media"}
+        {...(restrict && reason === "disabled" ? { allowExternalUrl: false } : {})}
+        title="Add file"
+      />
+    );
+    const { rerender } = render(picker(false));
+    fireEvent.click(screen.getByRole("tab", { name: "URL" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Image URL" }), {
+      target: { value: "invalid-url" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Use URL" }));
+    expect(screen.getByRole("alert").textContent).toBe("Use a valid http or https URL.");
+    rerender(picker(true));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("tab", { name: "URL" })).toBeNull();
+    expect(screen.getByRole("tabpanel")).toBeDefined();
+    rerender(picker(false));
+    fireEvent.click(screen.getByRole("tab", { name: "URL" }));
+    expect(screen.getByRole("textbox", { name: "Image URL" })).toHaveProperty("value", "");
+  },
+);

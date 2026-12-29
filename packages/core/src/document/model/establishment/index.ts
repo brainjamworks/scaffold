@@ -1,8 +1,13 @@
 export { canonicalizeAuthoringDocument } from "./canonicalize-authoring-document";
-export type {
-  CanonicalizeAuthoringDocumentInput,
-  DocumentCapabilityLookups,
-  EstablishAuthoringDocumentInput,
+export {
+  documentCapabilityLookupsFromCapabilities,
+  type CanonicalizeAuthoringDocumentInput,
+  type CheckLearnerProjectionReadinessInput,
+  type DocumentCapabilityLookups,
+  type EstablishAuthoringDocumentInput,
+  type KnownLearnerProjectionDestination,
+  type LearnerProjectionDestination,
+  type UnknownLearnerProjectionDestination,
 } from "./document-capability-lookups";
 export { establishDocumentFormat, type DocumentFormatEstablishmentResult } from "./document-format";
 export { establishAuthoringDocument } from "./establish-authoring-document";

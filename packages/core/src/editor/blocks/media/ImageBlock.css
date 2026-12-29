@@ -14,10 +14,10 @@
   }
 
   .sc-course-image-block__stage:is(
-      [data-image-state="missing"],
-      [data-image-state="loading"],
-      [data-image-state="error"]
-    ) {
+    [data-image-state="missing"],
+    [data-image-state="loading"],
+    [data-image-state="error"]
+  ) {
     display: grid;
     min-height: 12rem;
   }

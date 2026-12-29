@@ -1,30 +1,30 @@
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-interaction {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-interaction {
   color: var(--gray-12);
   font-family: var(--default-font-family);
   font-size: calc(var(--font-size-2) * var(--sc-course-author-text-scale));
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-authoring-shell {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-authoring-shell {
   color: var(--gray-12);
   font-family: var(--default-font-family);
   font-size: calc(var(--font-size-2) * var(--sc-course-author-text-scale));
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-authoring-canvas {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-authoring-canvas {
   border: var(--sc-course-author-stroke-width) solid var(--gray-a7);
   border-radius: var(--radius-4);
   background: var(--gray-3);
   box-shadow: var(--shadow-2);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
   .sc-course-drag-drop-authoring-fit-stage[data-drag-drop-authoring-presentation="bounded"] {
   border: var(--sc-course-author-stroke-width) solid var(--gray-a6);
   border-radius: var(--radius-4);
   background: var(--gray-a2);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course.sc-course-theme-scaffold-flow-v1)
   .sc-course-drag-drop-authoring-fit-stage[data-drag-drop-authoring-presentation="bounded"]
   .sc-course-drag-drop-authoring-canvas {
   border: 0;
@@ -33,28 +33,28 @@
   box-shadow: none;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-keyboard-instructions,
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray h3,
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray p {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-keyboard-instructions,
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray h3,
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray p {
   color: var(--gray-11);
   font-size: calc(var(--font-size-1) * var(--sc-course-author-text-scale));
   line-height: var(--line-height-2);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray h3 {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray h3 {
   font-weight: var(--font-weight-bold);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-interaction__progress {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-interaction__progress {
   color: var(--gray-11);
   font-size: calc(var(--font-size-1) * var(--sc-course-author-text-scale));
   font-weight: var(--font-weight-regular);
   line-height: var(--line-height-2);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-interaction__layout {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-interaction__layout {
   border: var(--sc-course-author-stroke-width) solid var(--gray-a7);
   border-radius: var(--radius-4);
   background: var(--gray-3);
@@ -62,11 +62,11 @@
   overflow: hidden;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-stage {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-stage {
   background: var(--gray-3);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
   .sc-course-drag-drop-stage
   [data-spatial-image-surface] {
   border: 0;
@@ -75,7 +75,7 @@
   box-shadow: none;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray {
   border: 0;
   border-inline-end: var(--sc-course-author-stroke-width) solid var(--gray-a6);
   border-radius: 0;
@@ -87,22 +87,22 @@
   scrollbar-color: var(--gray-a8) transparent;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray__header {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray__header {
   border-block-end: var(--sc-course-author-stroke-width) solid var(--gray-a6);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray__actions {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray__actions {
   border-block-start: var(--sc-course-author-stroke-width) solid var(--gray-a6);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray__return-target {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray__return-target {
   border: 2px dashed var(--accent-a9);
   border-radius: var(--radius-3);
   background: var(--gray-2);
   color: var(--accent-11);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course.sc-course-theme-scaffold-flow-v1)
   .sc-course-drag-drop-tray[data-drag-drop-return-state="active"]
   .sc-course-drag-drop-tray__return-target {
   border-style: solid;
@@ -110,18 +110,18 @@
   box-shadow: inset 0 0 0 1px var(--accent-a9);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray__placed,
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray__unplaced {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray__placed,
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray__unplaced {
   gap: var(--sc-course-drag-drop-stack-gap, calc(var(--space-2) * var(--sc-course-author-density)));
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
   .sc-course-drag-drop-tray
   .sc-course-drag-drop-tray__actions {
   background: var(--gray-2);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-source > button {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-source > button {
   padding: 0.5rem 0.75rem;
   border: var(--sc-course-author-stroke-width) solid var(--gray-a6);
   border-radius: var(--radius-3);
@@ -139,12 +139,12 @@
     transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-source > button:disabled {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-source > button:disabled {
   cursor: not-allowed;
   opacity: 0.55;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
   .sc-course-drag-drop-source
   > button[aria-pressed="true"] {
   border-color: var(--accent-a9);
@@ -153,12 +153,14 @@
   outline-color: var(--accent-9);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-marker > button {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-marker > button {
   color: var(--gray-12);
   cursor: grab;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-marker > button::before {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  .sc-course-drag-drop-marker
+  > :where(button)::before {
   border-color: var(--accent-9);
   background: var(--color-panel-solid);
   box-shadow: var(--shadow-2);
@@ -168,26 +170,26 @@
     box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-marker > button:disabled {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-marker > button:disabled {
   cursor: default;
 }
 
 /* Selection fill only while no verdict is on the marker — verdict paint
    wins; the stronger single boundary communicates selection without rings. */
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course.sc-course-theme-scaffold-flow-v1)
   .sc-course-drag-drop-marker[data-selected]:not([data-course-state])
   > button {
   color: var(--accent-11);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course.sc-course-theme-scaffold-flow-v1)
   .sc-course-drag-drop-marker[data-selected]:not([data-course-state])
-  > button::before {
+  > :where(button)::before {
   border-color: var(--accent-a9);
   background: var(--accent-a2);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-marker__label {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-marker__label {
   padding-inline: var(--space-2);
   border: var(--sc-course-author-stroke-width) solid var(--gray-a6);
   border-radius: max(var(--radius-2), var(--radius-full));
@@ -202,48 +204,48 @@
 /* The theme's generic data-course-state banner paint must not hit the
    marker wrapper — it draws a filled square behind the circular button.
    Verdict paint lives on the marker surface below. */
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-marker[data-course-state] {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-marker[data-course-state] {
   border: 0;
   background: transparent;
   color: inherit;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
   .sc-course-drag-drop-marker[data-course-state="correct"]
   > button {
   color: var(--sc-course-state-correct-text);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
   .sc-course-drag-drop-marker[data-course-state="correct"]
-  > button::before {
+  > :where(button)::before {
   border-color: var(--sc-course-state-correct-indicator);
   background: var(--sc-course-state-correct-background);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
   .sc-course-drag-drop-marker[data-course-state="incorrect"]
   > button {
   color: var(--sc-course-state-incorrect-text);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
   .sc-course-drag-drop-marker[data-course-state="incorrect"]
-  > button::before {
+  > :where(button)::before {
   border-color: var(--sc-course-state-incorrect-indicator);
   background: var(--sc-course-state-incorrect-background);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
   .sc-course-drag-drop-marker[data-course-state="submitted"]
-  > button::before {
+  > :where(button)::before {
   border-color: var(--gray-11);
   background: var(--gray-3);
 }
 
 /* On-stage view tools: the same floating panel recipe as image-hotspot's
    canvas toolbar, so the two spatial families read as siblings. */
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop__canvas-toolbar {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop__canvas-toolbar {
   gap: calc(var(--space-1) * var(--sc-course-author-density));
   padding: calc(var(--space-2) * var(--sc-course-author-density));
   margin: calc(var(--space-2) * var(--sc-course-author-density));
@@ -254,7 +256,7 @@
   backdrop-filter: blur(10px);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop__icon-action {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop__icon-action {
   border: 0;
   border-radius: max(var(--radius-2), var(--radius-full));
   background: transparent;
@@ -264,19 +266,20 @@
     color 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop__icon-action:focus-visible {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  .sc-course-drag-drop__icon-action:focus-visible {
   outline: 2px solid var(--accent-9);
   outline-offset: 2px;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop__icon-action:hover {
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop__icon-action:hover {
     background: var(--accent-a3);
     color: var(--accent-11);
   }
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray__scroll-hint {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray__scroll-hint {
   background: var(--gray-2);
   color: var(--gray-11);
   font-family: var(--default-font-family);
@@ -284,13 +287,13 @@
   line-height: var(--line-height-2);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 [data-custom-icon-fallback] {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 [data-custom-icon-fallback] {
   font-size: 1.25rem;
   line-height: 1;
 }
 
 @media (max-width: 36rem) {
-  .sc-course.sc-course-theme-scaffold-flow-v1
+  :where(.sc-course.sc-course-theme-scaffold-flow-v1)
     .sc-course-drag-drop-interaction:not([data-drag-drop-presentation="full-slide"])
     .sc-course-drag-drop-tray {
     border-inline-end: 0;
@@ -298,7 +301,7 @@
   }
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-keyboard-cursor {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-keyboard-cursor {
   border-color: var(--accent-9);
   background: var(--color-panel-solid);
   color: var(--accent-11);
@@ -306,11 +309,14 @@
   box-shadow: var(--shadow-2);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray__reset,
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray__actions button,
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray__placed > div > button,
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray__placed > button,
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray__navigation button {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray__reset,
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray__actions button,
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  .sc-course-drag-drop-tray__placed
+  > :where(div)
+  > button,
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray__placed > button,
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray__navigation button {
   padding-inline: calc(var(--space-3) * var(--sc-course-author-density));
   border: var(--sc-course-author-stroke-width) solid var(--gray-a7);
   border-radius: var(--radius-3);
@@ -329,7 +335,7 @@
     transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
   :is(
     .sc-course-drag-drop-tray__header,
     .sc-course-drag-drop-tray__actions,
@@ -341,13 +347,16 @@
   opacity: 0.55;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-stage div[role="alert"] {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-stage div[role="alert"] {
   color: var(--gray-11);
   font-size: calc(var(--font-size-2) * var(--sc-course-author-text-scale));
   line-height: var(--line-height-3);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-stage div[role="alert"] button {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  .sc-course-drag-drop-stage
+  :where(div)[role="alert"]
+  button {
   padding-inline: calc(var(--space-3) * var(--sc-course-author-density));
   border: var(--sc-course-author-stroke-width) solid var(--accent-a7);
   border-radius: var(--radius-3);
@@ -357,31 +366,37 @@
   cursor: pointer;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-workspace__close:focus-visible,
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-source > button:focus-visible,
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-marker > button:focus-visible,
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray__reset:focus-visible,
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  .sc-course-drag-drop-workspace__close:focus-visible,
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  .sc-course-drag-drop-source
+  > button:focus-visible,
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  .sc-course-drag-drop-marker
+  > button:focus-visible,
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray__reset:focus-visible,
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
   :is(
     .sc-course-drag-drop-tray__actions,
     .sc-course-drag-drop-tray__placed,
     .sc-course-drag-drop-tray__navigation
   )
   button:focus-visible,
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course.sc-course-theme-scaffold-flow-v1)
   .sc-course-drag-drop-stage
-  div[role="alert"]
+  :where(div)[role="alert"]
   button:focus-visible,
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-keyboard-cursor:focus-visible {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  .sc-course-drag-drop-keyboard-cursor:focus-visible {
   outline: 2px solid var(--accent-9);
   outline-offset: 2px;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-workspace__close:active,
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-source > button:active,
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-marker > button:active,
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray__reset:active,
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-workspace__close:active,
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-source > button:active,
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-marker > button:active,
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray__reset:active,
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
   :is(
     .sc-course-drag-drop-tray__actions,
     .sc-course-drag-drop-tray__placed,
@@ -392,33 +407,34 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-workspace__close:hover {
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-workspace__close:hover {
     border-color: var(--gray-a9);
     background: var(--gray-2);
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1
+  :where(.sc-course.sc-course-theme-scaffold-flow-v1)
     .sc-course-drag-drop-source
     > button:not(:disabled):hover {
     border-color: var(--gray-a9);
     background: var(--gray-2);
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1
+  :where(.sc-course.sc-course-theme-scaffold-flow-v1)
     .sc-course-drag-drop-marker
     > button:not(:disabled):hover {
     color: var(--accent-11);
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1
+  :where(.sc-course.sc-course-theme-scaffold-flow-v1)
     .sc-course-drag-drop-marker
-    > button:not(:disabled):hover::before {
+    > :where(button):not(:disabled):hover::before {
     border-color: var(--accent-a8);
     background: var(--accent-a2);
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray__reset:not(:disabled):hover,
-  .sc-course.sc-course-theme-scaffold-flow-v1
+  :where(.sc-course.sc-course-theme-scaffold-flow-v1)
+    .sc-course-drag-drop-tray__reset:not(:disabled):hover,
+  :where(.sc-course.sc-course-theme-scaffold-flow-v1)
     :is(
       .sc-course-drag-drop-tray__actions,
       .sc-course-drag-drop-tray__placed,
@@ -431,87 +447,98 @@
 }
 
 @media (forced-colors: active) {
-  .sc-course.sc-course-theme-scaffold-flow-v1
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
     .sc-course-drag-drop-stage
     [data-spatial-image-surface],
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray,
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-source > button,
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-marker > button::before,
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-marker__label,
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-drag-preview,
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-keyboard-cursor {
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-tray,
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-source > button,
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
+    .sc-course-drag-drop-marker
+    > :where(button)::before,
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-marker__label,
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-drag-preview,
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-keyboard-cursor {
     border-color: CanvasText;
     box-shadow: none;
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
     .sc-course-drag-drop-marker[data-course-state="correct"]
-    > button::before {
+    > :where(button)::before {
     border-style: double;
     border-width: 4px;
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
     .sc-course-drag-drop-marker[data-course-state="incorrect"]
-    > button::before {
+    > :where(button)::before {
     border-style: dashed;
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-source > button:focus-visible,
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-marker > button:focus-visible,
-  .sc-course.sc-course-theme-scaffold-flow-v1
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
+    .sc-course-drag-drop-source
+    > button:focus-visible,
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
+    .sc-course-drag-drop-marker
+    > button:focus-visible,
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
     :is(
       .sc-course-drag-drop-tray__actions,
       .sc-course-drag-drop-tray__placed,
       .sc-course-drag-drop-tray__navigation
     )
     button:focus-visible,
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-keyboard-cursor:focus-visible {
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
+    .sc-course-drag-drop-keyboard-cursor:focus-visible {
     outline-color: Highlight;
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-keyboard-cursor {
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-keyboard-cursor {
     background: Canvas;
     color: CanvasText;
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-source > button,
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-marker > button::before {
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-source > button,
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
+    .sc-course-drag-drop-marker
+    > :where(button)::before {
     background: Canvas;
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-source > button,
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-marker > button {
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-source > button,
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-marker > button {
     color: CanvasText;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-source > button,
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-marker > button,
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-marker > button::before,
-  .sc-course.sc-course-theme-scaffold-flow-v1
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-source > button,
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-marker > button,
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
+    .sc-course-drag-drop-marker
+    > :where(button)::before,
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
     :is(
       .sc-course-drag-drop-tray__actions,
       .sc-course-drag-drop-tray__placed,
       .sc-course-drag-drop-tray__navigation
     )
     button,
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-marker,
-  .sc-course.sc-course-theme-scaffold-flow-v1
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-marker,
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
     .sc-course-drag-drop-stage
     [data-spatial-image-surface],
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-workspace {
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-workspace {
     transition: none;
   }
 }
 
 /* Workspace dialog paint relocated from assessment-image-hotspot.css (RIZ-287). */
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-workspace__overlay {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-workspace__overlay {
   background: var(--black-a9);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-workspace {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-workspace {
   border: var(--sc-course-author-stroke-width) solid var(--gray-a7);
   border-radius: var(--radius-5);
   background: var(--gray-1);
@@ -519,29 +546,29 @@
   box-shadow: var(--shadow-6);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-workspace__header {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-workspace__header {
   border-block-end: var(--sc-course-author-stroke-width) solid var(--gray-a6);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-workspace__title,
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-workspace__description {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-workspace__title,
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-workspace__description {
   margin: 0;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-workspace__title {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-workspace__title {
   font-family: var(--heading-font-family);
   font-size: var(--font-size-5);
   line-height: var(--line-height-5);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-workspace__description {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-workspace__description {
   margin-block-start: var(--space-1);
   color: var(--gray-11);
   font-size: var(--font-size-1);
   line-height: var(--line-height-2);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-workspace__close {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-workspace__close {
   padding: calc(var(--space-2) * var(--sc-course-author-density))
     calc(var(--space-3) * var(--sc-course-author-density));
   border: var(--sc-course-author-stroke-width) solid var(--gray-a7);
@@ -563,7 +590,7 @@
 
 /* The prompt remains a slide-level band; the shared learner interaction owns
    the same marker-rail and image-stage structure in every presentation. */
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
   [data-full-slide-question-family="drag-drop"]
   [data-slot="assessment-prompt"] {
   border-block-end: var(--sc-course-author-stroke-width) solid var(--gray-a6);
@@ -573,30 +600,31 @@
 /* State-change motion (RIZ-292): transitions only, transform/opacity/color.
    Marker enter is opacity-only: the wrapper's transform does positioning work
    (centering translate), so animating it is layout-fragile. */
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-marker {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-marker {
   transition: opacity 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @starting-style {
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-marker {
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-marker {
     opacity: 0;
   }
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-workspace {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-workspace {
   transition:
     opacity 200ms ease-out,
     transform 200ms ease-out;
 }
 
 @starting-style {
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-workspace {
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-workspace {
     opacity: 0;
     transform: scale(0.97);
   }
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-drag-drop-workspace[data-state="closed"] {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  .sc-course-drag-drop-workspace[data-state="closed"] {
   opacity: 0;
   transform: scale(0.97);
   transition:

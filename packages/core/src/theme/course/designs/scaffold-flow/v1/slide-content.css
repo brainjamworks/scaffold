@@ -1,19 +1,19 @@
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course.sc-course-theme-scaffold-flow-v1)
   .sc-slide-layout-surface-view[data-slide-layout-variant="slide-content"] {
   padding: calc(var(--space-6) * var(--sc-course-author-density));
   color: var(--gray-12);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course.sc-course-theme-scaffold-flow-v1)
   .sc-slide-layout-surface-authoring-view[data-slide-layout-variant="slide-content"]
   > [data-surface-content],
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course.sc-course-theme-scaffold-flow-v1)
   .sc-slide-layout-surface-runtime-view[data-slide-layout-variant="slide-content"]
   [data-surface-content] {
   gap: calc(var(--space-4) * var(--sc-course-author-density));
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course.sc-course-theme-scaffold-flow-v1)
   .sc-slide-layout-surface-view[data-slide-layout-variant="slide-content"]
   [data-slot="slide-title"] {
   margin-block: 0;
@@ -28,8 +28,8 @@
   text-wrap: balance;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .sc-slide-layout-surface-authoring-view[data-slide-layout-variant="slide-content"]
+:where(.sc-course.sc-course-theme-scaffold-flow-v1)
+  :where(.sc-slide-layout-surface-authoring-view)[data-slide-layout-variant="slide-content"]
   [data-slot="slide-title"].is-empty::before {
   color: var(--gray-11);
   opacity: 0.5;

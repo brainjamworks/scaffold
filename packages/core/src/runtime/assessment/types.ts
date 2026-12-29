@@ -44,6 +44,7 @@ export type AssessmentRequestOperation =
   | "reveal-answer"
   | "quiz-start"
   | "quiz-submit-question"
+  | "quiz-read-attempt"
   | "quiz-finish"
   | "quiz-expire"
   | "quiz-reveal-answers";
@@ -64,7 +65,14 @@ interface AssessmentRequestStateBase {
   readonly ownerId: AssessmentScopedId;
   readonly requestId: string;
   readonly operation: AssessmentRequestOperation;
+  readonly attemptId?: string;
 }
+
+export type AssessmentRequestFailure =
+  | { readonly kind: "unavailable" }
+  | { readonly kind: "transport"; readonly cause: unknown }
+  | { readonly kind: "invalid-response" }
+  | { readonly kind: "superseded-response" };
 
 export type AssessmentRequestState =
   | (AssessmentRequestStateBase & {
@@ -74,6 +82,8 @@ export type AssessmentRequestState =
   | (AssessmentRequestStateBase & {
       readonly status: "error";
       readonly error: string;
+      readonly failure: AssessmentRequestFailure;
+      readonly answerDeliveryUnconfirmed?: true;
     });
 
 export interface AssessmentRegistrationConfig {
@@ -100,6 +110,11 @@ export interface AssessmentRegistration {
   readonly interactionKind: AssessmentInteractionKind;
   readonly response: AssessmentCapabilityResponseDefinition;
   readonly config: AssessmentRegistrationConfig;
+}
+
+export interface QuizExpiryRetry {
+  readonly attemptId: string;
+  readonly requestId: string;
 }
 
 export interface AssessmentQuizRegistrationIdentity {
@@ -158,11 +173,15 @@ export interface AssessmentStore {
     quizIdentity: AssessmentQuizRegistrationIdentity,
     problemIdentity: AssessmentRegistrationIdentity,
   ) => Promise<QuizAttemptState | null>;
+  readonly readQuizAttempt: (
+    identity: AssessmentQuizRegistrationIdentity,
+  ) => Promise<QuizAttemptState | null>;
   readonly finishQuizAttempt: (
     identity: AssessmentQuizRegistrationIdentity,
   ) => Promise<QuizAttemptState | null>;
   readonly expireQuizAttempt: (
     identity: AssessmentQuizRegistrationIdentity,
+    retry?: QuizExpiryRetry,
   ) => Promise<QuizAttemptState | null>;
   readonly revealQuizAnswers: (
     identity: AssessmentQuizRegistrationIdentity,

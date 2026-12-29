@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { requirePresent } from "../require-present.test-helper";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { JSONContent } from "@tiptap/core";
@@ -224,7 +225,10 @@ describe("comparison block", () => {
   it("keeps the last row delete control focusable with a minimum-row explanation", async () => {
     const user = userEvent.setup();
     const content = comparisonFixture();
-    content.content![0]!.content = [createComparisonRow(0)];
+    requirePresent(
+      requirePresent(content.content, "content.content")[0],
+      "content.content[0]",
+    ).content = [createComparisonRow(0)];
     const fixture = renderComparisonEditor(content);
 
     const deleteButton = await screen.findByRole("button", {
@@ -235,9 +239,9 @@ describe("comparison block", () => {
     expect(deleteButton.getAttribute("aria-disabled")).toBe("true");
     expect(deleteButton).not.toHaveAttribute("disabled");
     expect(explanationId).not.toBeNull();
-    expect(document.getElementById(explanationId!)?.textContent).toBe(
-      "A comparison must contain at least one row.",
-    );
+    expect(
+      document.getElementById(requirePresent(explanationId, "explanationId"))?.textContent,
+    ).toBe("A comparison must contain at least one row.");
 
     deleteButton.focus();
     expect(deleteButton).toHaveFocus();

@@ -1,3 +1,4 @@
+import { requireSurfaceFixtureValue } from "./surface-fixture-values";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { createCoreScaffoldAuthoringComposition } from "@scaffold/core/authoring";
 import { createCoreScaffoldRuntimeComposition } from "@scaffold/core/runtime";
@@ -59,9 +60,9 @@ describe("Asymmetric content composition geometry", () => {
           expect(surface).not.toBeNull();
           expect(title).not.toBeNull();
           expect(main).not.toBeNull();
-          const surfaceRect = surface as HTMLElement;
-          const titleRect = title as HTMLElement;
-          const mainRect = main as HTMLElement;
+          const surfaceRect = requireSurfaceFixtureValue(surface);
+          const titleRect = requireSurfaceFixtureValue(title);
+          const mainRect = requireSurfaceFixtureValue(main);
           const surfaceBounds = surfaceRect.getBoundingClientRect();
           const titleBounds = titleRect.getBoundingClientRect();
           const mainBounds = mainRect.getBoundingClientRect();
@@ -109,7 +110,10 @@ describe("Asymmetric content composition geometry", () => {
         expect(authoringTitle).toHaveClass("is-empty");
         expect(authoringTitle).toHaveAttribute("data-placeholder", "Slide title");
         expect(authoringTitle?.getBoundingClientRect().height).toBeGreaterThan(0);
-        const placeholderStyle = getComputedStyle(authoringTitle as HTMLElement, "::before");
+        const placeholderStyle = getComputedStyle(
+          requireSurfaceFixtureValue(authoringTitle),
+          "::before",
+        );
         expect(placeholderStyle.cssFloat).toBe("none");
         expect(placeholderStyle.height).not.toBe("0px");
       }

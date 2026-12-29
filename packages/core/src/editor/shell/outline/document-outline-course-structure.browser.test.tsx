@@ -1,4 +1,4 @@
-import type { EmbeddedNodeId } from "@scaffold/contracts";
+import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import type { Editor, JSONContent } from "@tiptap/core";
 import { useState } from "react";
 import { render as renderBrowserReact } from "vitest-browser-react";
@@ -18,9 +18,9 @@ import { OverlayBoundary } from "@/ui/overlays/OverlayBoundary";
 import "@/styles/globals.css";
 
 const composition = createCoreScaffoldAuthoringComposition();
-const FIRST_SURFACE_ID = "surface00001" as EmbeddedNodeId;
-const SECOND_SURFACE_ID = "surface00002" as EmbeddedNodeId;
-const THIRD_SURFACE_ID = "surface00003" as EmbeddedNodeId;
+const FIRST_SURFACE_ID = EmbeddedNodeIdSchema.parse("surface00001");
+const SECOND_SURFACE_ID = EmbeddedNodeIdSchema.parse("surface00002");
+const THIRD_SURFACE_ID = EmbeddedNodeIdSchema.parse("surface00003");
 
 describe("mounted Course Outline Course Structure authoring", () => {
   it("uses a 16:9 card rhythm with compact progressive Surface drag handles", async () => {
@@ -217,9 +217,17 @@ function OutlineHarness({
 
 async function chooseRowAction(label: string, action: string, occurrence = 0): Promise<void> {
   await expect.poll(() => actionTriggers(label).length).toBeGreaterThan(occurrence);
-  await userEvent.click(actionTriggers(label)[occurrence]!);
-  await expect.poll(() => findMenuItem(action) !== null).toBe(true);
-  const menuItem = findMenuItem(action)!;
+  const trigger = actionTriggers(label)[occurrence];
+  if (!trigger) throw new Error(`Expected the action trigger for ${label}.`);
+  await userEvent.click(trigger);
+  const command = page.getByRole("menuitem", { name: action, exact: true });
+  await expect.element(command).toBeVisible();
+  const menuItem = command.element();
+  if (action === "Duplicate Course Section") {
+    await expect
+      .element(command)
+      .toHaveAccessibleDescription("Narration and transcript cues are not copied.");
+  }
   const localHost = menuItem.closest<HTMLElement>("[data-scaffold-overlay-host]");
   const outlineDock = requireElement<HTMLElement>('[data-testid="authoring-outline-dock"]');
   expect(localHost).not.toBeNull();
@@ -248,14 +256,6 @@ async function assertSectionDialogUsesApplicationBoundary(
 function actionTriggers(label: string): HTMLButtonElement[] {
   return Array.from(
     document.querySelectorAll<HTMLButtonElement>(`button[aria-label="More actions for ${label}"]`),
-  );
-}
-
-function findMenuItem(label: string): HTMLElement | null {
-  return (
-    Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
-      (item) => item.textContent?.trim() === label,
-    ) ?? null
   );
 }
 
@@ -327,7 +327,6 @@ function slideshowDocument(): JSONContent {
         attrs: {
           id: createEmbeddedNodeId(),
           schemaVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION,
-          requiresScaffoldPlus: false,
           mode: "slideshow",
           surfaceSize: "16x9",
           overflowMode: "clip",

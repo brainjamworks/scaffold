@@ -3,6 +3,7 @@ import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import type { Editor } from "@tiptap/react";
 
 import { getScaffoldCapabilitiesForEditor } from "@/composition/extensions/scaffold-capabilities-storage";
+import { PAGE_ACTIVITY_SURFACE_VARIANT } from "@/editor/surfaces/model/templates/page-activity";
 import { MenuIconButton } from "@/editor/shell/bubbles/interaction/menu-controls/MenuControls";
 
 interface CopySurfaceProps {
@@ -33,14 +34,21 @@ export function CopySurface({ editor, label = "Copy surface", surfaceId }: CopyS
 }
 
 function resolveCopyableSurface(editor: Editor, surfaceId: string) {
+  if (editor.isDestroyed) return null;
+  try {
+    if (editor.view.isDestroyed) return null;
+  } catch {
+    return null;
+  }
+  if (typeof editor.commands.copyStructuralRoot !== "function") return null;
   if (!EmbeddedNodeIdSchema.safeParse(surfaceId).success) return null;
 
   const courseDocument = editor.state.doc.firstChild;
-  if (
-    !courseDocument ||
-    courseDocument.type.name !== "courseDocument" ||
-    courseDocument.attrs["mode"] !== "slideshow"
-  ) {
+  if (!courseDocument || courseDocument.type.name !== "courseDocument") {
+    return null;
+  }
+  const mode = courseDocument.attrs["mode"];
+  if (mode !== "slideshow" && mode !== "page") {
     return null;
   }
 
@@ -52,8 +60,18 @@ function resolveCopyableSurface(editor: Editor, surfaceId: string) {
       if (node.type.name !== "surface" || node.attrs["id"] !== surfaceId) continue;
       const variant = node.attrs["variant"];
       const definition = typeof variant === "string" ? registry.get(variant) : undefined;
-      if (!definition?.modes.includes("slideshow")) return null;
-      return { node, title: definition.title };
+      if (!definition) return null;
+      if (mode === "slideshow" && definition.modes.includes("slideshow")) {
+        return { node, title: definition.title };
+      }
+      if (
+        mode === "page" &&
+        variant === PAGE_ACTIVITY_SURFACE_VARIANT &&
+        definition.modes.includes("page")
+      ) {
+        return { node, title: definition.title };
+      }
+      return null;
     }
   } catch {
     return null;

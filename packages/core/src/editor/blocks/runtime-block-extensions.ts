@@ -21,6 +21,7 @@ import { CalloutRuntimeExtension } from "./presentation/callout/callout-runtime-
 import { ChapterEpigraphRuntimeExtension } from "./presentation/chapter-epigraph/chapter-epigraph-runtime-extension";
 import { ComparisonRuntimeExtension } from "./structured-content/comparison/comparison-runtime-extension";
 import { FlashcardRuntimeExtension } from "./presentation/flashcard/flashcard-runtime-extension";
+import { RevealReflectRuntimeExtension } from "./presentation/reveal-reflect/reveal-reflect-runtime-extension";
 import { MarginaliaRuntimeExtension } from "./presentation/marginalia/marginalia-runtime-extension";
 import { PullQuoteRuntimeExtension } from "./presentation/pull-quote/pull-quote-runtime-extension";
 import { ProcessFlowRuntimeExtension } from "./presentation/process-flow/process-flow-runtime-extension";
@@ -48,6 +49,7 @@ export const builtInBlockRuntimeBindings: readonly BlockRuntimeBinding[] = Objec
     { nodeType: "callout", extension: CalloutRuntimeExtension },
     { nodeType: "comparison", extension: ComparisonRuntimeExtension },
     { nodeType: "flashcard", extension: FlashcardRuntimeExtension },
+    { nodeType: "reveal_reflect", extension: RevealReflectRuntimeExtension },
     { nodeType: "categorise", extension: CategoriseRuntimeExtension },
     { nodeType: "dropdown", extension: DropdownRuntimeExtension },
     { nodeType: "drag_drop", extension: DragDropRuntimeExtension },

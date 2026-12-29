@@ -1,7 +1,8 @@
-import type {
-  EmbeddedDataId,
-  EmbeddedNodeId,
-  PresentationConfigurationV1,
+import {
+  ScaffoldDocumentContentSchema,
+  type EmbeddedDataId,
+  type EmbeddedNodeId,
+  type PresentationConfigurationV1,
 } from "@scaffold/contracts";
 import type { Editor as TiptapEditor, JSONContent } from "@tiptap/core";
 import { Result } from "better-result";
@@ -9,23 +10,48 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser/context";
 
+import { buildCompilationSnapshot } from "@/authoring/publication/build-compilation-snapshot";
+import { prepareLearnerContent } from "@/authoring/publication/prepare-learner-content";
+import { createScaffoldApplication } from "@/composition/application/create-scaffold-application";
+import {
+  createCourseDocumentAuthoringEnvironment,
+  getCourseDocumentAuthoringEnvironmentState,
+} from "@/composition/authoring/create-authoring-composition";
 import { createCoreScaffoldRuntimeComposition } from "@/composition/runtime/scaffold-runtime-composition";
 import { projectCourseStructure, type SurfaceId } from "@/document/model/course-structure";
+import { documentCapabilityLookupsFromCapabilities } from "@/document/model/establishment";
 import { createEmbeddedDataId, createEmbeddedNodeId } from "@/document/model/identity/stable-ids";
 import { createLayerWithContent } from "@/document/model/layers/layer-construction";
 import { getSemanticTargetInteractionEnvironmentForEditor } from "@/document/semantic-target-interaction";
+import { tabsLayoutDefinition } from "@/editor/arrangements/layout/tabs/tabs-definition";
+import { mcqBlockDefinition } from "@/editor/blocks/assessment/mcq/mcq-definition";
+import { quizBlockDefinition } from "@/editor/blocks/assessment/quiz/quiz-definition";
 import { emptyCalloutData } from "@/editor/blocks/presentation/callout/content";
+import { tableBlockDefinition } from "@/editor/blocks/structured-content/table/table-definition";
+import { prepareAuthorPreview } from "@/editor/shell/authoring/author-preview-preparation";
 import { slideContentSurfaceDefinition } from "@/editor/surfaces/model/templates/slide-content";
+import { slideTwoColumnsSurfaceDefinition } from "@/editor/surfaces/model/templates/slide-two-columns";
 import { createScaffoldDocumentContent } from "@/format/artifact";
-import type { CompiledSurfacePresentationTimeline } from "@/presentation/model";
+import type { ScaffoldLearnerHostServices } from "@/host/contracts";
+import type {
+  CompiledSurfacePresentationTimeline,
+  PresentationPreviewPlaybackPort,
+} from "@/presentation/model";
 import { createPresentationCueExecutor } from "@/runtime/presentation/presentation-cue-executor";
+import { createVisualTargetResolver } from "@/runtime/presentation/visual/visual-target-resolver";
 import { checkRuntimeDocumentReadiness } from "@/runtime/renderer/CourseDocumentRuntimeRenderer";
 import { CourseThemeProvider } from "@/theme/course/CourseThemeProvider";
 import { createDefaultPersistedCourseTheme } from "@/theme/course/default-course-theme";
 import "@/styles/globals.css";
 
+import {
+  createSlideshowRuntimeProgramSource,
+  ScaffoldAuthorPreviewApp,
+} from "@/runtime/app/ScaffoldAuthorPreviewApp";
+import { ScaffoldLearnerApp } from "@/runtime/app/ScaffoldLearnerApp";
 import { SlideshowPlayer } from "./SlideshowPlayer";
 import type { SlideshowSurfaceRuntimeComposition } from "./slideshow-surface-runtime-composition";
+import { requirePresent, requirePresentationSeek } from "./slideshow-test-fixtures";
 
 const compositionProbe = vi.hoisted(() => ({
   current: null as SlideshowSurfaceRuntimeComposition | null,
@@ -42,7 +68,7 @@ vi.mock("./slideshow-surface-runtime-composition", async (importOriginal) => {
       const composition = actual.createSlideshowSurfaceRuntimeComposition({
         ...input,
         ...(compositionProbe.narrationAudio
-          ? { createNarrationAudioElement: () => compositionProbe.narrationAudio! }
+          ? { createNarrationAudioElement: () => requirePresent(compositionProbe.narrationAudio) }
           : {}),
       });
       compositionProbe.current = composition;
@@ -52,7 +78,6 @@ vi.mock("./slideshow-surface-runtime-composition", async (importOriginal) => {
 });
 
 const runtimeComposition = createCoreScaffoldRuntimeComposition();
-const coreProductAccess = { scaffoldPlusAuthorized: false } as const;
 // Native currentTime assignment, seek confirmation and RAF sampling are not sample-accurate.
 // This matches the established narration fixture's controller bound plus busy Chromium frames.
 const NATIVE_MEDIA_TOLERANCE_MS = 120;
@@ -73,6 +98,118 @@ afterEach(() => {
 });
 
 describe("Slideshow Region Layer playback", () => {
+  it("compiles the published Region in the learner app and releases a real Layer switch", async () => {
+    const fixture = regionDocument(createEmbeddedNodeId() as SurfaceId);
+    host = document.createElement("div");
+    host.style.cssText = "width:1024px;height:576px;";
+    document.body.append(host);
+    root = createRoot(host);
+    root.render(
+      <ScaffoldLearnerApp
+        bootstrap={{
+          artifactId: "published-region",
+          title: "Published Region",
+          mode: "slideshow",
+          publication: { status: "supported", learnerContent: fixture.content },
+        }}
+        composition={runtimeComposition}
+        services={{}}
+        slideshowSizing="contained"
+      />,
+    );
+    const play = () =>
+      requirePresent(host).querySelector<HTMLButtonElement>(
+        'button[aria-label="Play presentation"]',
+      );
+    await waitForCondition(() => play()?.disabled === false);
+    expect(requiredTarget(fixture.aCalloutId)).toHaveAttribute(
+      "data-presentation-availability",
+      "withheld",
+    );
+    requirePresent(play()).focus();
+    await userEvent.keyboard("{Enter}");
+    const continueButton = () =>
+      Array.from(requirePresent(host).querySelectorAll("button")).find((button) =>
+        button.textContent?.includes("Continue presentation"),
+      );
+    await waitForCondition(() => continueButton());
+    const layerA = requiredLayer(fixture.layerAId);
+    const layerB = requiredLayer(fixture.layerBId);
+    expectExclusiveLayer(layerA, layerB);
+    expect(requiredTarget(fixture.aCalloutId)).toHaveAttribute(
+      "data-presentation-availability",
+      "available",
+    );
+    await userEvent.click(requirePresent(continueButton()));
+    await waitForCondition(() => layerB.dataset.layerState === "active");
+    expectExclusiveLayer(layerB, layerA);
+  });
+
+  it("keeps learner app transcript controls reachable in a narrow embedded player", async () => {
+    const fixture = regionDocument(createEmbeddedNodeId() as SurfaceId);
+    const source = { mode: "managed" as const, mediaId: "narration001" };
+    const config = portableConfiguration(fixture);
+    requirePresent(config.surfaces[0]).narration = {
+      source,
+      transcript: {
+        source,
+        language: "en-GB",
+        cues: [
+          { id: createEmbeddedDataId(), startMs: 0, endMs: 1500, text: "Listen to the opening." },
+        ],
+      },
+    };
+    requirePresent(requirePresent(requirePresent(fixture.content.content)[0]).attrs)[
+      "presentation"
+    ] = config;
+    const sourceUrl = URL.createObjectURL(silentWave(3));
+    try {
+      host = document.createElement("div");
+      host.style.width = "320px";
+      document.body.append(host);
+      root = createRoot(host);
+      root.render(
+        <ScaffoldLearnerApp
+          bootstrap={{
+            artifactId: "narrated-region",
+            title: "Narrated Region",
+            mode: "slideshow",
+            publication: { status: "supported", learnerContent: fixture.content },
+          }}
+          composition={runtimeComposition}
+          services={{ media: { resolve: async () => sourceUrl, upload: vi.fn() } }}
+          slideshowSizing="embedded"
+        />,
+      );
+      await waitForCondition(() =>
+        requirePresent(host).querySelector('[aria-label="Show transcript"]'),
+      );
+      const toggle = requiredElement<HTMLButtonElement>(host, '[aria-label="Show transcript"]');
+      toggle.focus();
+      await userEvent.keyboard("{Enter}");
+      const panel = requiredElement<HTMLElement>(host, '[aria-label="Narration transcript"]');
+      expect(panel.textContent).toContain("Listen to the opening.");
+      expect(panel.getAttribute("lang")).toBe("en-GB");
+      const chrome = requiredElement<HTMLElement>(host, ".sc-slideshow-player__chrome");
+      await Promise.all(
+        chrome.getAnimations({ subtree: true }).map((animation) => animation.finished),
+      );
+      const bounds = chrome.getBoundingClientRect();
+      for (const control of chrome.querySelectorAll("button")) {
+        const rect = control.getBoundingClientRect();
+        expect(rect.top).toBeGreaterThanOrEqual(bounds.top - 1);
+        expect(rect.bottom).toBeLessThanOrEqual(bounds.bottom + 1);
+        expect(rect.left).toBeGreaterThanOrEqual(bounds.left - 1);
+        expect(rect.right).toBeLessThanOrEqual(bounds.right + 1);
+      }
+      await userEvent.keyboard("{Escape}");
+      expect(document.activeElement).toBe(toggle);
+      expect(host.querySelector('[aria-label="Narration transcript"]')).toBeNull();
+    } finally {
+      URL.revokeObjectURL(sourceUrl);
+    }
+  });
+
   it("holds A before the Wait, cuts to B at the same millisecond, switches automatically and reverses", async () => {
     const fixture = await mountRegionTracer();
     const composition = requiredPresentationComposition();
@@ -85,10 +222,13 @@ describe("Slideshow Region Layer playback", () => {
     const untimed = paragraphByText("Untimed scrollable paragraph");
     const bCallout = requiredTarget(fixture.bCalloutId);
     const scroll = requiredElement<HTMLElement>(
-      host!,
+      requirePresent(host),
       '[data-node="region"] > [data-bounded-scroll-frame] > [data-bounded-scroll]',
     );
-    const canvas = requiredElement<HTMLElement>(host!, ".sc-slideshow-player__canvas");
+    const canvas = requiredElement<HTMLElement>(
+      requirePresent(host),
+      ".sc-slideshow-player__canvas",
+    );
     const coordinator = getSemanticTargetInteractionEnvironmentForEditor(
       fixture.editor,
     ).coordinator;
@@ -198,7 +338,10 @@ describe("Slideshow Region Layer playback", () => {
     expectExclusiveLayer(layerA, layerB);
     expect(canvas).toHaveAttribute("data-content-interaction", "enabled");
     expect(canvas).not.toHaveAttribute("inert");
-    const link = requiredElement<HTMLAnchorElement>(host!, 'a[href="#region-manual-hold"]');
+    const link = requiredElement<HTMLAnchorElement>(
+      requirePresent(host),
+      'a[href="#region-manual-hold"]',
+    );
     expect(link.closest("[inert]")).toBeNull();
     scroll.scrollTop = 0;
     link.focus();
@@ -315,10 +458,13 @@ describe("Slideshow Region Layer playback", () => {
       const layerB = requiredLayer(fixture.layerBId);
       const bCallout = requiredTarget(fixture.bCalloutId);
       const scroll = requiredElement<HTMLElement>(
-        host!,
+        requirePresent(host),
         '[data-node="region"] > [data-bounded-scroll-frame] > [data-bounded-scroll]',
       );
-      const canvas = requiredElement<HTMLElement>(host!, ".sc-slideshow-player__canvas");
+      const canvas = requiredElement<HTMLElement>(
+        requirePresent(host),
+        ".sc-slideshow-player__canvas",
+      );
       await waitForCondition(
         () => controls.getNarrationSnapshot()?.status === "paused" && audio.duration >= 5.9,
       );
@@ -358,7 +504,10 @@ describe("Slideshow Region Layer playback", () => {
       expect(canvas).toHaveAttribute("data-content-interaction", "enabled");
       expect(canvas).not.toHaveAttribute("inert");
       expect(scroll.scrollHeight).toBeGreaterThan(scroll.clientHeight);
-      const link = requiredElement<HTMLAnchorElement>(host!, 'a[href="#region-manual-hold"]');
+      const link = requiredElement<HTMLAnchorElement>(
+        requirePresent(host),
+        'a[href="#region-manual-hold"]',
+      );
       scroll.scrollTop = 0;
       link.focus();
       await nextFrame();
@@ -432,9 +581,9 @@ describe("Slideshow Region Layer playback", () => {
       expect(
         continuedOffsetsMs.every((offsetMs) => Math.abs(offsetMs) <= NATIVE_MEDIA_TOLERANCE_MS),
       ).toBe(true);
-      expect(Math.abs(continuedOffsetsMs.at(-1)! - continuedOffsetsMs[0]!)).toBeLessThanOrEqual(
-        NATIVE_MEDIA_TOLERANCE_MS,
-      );
+      expect(
+        Math.abs(requirePresent(continuedOffsetsMs.at(-1)) - requirePresent(continuedOffsetsMs[0])),
+      ).toBeLessThanOrEqual(NATIVE_MEDIA_TOLERANCE_MS);
 
       await waitForCondition(() => controls.getSnapshot().position.timeMs >= 1_850);
       const automaticSwitchSurfaceMs = controls.getSnapshot().position.timeMs;
@@ -513,6 +662,242 @@ describe("Slideshow Region Layer playback", () => {
       side: "after-actions",
     });
   });
+
+  it("matches Author Preview and mounted Learner output across Region Layer switching with title, prose, image, table, nested layout and quiz", async () => {
+    const application = createScaffoldApplication();
+    const authoringEnv = getCourseDocumentAuthoringEnvironmentState(
+      createCourseDocumentAuthoringEnvironment({ composition: application.authoring }),
+    );
+    const fixture = createAuthorVsLearnerLayerFixture();
+    const parsedDocument = ScaffoldDocumentContentSchema.parse(fixture.content);
+    const learnerPreparation = prepareLearnerContent(parsedDocument, {
+      capabilities: documentCapabilityLookupsFromCapabilities(application.capabilities),
+      authoringSchema: authoringEnv.schema,
+    });
+    if (learnerPreparation.isErr()) {
+      throw new Error(
+        `Expected learner preparation to succeed: ${learnerPreparation.error.reason}`,
+      );
+    }
+
+    const mediaSvg =
+      "data:image/svg+xml," +
+      encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="#0f766e"/></svg>',
+      );
+    const mediaServices: ScaffoldLearnerHostServices = {
+      media: {
+        resolve: async () => mediaSvg,
+        upload: vi.fn(),
+      },
+    };
+    const preparedPreview = await prepareAuthorPreview(
+      { document: parsedDocument, revision: 1, surfaceId: fixture.surfaceId },
+      {
+        prepareLearnerContent: (input) =>
+          prepareLearnerContent(input, {
+            capabilities: documentCapabilityLookupsFromCapabilities(application.capabilities),
+            authoringSchema: authoringEnv.schema,
+          }),
+        buildCompilationSnapshot: (doc, revision) =>
+          buildCompilationSnapshot(
+            doc,
+            revision,
+            authoringEnv.schema,
+            application.authoring.documentTree,
+          ),
+        fallbackServices: mediaServices,
+        loadRuntimeModule: async () => ({ createSlideshowRuntimeProgramSource }),
+      },
+      null,
+    );
+    if (preparedPreview.isErr()) {
+      throw new Error(`Expected Author Preview preparation: ${preparedPreview.error.reason}`);
+    }
+
+    const previewHost = document.createElement("div");
+    previewHost.style.cssText = "width:1024px;height:576px;";
+    const learnerHost = document.createElement("div");
+    learnerHost.style.cssText = "width:1024px;height:576px;";
+    document.body.append(previewHost, learnerHost);
+    const previewRoot = createRoot(previewHost);
+    const learnerRoot = createRoot(learnerHost);
+    const portProbe: { current: PresentationPreviewPlaybackPort | null } = { current: null };
+    let learnerComposition: MountedPresentationComposition | null = null;
+
+    try {
+      previewRoot.render(
+        <ScaffoldAuthorPreviewApp
+          bootstrap={{
+            artifactId: "riz632-region-preview",
+            title: "Region Author Preview",
+            mode: "slideshow",
+            publication: {
+              status: "supported",
+              learnerContent: preparedPreview.value.content.learnerContent,
+            },
+          }}
+          composition={application.runtime}
+          services={preparedPreview.value.services}
+          slideshowSizing="contained"
+          authorPreviewRuntimeMount={{
+            initialSurfaceId: fixture.surfaceId,
+            executionEnabled: true,
+            ...(preparedPreview.value.program
+              ? { programSource: preparedPreview.value.program }
+              : {}),
+            onSurfaceChangeRequest: () => undefined,
+            onPresentationPlaybackPortChange: (port) => {
+              portProbe.current = port;
+            },
+          }}
+        />,
+      );
+
+      await waitForCondition(
+        () =>
+          portProbe.current !== null &&
+          previewHost.querySelector(
+            `[data-layer-id="${fixture.layerAId}"][data-layer-state="active"]`,
+          ) !== null &&
+          previewHost.querySelector(`[data-presentation-target-id="${fixture.aTableId}"]`) !== null,
+      );
+
+      compositionProbe.current = null;
+      learnerRoot.render(
+        <ScaffoldLearnerApp
+          bootstrap={{
+            artifactId: "riz632-region-learner",
+            title: "Region Learner Output",
+            mode: "slideshow",
+            publication: {
+              status: "supported",
+              learnerContent: learnerPreparation.value.learnerContent,
+            },
+          }}
+          composition={application.runtime}
+          services={mediaServices}
+          slideshowSizing="contained"
+        />,
+      );
+
+      await waitForCondition(
+        () =>
+          compositionProbe.current?.presentationControls !== undefined &&
+          compositionProbe.current?.seek !== undefined &&
+          learnerHost.querySelector(
+            `[data-layer-id="${fixture.layerAId}"][data-layer-state="active"]`,
+          ) !== null &&
+          learnerHost.querySelector(`[data-presentation-target-id="${fixture.aTableId}"]`) !== null,
+      );
+      learnerComposition = requiredPresentationComposition();
+
+      const snapshotResolutions = (container: HTMLElement) => {
+        const surfaceRoot = requiredElement<HTMLElement>(
+          container,
+          `[data-node="surface"][data-id="${fixture.surfaceId}"]`,
+        );
+        const resolver = createVisualTargetResolver(surfaceRoot);
+        const check = (id: EmbeddedNodeId) => {
+          const resolution = resolver.resolve(id);
+          return resolution.kind === "resolved"
+            ? {
+                kind: "resolved" as const,
+                availability: resolution.element.getAttribute("data-presentation-availability"),
+              }
+            : { kind: "unavailable" as const, reason: resolution.reason };
+        };
+        return {
+          title: check(fixture.slideTitleId),
+          aProse: check(fixture.aProseId),
+          aImage: check(fixture.aImageId),
+          aTable: check(fixture.aTableId),
+          bProse: check(fixture.bProseId),
+          bImage: check(fixture.bImageId),
+          bTable: check(fixture.bTableId),
+          tabs: check(fixture.tabsLayoutId),
+          tabOne: check(fixture.tabOneSectionId),
+          nestedProse: check(fixture.nestedProseId),
+          quiz: check(fixture.quizId),
+          mcq: check(fixture.mcqId),
+        };
+      };
+
+      // Initial state (Layer A active, Layer B inactive): Author Preview and Learner Output match identically.
+      const initialPreview = snapshotResolutions(previewHost);
+      const initialLearner = snapshotResolutions(learnerHost);
+      expect(initialPreview).toEqual(initialLearner);
+      expect(initialPreview.title).toEqual({ kind: "resolved", availability: "withheld" });
+      expect(initialPreview.aProse).toEqual({ kind: "resolved", availability: "withheld" });
+      expect(initialPreview.aImage).toEqual({ kind: "resolved", availability: "withheld" });
+      expect(initialPreview.aTable).toEqual({ kind: "resolved", availability: "withheld" });
+      expect(initialPreview.tabs).toEqual({ kind: "resolved", availability: "withheld" });
+      expect(initialPreview.tabOne).toEqual({ kind: "resolved", availability: null });
+      expect(initialPreview.nestedProse).toEqual({ kind: "resolved", availability: "withheld" });
+      expect(initialPreview.bProse).toEqual({ kind: "unavailable", reason: "owner-view-inactive" });
+      expect(initialPreview.bImage).toEqual({ kind: "unavailable", reason: "owner-view-inactive" });
+      expect(initialPreview.bTable).toEqual({ kind: "unavailable", reason: "owner-view-inactive" });
+      expect(initialPreview.quiz).toEqual({ kind: "unavailable", reason: "target-unmounted" });
+      expect(initialPreview.mcq).toEqual({ kind: "unavailable", reason: "target-unmounted" });
+
+      // Seek past the 1_000ms Layer A -> Layer B cut in both mounts.
+      const previewSeekB = await requirePresent(portProbe.current).seek(1_400);
+      if (previewSeekB.isErr()) {
+        throw new Error(`Expected Author Preview seek to B: ${previewSeekB.error.reason}`);
+      }
+      await expectAppliedSeek(learnerComposition, 1_400);
+      await waitForCondition(
+        () =>
+          previewHost.querySelector(
+            `[data-layer-id="${fixture.layerBId}"][data-layer-state="active"]`,
+          ) !== null &&
+          learnerHost.querySelector(
+            `[data-layer-id="${fixture.layerBId}"][data-layer-state="active"]`,
+          ) !== null,
+      );
+
+      const layerBPreview = snapshotResolutions(previewHost);
+      const layerBLearner = snapshotResolutions(learnerHost);
+      expect(layerBPreview).toEqual(layerBLearner);
+      expect(layerBPreview.bProse).toEqual({ kind: "resolved", availability: "available" });
+      expect(layerBPreview.bImage).toEqual({ kind: "resolved", availability: "available" });
+      expect(layerBPreview.bTable).toEqual({ kind: "resolved", availability: "available" });
+      expect(layerBPreview.aProse).toEqual({ kind: "unavailable", reason: "owner-view-inactive" });
+      expect(layerBPreview.aImage).toEqual({ kind: "unavailable", reason: "owner-view-inactive" });
+      expect(layerBPreview.aTable).toEqual({ kind: "unavailable", reason: "owner-view-inactive" });
+      expect(layerBPreview.quiz).toEqual({ kind: "unavailable", reason: "target-unmounted" });
+
+      // Reverse seek back to Layer A (500ms) in both mounts.
+      const previewSeekA = await requirePresent(portProbe.current).seek(500);
+      if (previewSeekA.isErr()) {
+        throw new Error(`Expected Author Preview reverse seek to A: ${previewSeekA.error.reason}`);
+      }
+      await expectAppliedSeek(learnerComposition, 500);
+      await waitForCondition(
+        () =>
+          previewHost.querySelector(
+            `[data-layer-id="${fixture.layerAId}"][data-layer-state="active"]`,
+          ) !== null &&
+          learnerHost.querySelector(
+            `[data-layer-id="${fixture.layerAId}"][data-layer-state="active"]`,
+          ) !== null,
+      );
+
+      const reversePreview = snapshotResolutions(previewHost);
+      const reverseLearner = snapshotResolutions(learnerHost);
+      expect(reversePreview).toEqual(reverseLearner);
+      expect(reversePreview.title).toEqual({ kind: "resolved", availability: "available" });
+      expect(reversePreview.aProse).toEqual({ kind: "resolved", availability: "available" });
+      expect(reversePreview.aImage).toEqual({ kind: "resolved", availability: "available" });
+      expect(reversePreview.aTable).toEqual({ kind: "resolved", availability: "available" });
+      expect(reversePreview.bTable).toEqual({ kind: "unavailable", reason: "owner-view-inactive" });
+    } finally {
+      previewRoot.unmount();
+      learnerRoot.unmount();
+      previewHost.remove();
+      learnerHost.remove();
+    }
+  });
 });
 
 interface RegionFixture {
@@ -562,11 +947,7 @@ async function mountRegionTracer({
   if (!structure || structure.mode !== "slideshow") {
     throw new Error("Expected a projected Slideshow Region fixture.");
   }
-  const readiness = checkRuntimeDocumentReadiness(
-    fixture.content,
-    runtimeComposition,
-    coreProductAccess,
-  );
+  const readiness = checkRuntimeDocumentReadiness(fixture.content, runtimeComposition);
   if (readiness.status !== "supported") {
     throw new Error(`Expected a supported Region fixture, received ${readiness.status}.`);
   }
@@ -732,11 +1113,11 @@ function compiledTimeline(
   fixture: RegionFixture,
   narrationSourceUrl?: string,
 ): CompiledSurfacePresentationTimeline {
-  const configuration = portableConfiguration(fixture).surfaces[0]!;
+  const configuration = requirePresent(portableConfiguration(fixture).surfaces[0]);
   const layerTrack = Object.freeze({
     ownerId: fixture.regionId,
     initialLayerId: fixture.layerAId,
-    switches: Object.freeze(configuration.layerTracks[0]!.switches),
+    switches: Object.freeze(requirePresent(configuration.layerTracks[0]).switches),
   });
   const targets = [
     [fixture.aCalloutId, "withheld"],
@@ -886,7 +1267,7 @@ function longText(prefix: string): string {
 function assignMissingIds(rootNode: JSONContent): void {
   const stack = [rootNode];
   while (stack.length > 0) {
-    const node = stack.pop()!;
+    const node = requirePresent(stack.pop());
     if (node.type !== "text") {
       node.attrs = { ...node.attrs, id: node.attrs?.["id"] ?? createEmbeddedNodeId() };
     }
@@ -899,10 +1280,7 @@ type MountedPresentationComposition = SlideshowSurfaceRuntimeComposition &
 
 function requiredPresentationComposition(): MountedPresentationComposition {
   const composition = compositionProbe.current;
-  if (!composition?.presentationControls || !composition.seek) {
-    throw new Error("Expected the production Presentation composition.");
-  }
-  return composition as MountedPresentationComposition;
+  return requirePresentationSeek(composition, "Expected the production Presentation composition.");
 }
 
 async function expectAppliedSeek(
@@ -971,7 +1349,7 @@ function expectPositionsWithinScroll(
     expect(
       position,
       `reserved position ${index}: ${JSON.stringify({ expected, actual })}`,
-    ).toBeCloseTo(expected[index]!, 1),
+    ).toBeCloseTo(requirePresent(expected[index]), 1),
   );
 }
 
@@ -997,7 +1375,7 @@ function requiredLayerOrNull(layerId: EmbeddedNodeId): HTMLElement | null {
 }
 
 function requiredTarget(targetId: EmbeddedNodeId): HTMLElement {
-  return requiredElement(host!, `[data-presentation-target-id="${targetId}"]`);
+  return requiredElement(requirePresent(host), `[data-presentation-target-id="${targetId}"]`);
 }
 
 function paragraphByText(prefix: string): HTMLParagraphElement {
@@ -1078,5 +1456,161 @@ function installReducedMotionPreference(): () => void {
   });
   return () => {
     if (descriptor) Object.defineProperty(window, "matchMedia", descriptor);
+  };
+}
+
+function createAuthorVsLearnerLayerFixture() {
+  const surfaceId = createEmbeddedNodeId() as SurfaceId;
+  const slideTitleId = createEmbeddedNodeId();
+  const primaryRegionId = createEmbeddedNodeId();
+  const secondaryRegionId = createEmbeddedNodeId();
+  const layerAId = createEmbeddedNodeId();
+  const layerBId = createEmbeddedNodeId();
+  const secondaryLayerId = createEmbeddedNodeId();
+  const aProseId = createEmbeddedNodeId();
+  const aImageId = createEmbeddedNodeId();
+  const aTableId = createEmbeddedNodeId();
+  const bProseId = createEmbeddedNodeId();
+  const bImageId = createEmbeddedNodeId();
+  const bTableId = createEmbeddedNodeId();
+  const tabsLayoutId = createEmbeddedNodeId();
+  const tabOneSectionId = createEmbeddedNodeId();
+  const tabTwoSectionId = createEmbeddedNodeId();
+  const nestedProseId = createEmbeddedNodeId();
+  const quizId = createEmbeddedNodeId();
+  const mcqId = createEmbeddedNodeId();
+
+  const content = createScaffoldDocumentContent({
+    mode: "slideshow",
+    surfaceId,
+    initialCourseSectionTitle: "Author vs Learner Layer comparison",
+  });
+  const courseDocument = content.content?.[0];
+  if (courseDocument?.type !== "courseDocument") throw new Error("Expected a Course Document.");
+  const courseSection = courseDocument.content?.find((node) => node.type === "courseSection");
+  if (!courseSection) throw new Error("Expected a Course Section.");
+
+  const surface = slideTwoColumnsSurfaceDefinition.createSurface({ surfaceId });
+  const titleNode = surface.content?.find((node) => node.type === "slide_title");
+  const primaryRegion = surface.content?.find(
+    (node) => node.type === "region" && node.attrs?.["role"] === "primary",
+  );
+  const secondaryRegion = surface.content?.find(
+    (node) => node.type === "region" && node.attrs?.["role"] === "secondary",
+  );
+  if (!titleNode || !primaryRegion || !secondaryRegion) {
+    throw new Error("Expected two-column slide slots.");
+  }
+  titleNode.attrs = { ...titleNode.attrs, id: slideTitleId };
+  titleNode.content = [{ type: "text", text: "Shared Preview and Learner Title" }];
+  primaryRegion.attrs = { ...primaryRegion.attrs, id: primaryRegionId };
+  secondaryRegion.attrs = { ...secondaryRegion.attrs, id: secondaryRegionId };
+
+  const tableA = requirePresent(tableBlockDefinition.insert).content() as JSONContent;
+  tableA.attrs = { ...tableA.attrs, id: aTableId };
+  const tableB = requirePresent(tableBlockDefinition.insert).content() as JSONContent;
+  tableB.attrs = { ...tableB.attrs, id: bTableId };
+
+  primaryRegion.content = [
+    createLayerWithContent(
+      [
+        paragraph(aProseId, "Layer A narrative prose"),
+        {
+          type: "image_block",
+          attrs: {
+            id: aImageId,
+            data: { mode: "managed", mediaId: "layer-a-img", alt: "Layer A image" },
+          },
+        },
+        tableA,
+      ],
+      { createId: () => layerAId },
+    ),
+    createLayerWithContent(
+      [
+        paragraph(bProseId, "Layer B narrative prose"),
+        {
+          type: "image_block",
+          attrs: {
+            id: bImageId,
+            data: { mode: "managed", mediaId: "layer-b-img", alt: "Layer B image" },
+          },
+        },
+        tableB,
+      ],
+      { createId: () => layerBId },
+    ),
+  ];
+
+  const mcqNode = requirePresent(mcqBlockDefinition.insert).content() as JSONContent;
+  mcqNode.attrs = { ...mcqNode.attrs, id: mcqId };
+  const quizNode = requirePresent(quizBlockDefinition.insert).content() as JSONContent;
+  quizNode.attrs = { ...quizNode.attrs, id: quizId };
+  quizNode.content = [mcqNode];
+
+  const tabsNode = tabsLayoutDefinition.createContent({});
+  tabsNode.attrs = { ...tabsNode.attrs, id: tabsLayoutId };
+  const [tabOne, tabTwo] = tabsNode.content ?? [];
+  if (!tabOne || !tabTwo) throw new Error("Expected two Tabs sections.");
+  tabOne.attrs = { ...tabOne.attrs, id: tabOneSectionId, options: { label: "Notes" } };
+  tabOne.content = [createLayerWithContent([paragraph(nestedProseId, "Nested tab prose")])];
+  tabTwo.attrs = { ...tabTwo.attrs, id: tabTwoSectionId, options: { label: "Quiz" } };
+  tabTwo.content = [createLayerWithContent([quizNode])];
+
+  secondaryRegion.content = [
+    createLayerWithContent([tabsNode], { createId: () => secondaryLayerId }),
+  ];
+
+  assignMissingIds(surface);
+  const configuration: PresentationConfigurationV1 = {
+    schemaVersion: 1,
+    autoAdvance: false,
+    allowPrevious: true,
+    surfaces: [
+      {
+        surfaceId,
+        durationMs: 2_000,
+        layerTracks: [
+          {
+            ownerId: primaryRegionId,
+            initialLayerId: layerAId,
+            switches: [{ id: createEmbeddedDataId(), atMs: 1_000, layerId: layerBId }],
+          },
+        ],
+        actions: [
+          reveal(createEmbeddedDataId(), slideTitleId, 100, 100),
+          reveal(createEmbeddedDataId(), aProseId, 100, 100),
+          reveal(createEmbeddedDataId(), aImageId, 100, 100),
+          reveal(createEmbeddedDataId(), aTableId, 100, 100),
+          reveal(createEmbeddedDataId(), tabsLayoutId, 100, 100),
+          reveal(createEmbeddedDataId(), nestedProseId, 100, 100),
+          reveal(createEmbeddedDataId(), bProseId, 1_100, 100),
+          reveal(createEmbeddedDataId(), bImageId, 1_100, 100),
+          reveal(createEmbeddedDataId(), bTableId, 1_100, 100),
+        ],
+      },
+    ],
+  };
+
+  courseDocument.attrs = { ...courseDocument.attrs, presentation: configuration };
+  courseDocument.content = [courseSection, surface];
+
+  return {
+    content,
+    surfaceId,
+    slideTitleId,
+    layerAId,
+    layerBId,
+    aProseId,
+    aImageId,
+    aTableId,
+    bProseId,
+    bImageId,
+    bTableId,
+    tabsLayoutId,
+    tabOneSectionId,
+    nestedProseId,
+    quizId,
+    mcqId,
   };
 }

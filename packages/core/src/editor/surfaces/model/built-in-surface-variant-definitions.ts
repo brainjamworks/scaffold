@@ -12,10 +12,32 @@
  * `authoring/surface-authoring-views.ts` and
  * `runtime/surface-runtime-views.ts` list the matching views and bindings.
  */
+import { pageActivitySurfaceDefinition } from "./templates/page-activity";
 import { pageDefaultSurfaceDefinition } from "./templates/page-default";
-import type { ContentIdentityRewriteRegistration } from "@/document/model/identity/clone-with-new-ids";
+import type {
+  ContentIdentityRewrite,
+  ContentIdentityRewriteRegistration,
+} from "@/document/model/identity/clone-with-new-ids";
 import { rewriteDragDropCopiedContent } from "@/editor/blocks/assessment/drag-drop/drag-drop-copy-identity";
+import {
+  rewriteCategoriseCopiedContent,
+  rewriteDropdownCopiedContent,
+  rewriteFillBlanksCopiedContent,
+  rewriteImageHotspotCopiedContent,
+  rewriteMatchingCopiedContent,
+  rewriteMcqCopiedContent,
+  rewriteMultiselectCopiedContent,
+  rewriteSequencingCopiedContent,
+} from "@/editor/blocks/assessment/shared/identity/copy-identity";
+import { SURFACE_CATEGORISE_QUESTION_NODE_TYPE } from "./assessment/surface-categorise-question-node";
 import { SURFACE_DRAG_DROP_QUESTION_NODE_TYPE } from "./assessment/surface-drag-drop-question-node";
+import { SURFACE_DROPDOWN_QUESTION_NODE_TYPE } from "./assessment/surface-dropdown-question-node";
+import { SURFACE_FILL_BLANKS_QUESTION_NODE_TYPE } from "./assessment/surface-fill-blanks-question-node";
+import { SURFACE_IMAGE_HOTSPOT_QUESTION_NODE_TYPE } from "./assessment/surface-image-hotspot-question-node";
+import { SURFACE_MATCHING_QUESTION_NODE_TYPE } from "./assessment/surface-matching-question-node";
+import { SURFACE_MULTIPLE_CHOICE_QUESTION_NODE_TYPE } from "./assessment/surface-multiple-choice-question-node";
+import { SURFACE_MULTISELECT_QUESTION_NODE_TYPE } from "./assessment/surface-multiselect-question-node";
+import { SURFACE_SEQUENCING_QUESTION_NODE_TYPE } from "./assessment/surface-sequencing-question-node";
 import { slideCategoriseQuestionSurfaceDefinition } from "./templates/assessment/slide-categorise-question";
 import { slideDropdownQuestionSurfaceDefinition } from "./templates/assessment/slide-dropdown-question";
 import { slideDragDropQuestionSurfaceDefinition } from "./templates/assessment/slide-drag-drop-question";
@@ -51,9 +73,21 @@ export interface BuiltInSurfaceCapabilityRegistration {
   readonly identityRewrites?: readonly ContentIdentityRewriteRegistration[];
 }
 
+function withSurfaceIdentityRewrite(
+  definition: SurfaceVariantDefinition,
+  nodeType: string,
+  rewrite: ContentIdentityRewrite,
+): BuiltInSurfaceCapabilityRegistration {
+  return Object.freeze({
+    definition,
+    identityRewrites: Object.freeze([Object.freeze({ nodeType, rewrite })]),
+  });
+}
+
 export const builtInSurfaceCapabilityRegistrations: readonly BuiltInSurfaceCapabilityRegistration[] =
   Object.freeze([
     { definition: pageDefaultSurfaceDefinition },
+    { definition: pageActivitySurfaceDefinition },
     { definition: slideCoverSurfaceDefinition },
     { definition: slideContentSurfaceDefinition },
     { definition: slideTwoColumnsSurfaceDefinition },
@@ -71,23 +105,51 @@ export const builtInSurfaceCapabilityRegistrations: readonly BuiltInSurfaceCapab
     { definition: slideImageCoverSurfaceDefinition },
     { definition: slideImageBandSurfaceDefinition },
     { definition: slideModuleCoverSurfaceDefinition },
-    { definition: slideCategoriseQuestionSurfaceDefinition },
-    { definition: slideSequencingQuestionSurfaceDefinition },
-    { definition: slideMatchingQuestionSurfaceDefinition },
-    { definition: slideImageHotspotQuestionSurfaceDefinition },
-    { definition: slideMultipleChoiceQuestionSurfaceDefinition },
-    { definition: slideMultiselectQuestionSurfaceDefinition },
-    { definition: slideDropdownQuestionSurfaceDefinition },
-    {
-      definition: slideDragDropQuestionSurfaceDefinition,
-      identityRewrites: Object.freeze([
-        Object.freeze({
-          nodeType: SURFACE_DRAG_DROP_QUESTION_NODE_TYPE,
-          rewrite: rewriteDragDropCopiedContent,
-        }),
-      ]),
-    },
-    { definition: slideFillBlanksQuestionSurfaceDefinition },
+    withSurfaceIdentityRewrite(
+      slideCategoriseQuestionSurfaceDefinition,
+      SURFACE_CATEGORISE_QUESTION_NODE_TYPE,
+      rewriteCategoriseCopiedContent,
+    ),
+    withSurfaceIdentityRewrite(
+      slideSequencingQuestionSurfaceDefinition,
+      SURFACE_SEQUENCING_QUESTION_NODE_TYPE,
+      rewriteSequencingCopiedContent,
+    ),
+    withSurfaceIdentityRewrite(
+      slideMatchingQuestionSurfaceDefinition,
+      SURFACE_MATCHING_QUESTION_NODE_TYPE,
+      rewriteMatchingCopiedContent,
+    ),
+    withSurfaceIdentityRewrite(
+      slideImageHotspotQuestionSurfaceDefinition,
+      SURFACE_IMAGE_HOTSPOT_QUESTION_NODE_TYPE,
+      rewriteImageHotspotCopiedContent,
+    ),
+    withSurfaceIdentityRewrite(
+      slideMultipleChoiceQuestionSurfaceDefinition,
+      SURFACE_MULTIPLE_CHOICE_QUESTION_NODE_TYPE,
+      rewriteMcqCopiedContent,
+    ),
+    withSurfaceIdentityRewrite(
+      slideMultiselectQuestionSurfaceDefinition,
+      SURFACE_MULTISELECT_QUESTION_NODE_TYPE,
+      rewriteMultiselectCopiedContent,
+    ),
+    withSurfaceIdentityRewrite(
+      slideDropdownQuestionSurfaceDefinition,
+      SURFACE_DROPDOWN_QUESTION_NODE_TYPE,
+      rewriteDropdownCopiedContent,
+    ),
+    withSurfaceIdentityRewrite(
+      slideDragDropQuestionSurfaceDefinition,
+      SURFACE_DRAG_DROP_QUESTION_NODE_TYPE,
+      rewriteDragDropCopiedContent,
+    ),
+    withSurfaceIdentityRewrite(
+      slideFillBlanksQuestionSurfaceDefinition,
+      SURFACE_FILL_BLANKS_QUESTION_NODE_TYPE,
+      rewriteFillBlanksCopiedContent,
+    ),
     { definition: slideQuizSurfaceDefinition },
   ]);
 

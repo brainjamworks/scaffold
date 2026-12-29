@@ -1,8 +1,10 @@
+import { createLayoutRuntimeNodes } from "@/editor/arrangements/layout/runtime/layout-nodes";
+import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 // @vitest-environment jsdom
 
 import { CircleIcon } from "@phosphor-icons/react";
-import type { EmbeddedNodeId } from "@scaffold/contracts";
 import { Editor, Extension, Node, getSchema } from "@tiptap/core";
+import { DOMParser, DOMSerializer } from "@tiptap/pm/model";
 import { EditorContent, NodeViewContent } from "@tiptap/react";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { createElement } from "react";
@@ -22,10 +24,6 @@ import {
   type ControlEventListener,
 } from "@/document/control-binding";
 import { CellRuntimeNode, GridRuntimeNode } from "@/editor/arrangements/grid/runtime/grid-nodes";
-import {
-  LayoutRuntimeNode,
-  SectionRuntimeNode,
-} from "@/editor/arrangements/layout/runtime/layout-nodes";
 import { builtInBlockRegistry } from "@/editor/blocks/built-in-block-definitions";
 import { builtInBlockRuntimeBindings } from "@/editor/blocks/runtime-block-extensions";
 import { defineBlock } from "@/editor/blocks/block-definition";
@@ -37,10 +35,11 @@ import { SurfaceRuntimeFrame } from "@/editor/surfaces/runtime/views/SurfaceRunt
 import * as surfaceRuntimeNode from "@/editor/surfaces/runtime/nodes/surface-runtime-node";
 import * as surfaceVariantRegistry from "@/editor/surfaces/model/surface-variant-registry";
 
+import { createCourseDocumentRuntimeExtensions } from "./create-runtime-composition";
 import {
-  createCourseDocumentRuntimeExtensions,
   getRuntimeSemanticDocumentSourceForEditor,
-} from "./create-runtime-composition";
+  getPresentationLayerRuntimeForEditor,
+} from "@/runtime/foundation/runtime-semantic-document";
 import {
   createCoreScaffoldRuntimeComposition,
   type ScaffoldRuntimeComposition,
@@ -163,9 +162,13 @@ describe("createCourseDocumentRuntimeExtensions", () => {
         kind: "page",
         surfaceIds: ["surface00001"],
       });
-      expect(source.semantics.itemById.has("surface00001" as EmbeddedNodeId)).toBe(true);
+      expect(source.semantics.itemById.has(EmbeddedNodeIdSchema.parse("surface00001"))).toBe(true);
       expect(Object.isFrozen(source)).toBe(true);
       expect(getRuntimeSemanticDocumentSourceForEditor(editor)).toBe(source);
+      expect(getPresentationLayerRuntimeForEditor(editor)).toBe(
+        getPresentationLayerRuntimeForEditor(editor),
+      );
+      expect(source).not.toHaveProperty("presentationLayers");
       expect(source).not.toHaveProperty("controlBindings");
       expect(source).not.toHaveProperty("environment");
     } finally {
@@ -307,6 +310,23 @@ describe("createCourseDocumentRuntimeExtensions", () => {
     );
   });
 
+  it("round-trips rich-text IDs through the runtime HTML schema", () => {
+    const schema = getSchema(
+      createCourseDocumentRuntimeExtensions({ composition: coreRuntimeComposition }),
+    );
+    const source = document.createElement("div");
+    source.innerHTML = '<p data-id="AbCdEf123_--">Identified</p><p>Unidentified</p>';
+    const parsed = DOMParser.fromSchema(schema).parseSlice(source).content;
+
+    expect(parsed.child(0).attrs["id"]).toBe("AbCdEf123_--");
+    expect(parsed.child(1).attrs["id"]).toBeNull();
+
+    const output = document.createElement("div");
+    output.append(DOMSerializer.fromSchema(schema).serializeFragment(parsed));
+    expect(output.querySelector("p")?.getAttribute("data-id")).toBe("AbCdEf123_--");
+    expect(output.querySelectorAll("p[data-id]")).toHaveLength(1);
+  });
+
   it("does not mutate missing, malformed or valid Surface identity during load", () => {
     for (const invalidId of [undefined, "not-an-id"] as const) {
       expect(
@@ -341,6 +361,13 @@ describe("createCourseDocumentRuntimeExtensions", () => {
   });
 
   it("uses runtime arrangement nodes", () => {
+    const { layoutNode, sectionNode } = createLayoutRuntimeNodes({
+      registry: coreRuntimeComposition.capabilities.layouts.registry,
+      runtimeViews: coreRuntimeComposition.layouts.views,
+    });
+    expect(layoutNode.name).toBe("layout");
+    expect(sectionNode.name).toBe("section");
+
     const extensions = createCourseDocumentRuntimeExtensions({
       composition: coreRuntimeComposition,
     });
@@ -349,8 +376,6 @@ describe("createCourseDocumentRuntimeExtensions", () => {
     expect(extensions.find((extension) => extension.name === "cell")).toBe(CellRuntimeNode);
     expect(extensions.filter((extension) => extension.name === "layout")).toHaveLength(1);
     expect(extensions.filter((extension) => extension.name === "section")).toHaveLength(1);
-    expect(LayoutRuntimeNode.name).toBe("layout");
-    expect(SectionRuntimeNode.name).toBe("section");
   });
 
   it("renders a persisted built-in Layout through the runtime composition", async () => {
@@ -487,7 +512,7 @@ describe("createCourseDocumentRuntimeExtensions", () => {
       extensions: createCourseDocumentRuntimeExtensions({ composition: application.runtime }),
       content: contributedIdentityDocument(capability.definition.nodeType),
     });
-    const ownerId = "hostRoot0001" as EmbeddedNodeId;
+    const ownerId = EmbeddedNodeIdSchema.parse("hostRoot0001");
     const listeners = new Set<ControlEventListener>();
     const binding = {
       ownerId,
@@ -1047,7 +1072,6 @@ function persistedHostSurfaceDocument(variant: string) {
         attrs: {
           id: "courseHost01",
           schemaVersion: 1,
-          requiresScaffoldPlus: false,
           mode: "page",
         },
         content: [

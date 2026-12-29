@@ -10,6 +10,7 @@ export interface CalloutNodeOptions {
 }
 
 export function createCalloutNode(options: CalloutNodeOptions = {}) {
+  const { addNodeView } = options;
   return Node.create({
     name: "callout",
     group: `block ${COURSE_BLOCK_CONTENT}`,
@@ -47,10 +48,10 @@ export function createCalloutNode(options: CalloutNodeOptions = {}) {
       return ["aside", mergeAttributes(HTMLAttributes, { "data-node": "callout" }), 0];
     },
 
-    ...(options.addNodeView
+    ...(addNodeView
       ? {
           addNodeView() {
-            return options.addNodeView!();
+            return addNodeView();
           },
         }
       : {}),

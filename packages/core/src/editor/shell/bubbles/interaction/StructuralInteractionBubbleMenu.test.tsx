@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { requirePresent } from "@/document/authoring/testing/require-present";
 import { Editor, Node, type JSONContent } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
@@ -93,7 +94,7 @@ const TestRegionNode = structuralNode("region", "paragraph+");
 const TestLayoutNode = structuralNode("layout", "section+");
 const TestSectionNode = structuralNode("section", "paragraph+");
 
-function structuralNode(name: string, content: string) {
+function structuralNode(name: "grid" | "cell" | "region" | "layout" | "section", content: string) {
   return Node.create({
     name,
     content,
@@ -117,7 +118,7 @@ function structuralNode(name: string, content: string) {
         {
           ...HTMLAttributes,
           ...authoringFrameAttributes({
-            frameKind: name as "grid" | "cell",
+            frameKind: name,
             id: node.attrs["id"],
             nodeType: name,
           }),
@@ -253,7 +254,7 @@ function structuralRef(
 }
 
 function placementFor(kind: StructuralChromeTargetDescriptor["kind"]) {
-  return resolveStructuralBubblePlacement({ kind } as StructuralChromeTargetDescriptor);
+  return resolveStructuralBubblePlacement({ kind });
 }
 
 function arrangementMenuSnapshot(input: { target: InteractionTargetRef | null; visible: boolean }) {
@@ -752,7 +753,7 @@ describe("resolveStructuralBubbleAnchorVirtualElement", () => {
     expect(virtualElement?.contextElement).not.toBe(trigger);
     expect(virtualElement?.contextElement.getAttribute("data-authoring-frame")).toBe("grid");
     expect(virtualElement?.contextElement.getAttribute("data-id")).toBe("grid-a");
-    mockElementRect(virtualElement!.contextElement, new DOMRect(100, 120, 420, 280));
+    mockElementRect(requirePresent(virtualElement).contextElement, new DOMRect(100, 120, 420, 280));
     expect(virtualElement?.getBoundingClientRect()).toMatchObject({
       height: 36,
       left: 90,
@@ -829,7 +830,7 @@ describe("resolveStructuralBubbleAnchorVirtualElement", () => {
       model?.descriptor ?? null,
     );
 
-    mockElementRect(virtualElement!.contextElement, new DOMRect(100, 120, 420, 280));
+    mockElementRect(requirePresent(virtualElement).contextElement, new DOMRect(100, 120, 420, 280));
     expect(virtualElement?.getBoundingClientRect()).toMatchObject({
       height: 36,
       left: 90,
@@ -908,7 +909,7 @@ describe("resolveStructuralBubbleAnchorVirtualElement", () => {
 
     expect(virtualElement?.contextElement.getAttribute("data-authoring-frame")).toBe("grid");
     expect(virtualElement?.contextElement.getAttribute("data-id")).toBe("grid-a");
-    mockElementRect(virtualElement!.contextElement, new DOMRect(100, 120, 420, 280));
+    mockElementRect(requirePresent(virtualElement).contextElement, new DOMRect(100, 120, 420, 280));
     expect(virtualElement?.getBoundingClientRect()).toMatchObject({
       height: 36,
       left: 90,
@@ -931,7 +932,7 @@ describe("resolveStructuralBubbleAnchorVirtualElement", () => {
       editor,
       model?.descriptor ?? null,
     );
-    mockElementRect(virtualElement!.contextElement, new DOMRect(100, 120, 420, 280));
+    mockElementRect(requirePresent(virtualElement).contextElement, new DOMRect(100, 120, 420, 280));
 
     editor.destroy();
 

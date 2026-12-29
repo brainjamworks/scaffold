@@ -1,7 +1,7 @@
 @layer sc-reset, sc-base, sc-components, sc-overlays, sc-adapters;
 
 @layer sc-components {
-  .sc-course-sidebar__label p[data-placeholder].is-empty::before {
+  .sc-course-sidebar__label p:where([data-placeholder]).is-empty::before {
     text-transform: none;
   }
 }

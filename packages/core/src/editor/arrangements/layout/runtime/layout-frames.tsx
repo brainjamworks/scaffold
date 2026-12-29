@@ -17,6 +17,7 @@ interface LayoutRuntimeFrameProps {
   className?: string | undefined;
   id?: string | undefined;
   isEmpty?: boolean;
+  markPresentationTarget?: boolean;
   node: ProseMirrorNode;
   variant: string;
 }
@@ -26,6 +27,7 @@ interface SectionRuntimeFrameProps {
   className?: string | undefined;
   id?: string | undefined;
   isEmpty?: boolean;
+  markPresentationTarget?: boolean;
   node: ProseMirrorNode;
   variant: string;
 }
@@ -36,6 +38,7 @@ export function LayoutRuntimeFrame({
   className,
   id,
   isEmpty,
+  markPresentationTarget = false,
   node,
   variant,
 }: LayoutRuntimeFrameProps) {
@@ -46,7 +49,9 @@ export function LayoutRuntimeFrame({
       data-id={id ?? (node.attrs["id"] || undefined)}
       data-empty={isEmpty ? "true" : undefined}
       data-layout-kind={variant === "layout" ? undefined : variant}
-      {...presentationVisualTargetAttributes(id ?? node.attrs["id"])}
+      {...(markPresentationTarget
+        ? presentationVisualTargetAttributes(id ?? node.attrs["id"])
+        : {})}
       {...boundedPlacementAttributes(boundedPlacement)}
       {...runtimeFrameAttributes("layout")}
       className={cn("sc-layout-frame", "sc-layout-frame--runtime", className)}
@@ -61,6 +66,7 @@ export function SectionRuntimeFrame({
   className,
   id,
   isEmpty,
+  markPresentationTarget = false,
   node,
   variant,
 }: SectionRuntimeFrameProps) {
@@ -72,7 +78,9 @@ export function SectionRuntimeFrame({
       data-empty={isEmpty ? "true" : undefined}
       data-layout-kind={variant === "section" ? undefined : variant}
       data-vertical-content-position={readVerticalPosition(node.attrs["verticalPosition"])}
-      {...presentationVisualTargetAttributes(id ?? node.attrs["id"])}
+      {...(markPresentationTarget
+        ? presentationVisualTargetAttributes(id ?? node.attrs["id"])
+        : {})}
       {...runtimeFrameAttributes("section")}
       className={cn(
         "sc-layout-section",

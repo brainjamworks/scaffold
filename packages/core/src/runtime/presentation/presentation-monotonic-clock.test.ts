@@ -1,4 +1,4 @@
-import type { EmbeddedNodeId } from "@scaffold/contracts";
+import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { PresentationSurfaceNarrationSnapshot } from "./narration";
@@ -44,7 +44,7 @@ function createNarrationClockHarness(initialSnapshot: PresentationSurfaceNarrati
   let liveTimeMs = initialSnapshot.currentTimeMs;
   const listeners = new Set<() => void>();
   const controller = {
-    surfaceId: "surface-1" as EmbeddedNodeId,
+    surfaceId: EmbeddedNodeIdSchema.parse("surface00001"),
     getSnapshot: () => snapshot,
     getClockTimeMs: () => liveTimeMs,
     subscribe(listener: () => void) {

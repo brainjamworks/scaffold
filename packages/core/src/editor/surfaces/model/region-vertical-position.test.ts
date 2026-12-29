@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { setMalformedRegionVerticalPosition } from "../testing/malformed-vertical-position.mjs";
 import { Editor, Node } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { describe, expect, it } from "vite-plus/test";
@@ -105,9 +106,7 @@ describe("Region vertical content position", () => {
       const pos = nodePos(editor, "region");
       expect(setRegionVerticalPositionInTransaction(editor.state.tr, 999, "middle")).toBeNull();
       expect(setRegionVerticalPositionInTransaction(editor.state.tr, 1, "middle")).toBeNull();
-      expect(
-        setRegionVerticalPositionInTransaction(editor.state.tr, pos, "sideways" as never),
-      ).toBeNull();
+      expect(setMalformedRegionVerticalPosition(editor.state.tr, pos)).toBeNull();
     } finally {
       editor.destroy();
     }

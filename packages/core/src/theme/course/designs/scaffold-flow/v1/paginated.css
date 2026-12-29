@@ -1,10 +1,10 @@
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-paginated {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-paginated {
   border-radius: var(--radius-3);
   color: var(--gray-12);
   font-family: var(--default-font-family);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-paginated__nav {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-paginated__nav {
   column-gap: var(--space-2);
   row-gap: var(--space-1);
   padding-block-start: var(--space-3);
@@ -14,17 +14,17 @@
   line-height: var(--line-height-2);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-paginated__lane {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-paginated__lane {
   gap: var(--space-2);
   scrollbar-color: var(--gray-a7) transparent;
   scrollbar-width: thin;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-paginated__pages {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-paginated__pages {
   gap: var(--space-1);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
   :is(.sc-course-paginated__page, .sc-course-paginated__step) {
   padding: 0;
   border: var(--sc-course-author-stroke-width) solid var(--gray-a7);
@@ -36,103 +36,106 @@
   cursor: pointer;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-paginated__page[data-state="active"] {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  .sc-course-paginated__page[data-state="active"] {
   border-color: var(--accent-9);
   background: var(--accent-9);
   color: var(--accent-contrast);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
   :is(.sc-course-paginated__page, .sc-course-paginated__step):focus-visible {
   outline: 2px solid var(--accent-9);
   outline-offset: 2px;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-paginated__step:disabled {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-paginated__step:disabled {
   border-color: var(--gray-a5);
   background: var(--gray-a2);
   color: var(--gray-9);
   cursor: default;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-paginated__count {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-paginated__count {
   color: var(--gray-11);
   font-variant-numeric: tabular-nums;
   font-weight: var(--font-weight-medium);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-paginated__panel,
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-paginated__page-content {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-paginated__panel,
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-paginated__page-content {
   color: var(--gray-12);
   font-family: var(--default-font-family);
   line-height: var(--sc-course-author-body-line-height);
 }
 
 @container (min-width: 24rem) {
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-paginated__nav {
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-paginated__nav {
     grid-template-columns: auto minmax(0, 1fr) auto auto;
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-paginated__count {
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-paginated__count {
     grid-row: 1;
     grid-column: 4;
   }
 }
 
 @container (max-width: 18rem) {
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-paginated__nav {
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-paginated__nav {
     column-gap: var(--space-1);
   }
 }
 
+@media (forced-colors: active) {
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
+    .sc-course-paginated__page[data-state="active"] {
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+}
+
 @media (hover: hover) and (pointer: fine) {
-  .sc-course.sc-course-theme-scaffold-flow-v1
+  :where(.sc-course.sc-course-theme-scaffold-flow-v1)
     :is(.sc-course-paginated__page, .sc-course-paginated__step):not(:disabled):hover {
     border-color: var(--gray-a9);
     background: var(--gray-a3);
     color: var(--gray-12);
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1
+  :where(.sc-course.sc-course-theme-scaffold-flow-v1)
     .sc-course-paginated__page[data-state="active"]:hover {
     border-color: var(--accent-10);
     background: var(--accent-10);
     color: var(--accent-contrast);
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
     :is(.sc-course-paginated__page, .sc-course-paginated__step):not(:disabled) {
     transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1
+  :where(.sc-course.sc-course-theme-scaffold-flow-v1)
     :is(.sc-course-paginated__page, .sc-course-paginated__step):active:not(:focus-visible) {
     transform: scale(0.97);
   }
-
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sc-course.sc-course-theme-scaffold-flow-v1
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
     :is(.sc-course-paginated__page, .sc-course-paginated__step) {
     transition: none;
   }
 }
 
 @media (forced-colors: active) {
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-paginated__page[data-state="active"] {
-    border-color: Highlight;
-    background: Highlight;
-    color: HighlightText;
-    forced-color-adjust: none;
-  }
-
-  .sc-course.sc-course-theme-scaffold-flow-v1
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
     :is(.sc-course-paginated__page, .sc-course-paginated__step):focus-visible {
     outline-color: Highlight;
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-paginated__step:disabled {
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-paginated__step:disabled {
     border-color: GrayText;
     color: GrayText;
   }

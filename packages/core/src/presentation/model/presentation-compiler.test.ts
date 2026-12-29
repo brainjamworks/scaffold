@@ -117,7 +117,9 @@ describe("compilePresentation", () => {
       courseStructure: courseStructure(),
       semanticSnapshot: semanticSnapshot(),
     });
-    const compiledVisual = program.surfaces[0]!.visualProgram.segments[0]!.visual;
+    const compiledVisual = requireFixture(
+      requireFixture(program.surfaces[0]).visualProgram.segments[0],
+    ).visual;
 
     expect(compiledVisual).not.toBe(action.visual);
     expect(Object.isFrozen(compiledVisual)).toBe(true);
@@ -204,20 +206,23 @@ describe("compilePresentation", () => {
       },
       { reason: "surface-coverage-missing", surfaceId: SURFACE_ID },
     ],
-  ] as const)("returns immutable typed data when %s", (_name, input, expected) => {
-    const result = compilePresentation({
-      ...(input as unknown as Omit<CompilePresentationInput, "controlCapabilities">),
-      controlCapabilities: controlCapabilities(),
-    });
+  ] satisfies [string, FixtureCompileInput, { reason: string } & Record<string, unknown>][])(
+    "returns immutable typed data when %s",
+    (_name, input, expected) => {
+      const result = compilePresentation({
+        ...input,
+        controlCapabilities: controlCapabilities(),
+      });
 
-    expect(result.isErr()).toBe(true);
-    if (result.isOk()) throw new Error(`Expected ${expected.reason}.`);
-    expect(result.error).toEqual(expected);
-    expect(Object.isFrozen(result.error)).toBe(true);
-    for (const value of Object.values(result.error)) {
-      if (Array.isArray(value)) expect(Object.isFrozen(value)).toBe(true);
-    }
-  });
+      expect(result.isErr()).toBe(true);
+      if (result.isOk()) throw new Error(`Expected ${expected.reason}.`);
+      expect(result.error).toEqual(expected);
+      expect(Object.isFrozen(result.error)).toBe(true);
+      for (const value of Object.values(result.error)) {
+        if (Array.isArray(value)) expect(Object.isFrozen(value)).toBe(true);
+      }
+    },
+  );
 
   it.each([
     [
@@ -241,6 +246,7 @@ describe("compilePresentation", () => {
         actionId: "action000001",
         destinationSurfaceId: MISSING_TARGET_ID,
       },
+      null,
     ],
     [
       "target not current",
@@ -257,6 +263,7 @@ describe("compilePresentation", () => {
         source: { kind: "trigger-command", actionId: "action000001" },
         targetId: MISSING_TARGET_ID,
       },
+      null,
     ],
     [
       "target moved to another Surface",
@@ -272,6 +279,7 @@ describe("compilePresentation", () => {
         expectedSurfaceId: SURFACE_ID,
         actualSurfaceId: MISSING_TARGET_ID,
       },
+      [],
     ],
     [
       "visual capability unavailable",
@@ -289,6 +297,7 @@ describe("compilePresentation", () => {
         targetId: OWNER_ID,
         capability: "reveal",
       },
+      [],
     ],
     [
       "same-target timed overlap",
@@ -307,30 +316,35 @@ describe("compilePresentation", () => {
         earlierActionId: "action000001",
         laterActionId: "action000002",
       },
+      ["action000001"],
     ],
-  ] as const)("omits only the drifted action and reports %s", (_name, input, expected) => {
-    const report = compileReport(input as CompilePresentationInput);
+  ] as const)(
+    "applies the expected Surface policy for %s",
+    (_name, input, expected, survivingIds) => {
+      const report = compileReport(input);
 
-    expect(report.diagnostics).toEqual([expected]);
-    expect(Object.isFrozen(report.diagnostics)).toBe(true);
-    expect(Object.isFrozen(report.diagnostics[0])).toBe(true);
-    const omitted = omittedActionIds(report.diagnostics[0]!);
-    if (blocksPresentationSurface(report.diagnostics[0]!)) {
-      expect(report.program).toBeNull();
-      expect(report.surfaces[0]).toMatchObject({ status: "blocked", surfaceId: SURFACE_ID });
-    } else {
-      const surface = report.program!.surfaces[0]!;
-      const compiledIds = [
-        ...surface.cues.map(({ id }) => id),
-        ...surface.waits.map(({ id }) => id),
-        ...surface.visualProgram.segments.map(({ id }) => id),
-      ];
-      for (const actionId of omitted) expect(compiledIds).not.toContain(actionId);
-      expect(compiledIds.length).toBe(
-        input.configuration.surfaces[0]!.actions.length - omitted.length,
-      );
-    }
-  });
+      expect(report.diagnostics).toEqual([expected]);
+      expect(Object.isFrozen(report.diagnostics)).toBe(true);
+      expect(Object.isFrozen(report.diagnostics[0])).toBe(true);
+      const diagnostic = requireFixture(report.diagnostics[0]);
+      expect(blocksPresentationSurface(diagnostic)).toBe(survivingIds === null);
+      expect(omittedActionIds(diagnostic)).toEqual([
+        expected.reason === "same-target-timed-overlap" ? "action000002" : "action000001",
+      ]);
+      if (survivingIds === null) {
+        expect(report.program).toBeNull();
+        expect(report.surfaces[0]).toMatchObject({ status: "blocked", surfaceId: SURFACE_ID });
+      } else {
+        const surface = requireFixture(requireFixture(report.program).surfaces[0]);
+        const compiledIds = [
+          ...surface.cues.map(({ id }) => id),
+          ...surface.waits.map(({ id }) => id),
+          ...surface.visualProgram.segments.map(({ id }) => id),
+        ];
+        expect(compiledIds).toEqual(survivingIds);
+      }
+    },
+  );
 
   it("does not expose a usable partial Surface when one required action has drifted", () => {
     const report = compileReport({
@@ -393,13 +407,13 @@ describe("compilePresentation", () => {
     const report = compileReport({
       configuration: {
         ...configuration,
-        surfaces: [{ ...configuration.surfaces[0]!, transition }],
+        surfaces: [{ ...requireFixture(configuration.surfaces[0]), transition }],
       },
       courseStructure: courseStructure(),
       semanticSnapshot: semanticSnapshot(),
     });
 
-    const surface = report.program!.surfaces[0]!;
+    const surface = requireFixture(requireFixture(report.program).surfaces[0]);
     expect(surface.transition).toEqual(transition);
     expect(surface.transition).not.toBe(transition);
     expect(Object.isFrozen(surface.transition)).toBe(true);
@@ -413,11 +427,11 @@ describe("compilePresentation", () => {
       semanticSnapshot: semanticSnapshot(),
     });
 
-    expect(program.surfaces[0]!.transition).toBeNull();
+    expect(requireFixture(program.surfaces[0]).transition).toBeNull();
   });
 
   it("keeps the transition with its destination Surface when Surfaces are reordered", () => {
-    const first = presentationConfiguration([]).surfaces[0]!;
+    const first = requireFixture(presentationConfiguration([]).surfaces[0]);
     const second = {
       ...first,
       surfaceId: SECOND_SURFACE_ID,
@@ -449,9 +463,10 @@ describe("compilePresentation", () => {
   });
 
   it("preserves a valid independent Surface while blocking the whole playback program", () => {
-    const first = presentationConfiguration([
-      trigger("action000001", 500, MISSING_TARGET_ID, "select-tab"),
-    ]).surfaces[0]!;
+    const first = requireFixture(
+      presentationConfiguration([trigger("action000001", 500, MISSING_TARGET_ID, "select-tab")])
+        .surfaces[0],
+    );
     const second = { ...first, surfaceId: SECOND_SURFACE_ID, actions: [] };
     const report = compileReport({
       configuration: { ...presentationConfiguration([]), surfaces: [first, second] },
@@ -462,7 +477,7 @@ describe("compilePresentation", () => {
     expect(report.program).toBeNull();
     expect(report.surfaces[0]).toMatchObject({ status: "blocked", surfaceId: SURFACE_ID });
     expect(report.surfaces[1]).toMatchObject({ status: "playable", surfaceId: SECOND_SURFACE_ID });
-    const secondOutcome = report.surfaces[1]!;
+    const secondOutcome = requireFixture(report.surfaces[1]);
     if (secondOutcome.status !== "playable") throw new Error("Expected playable second Surface.");
     expect(secondOutcome.program.surfaceId).toBe(SECOND_SURFACE_ID);
   });
@@ -530,7 +545,7 @@ describe("compilePresentation", () => {
         type: "selected",
       }),
     ]);
-    configuration.surfaces[0]!.layerTracks = [
+    requireFixture(configuration.surfaces[0]).layerTracks = [
       {
         ownerId: LAYER_OWNER_ID,
         initialLayerId: LAYER_B_ID,
@@ -539,7 +554,7 @@ describe("compilePresentation", () => {
         ],
       },
     ];
-    const wait = configuration.surfaces[0]!.actions[0];
+    const wait = requireFixture(configuration.surfaces[0]).actions[0];
     if (wait?.kind !== "learner-wait") throw new Error("Expected learner Wait fixture.");
     wait.boundary = "before-actions";
 
@@ -601,6 +616,111 @@ describe("compilePresentation", () => {
       program.surfaces[0]?.visualProgram.targetById.get(SECOND_TARGET_ID)?.initialVisibility,
     ).toBe("withheld");
   });
+
+  it("reports stale narration transcript cues as a non-blocking diagnostic", () => {
+    const narrationSource = { mode: "managed" as const, mediaId: "narration-v2" };
+    const transcriptSource = { mode: "managed" as const, mediaId: "narration-v1" };
+    const report = compileReport({
+      configuration: {
+        schemaVersion: 1,
+        autoAdvance: false,
+        allowPrevious: true,
+        surfaces: [
+          {
+            surfaceId: SURFACE_ID,
+            durationMs: 5_000,
+            layerTracks: [],
+            narration: {
+              source: narrationSource,
+              transcript: {
+                source: transcriptSource,
+                language: "en",
+                cues: [
+                  {
+                    id: EmbeddedDataIdSchema.parse("cue000000001"),
+                    startMs: 0,
+                    endMs: 2_000,
+                    text: "Old narration text.",
+                  },
+                ],
+              },
+            },
+            actions: [],
+          },
+        ],
+      },
+      courseStructure: courseStructure(),
+      semanticSnapshot: semanticSnapshot(),
+    });
+
+    expect(report.program).not.toBeNull();
+    expect(report.surfaces[0]?.status).toBe("playable");
+    expect(report.diagnostics).toEqual([
+      {
+        reason: "narration-transcript-stale",
+        surfaceId: SURFACE_ID,
+        narrationSource,
+        transcriptSource,
+      },
+    ]);
+  });
+
+  it("omits animate actions with visual-capability-unavailable when target has disabledReason despite nonempty actionIds", () => {
+    const base = semanticSnapshot();
+    const disabledTarget: DocumentTreeItem = {
+      ...requireFixture(base.itemById.get(TARGET_ID)),
+      presentation: {
+        actionIds: ["reveal", "hide", "emphasize"],
+        reconstructableCommandTypes: ["select-tab"],
+        disabledReason: "Locked by owner override",
+      },
+    };
+    const owner: DocumentTreeItem = {
+      ...requireFixture(base.itemById.get(OWNER_ID)),
+      children: [disabledTarget, requireFixture(base.itemById.get(SECOND_TARGET_ID))],
+    };
+    const surface: DocumentTreeItem = {
+      ...requireFixture(base.itemById.get(SURFACE_ID)),
+      children: [owner],
+    };
+    const snapshot: DocumentTreeSnapshot = {
+      ...base,
+      roots: [surface],
+      itemById: new Map([
+        ...base.itemById,
+        [SURFACE_ID, surface],
+        [OWNER_ID, owner],
+        [TARGET_ID, disabledTarget],
+      ]),
+    };
+
+    const disabledReveal = reveal("action000001", 500, 300, TARGET_ID);
+    const eligibleReveal = reveal("action000002", 1_000, 300, SECOND_TARGET_ID);
+    const report = compileReport({
+      configuration: presentationConfiguration([disabledReveal, eligibleReveal]),
+      courseStructure: courseStructure(),
+      semanticSnapshot: snapshot,
+    });
+
+    expect(report.program).not.toBeNull();
+    expect(report.surfaces[0]?.status).toBe("playable");
+    expect(report.diagnostics).toEqual([
+      {
+        reason: "visual-capability-unavailable",
+        surfaceId: SURFACE_ID,
+        actionId: disabledReveal.id,
+        targetId: TARGET_ID,
+        capability: "reveal",
+      },
+    ]);
+    expect(omittedActionIds(requireFixture(report.diagnostics[0]))).toEqual([disabledReveal.id]);
+    expect(blocksPresentationSurface(requireFixture(report.diagnostics[0]))).toBe(false);
+
+    const compiledVisual = report.program?.surfaceById.get(SURFACE_ID)?.visualProgram;
+    expect(compiledVisual?.segments.map((segment) => segment.id)).toEqual([eligibleReveal.id]);
+    expect(compiledVisual?.targetById.has(TARGET_ID)).toBe(false);
+    expect(compiledVisual?.targetById.has(SECOND_TARGET_ID)).toBe(true);
+  });
 });
 
 type FixtureCompileInput = Omit<CompilePresentationInput, "controlCapabilities"> &
@@ -633,13 +753,13 @@ function twoSurfaceStructure(
   const surfaces = surfaceIds.map((id, index) => ({
     id,
     index,
-    courseSectionId: base.courseSections[0]!.id,
+    courseSectionId: requireFixture(base.courseSections[0]).id,
     courseSectionSurfaceIndex: index,
   }));
   const section = {
-    ...base.courseSections[0]!,
+    ...requireFixture(base.courseSections[0]),
     surfaceIds: [...surfaceIds],
-    firstSurfaceId: surfaceIds[0]!,
+    firstSurfaceId: requireFixture(surfaceIds[0]),
   };
   return {
     ...base,
@@ -799,7 +919,7 @@ function semanticSnapshot(
   const target = semanticItem(TARGET_ID, "exposed-child", []);
   const secondTarget = semanticItem(SECOND_TARGET_ID, "exposed-child", []);
   const owners = [semanticItem(OWNER_ID, "block", [target, secondTarget])];
-  const owner = owners[0]!;
+  const owner = requireFixture(owners[0]);
   const secondOwner = owner;
   const surfaceWithOwner = Object.freeze(
     semanticItem(SURFACE_ID, "surface", Object.freeze(owners)),
@@ -850,7 +970,7 @@ function semanticSnapshot(
 
 function layeredSemanticSnapshot(): DocumentTreeSnapshot {
   const base = semanticSnapshot();
-  const owner = base.itemById.get(OWNER_ID)!;
+  const owner = requireFixture(base.itemById.get(OWNER_ID));
   const layerA = semanticItem(LAYER_A_ID, "layer", [owner]);
   const layerB = semanticItem(LAYER_B_ID, "layer", []);
   const layerOwner = semanticItem(LAYER_OWNER_ID, "region", [layerA, layerB]);
@@ -960,4 +1080,9 @@ function controlCapabilities(): ControlCapabilityCatalogue {
       throw new Error("not used by Presentation compiler tests");
     },
   };
+}
+
+function requireFixture<Value>(value: Value | null | undefined): Value {
+  if (value === undefined || value === null) throw new Error("Expected fixture value.");
+  return value;
 }

@@ -1,3 +1,4 @@
+import { safeGetPos } from "@/editor/prosemirror/position/node-view-position";
 import type { ProcessFlowData } from "@scaffold/contracts";
 import type { NodeViewProps } from "@tiptap/react";
 
@@ -7,11 +8,7 @@ import { PROCESS_FLOW_NODE } from "./content";
 import { parseProcessFlowData } from "./ProcessFlowModel";
 
 export function readProcessFlowNodePos(props: NodeViewProps): number | undefined {
-  try {
-    return props.getPos();
-  } catch {
-    return undefined;
-  }
+  return safeGetPos(props.getPos);
 }
 
 export function readRequiredProcessFlowStepId(value: unknown): string {

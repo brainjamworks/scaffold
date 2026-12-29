@@ -310,8 +310,7 @@ final class assessment_projection_test extends \advanced_testcase {
                 'type' => 'courseDocument',
                 'attrs' => [
                     'mode' => 'page',
-                    'schemaVersion' => 4,
-                    'requiresScaffoldPlus' => false,
+                    'schemaVersion' => 6,
                 ],
                 'content' => [],
             ]],

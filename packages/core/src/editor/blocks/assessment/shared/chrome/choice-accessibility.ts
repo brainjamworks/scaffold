@@ -1,4 +1,4 @@
-import type { ChoiceState } from "../runtime/types";
+import type { ChoiceState } from "@/editor/assessment/shared/runtime/types";
 
 export interface ChoiceAccessibilityState {
   checked: boolean;

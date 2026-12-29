@@ -1025,7 +1025,8 @@ final class assessment_service {
      * @return array|null
      */
     private static function content_node_by_id(array $node, string $targetid): ?array {
-        if (!array_is_list($node) && ($node['attrs']['id'] ?? null) === $targetid) {
+        $attrs = !array_is_list($node) ? ($node['attrs'] ?? null) : null;
+        if (is_array($attrs) && !array_is_list($attrs) && ($attrs['id'] ?? null) === $targetid) {
             return $node;
         }
         $children = !array_is_list($node) && is_array($node['content'] ?? null) ? $node['content'] : [];

@@ -140,7 +140,9 @@ describe("document authoring internal consumer contract", () => {
       expect(timelineViewport.revealed).toContain(memberId);
     }
 
-    const independentlyCollapsedId = APPROVED_DOCUMENT_TREE_MEMBER_FAMILY_CASES[0]!.ownerId;
+    const independentlyCollapsedId = requirePresent(
+      APPROVED_DOCUMENT_TREE_MEMBER_FAMILY_CASES[0],
+    ).ownerId;
     outline.setExpanded(independentlyCollapsedId, false);
     expect(outline.getSnapshot().expandedIds.has(independentlyCollapsedId)).toBe(false);
     expect(timeline.getSnapshot().expandedIds.has(independentlyCollapsedId)).toBe(true);
@@ -346,4 +348,9 @@ function ancestorIds(
     parentId = parentById.get(parentId) ?? null;
   }
   return ancestors;
+}
+
+function requirePresent<T>(value: T): NonNullable<T> {
+  if (value === null || value === undefined) throw new Error("Expected a fixture value.");
+  return value;
 }

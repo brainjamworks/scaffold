@@ -8,7 +8,15 @@ import { ImageBlockSurface } from "./ImageBlockSurface";
 export function ImageBlockRuntimeView(props: NodeViewProps) {
   const mediaPort = useMediaPort();
   const data = parseImageBlockData(props.node.attrs["data"]);
-  const { errorMessage, resolvedUrl } = useResolvedImageBlockSource(data, mediaPort);
+  const { failure, resolvedUrl, retry } = useResolvedImageBlockSource(data, mediaPort);
 
-  return <ImageBlockSurface data={data} errorMessage={errorMessage} resolvedUrl={resolvedUrl} />;
+  return (
+    <ImageBlockSurface
+      recoverNativeFailure
+      data={data}
+      failure={failure}
+      retry={retry}
+      resolvedUrl={resolvedUrl}
+    />
+  );
 }

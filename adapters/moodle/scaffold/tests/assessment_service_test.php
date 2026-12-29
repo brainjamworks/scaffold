@@ -529,6 +529,89 @@ final class assessment_service_test extends \advanced_testcase {
     }
 
     /**
+     * Tests that hint reveal finds graded blocks nested inside inactive Layers even when sibling nodes have empty attrs.
+     */
+    public function test_reveal_hint_traverses_inactive_layers_and_empty_attrs_objects(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        [$scope] = $this->create_scope('immediate', 2, false, 2);
+        $v5layeredcontent = [
+            'type' => 'doc',
+            'content' => [[
+                'type' => 'courseDocument',
+                'attrs' => [
+                    'mode' => 'slideshow',
+                    'schemaVersion' => 6,
+                ],
+                'content' => [[
+                    'type' => 'surface',
+                    'attrs' => ['id' => 'v5surface001', 'variant' => 'slide-content'],
+                    'content' => [
+                        ['type' => 'slide_title', 'attrs' => (object) []],
+                        [
+                            'type' => 'region',
+                            'attrs' => ['id' => 'v5regionpr01', 'role' => 'main'],
+                            'content' => [
+                                [
+                                    'type' => 'layer',
+                                    'attrs' => ['id' => 'v5layeract01'],
+                                    'content' => [['type' => 'paragraph', 'attrs' => (object) []]],
+                                ],
+                                [
+                                    'type' => 'layer',
+                                    'attrs' => ['id' => 'v5layerhid01'],
+                                    'content' => [[
+                                        'type' => 'grid',
+                                        'attrs' => ['id' => 'v5gridhid001', 'columnWidths' => [1]],
+                                        'content' => [[
+                                            'type' => 'cell',
+                                            'attrs' => ['id' => 'v5cellhid001', 'verticalPosition' => 'top'],
+                                            'content' => [[
+                                                'type' => 'layer',
+                                                'attrs' => ['id' => 'v5laycel0001'],
+                                                'content' => [[
+                                                    'type' => 'mcq',
+                                                    'attrs' => ['id' => 'question-1'],
+                                                    'content' => [
+                                                        ['type' => 'assessment_hint'],
+                                                        ['type' => 'assessment_hint'],
+                                                    ],
+                                                ]],
+                                            ]],
+                                        ]],
+                                    ]],
+                                ],
+                            ],
+                        ],
+                    ],
+                ]],
+            ]],
+        ];
+        $DB->set_field('scaffold', 'learnercontentjson', json_encode([
+            'publicationVersion' => 2,
+            'sourceArtifactRevision' => 'published-revision-v6',
+            'publishedAt' => '2026-10-05T10:00:00Z',
+            'artifact' => [
+                'id' => 'moodle-cm-' . $scope->cm->id,
+                'title' => 'Assessment service fixture',
+                'mode' => 'slideshow',
+            ],
+            'learnerContent' => $v5layeredcontent,
+        ], JSON_THROW_ON_ERROR), ['id' => $scope->instance->id]);
+        $scope = activity_access::require($scope->cm->id, 'mod/scaffold:submit');
+
+        $result = (new assessment_service())->reveal_hint(
+            $scope,
+            $this->problem_id($scope),
+            'question-1',
+            'single-select',
+            1,
+        );
+        $this->assertSame(1, $result['outcome']->hintsShown);
+    }
+
+    /**
      * Creates scope.
      *
      * @param string $feedbackmode Feedbackmode.
@@ -597,14 +680,13 @@ final class assessment_service_test extends \advanced_testcase {
         ), ['id' => $activityid]);
         $DB->set_field('scaffold', 'learnercontentjson', json_encode(
             [
-                'publicationVersion' => 1,
+                'publicationVersion' => 2,
                 'sourceArtifactRevision' => 'published-revision',
                 'publishedAt' => '2026-08-09T10:00:00Z',
                 'artifact' => [
                     'id' => 'moodle-cm-' . $cmid,
                     'title' => 'Assessment service fixture',
                     'mode' => 'page',
-                    'requiresScaffoldPlus' => false,
                 ],
                 'learnerContent' => self::learner_content($hintcount),
             ],
@@ -704,7 +786,7 @@ final class assessment_service_test extends \advanced_testcase {
             'type' => 'doc',
             'content' => [[
                 'type' => 'courseDocument',
-                'attrs' => ['mode' => 'page'],
+                'attrs' => ['mode' => 'page', 'schemaVersion' => 6],
                 'content' => [[
                     'type' => 'surface',
                     'content' => [[

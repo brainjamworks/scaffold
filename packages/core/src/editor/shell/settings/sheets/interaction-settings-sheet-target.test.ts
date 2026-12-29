@@ -72,6 +72,7 @@ function structuralNode(name: string, content: string) {
     addAttributes() {
       return {
         id: { default: null },
+        role: { default: null },
         variant: { default: null },
       };
     },
@@ -162,6 +163,22 @@ function fixtureContent(): JSONContent {
                         ],
                       },
                     ],
+                  },
+                ],
+              },
+              {
+                type: "layout",
+                attrs: { id: "layout-sticky", variant: "sticky-illustration" },
+                content: [
+                  {
+                    type: "section",
+                    attrs: { id: "sticky-media-section", role: "media" },
+                    content: [paragraph("sticky media caption")],
+                  },
+                  {
+                    type: "section",
+                    attrs: { id: "sticky-explanation-section", role: "explanation" },
+                    content: [paragraph("sticky explanation text")],
                   },
                 ],
               },
@@ -275,6 +292,27 @@ describe("resolveInteractionSettingsSheetDescriptor", () => {
     expect(descriptor?.nodeType).toBe("section");
     expect(descriptor?.targetId).toBe("section-a");
     expect(descriptor?.title).toBe("Tab");
+  });
+
+  it("returns null for sticky-illustration media sections and resolves explanation settings", () => {
+    const editor = makeEditor();
+    const mediaPos = findPos(editor, "section", "sticky-media-section");
+    const explanationPos = findPos(editor, "section", "sticky-explanation-section");
+
+    expect(
+      resolveInteractionSettingsSheetDescriptor(
+        editor,
+        ref(InteractionTargetKind.Section, mediaPos, "sticky-media-section"),
+      ),
+    ).toBeNull();
+
+    const explanationDescriptor = resolveInteractionSettingsSheetDescriptor(
+      editor,
+      ref(InteractionTargetKind.Section, explanationPos, "sticky-explanation-section"),
+    );
+    expect(explanationDescriptor).not.toBeNull();
+    expect(explanationDescriptor?.entry.title).toBe("Explanation highlight");
+    expect(explanationDescriptor?.targetId).toBe("sticky-explanation-section");
   });
 
   it("resolves surface settings from the registered authoring view", () => {

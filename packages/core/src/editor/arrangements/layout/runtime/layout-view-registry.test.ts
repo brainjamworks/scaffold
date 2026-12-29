@@ -4,10 +4,7 @@ import type { ComponentType } from "react";
 import { describe, expect, it } from "vite-plus/test";
 
 import { builtInLayoutRegistry } from "../model/built-in-layout-definitions";
-import {
-  builtInLayoutRuntimeViewRegistry,
-  builtInLayoutRuntimeViews,
-} from "./built-in-layout-views";
+import { builtInLayoutRuntimeViews } from "./built-in-layout-views";
 import type { LayoutDefinition } from "../model/layout-definition";
 import { createLayoutRegistry } from "../model/layout-registry";
 import type {
@@ -15,6 +12,7 @@ import type {
   LayoutRuntimeViewRegistration,
 } from "./layout-view-definition";
 import { createLayoutRuntimeViewRegistry } from "./layout-view-registry";
+import { createBuiltInLayoutRuntimeTestRegistry } from "../tests/runtime-fixtures";
 
 const nodeSchema = new Schema({
   nodes: {
@@ -47,7 +45,7 @@ describe("createLayoutRuntimeViewRegistry", () => {
     const definitionIds = builtInLayoutRegistry.definitions.map((definition) => definition.id);
 
     expect(builtInLayoutRuntimeViews.map((view) => view.id)).toEqual(definitionIds);
-    expect(builtInLayoutRuntimeViewRegistry.getById("accordion")?.nodeType).toBe("layout");
+    expect(createBuiltInLayoutRuntimeTestRegistry().getById("accordion")?.nodeType).toBe("layout");
   });
 
   it("compares keys independently of runtime view order", () => {

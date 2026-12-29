@@ -35,9 +35,9 @@
     margin-inline: var(--sc-course-timeline-card-content-inset-inline);
   }
 
-  .sc-course-timeline__card[data-authoring-chrome]
+  :where(.sc-course-timeline__card)[data-authoring-chrome]
     > .sc-course-timeline__content
-    [data-node-view-content-react]
+    :where([data-node-view-content-react])
     > p:first-child {
     box-sizing: border-box;
     min-height: 2.75rem;
@@ -91,8 +91,9 @@
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .sc-course-timeline__event:hover .sc-app-timeline-delete:not([aria-disabled="true"]),
-    .sc-course-timeline__event:focus-within .sc-app-timeline-delete:not([aria-disabled="true"]) {
+    .sc-course-timeline__event:hover .sc-app-timeline-delete:where(:not([aria-disabled="true"])),
+    .sc-course-timeline__event:focus-within
+      .sc-app-timeline-delete:where(:not([aria-disabled="true"])) {
       opacity: 1;
     }
 
@@ -144,44 +145,48 @@
     box-shadow: 0 0 0 3px var(--sc-app-color-background);
   }
 
-  .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="alternate"]
-    .sc-app-timeline-add-row[data-timeline-side="left"]
+  :where(.sc-course-timeline__shell):where(
+      :not([data-presentation="carousel"])
+    )[data-alignment="alternate"]
+    :where(.sc-app-timeline-add-row)[data-timeline-side="left"]
     .sc-app-timeline-add {
     grid-column: 1;
   }
 
-  .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="alternate"]
-    .sc-app-timeline-add-row[data-timeline-side="right"]
+  :where(.sc-course-timeline__shell):where(
+      :not([data-presentation="carousel"])
+    )[data-alignment="alternate"]
+    :where(.sc-app-timeline-add-row)[data-timeline-side="right"]
     .sc-app-timeline-add {
     grid-column: 3;
   }
 
-  .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="left"]
+  .sc-course-timeline__shell:where(:not([data-presentation="carousel"]))[data-alignment="left"]
     .sc-app-timeline-add-row {
     grid-template-columns: minmax(0, 1fr) var(--sc-course-timeline-axis-lane);
   }
 
-  .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="left"]
+  .sc-course-timeline__shell:where(:not([data-presentation="carousel"]))[data-alignment="left"]
     .sc-app-timeline-add-dot {
     grid-column: 2;
   }
 
-  .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="left"]
+  .sc-course-timeline__shell:where(:not([data-presentation="carousel"]))[data-alignment="left"]
     .sc-app-timeline-add {
     grid-column: 1;
   }
 
-  .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="right"]
+  .sc-course-timeline__shell:where(:not([data-presentation="carousel"]))[data-alignment="right"]
     .sc-app-timeline-add-row {
     grid-template-columns: var(--sc-course-timeline-axis-lane) minmax(0, 1fr);
   }
 
-  .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="right"]
+  .sc-course-timeline__shell:where(:not([data-presentation="carousel"]))[data-alignment="right"]
     .sc-app-timeline-add-dot {
     grid-column: 1;
   }
 
-  .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="right"]
+  .sc-course-timeline__shell:where(:not([data-presentation="carousel"]))[data-alignment="right"]
     .sc-app-timeline-add {
     grid-column: 2;
   }
@@ -199,7 +204,7 @@
     font-weight: 600;
   }
 
-  .sc-app-block-add.sc-app-timeline-add:hover:not(:disabled) {
+  .sc-app-block-add.sc-app-timeline-add:hover:where(:not(:disabled)) {
     border-color: var(--sc-app-color-primary);
     background: var(--sc-app-color-primary-muted);
     color: var(--sc-app-color-primary);
@@ -232,18 +237,24 @@
   }
 
   @container sc-course-timeline (max-width: 34rem) {
-    .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="alternate"]
+    .sc-course-timeline__shell:where(
+        :not([data-presentation="carousel"])
+      )[data-alignment="alternate"]
       .sc-app-timeline-add-row {
       grid-template-columns: var(--sc-course-timeline-axis-lane) minmax(0, 1fr);
     }
 
-    .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="alternate"]
+    .sc-course-timeline__shell:where(
+        :not([data-presentation="carousel"])
+      )[data-alignment="alternate"]
       .sc-app-timeline-add-dot {
       grid-column: 1;
     }
 
-    .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="alternate"]
-      .sc-app-timeline-add-row[data-timeline-side]
+    :where(.sc-course-timeline__shell):where(
+        :not([data-presentation="carousel"])
+      )[data-alignment="alternate"]
+      :where(.sc-app-timeline-add-row)[data-timeline-side]
       .sc-app-timeline-add {
       grid-column: 2;
     }

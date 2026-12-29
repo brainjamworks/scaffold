@@ -131,7 +131,11 @@ function SidebarSpecimen({
         <div className="sc-course-sidebar__layout">
           <div className="sc-course-sidebar__icon-slot">
             {mode === "authoring" ? (
-              <button type="button" aria-label="Choose sidebar icon" className="sc-app-sidebar-icon-trigger">
+              <button
+                type="button"
+                aria-label="Choose sidebar icon"
+                className="sc-app-sidebar-icon-trigger"
+              >
                 <span className="sc-app-sidebar-icon-trigger__glyph">i</span>
               </button>
             ) : (

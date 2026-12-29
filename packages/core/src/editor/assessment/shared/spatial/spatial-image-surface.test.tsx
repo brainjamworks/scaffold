@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
+import { requirePresent } from "../../testing/require-present.test-helper";
 
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
-import { createRef } from "react";
+import { createRef, StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import {
@@ -26,7 +27,22 @@ class ResizeObserverStub implements ResizeObserver {
 
   emit() {
     if (!this.target) return;
-    this.callback([{ target: this.target } as ResizeObserverEntry], this);
+    const size: ResizeObserverSize = {
+      blockSize: this.target.clientHeight,
+      inlineSize: this.target.clientWidth,
+    };
+    this.callback(
+      [
+        {
+          target: this.target,
+          contentRect: this.target.getBoundingClientRect(),
+          borderBoxSize: [size],
+          contentBoxSize: [size],
+          devicePixelContentBoxSize: [size],
+        },
+      ],
+      this,
+    );
   }
 }
 
@@ -42,6 +58,55 @@ afterEach(() => {
 });
 
 describe("SpatialImageSurface", () => {
+  it("cleans up each attachment before replacing the forwarded ref or unmounting", () => {
+    const events: string[] = [];
+    function resourceRef(name: string) {
+      return (node: HTMLDivElement | null) => {
+        if (!node) {
+          events.push(`${name}:null`);
+          return;
+        }
+        events.push(`${name}:attach`);
+        return () => {
+          events.push(`${name}:cleanup:${node.isConnected}`);
+        };
+      };
+    }
+    const firstRef = resourceRef("first");
+    const nextRef = resourceRef("next");
+    const { rerender, unmount } = render(
+      <StrictMode>
+        <SpatialImageSurface ref={firstRef} src={null} alt="Map" />
+      </StrictMode>,
+    );
+    expect(events).toEqual(["first:attach", "first:cleanup:true", "first:attach"]);
+
+    rerender(
+      <StrictMode>
+        <SpatialImageSurface ref={nextRef} src={null} alt="Map" />
+      </StrictMode>,
+    );
+    unmount();
+    expect(events.slice(3)).toEqual(["first:cleanup:true", "next:attach", "next:cleanup:true"]);
+  });
+
+  it("clears object refs and calls legacy callbacks with null on detach", () => {
+    const objectRef = createRef<HTMLDivElement>();
+    const callbackRef = vi.fn<(node: HTMLDivElement | null) => void>();
+    const { container, rerender, unmount } = render(
+      <SpatialImageSurface ref={objectRef} src={null} alt="Map" />,
+    );
+    expect(objectRef.current).toBe(surface(container));
+    rerender(<SpatialImageSurface ref={callbackRef} src={null} alt="Map" />);
+    expect(objectRef.current).toBeNull();
+    expect(callbackRef).toHaveBeenCalledExactlyOnceWith(surface(container));
+    unmount();
+    expect(callbackRef.mock.calls.map(([node]) => node)).toEqual([
+      expect.any(HTMLDivElement),
+      null,
+    ]);
+  });
+
   it("presents empty, loading, unavailable, and ready media states explicitly", async () => {
     const onImageError = vi.fn();
     const { container, rerender } = render(
@@ -89,7 +154,7 @@ describe("SpatialImageSurface", () => {
           </SpatialImageSurface>
         </div>,
       );
-      setLayoutSize(fitContainerRef.current!, 800, 600);
+      setLayoutSize(requirePresent(fitContainerRef.current), 800, 600);
       const image = requireImage(container);
       setNaturalSize(image, natural[0], natural[1]);
       fireEvent.load(image);
@@ -112,7 +177,7 @@ describe("SpatialImageSurface", () => {
         <SpatialImageSurface fitContainerRef={fitContainerRef} src="map.png" alt="Map" />
       </div>,
     );
-    setLayoutSize(fitContainerRef.current!, 840, 620);
+    setLayoutSize(requirePresent(fitContainerRef.current), 840, 620);
     const image = requireImage(container);
     setNaturalSize(image, 1600, 900);
     fireEvent.load(image);
@@ -120,8 +185,8 @@ describe("SpatialImageSurface", () => {
     await waitFor(() => expect(surface(container).style.width).toBe("800px"));
     expect(surface(container).style.height).toBe("450px");
 
-    setLayoutSize(fitContainerRef.current!, 440, 620);
-    ResizeObserverStub.instances[0]!.emit();
+    setLayoutSize(requirePresent(fitContainerRef.current), 440, 620);
+    requirePresent(ResizeObserverStub.instances[0]).emit();
 
     await waitFor(() => expect(surface(container).style.width).toBe("400px"));
     expect(surface(container).style.height).toBe("225px");

@@ -74,7 +74,7 @@ export interface SectionTargetInput {
   getPos?: (() => number | undefined) | boolean | undefined;
   layoutPos?: number | null | undefined;
   sectionIndex?: number | undefined;
-  sectionId?: unknown | undefined;
+  sectionId?: unknown;
 }
 
 /**

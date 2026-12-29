@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { requirePresent } from "./testing/require-present";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { JSONContent } from "@tiptap/core";
@@ -645,7 +646,7 @@ describe("CourseDocumentEditor", () => {
     expect(chartId).toEqual(expect.stringMatching(/^[0-9A-Z_a-z-]{12}$/));
     // The id is not merely well-formed: it addresses the Block semantically.
     const tree = getDocumentTreeForEditor(editor).getSnapshot();
-    expect(tree.itemById.has(chartId as EmbeddedNodeId)).toBe(true);
+    expect(tree.itemById.has(EmbeddedNodeIdSchema.parse(chartId))).toBe(true);
   });
 });
 
@@ -682,7 +683,6 @@ function authoringDocumentWithMcq(): JSONContent {
         attrs: {
           id: createEmbeddedNodeId(),
           schemaVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION,
-          requiresScaffoldPlus: false,
           mode: "page",
           surfaceSize: "fluid",
           overflowMode: "grow",
@@ -852,7 +852,7 @@ function authoringSlideshowDocument(surfaceIds: EmbeddedNodeId[]): JSONContent {
 function withCurrentNodeIds(document: JSONContent): JSONContent {
   const pending = [document];
   while (pending.length > 0) {
-    const node = pending.pop()!;
+    const node = requirePresent(pending.pop());
     if (node.type !== "doc" && node.type !== "text" && node.attrs?.["id"] === undefined) {
       node.attrs = { ...node.attrs, id: createEmbeddedNodeId() };
     }

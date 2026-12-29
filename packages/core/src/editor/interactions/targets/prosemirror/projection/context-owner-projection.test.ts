@@ -44,6 +44,9 @@ function structuralNode(name: string, content: string) {
         id: {
           default: null,
         },
+        role: {
+          default: null,
+        },
         variant: {
           default: null,
         },
@@ -323,6 +326,54 @@ describe("projectInteractionContextOwners", () => {
     expect(policy).toMatchObject({
       supportsSettings: true,
       target: { id, kind },
+    });
+
+    editor.destroy();
+  });
+
+  it("applies role-aware section policy to exclude media menu, movement, and settings on sticky-illustration", () => {
+    const editor = makeEditor({
+      type: "doc",
+      content: [
+        {
+          type: "layout",
+          attrs: { id: "sticky-layout", variant: "sticky-illustration" },
+          content: [
+            {
+              type: "section",
+              attrs: { id: "sticky-media", role: "media" },
+              content: [{ type: "paragraph", content: [{ type: "text", text: "Figure caption" }] }],
+            },
+            {
+              type: "section",
+              attrs: { id: "sticky-exp", role: "explanation" },
+              content: [{ type: "paragraph", content: [{ type: "text", text: "Step one body" }] }],
+            },
+          ],
+        },
+      ],
+    });
+
+    editor.commands.setTextSelection(textPos(editor, "Figure caption") + 2);
+    const mediaPolicy = projectInteractionContextOwnerPolicies(editor.state).find(
+      (candidate) => candidate.target.kind === InteractionTargetKind.Section,
+    );
+    expect(mediaPolicy).toMatchObject({
+      supportsArrangementMenu: false,
+      supportsMovement: false,
+      supportsSettings: false,
+      target: { id: "sticky-media", kind: InteractionTargetKind.Section },
+    });
+
+    editor.commands.setTextSelection(textPos(editor, "Step one body") + 2);
+    const explanationPolicy = projectInteractionContextOwnerPolicies(editor.state).find(
+      (candidate) => candidate.target.kind === InteractionTargetKind.Section,
+    );
+    expect(explanationPolicy).toMatchObject({
+      supportsArrangementMenu: true,
+      supportsMovement: true,
+      supportsSettings: true,
+      target: { id: "sticky-exp", kind: InteractionTargetKind.Section },
     });
 
     editor.destroy();

@@ -178,7 +178,7 @@ function hasAlignmentContent(snapshot: AlignmentTargetSnapshot): boolean {
 }
 
 export function resolveStructuralBubblePlacement(
-  descriptor: StructuralChromeTargetDescriptor,
+  descriptor: Pick<StructuralChromeTargetDescriptor, "kind">,
 ): Placement {
   switch (descriptor.kind) {
     case "grid":

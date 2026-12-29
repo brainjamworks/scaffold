@@ -74,7 +74,7 @@
     box-sizing: border-box;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-pill);
-    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--black-a4) 60%, transparent);
   }
 
   :where(.sc-settings-color-field__trigger)[aria-invalid="true"]
@@ -372,7 +372,7 @@
     height: 0.75rem;
     border: 1px solid var(--color-ink);
     border-radius: var(--radius-pill);
-    background: rgb(255 255 255 / 0.9);
+    background: var(--white-a11);
     content: "";
     transform: translate(-50%, -50%);
     transition:

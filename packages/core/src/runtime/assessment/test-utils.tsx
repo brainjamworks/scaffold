@@ -1,4 +1,4 @@
-import { createElement, useLayoutEffect, type ReactNode } from "react";
+import { useLayoutEffect, type ReactNode } from "react";
 
 import type {
   AssessmentProblemSnapshot,
@@ -33,22 +33,17 @@ export function createAssessmentRuntimeTestRoot({
   media?: ScaffoldRuntimePorts["media"];
   onStore?: (store: AssessmentStoreApi | null) => void;
 }) {
-  return createElement(
-    ScaffoldServicesProvider,
-    { ports: { assessment, media } },
-    createElement(ScaffoldArtifactIdentityProvider, {
-      artifactId: "artifact-1",
-      children: createElement(
-        AssessmentRuntimeProvider,
-        initialSnapshot === undefined ? null : { initialSnapshot },
-        onStore ? createElement(AssessmentStoreCapture, { onStore }) : null,
-        createElement(CourseThemeProvider, {
-          appearance: "light",
-          theme: createDefaultPersistedCourseTheme(),
-          children,
-        }),
-      ),
-    }),
+  return (
+    <ScaffoldServicesProvider ports={{ assessment, media }}>
+      <ScaffoldArtifactIdentityProvider artifactId="artifact-1">
+        <AssessmentRuntimeProvider initialSnapshot={initialSnapshot}>
+          {onStore ? <AssessmentStoreCapture onStore={onStore} /> : null}
+          <CourseThemeProvider appearance="light" theme={createDefaultPersistedCourseTheme()}>
+            {children}
+          </CourseThemeProvider>
+        </AssessmentRuntimeProvider>
+      </ScaffoldArtifactIdentityProvider>
+    </ScaffoldServicesProvider>
   );
 }
 

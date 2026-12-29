@@ -23,7 +23,7 @@
       opacity 150ms var(--ease-out-soft);
   }
 
-  .sc-icon-emoji-picker-trigger:hover:not(:disabled):not([aria-invalid="true"]) {
+  .sc-icon-emoji-picker-trigger:hover:where(:not(:disabled)):not([aria-invalid="true"]) {
     border-color: var(--color-text-secondary);
   }
 

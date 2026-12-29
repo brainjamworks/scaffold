@@ -1,18 +1,17 @@
-import { EmbeddedDataIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
+import { EmbeddedDataIdSchema } from "@scaffold/contracts";
 import { Result } from "better-result";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser/context";
 
-import type { SurfaceId } from "@/document/model/course-structure";
 import type { ControlCommandResult } from "@/document/control-binding/control-binding";
 import type { CompiledSurfacePresentationTimeline } from "@/presentation/model";
-import type { PresentationWaitId } from "@/runtime/presentation/compiled-presentation-program";
 
 import { createSlideshowSurfaceRuntimeComposition } from "./slideshow-surface-runtime-composition";
+import { fixtureDataId, fixtureNodeId, requirePresent } from "./slideshow-test-fixtures";
 
-const SURFACE_ID = "surface00001" as SurfaceId;
-const OWNER_ID = "controlown001" as EmbeddedNodeId;
-const TARGET_ID = "controltgt001" as EmbeddedNodeId;
+const SURFACE_ID = fixtureNodeId("surface00001");
+const OWNER_ID = fixtureNodeId("controlown001");
+const TARGET_ID = fixtureNodeId("controltgt001");
 
 // Native currentTime assignment, seek confirmation and RAF sampling are not sample-accurate.
 // 120 ms covers the controller's 50 ms seek-confirmation bound plus several busy Chromium frames.
@@ -71,6 +70,7 @@ describe("Slideshow narration checkpoint coordination", () => {
         "native audio pause and boundary reconciliation",
       );
 
+      expect(controls.getTranscriptState()?.activeCue?.text).toBe("At checkpoint");
       const holdStartAudioMs = audio.currentTime * 1_000;
       const holdStartSurfaceMs = controls.getSnapshot().position.timeMs;
       expect(controls.getSnapshot()).toMatchObject({
@@ -91,6 +91,7 @@ describe("Slideshow narration checkpoint coordination", () => {
       cue.resolve(Result.ok());
       await waitForCondition(() => controls.getSnapshot().phase === "held", "checkpoint hold");
       await waitMs(200);
+      expect(controls.getTranscriptState()?.activeCue?.text).toBe("At checkpoint");
       expect(audio.paused).toBe(true);
       expect(Math.abs(audio.currentTime * 1_000 - 1_000)).toBeLessThanOrEqual(
         NATIVE_MEDIA_TOLERANCE_MS,
@@ -113,6 +114,7 @@ describe("Slideshow narration checkpoint coordination", () => {
         "continued native narration",
       );
 
+      expect(controls.getTranscriptState()?.activeCue?.text).toBe("After release");
       const offsets: number[] = [];
       for (let sample = 0; sample < 4; sample += 1) {
         const surfaceMs = controls.getSnapshot().position.timeMs;
@@ -121,9 +123,9 @@ describe("Slideshow narration checkpoint coordination", () => {
         await waitMs(125);
       }
       expect(offsets.every((offset) => Math.abs(offset) <= NATIVE_MEDIA_TOLERANCE_MS)).toBe(true);
-      expect(Math.abs(offsets.at(-1)! - offsets[0]!)).toBeLessThanOrEqual(
-        NATIVE_MEDIA_TOLERANCE_MS,
-      );
+      expect(
+        Math.abs(requirePresent(offsets.at(-1)) - requirePresent(offsets[0])),
+      ).toBeLessThanOrEqual(NATIVE_MEDIA_TOLERANCE_MS);
       expect(execute).toHaveBeenCalledOnce();
       console.info(
         "NATIVE_NARRATION_MEASUREMENTS",
@@ -154,6 +156,24 @@ function nativeNarrationTimeline(sourceUrl: string): CompiledSurfacePresentation
     layerTrackByOwnerId: new Map(),
     narration: Object.freeze({
       source: Object.freeze({ mode: "external" as const, src: sourceUrl }),
+      transcript: {
+        source: { mode: "external" as const, src: sourceUrl },
+        language: "en",
+        cues: [
+          {
+            id: EmbeddedDataIdSchema.parse("nativecap001"),
+            startMs: 1000,
+            endMs: 1200,
+            text: "At checkpoint",
+          },
+          {
+            id: EmbeddedDataIdSchema.parse("nativecap002"),
+            startMs: 1200,
+            endMs: 4000,
+            text: "After release",
+          },
+        ],
+      },
     }),
     cues: Object.freeze([
       Object.freeze({
@@ -171,7 +191,7 @@ function nativeNarrationTimeline(sourceUrl: string): CompiledSurfacePresentation
     waits: Object.freeze([
       Object.freeze({
         kind: "manual-wait" as const,
-        id: "native-wait" as PresentationWaitId,
+        id: fixtureDataId("native-wait"),
         atMs: 1_000,
         boundary: "after-actions" as const,
       }),

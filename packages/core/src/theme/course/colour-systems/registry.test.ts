@@ -89,16 +89,16 @@ describe("Course colour-system registry", () => {
 
   it("rejects missing semantic assignments", () => {
     const definition = cloneDefinition(SCAFFOLD_INDIGO_COLOUR_SYSTEM_V1);
-    delete (definition.semantics as Partial<CourseColourSystemRevision["semantics"]>).warning;
+    Reflect.deleteProperty(definition.semantics, "warning");
 
     expect(() => createCourseColourSystemRegistry([definition])).toThrow(/semantic/i);
   });
 
   it("rejects unsupported Radix accent and gray names", () => {
     const invalidAccent = cloneDefinition(SCAFFOLD_INDIGO_COLOUR_SYSTEM_V1);
-    invalidAccent.radix.accentColor = "brand" as CourseColourSystemRevision["radix"]["accentColor"];
+    Reflect.set(invalidAccent.radix, "accentColor", "brand");
     const invalidGray = cloneDefinition(SCAFFOLD_INDIGO_COLOUR_SYSTEM_V1);
-    invalidGray.radix.grayColor = "cool-gray" as CourseColourSystemRevision["radix"]["grayColor"];
+    Reflect.set(invalidGray.radix, "grayColor", "cool-gray");
 
     expect(() => createCourseColourSystemRegistry([invalidAccent])).toThrow(/accent/i);
     expect(() => createCourseColourSystemRegistry([invalidGray])).toThrow(/gray/i);
@@ -106,26 +106,39 @@ describe("Course colour-system registry", () => {
 
   it("rejects unsupported semantic scale names", () => {
     const definition = cloneDefinition(SCAFFOLD_INDIGO_COLOUR_SYSTEM_V1);
-    definition.semantics.correct = "success" as CourseColourSystemRevision["semantics"]["correct"];
+    Reflect.set(definition.semantics, "correct", "success");
 
     expect(() => createCourseColourSystemRegistry([definition])).toThrow(/semantic/i);
   });
 
   it("rejects raw CSS colours", () => {
     const definition = cloneDefinition(SCAFFOLD_INDIGO_COLOUR_SYSTEM_V1);
-    definition.semantics.error = "#cc0000" as CourseColourSystemRevision["semantics"]["error"];
+    Reflect.set(definition.semantics, "error", "#cc0000");
 
     expect(() => createCourseColourSystemRegistry([definition])).toThrow(/semantic/i);
   });
 
   it("rejects incomplete or empty data-series palettes", () => {
     const incomplete = cloneDefinition(SCAFFOLD_INDIGO_COLOUR_SYSTEM_V1);
-    (incomplete.dataSeries.light as unknown as string[]).pop();
+    Reflect.set(incomplete.dataSeries, "light", incomplete.dataSeries.light.slice(0, -1));
     const empty = cloneDefinition(SCAFFOLD_INDIGO_COLOUR_SYSTEM_V1);
-    (empty.dataSeries.dark as unknown as string[])[3] = "";
+    Reflect.set(empty.dataSeries.dark, 3, "");
 
     expect(() => createCourseColourSystemRegistry([incomplete])).toThrow(/data.series/i);
     expect(() => createCourseColourSystemRegistry([empty])).toThrow(/data.series/i);
+  });
+
+  it("rejects raw CSS payloads inside data-series palettes", () => {
+    for (const payload of [
+      "#111111; color: red",
+      "url(https://example.com/x)",
+      "@import 'a.css'",
+    ]) {
+      const definition = cloneDefinition(SCAFFOLD_INDIGO_COLOUR_SYSTEM_V1);
+      Reflect.set(definition.dataSeries.light, 0, payload);
+
+      expect(() => createCourseColourSystemRegistry([definition])).toThrow(/data.series/i);
+    }
   });
 
   it("rejects malformed definitions", () => {

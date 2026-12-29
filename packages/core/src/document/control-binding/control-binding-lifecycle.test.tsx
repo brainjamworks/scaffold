@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { CircleIcon } from "@phosphor-icons/react";
-import type { EmbeddedNodeId } from "@scaffold/contracts";
+import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import { Editor } from "@tiptap/core";
 import { EditorContent, NodeViewContent } from "@tiptap/react";
 import { cleanup, render, waitFor } from "@testing-library/react";
@@ -43,7 +43,7 @@ import {
 } from "./control-capability-catalogue-storage";
 
 const editors: Editor[] = [];
-const OWNER_ID = "sharedowner01" as EmbeddedNodeId;
+const OWNER_ID = EmbeddedNodeIdSchema.parse("sharedowner1");
 
 afterEach(() => {
   cleanup();
@@ -74,7 +74,7 @@ describe("Control Binding editor lifecycle", () => {
     const runtimeCatalogue = getControlCapabilityCatalogueForEditor(runtime);
     const authoringRegistry = getControlBindingRegistryForEditor(authoring);
     const runtimeRegistry = getControlBindingRegistryForEditor(runtime);
-    const sharedOwnerId = APPROVED_DOCUMENT_TREE_MEMBER_FAMILY_CASES[0]!.ownerId;
+    const sharedOwnerId = requirePresent(APPROVED_DOCUMENT_TREE_MEMBER_FAMILY_CASES[0]).ownerId;
     const authoringSharedOwner = authoringCatalogue.resolve(sharedOwnerId);
     const runtimeSharedOwner = runtimeCatalogue.resolve(sharedOwnerId);
 
@@ -151,7 +151,7 @@ describe("Control Binding editor lifecycle", () => {
         content: unmountProofDocument(),
       }),
     );
-    const ownerId = "layoutUmnt01" as EmbeddedNodeId;
+    const ownerId = EmbeddedNodeIdSchema.parse("layoutUmnt01");
     const authoringRegistry = getControlBindingRegistryForEditor(authoring);
     const runtimeRegistry = getControlBindingRegistryForEditor(runtime);
     const authoringReady = vi.fn();
@@ -190,7 +190,7 @@ describe("Control Binding editor lifecycle", () => {
       }),
     );
     render(createElement(EditorContent, { editor }));
-    const ownerId = "layoutUmnt01" as EmbeddedNodeId;
+    const ownerId = EmbeddedNodeIdSchema.parse("layoutUmnt01");
     const registry = getControlBindingRegistryForEditor(editor);
 
     await waitFor(() => expect(registry.get(ownerId)).toBeDefined());
@@ -231,7 +231,7 @@ function readinessProofBinding(ownerId: EmbeddedNodeId) {
 function unmountProofLayoutCapability(listeners: Set<ControlEventListener>): LayoutCapability {
   const id = "control-lifecycle-unmount-layout";
   function UnmountProofRuntimeView(props: LayoutRuntimeViewProps) {
-    const ownerId = props.node.attrs["id"] as EmbeddedNodeId;
+    const ownerId = EmbeddedNodeIdSchema.parse(props.node.attrs["id"]);
 
     useEffect(() => {
       const registry = getControlBindingRegistryForEditor(props.editor);
@@ -331,4 +331,10 @@ function removeUnmountProofLayout(editor: Editor, ownerId: EmbeddedNodeId): void
       )
       .setMeta("studentGuard", "allow"),
   );
+}
+
+function requirePresent<T>(value: T): NonNullable<T> {
+  if (value === undefined || value === null)
+    throw new Error("Expected fixture value to be present");
+  return value;
 }

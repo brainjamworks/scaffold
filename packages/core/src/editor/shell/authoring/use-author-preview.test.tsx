@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { requirePresent } from "@/document/authoring/testing/require-present";
 
 import { act, renderHook } from "@testing-library/react";
 import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
@@ -138,7 +139,10 @@ function valid(
 ): Extract<AuthoringDocumentState, { status: "valid" }> {
   const content = createScaffoldDocumentContent({ mode: "page", surfaceId: SURFACE_ID });
   if (learnerInteractions !== null) {
-    content.content![0]!.attrs = { ...content.content![0]!.attrs, learnerInteractions };
+    requirePresent(requirePresent(content.content)[0]).attrs = {
+      ...requirePresent(requirePresent(content.content)[0]).attrs,
+      learnerInteractions,
+    };
   }
   return {
     status: "valid",

@@ -47,7 +47,7 @@
   }
 
   .sc-slide-quiz-surface-runtime-view
-    [data-surface-quiz]
+    :where([data-surface-quiz])
     [data-slot="assessment-actions-group"]
     .sc-assessment-control-layout__submission {
     display: none;
@@ -157,7 +157,7 @@
     max-inline-size: 36rem;
   }
 
-  .sc-slide-quiz-surface-runtime-view[data-quiz-reviewing-answers="true"]
+  .sc-slide-quiz-surface-runtime-view:where([data-quiz-reviewing-answers="true"])
     :is(
       .sc-course-assessment-meta-title[data-slot="assessment-title"],
       [data-slot="assessment-instructions"]
@@ -193,7 +193,7 @@
   .sc-slide-quiz-surface-authoring-view .sc-app-quiz__strip,
   .sc-slide-quiz-surface-authoring-view .sc-app-quiz__stage-meta,
   .sc-slide-quiz-surface-authoring-view .sc-app-quiz__empty,
-  .sc-slide-quiz-surface-authoring-view [data-surface-assessment-question] {
+  .sc-slide-quiz-surface-authoring-view [data-surface-quiz] > [data-surface-assessment-question] {
     box-sizing: border-box;
     min-inline-size: 0;
   }
@@ -287,21 +287,21 @@
     align-items: center;
   }
 
-  .sc-slide-quiz-surface-authoring-view [data-surface-assessment-question] {
+  .sc-slide-quiz-surface-authoring-view [data-surface-quiz] > [data-surface-assessment-question] {
     block-size: 100%;
     min-block-size: 0;
     grid-column: 1;
     grid-row: 2;
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-rows: auto auto minmax(0, 1fr) auto;
-    margin: 0 !important;
+    margin: 0;
     overflow: auto;
     overscroll-behavior: contain;
     scrollbar-gutter: stable;
   }
 
   .sc-slide-quiz-surface-authoring-view
-    [data-surface-quiz]
+    :where([data-surface-quiz])
     [data-slot="assessment-actions-group"]
     .sc-assessment-control-layout__submission {
     display: none;
@@ -378,9 +378,9 @@
   .sc-slide-quiz-surface-view *,
   .sc-slide-quiz-surface-view *::before,
   .sc-slide-quiz-surface-view *::after {
-    scroll-behavior: auto !important;
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
+    scroll-behavior: auto;
+    transition-duration: 0.01ms;
+    animation-duration: 0.01ms;
+    animation-iteration-count: 1;
   }
 }

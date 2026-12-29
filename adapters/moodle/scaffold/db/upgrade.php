@@ -52,35 +52,12 @@ function xmldb_scaffold_upgrade($oldversion): bool {
             if (!($value instanceof stdClass)) {
                 throw new moodle_exception('publicationmigrationinvalid', 'scaffold');
             }
-            if (($value->publicationVersion ?? null) === 1) {
+            if (($value->publicationVersion ?? null) === 2) {
                 continue;
             }
-            $course = $value->content[0] ?? null;
-            $attrs = $course instanceof stdClass ? ($course->attrs ?? null) : null;
-            $mode = $attrs instanceof stdClass && is_string($attrs->mode ?? null)
-                ? $attrs->mode
-                : 'page';
-            $requiresplus = $attrs instanceof stdClass && is_bool($attrs->requiresScaffoldPlus ?? null)
-                ? $attrs->requiresScaffoldPlus
-                : false;
-            $envelope = (object) [
-                'publicationVersion' => 1,
-                'sourceArtifactRevision' => hash('sha256', "migrated-publication\0" . $raw),
-                'publishedAt' => gmdate('Y-m-d\TH:i:s\Z', (int) $record->timemodified),
-                'artifact' => (object) [
-                    'id' => 'moodle-cm-' . $record->cmid,
-                    'title' => (string) $record->name,
-                    'mode' => $mode,
-                    'requiresScaffoldPlus' => $requiresplus,
-                ],
-                'learnerContent' => $value,
-            ];
-            $DB->set_field(
-                'scaffold',
-                'learnercontentjson',
-                json_encode($envelope, JSON_THROW_ON_ERROR),
-                ['id' => $record->id],
-            );
+            // Alpha historical publications must not be silently converted;
+            // reauthor or run a separately authorised host migration.
+            throw new moodle_exception('publicationmigrationinvalid', 'scaffold');
         }
         upgrade_mod_savepoint(true, 2026081000, 'scaffold');
     }

@@ -1,3 +1,4 @@
+import { requirePresent } from "@/document/authoring/testing/require-present";
 import { fireEvent } from "@testing-library/react";
 import { useState } from "react";
 import { render as renderBrowserReact, type RenderResult } from "vitest-browser-react";
@@ -42,7 +43,7 @@ let restoreReducedMotion: (() => void) | null = null;
 
 afterEach(async () => {
   while (mounted.length > 0) {
-    const harness = mounted.pop()!;
+    const harness = requirePresent(mounted.pop());
     await harness.rendered.unmount();
     harness.host.remove();
   }

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { requireArrangementFixture } from "../../testing/require-arrangement-fixture";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -113,8 +114,8 @@ describe("paginated layout shared components", () => {
     expect(lane).not.toContainElement(screen.getByRole("button", { name: "Next page" }));
     expect(screen.getByRole("status")).toHaveTextContent("Page 1 of 10");
     const scrollBy = vi.fn();
-    lane!.scrollBy = scrollBy;
-    vi.spyOn(lane!, "getBoundingClientRect").mockReturnValue(
+    requireArrangementFixture(lane).scrollBy = scrollBy;
+    vi.spyOn(requireArrangementFixture(lane), "getBoundingClientRect").mockReturnValue(
       DOMRect.fromRect({ x: 0, width: 100, height: 44 }),
     );
     vi.spyOn(

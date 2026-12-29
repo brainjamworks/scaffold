@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { setInvalidHorizontalAlignment } from "../malformed-interaction-cases.mjs";
 import { Editor, Node, type JSONContent } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -205,7 +206,7 @@ describe("alignmentTargetPort", () => {
     const dispatch = vi.spyOn(editor.view, "dispatch");
 
     expect(alignmentTargetPort.setHorizontal(editor, ref("target-a"), "left")).toBe(false);
-    expect(alignmentTargetPort.setHorizontal(editor, ref("target-a"), "top" as "left")).toBe(false);
+    expect(setInvalidHorizontalAlignment(alignmentTargetPort, editor, ref("target-a"))).toBe(false);
     expect(alignmentTargetPort.setVertical(editor, ref("target-a"), "top")).toBe(false);
     expect(alignmentTargetPort.setHorizontal(editor, ref("missing"), "right")).toBe(false);
     expect(dispatch).not.toHaveBeenCalled();

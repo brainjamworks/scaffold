@@ -12,12 +12,11 @@ import { createDefaultPersistedCourseTheme } from "@/theme/course/default-course
 
 const defaultAttrs = {
   schemaVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION,
-  requiresScaffoldPlus: false,
   mode: "page" as const,
   surfaceSize: "fluid" as const,
   overflowMode: "grow" as const,
   theme: createDefaultPersistedCourseTheme(),
-} satisfies Omit<CourseDocumentAttrs, "id">;
+} satisfies Omit<CourseDocumentAttrs, "id" | "semanticLabel">;
 
 function parseAttrWithDefault<T>(
   schema: { safeParse: (value: unknown) => { success: boolean; data?: T } },
@@ -78,10 +77,6 @@ export const CourseDocumentNode = Node.create({
             parseDocumentFormatVersion(attrs.schemaVersion),
           ),
         }),
-      },
-      requiresScaffoldPlus: {
-        default: defaultAttrs.requiresScaffoldPlus,
-        rendered: false,
       },
       surfaceSize: {
         default: defaultAttrs.surfaceSize,

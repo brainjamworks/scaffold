@@ -6,7 +6,6 @@ import {
 } from "@phosphor-icons/react";
 import {
   useCallback,
-  useEffect,
   useId,
   useMemo,
   useRef,
@@ -89,27 +88,18 @@ export function Lightbox({
   childOverlayHostBoundary,
 }: LightboxProps) {
   const safeInitial = Math.max(0, Math.min(initialIndex, items.length - 1));
-  const [activeKey, setActiveKey] = useState<string | null>(items[safeInitial]?.key ?? null);
-  const activeIndex = Math.max(
-    0,
-    items.findIndex((item) => item.key === activeKey),
-  );
+  const initialKey = items[safeInitial]?.key ?? items[0]?.key ?? null;
+  const [activeKey, setActiveKey] = useState(initialKey);
+  const [wasOpen, setWasOpen] = useState(open);
+  const itemIndex = items.findIndex((item) => item.key === activeKey);
+  const activeIndex = Math.max(0, itemIndex);
 
-  // When the lightbox opens, jump to the requested initial item.
-  useEffect(() => {
-    if (open) setActiveKey(items[safeInitial]?.key ?? null);
-  }, [items, open, safeInitial]);
-
-  // Keep the active key valid if the collection shrinks.
-  useEffect(() => {
-    if (!items.length) {
-      setActiveKey(null);
-      return;
-    }
-    if (!items.some((item) => item.key === activeKey)) {
-      setActiveKey(items[Math.min(activeIndex, items.length - 1)]?.key ?? null);
-    }
-  }, [activeIndex, activeKey, items]);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) setActiveKey(initialKey);
+  } else if (itemIndex < 0 && activeKey !== initialKey) {
+    setActiveKey(initialKey);
+  }
 
   const activeItem = items[activeIndex];
   const multiple = items.length > 1;
@@ -117,6 +107,11 @@ export function Lightbox({
   const statusId = useId();
   const fallbackReturnFocusRef = useRef<HTMLElement | null>(null);
   const [childOverlayContainer, setChildOverlayContainer] = useState<HTMLDivElement | null>(null);
+  const contentOwnerDocument = useRef<Document | null>(null);
+  const captureContent = useCallback((content: HTMLDivElement | null) => {
+    if (content) contentOwnerDocument.current = content.ownerDocument;
+    setChildOverlayContainer(content);
+  }, []);
   const positionLabel = activeItem
     ? `Image ${activeIndex + 1} of ${items.length}`
     : "No image selected";
@@ -177,15 +172,18 @@ export function Lightbox({
           style={{ zIndex: zIndex.modalBackdrop }}
         />
         <DialogPrimitive.Content
-          ref={setChildOverlayContainer}
+          ref={captureContent}
           className="sc-lightbox-content"
           style={{ zIndex: zIndex.modalContent }}
           aria-label={ariaLabel}
           onKeyDown={handleKeyDown}
           onOpenAutoFocus={(event) => {
-            const content = event.currentTarget as HTMLElement | null;
-            const ownerWindow = content?.ownerDocument.defaultView;
-            const activeElement = content?.ownerDocument.activeElement;
+            const ownerDocument = contentOwnerDocument.current;
+            const ownerWindow = ownerDocument?.defaultView;
+            const target = event.currentTarget;
+            const content =
+              ownerWindow && target instanceof ownerWindow.HTMLElement ? target : null;
+            const activeElement = ownerDocument?.activeElement;
             if (
               ownerWindow &&
               activeElement instanceof ownerWindow.HTMLElement &&
@@ -198,13 +196,14 @@ export function Lightbox({
             content?.focus();
           }}
           onCloseAutoFocus={(event) => {
-            const content = event.currentTarget as HTMLElement | null;
-            const ownerDocument = content?.ownerDocument;
+            const ownerDocument = contentOwnerDocument.current;
             const ownerWindow = ownerDocument?.defaultView;
+            const target = event.currentTarget;
             const returnTarget = returnFocusRef?.current ?? fallbackReturnFocusRef.current;
             if (
               !ownerDocument ||
               !ownerWindow ||
+              !(target instanceof ownerWindow.HTMLElement) ||
               !(returnTarget instanceof ownerWindow.HTMLElement) ||
               !ownerDocument.contains(returnTarget)
             ) {

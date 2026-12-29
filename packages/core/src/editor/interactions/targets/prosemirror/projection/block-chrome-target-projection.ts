@@ -124,8 +124,8 @@ function findLiveBlockNode(
   state: EditorState,
   targetRef: InteractionTargetRef,
 ): { node: ProseMirrorNode; pos: number } | null {
-  if (Number.isInteger(targetRef.pos)) {
-    const found = findLiveDocumentNodeAtPos(state, targetRef.pos as number);
+  if (typeof targetRef.pos === "number" && Number.isInteger(targetRef.pos)) {
+    const found = findLiveDocumentNodeAtPos(state, targetRef.pos);
     if (!found) return null;
     const { node, pos } = found;
     if (targetRef.id && node.attrs["id"] !== targetRef.id) return null;

@@ -10,7 +10,11 @@ import { createAuthoringNodeTarget } from "@/editor/prosemirror/authoring-target
 
 import { AudioBlockNode } from "./audio-block-node";
 import { ImageBlockNode } from "./image-block-node";
-import { applyAudioAccessibilitySettings, applyImageAccessibilitySettings } from "./media-settings";
+import { applyAudioAccessibilitySettings } from "./media-settings";
+import {
+  applyImageAccessibilitySettings,
+  readImageAccessibilityDraft,
+} from "./image-accessibility-settings";
 import { AudioBlockAttrsSchema, ImageBlockAttrsSchema } from "@scaffold/contracts";
 import { createTestNodeIdentityExtension } from "@/editor/testing";
 
@@ -64,7 +68,7 @@ describe("media settings apply hooks", () => {
       target: resolveTarget(editor, IMAGE_ID, "image_block"),
       attr: "data",
       schema: ImageBlockAttrsSchema.nullable(),
-      value: { alt: "New alt text" },
+      value: { ...readImageAccessibilityDraft(firstNodeData(editor)), alt: "New alt text" },
     });
 
     expect(result.ok).toBe(true);
@@ -95,7 +99,7 @@ describe("media settings apply hooks", () => {
       target: resolveTarget(editor, IMAGE_ID, "image_block"),
       attr: "data",
       schema: ImageBlockAttrsSchema.nullable(),
-      value: { alt: "New alt text" },
+      value: { ...readImageAccessibilityDraft(firstNodeData(editor)), alt: "New alt text" },
     });
 
     expect(result).toEqual({

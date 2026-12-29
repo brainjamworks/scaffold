@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 
+import { requireSurfaceFixtureRecord } from "../testing/surface-fixture-values";
+
 import { Editor, Node, type JSONContent } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -200,7 +202,6 @@ describe("surface definitions", () => {
       modes: ["page"],
       title: "Import-inert surface",
       description: "Test definition whose content factory must remain dormant.",
-      control: undefined as never,
       structurePolicy: {
         fixedChildren: [{ type: "paragraph" }],
       },
@@ -306,7 +307,7 @@ describe("surface definitions", () => {
               },
             ],
           },
-        } as never,
+        },
         createSurface: ({ surfaceId }) => ({
           type: "surface",
           attrs: { id: surfaceId, variant: definitionId },
@@ -554,7 +555,7 @@ describe("surface definitions", () => {
     "declares %s with its exact reversible two-region contract",
     (definition, id, order, composition, roles, optionalTitle, proportion) => {
       const surface = definition.createSurface({ surfaceId: TEST_SURFACE_ID });
-      const settings = surface.attrs?.["settings"] as Record<string, unknown>;
+      const settings = requireSurfaceFixtureRecord(surface.attrs?.["settings"]);
 
       expect(definition.id).toBe(id);
       expect(definition.catalogue).toMatchObject({ section: "content", order });
@@ -643,7 +644,7 @@ describe("surface definitions", () => {
     "declares %s with an exact fixed gallery role map",
     (definition, id, order, roles) => {
       const surface = definition.createSurface({ surfaceId: TEST_SURFACE_ID });
-      const settings = surface.attrs?.["settings"] as Record<string, unknown>;
+      const settings = requireSurfaceFixtureRecord(surface.attrs?.["settings"]);
       expect(definition.catalogue).toMatchObject({ section: "image", order });
       expect(definition.slideComposition).toEqual({
         id: id === "slide-diptych" ? "diptych" : "triptych",
@@ -659,7 +660,7 @@ describe("surface definitions", () => {
       expect(
         definition.settingsSchema.safeParse({
           ...settings,
-          images: { ...(settings["images"] as Record<string, unknown>), extra: {} },
+          images: { ...requireSurfaceFixtureRecord(settings["images"]), extra: {} },
         }).success,
       ).toBe(false);
       expectValidSurface(surface);
@@ -695,7 +696,7 @@ describe("surface definitions", () => {
     "declares %s with its exact distinctive Content contract",
     (definition, id, order, composition, roles, orientation) => {
       const surface = definition.createSurface({ surfaceId: TEST_SURFACE_ID });
-      const settings = surface.attrs?.["settings"] as Record<string, unknown>;
+      const settings = requireSurfaceFixtureRecord(surface.attrs?.["settings"]);
 
       expect(definition.id).toBe(id);
       expect(definition.catalogue).toMatchObject({ section: "content", order });
@@ -746,7 +747,7 @@ describe("surface definitions", () => {
     "declares %s with one strict primary image and stable main content",
     (definition, id, order, composition, previewKind) => {
       const surface = definition.createSurface({ surfaceId: TEST_SURFACE_ID });
-      const settings = surface.attrs?.["settings"] as Record<string, unknown>;
+      const settings = requireSurfaceFixtureRecord(surface.attrs?.["settings"]);
 
       expect(definition.id).toBe(id);
       expect(definition.catalogue).toMatchObject({
@@ -911,10 +912,25 @@ describe("surface definitions", () => {
     );
   });
 
+  const assessmentSlideIds = [
+    "slide-categorise-question",
+    "slide-sequencing-question",
+    "slide-matching-question",
+    "slide-image-hotspot-question",
+    "slide-multiple-choice-question",
+    "slide-multiselect-question",
+    "slide-dropdown-question",
+    "slide-drag-drop-question",
+    "slide-fill-blanks-question",
+    "slide-quiz",
+  ];
+
   it("resolves definitions by id", () => {
     for (const definition of builtInSurfaceVariantDefinitions) {
       const registered = builtInSurfaceVariantRegistry.get(definition.id);
-      if (definition.assessmentTargets && definition.documentTree) {
+      if (assessmentSlideIds.includes(definition.id)) {
+        expect(definition.assessmentTargets).toBeDefined();
+        expect(definition.documentTree).toBeDefined();
         expect(registered).toMatchObject({
           ...definition,
           documentTree: {
@@ -932,7 +948,7 @@ describe("surface definitions", () => {
   it("resolves surface definitions by course mode", () => {
     expect(
       builtInSurfaceVariantRegistry.forMode("page").map((definition) => definition.id),
-    ).toEqual(["page-default"]);
+    ).toEqual(["page-default", "page-activity"]);
     expect(
       builtInSurfaceVariantRegistry.forMode("slideshow").map((definition) => definition.id),
     ).toEqual([
@@ -953,16 +969,7 @@ describe("surface definitions", () => {
       "slide-image-cover",
       "slide-image-band",
       "slide-module-cover",
-      "slide-categorise-question",
-      "slide-sequencing-question",
-      "slide-matching-question",
-      "slide-image-hotspot-question",
-      "slide-multiple-choice-question",
-      "slide-multiselect-question",
-      "slide-dropdown-question",
-      "slide-drag-drop-question",
-      "slide-fill-blanks-question",
-      "slide-quiz",
+      ...assessmentSlideIds,
     ]);
   });
 

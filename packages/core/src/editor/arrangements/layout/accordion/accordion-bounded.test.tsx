@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { requireArrangementFixture } from "../../testing/require-arrangement-fixture";
 import { Editor, type AnyExtension, type JSONContent } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
@@ -23,14 +24,8 @@ import {
   GridAuthoringNode,
 } from "@/editor/arrangements/grid/authoring/grid-nodes";
 import { CellRuntimeNode, GridRuntimeNode } from "@/editor/arrangements/grid/runtime/grid-nodes";
-import {
-  LayoutAuthoringNode,
-  SectionAuthoringNode,
-} from "@/editor/arrangements/layout/authoring/layout-nodes";
-import {
-  LayoutRuntimeNode,
-  SectionRuntimeNode,
-} from "@/editor/arrangements/layout/runtime/layout-nodes";
+import { createBuiltInLayoutAuthoringTestNodes } from "@/editor/arrangements/layout/tests/authoring-fixtures";
+import { createBuiltInLayoutRuntimeTestNodes } from "@/editor/arrangements/layout/tests/runtime-fixtures";
 import { builtInLayoutRegistry } from "@/editor/arrangements/layout/model/built-in-layout-definitions";
 import { InteractionTargetKind } from "@/editor/interactions/targets/model/interaction-owner-state";
 import { createScaffoldInteractionOwnerExtension } from "@/editor/interactions/targets/prosemirror/interaction-owner-extension";
@@ -45,6 +40,12 @@ import { surfaceAssessmentQuestionSchemaExtensions } from "@/editor/testing/surf
 import { createTestNodeIdentityExtension } from "@/editor/testing";
 
 import { AccordionSectionPanelNode, AccordionSectionTitleNode } from "./accordion-section-nodes";
+
+const { layoutNode: LayoutRuntimeNode, sectionNode: SectionRuntimeNode } =
+  createBuiltInLayoutRuntimeTestNodes();
+
+const { layoutNode: LayoutAuthoringNode, sectionNode: SectionAuthoringNode } =
+  createBuiltInLayoutAuthoringTestNodes();
 
 const editors: Editor[] = [];
 const coreCapabilities = resolveScaffoldCapabilities({
@@ -131,7 +132,7 @@ describe("bounded accordion authoring", () => {
       "sc-course-accordion__action",
     );
     expect(triggers[0]?.getAttribute("aria-label")).toBe("Before class");
-    expect(fireEvent.mouseDown(triggers[0]!)).toBe(false);
+    expect(fireEvent.mouseDown(requireArrangementFixture(triggers[0]))).toBe(false);
     expect(panelViewport(panels[0])?.hasAttribute("data-bounded-scroll")).toBe(true);
     expect(panels[0]?.querySelector("[data-bounded-scroll-frame]")).not.toBeNull();
     expect(panels[0]?.querySelector("[data-bounded-scroll-hint]")?.textContent).toBe(
@@ -140,7 +141,7 @@ describe("bounded accordion authoring", () => {
     expect(panels[0]?.hidden).toBe(false);
     expect(panels[1]?.hidden).toBe(true);
 
-    await user.click(triggers[1]!);
+    await user.click(requireArrangementFixture(triggers[1]));
 
     await waitFor(() => {
       expect(triggers[0]?.getAttribute("aria-expanded")).toBe("true");
@@ -186,14 +187,14 @@ describe("bounded accordion runtime", () => {
     expect(layout?.querySelector("[data-authoring-move-handle]")).toBeNull();
     expect(layout?.querySelector("[data-layout-section-menu-trigger]")).toBeNull();
     expect(triggers[0]?.getAttribute("aria-label")).toBe("Before class");
-    expect(fireEvent.mouseDown(triggers[0]!)).toBe(true);
+    expect(fireEvent.mouseDown(requireArrangementFixture(triggers[0]))).toBe(true);
     expect(panelViewport(panels[0])?.hasAttribute("data-bounded-scroll")).toBe(true);
     expect(panels[0]?.querySelector("[data-bounded-scroll-frame]")).not.toBeNull();
     expect(panels[0]?.querySelector("[data-bounded-scroll-hint]")?.textContent).toBe(
       "Scroll for more ↓",
     );
 
-    await user.click(triggers[1]!);
+    await user.click(requireArrangementFixture(triggers[1]));
 
     await waitFor(() => {
       expect(panels[0]?.hidden).toBe(false);
@@ -225,7 +226,7 @@ describe("page-flow accordion", () => {
     expect(accordionRoot?.getAttribute("data-bounded-placement")).toBeNull();
     expect(panelViewport(panels[0])?.hasAttribute("data-bounded-scroll")).toBe(true);
 
-    await user.click(triggers[1]!);
+    await user.click(requireArrangementFixture(triggers[1]));
 
     await waitFor(() => {
       expect(triggers[0]?.getAttribute("aria-expanded")).toBe("true");
@@ -234,7 +235,298 @@ describe("page-flow accordion", () => {
       expect(panels[1]?.hidden).toBe(false);
     });
   });
+
+  it.each([true, false])(
+    "omits fill placement on nested Tabs, Accordion, and Paginated inside a bounded Accordion panel Layer (editable=%s)",
+    async (editable) => {
+      const editor = makeNestedLayoutsEditor({ editable, includeCapabilities: true });
+      renderEditorContent(editor);
+
+      await waitFor(() => {
+        expect(
+          document.body.querySelector('[data-node="layout"][data-id="nestedPag001"]'),
+        ).not.toBeNull();
+      });
+
+      const outerAccordion = document.body.querySelector<HTMLElement>(
+        '[data-node="layout"][data-id="outerAcc0001"]',
+      );
+      const nestedTabs = document.body.querySelector<HTMLElement>(
+        '[data-node="layout"][data-id="nestedTab001"]',
+      );
+      const nestedAccordion = document.body.querySelector<HTMLElement>(
+        '[data-node="layout"][data-id="nestedAcc001"]',
+      );
+      const nestedPaginated = document.body.querySelector<HTMLElement>(
+        '[data-node="layout"][data-id="nestedPag001"]',
+      );
+
+      expect(outerAccordion?.getAttribute("data-bounded-placement")).toBe("fill");
+      expect(nestedTabs?.getAttribute("data-bounded-placement")).toBeNull();
+      expect(nestedAccordion?.getAttribute("data-bounded-placement")).toBeNull();
+      expect(nestedPaginated?.getAttribute("data-bounded-placement")).toBeNull();
+    },
+  );
+
+  it.each([true, false])(
+    "preserves declared fill placement in a standalone minimal editor without capability storage (editable=%s)",
+    async (editable) => {
+      const editor = makeNestedLayoutsEditor({ editable, includeCapabilities: false });
+      renderEditorContent(editor);
+
+      await waitFor(() => {
+        expect(
+          document.body.querySelector('[data-node="layout"][data-id="nestedPag001"]'),
+        ).not.toBeNull();
+      });
+
+      expect(
+        document.body
+          .querySelector<HTMLElement>('[data-node="layout"][data-id="outerAcc0001"]')
+          ?.getAttribute("data-bounded-placement"),
+      ).toBe("fill");
+      expect(
+        document.body
+          .querySelector<HTMLElement>('[data-node="layout"][data-id="nestedTab001"]')
+          ?.getAttribute("data-bounded-placement"),
+      ).toBe("fill");
+      expect(
+        document.body
+          .querySelector<HTMLElement>('[data-node="layout"][data-id="nestedAcc001"]')
+          ?.getAttribute("data-bounded-placement"),
+      ).toBe("fill");
+      expect(
+        document.body
+          .querySelector<HTMLElement>('[data-node="layout"][data-id="nestedPag001"]')
+          ?.getAttribute("data-bounded-placement"),
+      ).toBe("fill");
+    },
+  );
 });
+
+function makeNestedLayoutsEditor({
+  editable,
+  includeCapabilities,
+}: {
+  editable: boolean;
+  includeCapabilities: boolean;
+}): Editor {
+  const arrangementExtensions: AnyExtension[] = editable
+    ? [
+        createScaffoldInteractionOwnerExtension(builtInBlockRegistry),
+        GridAuthoringNode,
+        CellAuthoringNode,
+        LayoutAuthoringNode,
+        SectionAuthoringNode,
+      ]
+    : [GridRuntimeNode, CellRuntimeNode, LayoutRuntimeNode, SectionRuntimeNode];
+  const nestedSection = (
+    sectionId: string,
+    titleId: string,
+    titleParaId: string,
+    panelId: string,
+    layerId: string,
+    label: string,
+    child: JSONContent,
+  ): JSONContent => ({
+    type: "section",
+    attrs: {
+      id: sectionId,
+      role: "accordion-panel",
+      verticalPosition: "top",
+      options: { defaultOpen: true },
+    },
+    content: [
+      {
+        type: "accordion_section_title",
+        attrs: { id: titleId },
+        content: [paragraph(label, titleParaId)],
+      },
+      {
+        type: "accordion_section_panel",
+        attrs: { id: panelId },
+        content: [
+          {
+            type: "layer",
+            attrs: { id: layerId },
+            content: [child],
+          },
+        ],
+      },
+    ],
+  });
+
+  const editor = new Editor({
+    editable,
+    extensions: [
+      createTestNodeIdentityExtension(),
+      ...(includeCapabilities
+        ? [createScaffoldCapabilitiesStorageExtension(coreCapabilities)]
+        : []),
+      ...(editable ? [createDocumentAuthoringExtension(coreCapabilities.documentTree)] : []),
+      DocumentNode,
+      StarterKit.configure({
+        document: false,
+        paragraph: false,
+        undoRedo: false,
+      }),
+      ExtendedParagraph,
+      CourseDocumentNode,
+      createCourseSectionNode(),
+      SurfaceNode,
+      ...surfaceAssessmentQuestionSchemaExtensions,
+      RegionNode,
+      LayerNode,
+      ...arrangementExtensions,
+      AccordionSectionTitleNode,
+      AccordionSectionPanelNode,
+    ],
+    content: {
+      type: "doc",
+      content: [
+        {
+          type: "courseDocument",
+          attrs: { id: "courseNest01", mode: "slideshow" },
+          content: [
+            {
+              type: "courseSection",
+              attrs: { id: "courseSecNst", title: "Nested Accordion fixture" },
+            },
+            {
+              type: "surface",
+              attrs: { id: "surfaceNst01", variant: "slide-content" },
+              content: [
+                {
+                  type: "region",
+                  attrs: { id: "regionNst001" },
+                  content: [
+                    {
+                      type: "layer",
+                      attrs: { id: "layerNst0001" },
+                      content: [
+                        {
+                          type: "layout",
+                          attrs: {
+                            id: "outerAcc0001",
+                            variant: "accordion",
+                            options: { variant: "default", label: "Outer", allowMultiple: true },
+                          },
+                          content: [
+                            nestedSection(
+                              "outerSec0001",
+                              "outerTtl0001",
+                              "outerTtp0001",
+                              "outerPnl0001",
+                              "outerLyr0001",
+                              "Tabs",
+                              {
+                                type: "layout",
+                                attrs: {
+                                  id: "nestedTab001",
+                                  variant: "tabs",
+                                  options: { variant: "default", label: "Inner Tabs" },
+                                },
+                                content: [
+                                  {
+                                    type: "section",
+                                    attrs: {
+                                      id: "innerTabSec1",
+                                      role: "tab-panel",
+                                      options: { label: "Tab 1" },
+                                    },
+                                    content: [
+                                      {
+                                        type: "layer",
+                                        attrs: { id: "innerTabLyr1" },
+                                        content: [paragraph("Inner tab content", "innerTabP001")],
+                                      },
+                                    ],
+                                  },
+                                ],
+                              },
+                            ),
+                            nestedSection(
+                              "outerSec0002",
+                              "outerTtl0002",
+                              "outerTtp0002",
+                              "outerPnl0002",
+                              "outerLyr0002",
+                              "Accordion",
+                              {
+                                type: "layout",
+                                attrs: {
+                                  id: "nestedAcc001",
+                                  variant: "accordion",
+                                  options: {
+                                    variant: "default",
+                                    label: "Inner Accordion",
+                                    allowMultiple: false,
+                                  },
+                                },
+                                content: [
+                                  nestedSection(
+                                    "innerAccSec1",
+                                    "innerAccTtl1",
+                                    "innerAccTtp1",
+                                    "innerAccPnl1",
+                                    "innerAccLyr1",
+                                    "Inner item",
+                                    paragraph("Inner accordion content", "innerAccP001"),
+                                  ),
+                                ],
+                              },
+                            ),
+                            nestedSection(
+                              "outerSec0003",
+                              "outerTtl0003",
+                              "outerTtp0003",
+                              "outerPnl0003",
+                              "outerLyr0003",
+                              "Paginated",
+                              {
+                                type: "layout",
+                                attrs: {
+                                  id: "nestedPag001",
+                                  variant: "paginated",
+                                },
+                                content: [
+                                  {
+                                    type: "section",
+                                    attrs: {
+                                      id: "innerPagSec1",
+                                      role: "page",
+                                      options: { label: "Page 1" },
+                                    },
+                                    content: [
+                                      {
+                                        type: "layer",
+                                        attrs: { id: "innerPagLyr1" },
+                                        content: [
+                                          paragraph("Inner paginated content", "innerPagP001"),
+                                        ],
+                                      },
+                                    ],
+                                  },
+                                ],
+                              },
+                            ),
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  });
+  editor.state.doc.check();
+  editors.push(editor);
+  return editor;
+}
 
 function makeEditor({
   editable,

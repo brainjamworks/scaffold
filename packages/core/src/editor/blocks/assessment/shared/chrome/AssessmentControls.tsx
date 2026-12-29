@@ -1,10 +1,20 @@
+import { useLayoutEffect, useRef } from "react";
+
 import { AttemptCounter } from "./AttemptCounter";
-import { AssessmentSubmissionControl } from "@/ui/components/course/AssessmentSubmissionControl/AssessmentSubmissionControl";
+import {
+  areActionKeysEqual,
+  AssessmentSubmissionControl,
+} from "@/ui/components/course/AssessmentSubmissionControl/AssessmentSubmissionControl";
+import { CourseButton } from "@/ui/components/course/CourseActions/CourseActions";
+import type { AssessmentRequestState } from "@/runtime/assessment/types";
 import {
   assessmentResultStatusText,
   missingResponseDescriptionForInteraction,
+  standaloneAssessmentRequestFeedbackText,
 } from "./action-accessibility";
-import type { ProblemScope } from "../runtime/use-assessment-runtime";
+import type { ProblemScope } from "@/editor/assessment/shared/runtime/use-assessment-runtime";
+
+import "./assessment-controls.css";
 
 interface AssessmentControlsProps {
   /** Author mode (true) or runtime (false). */
@@ -57,18 +67,145 @@ interface RuntimeAssessmentControlsProps {
   maxAttempts: number | null;
 }
 
+function StandaloneRequestFeedback({
+  request,
+  retryCheck,
+}: {
+  request: AssessmentRequestState | null;
+  retryCheck?: (() => void) | undefined;
+}) {
+  const message = standaloneAssessmentRequestFeedbackText(request);
+  if (!request || !message) return null;
+  const isError = request.status === "error";
+
+  return (
+    <div
+      className="sc-course-assessment-request-feedback"
+      data-course-state={isError ? "error" : "info"}
+      data-assessment-request-status={request.status}
+      data-assessment-request-operation={request.operation}
+      contentEditable={false}
+    >
+      <p
+        className="sc-course-assessment-request-feedback__message"
+        role={isError ? "alert" : "status"}
+        aria-live={isError ? undefined : "polite"}
+        aria-atomic="true"
+      >
+        {message}
+      </p>
+      {isError && retryCheck ? (
+        <CourseButton
+          type="button"
+          emphasis="outlined"
+          onClick={retryCheck}
+          className="sc-course-assessment-request-feedback__retry"
+        >
+          Try again
+        </CourseButton>
+      ) : null}
+    </div>
+  );
+}
+
+function invokeGuardedAction(
+  tokenRef: { current: symbol | null },
+  action: () => Promise<unknown> | void,
+): Promise<void> | void {
+  if (tokenRef.current !== null) return;
+  const token = Symbol("assessment-control-action");
+  tokenRef.current = token;
+  const release = () => {
+    if (tokenRef.current === token) {
+      tokenRef.current = null;
+    }
+  };
+
+  let outcome: Promise<unknown> | void;
+  try {
+    outcome = action();
+  } catch (error) {
+    release();
+    throw error;
+  }
+
+  if (outcome && typeof outcome.then === "function") {
+    return Promise.resolve(outcome).then(
+      () => {
+        release();
+      },
+      (error) => {
+        release();
+        throw error;
+      },
+    );
+  }
+  queueMicrotask(release);
+}
+
 export function RuntimeAssessmentControls({
   problem,
   maxAttempts,
 }: RuntimeAssessmentControlsProps) {
   const feedbackMode = problem?.state.feedbackMode ?? "on_submit";
-  if (feedbackMode === "immediate") return null;
-
+  const standaloneRequest = problem?.context === "quiz" ? null : (problem?.request ?? null);
+  const hasResponse = problem?.hasResponse ?? false;
+  const responseKey = problem?.responseRevision ?? problem?.state.response;
   const submitted = problem?.state.submitted ?? false;
+  const isCheckPending =
+    standaloneRequest?.status === "pending" && standaloneRequest.operation === "check";
+  const isSubmitPending =
+    standaloneRequest?.status === "pending" && standaloneRequest.operation === "submit";
+
+  const submitInFlightTokenRef = useRef<symbol | null>(null);
+  const checkInFlightTokenRef = useRef<symbol | null>(null);
+  const previousResponseKeyRef = useRef(responseKey);
+  const previousSubmitPendingRef = useRef(isSubmitPending);
+  const previousCheckPendingRef = useRef(isCheckPending);
+
+  useLayoutEffect(() => {
+    const responseChanged = !areActionKeysEqual(previousResponseKeyRef.current, responseKey);
+    const submitSettled = previousSubmitPendingRef.current && !isSubmitPending;
+    const checkSettled = previousCheckPendingRef.current && !isCheckPending;
+
+    previousResponseKeyRef.current = responseKey;
+    previousSubmitPendingRef.current = isSubmitPending;
+    previousCheckPendingRef.current = isCheckPending;
+
+    if (responseChanged || submitSettled || submitted) {
+      submitInFlightTokenRef.current = null;
+    }
+    if (responseChanged || checkSettled) {
+      checkInFlightTokenRef.current = null;
+    }
+  }, [isCheckPending, isSubmitPending, responseKey, submitted]);
+
+  const requestFeedback = (
+    <StandaloneRequestFeedback
+      request={standaloneRequest}
+      retryCheck={
+        feedbackMode === "immediate" &&
+        standaloneRequest?.status === "error" &&
+        standaloneRequest.operation === "check" &&
+        hasResponse
+          ? () => {
+              if (isCheckPending || !problem) return;
+              void invokeGuardedAction(checkInFlightTokenRef, () => problem.check());
+            }
+          : undefined
+      }
+    />
+  );
+
+  if (feedbackMode === "immediate") {
+    return standaloneRequest && standaloneAssessmentRequestFeedbackText(standaloneRequest)
+      ? requestFeedback
+      : null;
+  }
+
   const exhausted = problem?.exhausted ?? false;
   const canRetry = problem?.canRetry ?? false;
   const attempts = problem?.state.attemptNumber ?? 0;
-  const hasResponse = problem?.hasResponse ?? false;
   const isCorrect =
     problem?.officialResult?.isCorrect ?? problem?.feedbackResult?.isCorrect ?? false;
   const resultStatus = assessmentResultStatusText(
@@ -91,17 +228,22 @@ export function RuntimeAssessmentControls({
         ) : (
           <AssessmentSubmissionControl
             state="submit"
-            disabled={!hasResponse}
+            disabled={!hasResponse || isSubmitPending}
             disabledReason={
               !hasResponse
                 ? missingResponseDescriptionForInteraction(problem?.state.interactionKind)
                 : undefined
             }
-            onAction={() => void problem?.submit()}
+            actionKey={responseKey}
+            onAction={() => {
+              if (isSubmitPending || !problem) return;
+              return invokeGuardedAction(submitInFlightTokenRef, () => problem.submit());
+            }}
           />
         )}
         {counter}
         {status}
+        {requestFeedback}
       </>
     );
   }
@@ -112,6 +254,7 @@ export function RuntimeAssessmentControls({
         <AssessmentSubmissionControl state="retry" onAction={() => problem?.reset()} />
         {counter}
         {status}
+        {requestFeedback}
       </>
     );
   }
@@ -121,6 +264,7 @@ export function RuntimeAssessmentControls({
       <AssessmentSubmissionControl state={isCorrect ? "correct" : "submitted"} />
       {counter}
       {status}
+      {requestFeedback}
     </>
   );
 }

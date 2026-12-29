@@ -74,12 +74,16 @@ function dragEvent(target: EventTarget | null): {
   preventDefault: ReturnType<typeof vi.fn>;
   stopPropagation: ReturnType<typeof vi.fn>;
 } {
-  const preventDefault = vi.fn();
-  const stopPropagation = vi.fn();
+  class TargetedDragEvent extends DragEvent {
+    override get target() {
+      return target;
+    }
+  }
+  const event = new TargetedDragEvent("dragstart", { cancelable: true });
   return {
-    event: { preventDefault, stopPropagation, target } as unknown as DragEvent,
-    preventDefault,
-    stopPropagation,
+    event,
+    preventDefault: vi.spyOn(event, "preventDefault"),
+    stopPropagation: vi.spyOn(event, "stopPropagation"),
   };
 }
 

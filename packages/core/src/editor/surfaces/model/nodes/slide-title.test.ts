@@ -63,9 +63,17 @@ describe("SlideTitleNode", () => {
         slideTitle.create({ textAlign: "right" }, schema.text("Aligned title")),
       ),
     );
-    expect(container.innerHTML).toBe(
-      '<h1 data-text-align="right" style="text-align: right;" data-slot="slide-title">Aligned title</h1>',
-    );
+    expect(container.childNodes).toHaveLength(1);
+    const heading = container.querySelector<HTMLHeadingElement>(":scope > h1");
+    if (!heading) throw new Error("Expected a serialized slide title heading");
+    expect(heading.childNodes).toHaveLength(1);
+    expect(heading.firstChild?.nodeType).toBe(Node.TEXT_NODE);
+    expect(heading.textContent).toBe("Aligned title");
+    expect(heading.getAttributeNames().sort()).toEqual(["data-slot", "data-text-align", "style"]);
+    expect(heading.getAttribute("data-slot")).toBe("slide-title");
+    expect(heading.getAttribute("data-text-align")).toBe("right");
+    expect(heading.style.length).toBe(1);
+    expect(heading.style.textAlign).toBe("right");
   });
 
   it.each([

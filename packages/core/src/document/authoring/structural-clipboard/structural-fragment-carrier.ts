@@ -153,7 +153,7 @@ function readData(
 }
 
 function isExactMarker(marker: Element): marker is HTMLTemplateElement {
-  if (marker.tagName !== "TEMPLATE") return false;
+  if (!(marker instanceof HTMLTemplateElement) || marker.tagName !== "TEMPLATE") return false;
   if (marker.attributes.length !== 2) return false;
   if (
     marker.getAttribute(SCAFFOLD_STRUCTURAL_FRAGMENT_MARKER_ATTRIBUTE) !==
@@ -163,7 +163,7 @@ function isExactMarker(marker: Element): marker is HTMLTemplateElement {
   }
   if (!marker.hasAttribute(SCAFFOLD_STRUCTURAL_FRAGMENT_PAYLOAD_ATTRIBUTE)) return false;
 
-  return (marker as HTMLTemplateElement).content.childNodes.length === 0;
+  return marker.content.childNodes.length === 0;
 }
 
 function encodeUtf8Base64(value: string): string {

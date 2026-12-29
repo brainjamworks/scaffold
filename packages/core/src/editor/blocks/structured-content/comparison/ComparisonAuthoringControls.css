@@ -10,7 +10,7 @@
     white-space: nowrap;
   }
 
-  .sc-course-comparison__row:has(.sc-app-comparison-delete)
+  .sc-course-comparison__row:where(:has(.sc-app-comparison-delete))
     .sc-course-comparison__cell--right
     .sc-course-comparison__cell-content {
     margin-inline-end: 2.75rem;
@@ -23,7 +23,7 @@
   }
 
   .sc-course-comparison__cell-content
-    :is(p.is-empty:not(.is-editor-empty), p.is-editor-empty:first-child)::before {
+    :is(p.is-empty:where(:not(.is-editor-empty)), p.is-editor-empty:where(:first-child))::before {
     opacity: 0.65;
   }
 
@@ -108,7 +108,7 @@
     line-height: 1.5;
   }
 
-  .sc-app-block-add.sc-app-comparison-add:hover:not(:disabled) {
+  .sc-app-block-add.sc-app-comparison-add:hover:where(:not(:disabled)) {
     border-top-color: var(--sc-app-color-primary);
     background: var(--sc-app-color-primary-muted);
     color: var(--sc-app-color-primary);
@@ -120,13 +120,13 @@
   }
 
   @container sc-course-comparison (max-width: 26rem) {
-    .sc-course-comparison__row:has(.sc-app-comparison-delete)
+    .sc-course-comparison__row:where(:has(.sc-app-comparison-delete))
       .sc-course-comparison__cell--right
       .sc-course-comparison__cell-content {
       margin-inline-end: 0;
     }
 
-    .sc-course-comparison__row:has(.sc-app-comparison-delete)
+    .sc-course-comparison__row:where(:has(.sc-app-comparison-delete))
       .sc-course-comparison__cell--left
       :is(.sc-course-comparison__cell-label, .sc-course-comparison__cell-content) {
       margin-inline-end: 2.75rem;

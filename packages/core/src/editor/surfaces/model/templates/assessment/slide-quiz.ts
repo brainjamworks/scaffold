@@ -159,10 +159,11 @@ export function createQuizQuestion(nodeType: string): JSONContent {
 
 function resolveSurfaceQuiz(surface: JSONContent): JSONContent {
   const result = matchFixedSurfaceChildrenFromJSON(surface, SLIDE_QUIZ_FIXED_CHILDREN);
-  if (!result.exact) {
+  const child = result.exact ? result.children[0] : undefined;
+  if (!child) {
     throw new Error(`Surface "${SLIDE_QUIZ_VARIANT_ID}" must contain one private Quiz.`);
   }
-  return result.children[0]!;
+  return child;
 }
 
 function requireQuestionSurfaceDefinition(nodeType: string | undefined) {

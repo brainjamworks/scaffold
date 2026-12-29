@@ -110,8 +110,14 @@ function collectStaticJsGraph(entryFile) {
 
   return {
     ...sumAssetFiles(files),
-    files: [...files].sort(),
+    files: [...files].sort(compareCodeUnits),
   };
+}
+
+function compareCodeUnits(left, right) {
+  if (left < right) return -1;
+  if (left > right) return 1;
+  return 0;
 }
 
 function readStaticLocalJsImports(file) {

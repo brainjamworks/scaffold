@@ -14,7 +14,7 @@ import type { EmbeddedDataId } from "@scaffold/contracts";
 import type { SpatialImagePoint } from "@/editor/assessment/shared/spatial";
 import type { ReadyInteractionDragEnvironment } from "@/editor/interactions/drag/react/interaction-drag-environment";
 
-import type { DragDropPresentation } from "./drag-drop-course-interaction";
+import type { DragDropPresentation } from "./drag-drop-presentation";
 
 const POINTER_ACTIVATION_DISTANCE = 4;
 const POINTER_PREVIEW_SIZE = 44;
@@ -96,13 +96,15 @@ export function useSpatialMarkerPointerDrag({
     onStart,
     resolveCanvasPoint,
   });
-  callbacksRef.current = {
-    isOverReturnTarget,
-    onCancel,
-    onDrop,
-    onStart,
-    resolveCanvasPoint,
-  };
+  useLayoutEffect(() => {
+    callbacksRef.current = {
+      isOverReturnTarget,
+      onCancel,
+      onDrop,
+      onStart,
+      resolveCanvasPoint,
+    };
+  }, [isOverReturnTarget, onCancel, onDrop, onStart, resolveCanvasPoint]);
   const [active, setActive] = useState<SpatialMarkerPointerDragState | null>(null);
 
   const positionPreview = useCallback((point: ClientPoint) => {
@@ -285,7 +287,7 @@ export function useSpatialMarkerPointerDrag({
 
 function latestClientPoint(event: PointerEvent): ClientPoint {
   const coalesced = event.getCoalescedEvents?.() ?? [];
-  const latest = coalesced.length > 0 ? coalesced[coalesced.length - 1]! : event;
+  const latest = coalesced.at(-1) ?? event;
   return { x: latest.clientX, y: latest.clientY };
 }
 

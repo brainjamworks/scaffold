@@ -8,6 +8,12 @@ const FALLBACK_LICENCE_SOURCES = new Map([
   ["client-only", "react"],
   ["react-remove-scroll-bar", "react-remove-scroll"],
 ]);
+const PDF_DECODER_LICENCES = new Set([
+  "LICENSE_JBIG2",
+  "LICENSE_OPENJPEG",
+  "LICENSE_PDFJS_JBIG2",
+  "LICENSE_PDFJS_OPENJPEG",
+]);
 
 function compareText(left, right) {
   return left < right ? -1 : left > right ? 1 : 0;
@@ -17,7 +23,7 @@ export function loadProductionLicenceInventory(inputPath = null) {
   if (inputPath) {
     return JSON.parse(readFileSync(resolve(inputPath), "utf8"));
   }
-  const result = spawnSync("pnpm", ["licenses", "list", "--prod", "--json"], {
+  const result = spawnSync("pnpm", ["licenses", "list", "--recursive", "--prod", "--json"], {
     encoding: "utf8",
     maxBuffer: 10 * 1024 * 1024,
   });
@@ -89,6 +95,15 @@ function noticeBundle(records, name, version) {
   const bundles = new Map();
   for (const candidate of candidates) {
     const files = noticeFiles(candidate.path);
+    if (name === "pdfjs-dist") {
+      const decoderFiles = noticeFiles(join(candidate.path, "wasm"))
+        .filter(({ name }) => PDF_DECODER_LICENCES.has(name))
+        .map(({ content, name }) => ({ content, name: `wasm/${name}` }));
+      if (decoderFiles.length !== PDF_DECODER_LICENCES.size) {
+        throw new Error(`Could not locate the packaged PDF decoder licence texts for ${version}.`);
+      }
+      files.push(...decoderFiles);
+    }
     const key = JSON.stringify(files);
     if (!bundles.has(key)) {
       bundles.set(key, { files, source: `${candidate.name}@${candidate.version}` });

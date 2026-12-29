@@ -6,9 +6,7 @@ import {
   type DragDropSettings,
 } from "@scaffold/contracts";
 
-import {
-  ASSESSMENT_QUESTION_CONTENT,
-} from "@/document/model/content-model/content-groups";
+import { ASSESSMENT_QUESTION_CONTENT } from "@/document/model/content-model/content-groups";
 import { SURFACE_DRAG_DROP_QUESTION_NODE_TYPE } from "@/editor/assessment/drag-drop/node-codecs";
 
 import { fullSlideQuestionStageAttributes } from "./full-slide-question-stage";
@@ -77,7 +75,9 @@ export function createSurfaceDragDropQuestionNode(
     ...(options.addNodeView
       ? {
           addNodeView() {
-            return options.addNodeView!();
+            const addNodeView = options.addNodeView;
+            if (!addNodeView) throw new Error("Expected a Surface node view factory");
+            return addNodeView.call(options);
           },
         }
       : {}),

@@ -53,13 +53,7 @@ export function createGlossaryNode(options: GlossaryNodeOptions = {}) {
       ];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }
 

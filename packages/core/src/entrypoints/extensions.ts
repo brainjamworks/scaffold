@@ -1,3 +1,4 @@
+export { createHostBlockNodeView } from "@/editor/frame/shared/create-host-block-node-view";
 export {
   createScaffoldApplication,
   defineScaffoldExtensionPack,
@@ -9,6 +10,7 @@ export {
   type ScaffoldExtensionPackInput,
   type SurfaceCapability,
 } from "@/composition/application/create-scaffold-application";
+export { creativeSceneExtensionPack } from "@/composition/application/creative-scene-extension-pack";
 export type {
   ScaffoldAuthoringBlockComposition,
   ScaffoldAuthoringComposition,
@@ -42,6 +44,15 @@ export {
   type BlockDefinitionInput,
   type BlockInsertVariantDefinition,
 } from "@/editor/blocks/block-definition";
+export { createEmbeddedNodeId } from "@/document/model/identity/stable-ids";
+export type {
+  LayoutComponentProps,
+  LayoutViewRegistration,
+} from "@/editor/arrangements/layout/authoring/layout-view-definition";
+export type {
+  LayoutRuntimeViewProps,
+  LayoutRuntimeViewRegistration,
+} from "@/editor/arrangements/layout/runtime/layout-view-definition";
 export type {
   LayoutDefinition,
   LayoutSectionDefinition,
@@ -70,3 +81,26 @@ export {
   type LearningEventReporter,
 } from "@/runtime/learning-events/LearningEventRuntimeProvider";
 export type { BlockLearningEventInput } from "@/runtime/learning-events/catalogue";
+export type { CourseThemeExtension, CourseThemeRegistries } from "@/theme/course/registries";
+export type {
+  CourseApprovedDesignTokenProperty,
+  CourseBuiltInDesignRootClassName,
+  CourseDesignRadixConfig,
+  CourseDesignThemeRegistry,
+  CourseDesignThemeRevision,
+  CourseDesignTokenOverrides,
+  CourseThemeAuthorValueMappings,
+  CourseThemeNonColourAuthorValues,
+} from "@/theme/course/designs/registry";
+export type {
+  CourseAssignedSemanticState,
+  CourseColourSystemRegistry,
+  CourseColourSystemRevision,
+  CourseDataSeriesPalette,
+  CourseDataSeriesPalettes,
+  CourseSemanticScaleAssignments,
+  RadixAccentColour,
+  RadixColourScaleName,
+  RadixGrayColour,
+} from "@/theme/course/colour-systems/registry";
+export type { BuiltInThemeFontId } from "@/theme/model/built-in-fonts";

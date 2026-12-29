@@ -11,6 +11,7 @@ export {
   useCourseTheme,
   type CourseThemePortalBoundaryProps,
   type CourseThemeProviderProps,
+  type CourseThemeUnavailableFeedback,
 } from "@/theme/course/CourseThemeProvider";
 export type {
   ScaffoldAuthoringHostActionSlots,
@@ -28,9 +29,12 @@ export type {
 } from "@/editor/shell/authoring/authoring-save-controller";
 export type { ScaffoldAuthoringEntryProps } from "@/editor/shell/authoring/ScaffoldAuthoringEntry";
 export type {
+  ActivityCreationPresetId,
+  DocumentCreationCapabilities,
+} from "@/editor/shell/authoring/document-creation-recipes";
+export type {
   ScaffoldAuthoringArtifact,
   ScaffoldAuthoringEntryHostServices,
   ScaffoldAuthoringHostServices,
   ScaffoldLearnerHostServices,
-  ScaffoldProductAccess,
 } from "@/host/contracts";

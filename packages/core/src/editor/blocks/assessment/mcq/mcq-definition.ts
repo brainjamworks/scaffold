@@ -1,5 +1,13 @@
-import { RadioButtonIcon as RadioButton } from "@phosphor-icons/react";
-import { McqPrivateAssessmentSchema, McqSettingsSchema } from "@scaffold/contracts";
+import {
+  ListBulletsIcon as ListBullets,
+  RadioButtonIcon as RadioButton,
+  SquaresFourIcon as SquaresFour,
+} from "@phosphor-icons/react";
+import {
+  McqPrivateAssessmentSchema,
+  McqSettingsSchema,
+  type McqChoiceLayout,
+} from "@scaffold/contracts";
 
 import {
   assessmentShellPlaceholders,
@@ -10,7 +18,7 @@ import { createEmbeddedNodeId } from "@/document/model/identity/stable-ids";
 import { createAssessmentConfiguration } from "@/editor/configuration/assessment-configuration";
 import type { ConfigurationControlDescriptor } from "@/editor/configuration/definition";
 import { defineAssessmentCapability, defineBlock } from "@/editor/blocks/block-definition";
-import { assessmentControlDefinition } from "../shared/model/assessment-control-definition";
+import { assessmentControlDefinition } from "@/editor/assessment/shared/model/assessment-control-definition";
 import {
   mcqResponseCodec,
   projectMcqAssessment,
@@ -20,6 +28,63 @@ import {
 } from "@/editor/assessment/mcq/assessment";
 
 export const MCQ_BLOCK_ID = "mcq";
+export const VISUAL_SINGLE_CHOICE_VARIANT_ID = "visual-single-choice";
+
+function createMcqInsertContent(options: { choiceLayout: McqChoiceLayout; title: string }) {
+  const firstChoiceId = createEmbeddedNodeId();
+  const secondChoiceId = createEmbeddedNodeId();
+
+  return {
+    type: "mcq",
+    attrs: {
+      id: createEmbeddedNodeId(),
+      settings: McqSettingsSchema.parse({ choiceLayout: options.choiceLayout }),
+      assessment: McqPrivateAssessmentSchema.parse({
+        correctOptionId: firstChoiceId,
+      }),
+    },
+    content: [
+      {
+        type: "assessment_title",
+        content: [{ type: "paragraph", content: [{ type: "text", text: options.title }] }],
+      },
+      {
+        type: "assessment_instructions",
+        content: [{ type: "paragraph", content: [{ type: "text", text: "Choose one" }] }],
+      },
+      { type: "assessment_prompt", content: [{ type: "paragraph" }] },
+      {
+        type: "assessment_choices_group",
+        content: [
+          {
+            type: "selectable_choice",
+            attrs: { id: firstChoiceId },
+            content: [
+              {
+                type: "selectable_choice_body",
+                content: [{ type: "paragraph" }],
+              },
+            ],
+          },
+          {
+            type: "selectable_choice",
+            attrs: { id: secondChoiceId },
+            content: [
+              {
+                type: "selectable_choice_body",
+                content: [{ type: "paragraph" }],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        type: "assessment_actions_group",
+        content: [{ type: "assessment_hints_group" }, { type: "assessment_summary_feedback" }],
+      },
+    ],
+  };
+}
 
 export const mcqConfiguration = createAssessmentConfiguration({
   schema: McqSettingsSchema,
@@ -51,6 +116,17 @@ export const mcqConfiguration = createAssessmentConfiguration({
       integer: true,
       emptyValue: null,
       placement: { sheet: { section: "attempts" } },
+    },
+    {
+      kind: "select",
+      name: "choiceLayout",
+      label: "Choice layout",
+      description: "Present choices as a stacked list or responsive visual cards.",
+      options: [
+        { value: "list", label: "List", icon: ListBullets },
+        { value: "visual-cards", label: "Visual cards", icon: SquaresFour },
+      ],
+      placement: { sheet: { section: "presentation" } },
     },
     {
       kind: "text",
@@ -98,59 +174,23 @@ export const mcqBlockDefinition = defineBlock({
     description: "A question with one correct answer",
     icon: RadioButton,
     keywords: ["quiz", "question", "radio"],
-    content: () => {
-      const firstChoiceId = createEmbeddedNodeId();
-      const secondChoiceId = createEmbeddedNodeId();
-
-      return {
-        type: "mcq",
-        attrs: {
-          id: createEmbeddedNodeId(),
-          assessment: McqPrivateAssessmentSchema.parse({
-            correctOptionId: firstChoiceId,
+    content: () =>
+      createMcqInsertContent({
+        choiceLayout: "list",
+        title: "Multiple choice",
+      }),
+    variants: [
+      {
+        id: VISUAL_SINGLE_CHOICE_VARIANT_ID,
+        title: "Visual single choice",
+        description: "A single-choice question with visual option cards",
+        keywords: ["visual", "cards", "image", "picture", "choice", "mcq", "quiz", "question"],
+        content: () =>
+          createMcqInsertContent({
+            choiceLayout: "visual-cards",
+            title: "Visual single choice",
           }),
-        },
-        content: [
-          {
-            type: "assessment_title",
-            content: [{ type: "paragraph", content: [{ type: "text", text: "Multiple choice" }] }],
-          },
-          {
-            type: "assessment_instructions",
-            content: [{ type: "paragraph", content: [{ type: "text", text: "Choose one" }] }],
-          },
-          { type: "assessment_prompt", content: [{ type: "paragraph" }] },
-          {
-            type: "assessment_choices_group",
-            content: [
-              {
-                type: "selectable_choice",
-                attrs: { id: firstChoiceId },
-                content: [
-                  {
-                    type: "selectable_choice_body",
-                    content: [{ type: "paragraph" }],
-                  },
-                ],
-              },
-              {
-                type: "selectable_choice",
-                attrs: { id: secondChoiceId },
-                content: [
-                  {
-                    type: "selectable_choice_body",
-                    content: [{ type: "paragraph" }],
-                  },
-                ],
-              },
-            ],
-          },
-          {
-            type: "assessment_actions_group",
-            content: [{ type: "assessment_hints_group" }, { type: "assessment_summary_feedback" }],
-          },
-        ],
-      };
-    },
+      },
+    ],
   },
 });

@@ -1,3 +1,4 @@
+import type { Transaction } from "@tiptap/pm/state";
 // @vitest-environment happy-dom
 
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
@@ -9,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { Button } from "@/ui/components/Button/Button";
 import type { RichTextBubbleMenuProps } from "@/editor/shell/bubbles/rich-text/RichTextBubbleMenu";
-import type { ScaffoldRichTextDocument } from "@/schemas/rich-text";
+import { ScaffoldRichTextDocumentSchema, type ScaffoldRichTextDocument } from "@/schemas/rich-text";
 import { CourseThemeProvider } from "@/theme/course/CourseThemeProvider";
 import { createDefaultPersistedCourseTheme } from "@/theme/course/default-course-theme";
 
@@ -298,8 +299,10 @@ describe("EditableOverlayPopover editor composer", () => {
     const target = {
       kind: "attr" as const,
       read: () => attrDocument(outerEditor),
-      write: (nextDocument: ScaffoldRichTextDocument) =>
-        writeAttrDocument(outerEditor, nextDocument),
+      write: (
+        nextDocument: ScaffoldRichTextDocument,
+        dispatch: (transaction: Transaction) => void,
+      ) => writeAttrDocument(outerEditor, nextDocument, dispatch),
     };
     const renderPopover = (open: boolean) =>
       withCourseTheme(
@@ -352,9 +355,11 @@ describe("EditableOverlayPopover editor composer", () => {
 
   it("mounts an attr target with editor DOM semantics and a body-scoped bubble host", async () => {
     const outerEditor = makeOuterEditor(richTextDoc("feedback"));
-    const write = vi.fn((nextDocument: ScaffoldRichTextDocument) => {
-      writeAttrDocument(outerEditor, nextDocument);
-    });
+    const write = vi.fn(
+      (nextDocument: ScaffoldRichTextDocument, dispatch: (transaction: Transaction) => void) => {
+        writeAttrDocument(outerEditor, nextDocument, dispatch);
+      },
+    );
 
     renderOpenPopover(
       <EditableOverlayPopover.Content
@@ -405,7 +410,7 @@ describe("EditableOverlayPopover editor composer", () => {
     nestedEditor.commands.setTextSelection("feedback".length + 1);
     nestedEditor.commands.insertContent(" saved");
 
-    expect(write).toHaveBeenLastCalledWith(richTextDoc("feedback saved"));
+    expect(write).toHaveBeenLastCalledWith(richTextDoc("feedback saved"), expect.any(Function));
     expect(attrDocument(outerEditor)).toEqual(richTextDoc("feedback saved"));
   });
 
@@ -435,7 +440,8 @@ describe("EditableOverlayPopover editor composer", () => {
           target: {
             kind: "attr",
             read: () => attrDocument(outerEditor),
-            write: (nextDocument) => writeAttrDocument(outerEditor, nextDocument),
+            write: (nextDocument, dispatch) =>
+              writeAttrDocument(outerEditor, nextDocument, dispatch),
           },
         }}
       />,
@@ -451,9 +457,11 @@ describe("EditableOverlayPopover editor composer", () => {
   it("resyncs a stable attr target through syncKey without echoing a write", async () => {
     const outerEditor = makeOuterEditor(richTextDoc("before"));
     const extensions = makeNestedExtensions();
-    const write = vi.fn((nextDocument: ScaffoldRichTextDocument) => {
-      writeAttrDocument(outerEditor, nextDocument);
-    });
+    const write = vi.fn(
+      (nextDocument: ScaffoldRichTextDocument, dispatch: (transaction: Transaction) => void) => {
+        writeAttrDocument(outerEditor, nextDocument, dispatch);
+      },
+    );
     const target = {
       kind: "attr" as const,
       read: () => attrDocument(outerEditor),
@@ -495,8 +503,10 @@ describe("EditableOverlayPopover editor composer", () => {
     const target = {
       kind: "attr" as const,
       read: () => attrDocument(outerEditor),
-      write: (nextDocument: ScaffoldRichTextDocument) =>
-        writeAttrDocument(outerEditor, nextDocument),
+      write: (
+        nextDocument: ScaffoldRichTextDocument,
+        dispatch: (transaction: Transaction) => void,
+      ) => writeAttrDocument(outerEditor, nextDocument, dispatch),
     };
     const renderContent = (syncKey: string) =>
       openPopover(
@@ -560,7 +570,8 @@ describe("EditableOverlayPopover editor composer", () => {
           target: {
             kind: "attr",
             read: () => attrDocument(outerEditor),
-            write: (nextDocument) => writeAttrDocument(outerEditor, nextDocument),
+            write: (nextDocument, dispatch) =>
+              writeAttrDocument(outerEditor, nextDocument, dispatch),
           },
         }}
       />,
@@ -745,18 +756,20 @@ function richTextDoc(text: string): ScaffoldRichTextDocument {
 
 function attrDocument(editor: Editor): ScaffoldRichTextDocument | null | undefined {
   const pos = findNodePos(editor, "test_overlay_attr");
-  return editor.state.doc.nodeAt(pos)?.attrs["document"] as
-    | ScaffoldRichTextDocument
-    | null
-    | undefined;
+  const value: unknown = editor.state.doc.nodeAt(pos)?.attrs["document"];
+  return value == null ? value : ScaffoldRichTextDocumentSchema.parse(value);
 }
 
-function writeAttrDocument(editor: Editor, document: ScaffoldRichTextDocument): void {
+function writeAttrDocument(
+  editor: Editor,
+  document: ScaffoldRichTextDocument,
+  dispatch: (transaction: Transaction) => void = (transaction) => editor.view.dispatch(transaction),
+): void {
   const pos = findNodePos(editor, "test_overlay_attr");
   const node = editor.state.doc.nodeAt(pos);
   if (!node) throw new Error("Missing attr target");
 
-  editor.view.dispatch(
+  dispatch(
     editor.state.tr.setNodeMarkup(pos, undefined, {
       ...node.attrs,
       document,

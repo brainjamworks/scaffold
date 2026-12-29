@@ -1,3 +1,4 @@
+import { requirePresent } from "../require-present.test-helper";
 import { Editor, type JSONContent } from "@tiptap/core";
 import UniqueID from "@tiptap/extension-unique-id";
 import { EditorContent } from "@tiptap/react";
@@ -39,7 +40,7 @@ const testCapabilities = createScaffoldApplication().capabilities;
 
 afterEach(async () => {
   while (mounted.length > 0) {
-    const harness = mounted.pop()!;
+    const harness = requirePresent(mounted.pop(), "mounted.pop()");
     await harness.rendered.unmount();
     harness.editor.destroy();
     harness.host.remove();
@@ -135,7 +136,7 @@ describe("authoring Process Flow reorder", () => {
     harness.editor.off("transaction", countDocumentWrite);
   });
 
-  it("uses the same local projection for vertical pointer dragging", async () => {
+  it("commits the vertical pointer preview after layout invalidates drop geometry", async () => {
     await page.viewport(1000, 900);
     const harness = await mountProcessFlowAuthoringHarness("vertical");
     mounted.push(harness);
@@ -173,6 +174,14 @@ describe("authoring Process Flow reorder", () => {
     expect(harness.stepIdsInDocument()).toEqual(before);
     expect(harness.host.querySelector("[data-testid=scaffold-drop-indicator-frame]")).toBeNull();
 
+    // Complete the visual projection before triggering a layout measurement at drop.
+    for (const item of items) {
+      for (const animation of item.getAnimations()) animation.finish();
+    }
+    const projectedWidth = second.getBoundingClientRect().width;
+    harness.editor.view.dom.style.paddingRight = "8px";
+    expect(second.getBoundingClientRect().width).toBeCloseTo(projectedWidth - 8, 1);
+    await Promise.resolve(); // Let the movement editor's MutationObserver invalidate the index.
     await finishPointerDrag(destination);
     await waitFor(() => !harness.host.querySelector("[data-interaction-drag-overlay]"));
 
@@ -235,7 +244,11 @@ async function mountProcessFlowAuthoringHarness(
     editor,
     host,
     rendered,
-    handle: (index) => requiredElement(itemsInDom()[index]!, "[data-contained-movement-handle]"),
+    handle: (index) =>
+      requiredElement(
+        requirePresent(itemsInDom()[index], "itemsInDom()[index]"),
+        "[data-contained-movement-handle]",
+      ),
     itemsInDom,
     stepIdsInDocument: () => stepIdsInDocument(editor),
   };
@@ -279,7 +292,7 @@ async function waitForElement(root: ParentNode, selector: string): Promise<HTMLE
     element = root.querySelector<HTMLElement>(selector);
     return element;
   }, `element ${selector}`);
-  return element!;
+  return requirePresent(element, "element");
 }
 
 async function startPointerDrag(
@@ -334,7 +347,10 @@ async function finishPointerDrag(point: Readonly<{ x: number; y: number }>): Pro
   await animationFrames(2);
 }
 
-async function waitFor(condition: () => unknown, description = "Process Flow authoring drag state") {
+async function waitFor(
+  condition: () => unknown,
+  description = "Process Flow authoring drag state",
+) {
   const deadline = performance.now() + 8_000;
   while (!condition()) {
     if (performance.now() > deadline) throw new Error(`Timed out waiting for ${description}.`);

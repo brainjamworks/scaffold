@@ -1,0 +1,46 @@
+diff --git a/index.cjs b/index.cjs
+--- a/index.cjs
++++ b/index.cjs
+@@ -411,6 +411,7 @@
+  * stylesheet that is still needed is never removed and added back.
+  */
+ syncStyles_fn = function() {
++  if (this.options?.external) return;
+   const { roots, registeredRules } = this;
+   for (const root of roots) {
+     __privateGet(this, _retainedRoots).add(root);
+diff --git a/index.d.cts b/index.d.cts
+--- a/index.d.cts
++++ b/index.d.cts
+@@ -348,6 +348,8 @@
+ 
+ type CleanupFunction = () => void;
+ interface StyleInjectorOptions {
++    /** Use application-provided rules without injecting styles during drag activation. */
++    external?: boolean;
+     nonce?: string;
+ }
+ interface StyleRegistrationOptions {
+diff --git a/index.d.ts b/index.d.ts
+--- a/index.d.ts
++++ b/index.d.ts
+@@ -348,6 +348,8 @@
+ 
+ type CleanupFunction = () => void;
+ interface StyleInjectorOptions {
++    /** Use application-provided rules without injecting styles during drag activation. */
++    external?: boolean;
+     nonce?: string;
+ }
+ interface StyleRegistrationOptions {
+diff --git a/index.js b/index.js
+--- a/index.js
++++ b/index.js
+@@ -410,6 +410,7 @@
+  * stylesheet that is still needed is never removed and added back.
+  */
+ syncStyles_fn = function() {
++  if (this.options?.external) return;
+   const { roots, registeredRules } = this;
+   for (const root of roots) {
+     __privateGet(this, _retainedRoots).add(root);

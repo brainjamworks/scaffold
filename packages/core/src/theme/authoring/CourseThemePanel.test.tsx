@@ -1,11 +1,16 @@
 // @vitest-environment happy-dom
 
-import type { CourseThemeRef, PersistedCourseTheme } from "@scaffold/contracts";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+  PersistedCourseThemeSchema,
+  type CourseThemeRef,
+  type PersistedCourseTheme,
+} from "@scaffold/contracts";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Editor, Node, type JSONContent } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
-import { useState } from "react";
+import { Profiler, StrictMode, useState } from "react";
+import { flushSync } from "react-dom";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { CourseDocumentNode, createCourseSectionNode, DocumentNode } from "@/document/model/nodes";
@@ -26,7 +31,44 @@ import {
 } from "@/theme/course/designs/registry";
 import { SCAFFOLD_FLOW_DESIGN_V1 } from "@/theme/course/designs/scaffold-flow/v1/definition";
 
+import { selectCourseDesign } from "./course-theme-commands";
 import { CourseThemePanel } from "./CourseThemePanel";
+
+vi.mock("./course-theme-commands", { spy: true });
+
+const formActivity = vi.hoisted(() => ({
+  subscriptions: vi.fn(),
+  cleanups: vi.fn(),
+  writes: vi.fn(),
+}));
+vi.mock("react-hook-form", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react-hook-form")>();
+  const instrumented = new WeakSet<object>();
+  return {
+    ...actual,
+    useForm: (...args: Parameters<typeof actual.useForm>) => {
+      const form = actual.useForm(...args);
+      if (!instrumented.has(form)) {
+        instrumented.add(form);
+        const subscribe = form.subscribe;
+        const setValue = form.setValue;
+        form.subscribe = (options) => {
+          formActivity.subscriptions();
+          const unsubscribe = subscribe(options);
+          return () => {
+            formActivity.cleanups();
+            unsubscribe();
+          };
+        };
+        form.setValue = (...values) => {
+          formActivity.writes(...values);
+          setValue(...values);
+        };
+      }
+      return form;
+    },
+  };
+});
 
 const editors: Editor[] = [];
 const alternateColourSystem = {
@@ -173,14 +215,14 @@ describe("CourseThemePanel", () => {
       colourSystem: reference(alternateColourSystem),
       overrides: {},
     });
-    const contentBefore = editor.getJSON().content![0]!.content;
+    const contentBefore = readCourseDocumentFixture(editor).content;
     render(<PanelHarness editor={editor} />);
     await user.click(screen.getByRole("button", { name: "Open course theme" }));
 
     await user.click(screen.getByRole("button", { name: "Reset complete theme" }));
 
     expect(readTheme(editor)).toEqual(createDefaultPersistedCourseTheme());
-    expect(editor.getJSON().content![0]!.content).toEqual(contentBefore);
+    expect(readCourseDocumentFixture(editor).content).toEqual(contentBefore);
   });
 
   it("keeps selection and reset in separate undo history groups", async () => {
@@ -413,6 +455,237 @@ describe("CourseThemePanel", () => {
     expect(screen.getByRole("radio", { name: "Use Scaffold Editorial design" })).not.toBeChecked();
     expect(onThemeChange).not.toHaveBeenCalled();
     expect(editor.state.doc.firstChild?.attrs["theme"]).toEqual({ malformed: true });
+  });
+
+  it("keeps accepted design B after a refused design A in the same StrictMode turn", async () => {
+    const user = userEvent.setup();
+    const editor = createEditor();
+    const designB = { ...alternateDesign, id: "design-b", label: "Design B" };
+    const designRegistry = createCourseDesignThemeRegistry([
+      SCAFFOLD_FLOW_DESIGN_V1,
+      alternateDesign,
+      designB,
+    ]);
+    const onThemeChange = vi.fn();
+    const onRender = vi.fn<import("react").ProfilerOnRenderCallback>();
+    vi.clearAllMocks();
+    const onUpdate = vi.fn();
+    editor.on("update", onUpdate);
+    vi.mocked(selectCourseDesign).mockClear();
+    const panel = () => (
+      <StrictMode>
+        <Profiler id="course-theme" onRender={onRender}>
+          <PanelHarness
+            editor={editor}
+            designRegistry={designRegistry}
+            onThemeChange={onThemeChange}
+          />
+        </Profiler>
+      </StrictMode>
+    );
+    const view = render(panel());
+    await user.click(screen.getByRole("button", { name: "Open course theme" }));
+    view.rerender(panel());
+    const choiceA = screen.getByRole("radio", { name: "Use Scaffold Editorial design" });
+    const choiceB = screen.getByRole("radio", { name: "Use Design B design" });
+    const defaults = readTheme(editor);
+
+    await act(async () => {
+      replaceThemeAttr(editor, { malformed: true });
+      fireEvent.click(choiceA);
+      expect(selectCourseDesign).toHaveReturnedWith(false);
+      replaceThemeAttr(editor, defaults);
+      onUpdate.mockClear();
+      flushSync(() => fireEvent.click(choiceB));
+      expect(choiceB).toBeChecked();
+    });
+
+    const selected = choiceB.getAttribute("data-state");
+    view.unmount();
+    if (process.env["RIZ695_PROFILE"]) {
+      console.info(
+        JSON.stringify({
+          subscriptions: formActivity.subscriptions.mock.calls.length,
+          cleanups: formActivity.cleanups.mock.calls.length,
+          formWrites: formActivity.writes.mock.calls,
+          selected,
+          commands: vi.mocked(selectCourseDesign).mock.results.map(({ value }) => value),
+          editorWrites: onUpdate.mock.calls.length,
+          editorDesign: readTheme(editor).design.id,
+          publishes: onThemeChange.mock.calls.length,
+          commits: onRender.mock.calls.map(([, phase, duration]) => ({ phase, duration })),
+        }),
+      );
+    }
+    expect(readTheme(editor).design).toEqual(reference(designB));
+    expect(onThemeChange).toHaveBeenCalledExactlyOnceWith(readTheme(editor));
+    expect(selectCourseDesign).toHaveBeenCalledTimes(2);
+    expect(selectCourseDesign).toHaveLastReturnedWith(true);
+    expect(onUpdate).toHaveBeenCalledTimes(1);
+    expect(selected).toBe("on");
+    expect(formActivity.subscriptions).toHaveBeenCalledTimes(2);
+    expect(formActivity.cleanups).toHaveBeenCalledTimes(2);
+    expect(formActivity.writes).not.toHaveBeenCalled();
+  });
+
+  it("restores both refused fields when design and colour change in one turn", async () => {
+    const editor = createEditor();
+    const defaults = readTheme(editor);
+    const onThemeChange = vi.fn();
+    render(
+      <StrictMode>
+        <PanelHarness editor={editor} onThemeChange={onThemeChange} />
+      </StrictMode>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Open course theme" }));
+    const design = screen.getByRole("radio", { name: "Use Scaffold Editorial design" });
+    const colour = screen.getByRole("radio", { name: "Use Scaffold Coral colour system" });
+    formActivity.writes.mockClear();
+    await act(async () => {
+      replaceThemeAttr(editor, { malformed: true });
+      flushSync(() => fireEvent.click(design));
+      flushSync(() => fireEvent.click(colour));
+      expect(design).toBeChecked();
+      expect(colour).toBeChecked();
+      replaceThemeAttr(editor, defaults);
+    });
+    expect(screen.getByRole("radio", { name: "Use Scaffold Flow design" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Use Scaffold Indigo colour system" })).toBeChecked();
+    expect(formActivity.writes).toHaveBeenCalledTimes(2);
+    expect(onThemeChange).not.toHaveBeenCalled();
+    expect(readTheme(editor)).toEqual(defaults);
+  });
+
+  it("reconciles a refused edit without reentering the command on a now-valid editor", async () => {
+    const user = userEvent.setup();
+    const editor = createEditor();
+    const defaults = readTheme(editor);
+    const onThemeChange = vi.fn();
+    const onUpdate = vi.fn();
+    editor.on("update", onUpdate);
+    vi.clearAllMocks();
+    render(
+      <StrictMode>
+        <PanelHarness editor={editor} onThemeChange={onThemeChange} />
+      </StrictMode>,
+    );
+    await user.click(screen.getByRole("button", { name: "Open course theme" }));
+
+    await act(async () => {
+      replaceThemeAttr(editor, { malformed: true });
+      flushSync(() =>
+        fireEvent.click(screen.getByRole("radio", { name: "Use Scaffold Editorial design" })),
+      );
+      replaceThemeAttr(editor, defaults);
+      onUpdate.mockClear();
+      expect(screen.getByRole("radio", { name: "Use Scaffold Editorial design" })).toBeChecked();
+    });
+
+    expect(screen.getByRole("radio", { name: "Use Scaffold Flow design" })).toBeChecked();
+    expect(formActivity.writes).toHaveBeenCalledTimes(1);
+    expect(selectCourseDesign).toHaveBeenCalledTimes(1);
+    expect(selectCourseDesign).toHaveReturnedWith(false);
+    expect(onUpdate).not.toHaveBeenCalled();
+    expect(onThemeChange).not.toHaveBeenCalled();
+  });
+
+  it.each(["external sync", "editor replacement", "unmount"] as const)(
+    "drops a stale refusal after %s",
+    async (transition) => {
+      const user = userEvent.setup();
+      const editor = createEditor();
+      const defaults = readTheme(editor);
+      const nextTheme: PersistedCourseTheme = {
+        ...defaults,
+        design: reference(alternateDesign),
+        colourSystem: reference(alternateColourSystem),
+      };
+      const onThemeChange = vi.fn();
+      const panel = (currentEditor: Editor, theme: PersistedCourseTheme) => (
+        <StrictMode>
+          <CourseThemePanel
+            editor={currentEditor}
+            designs={designs}
+            colourSystems={colourSystems}
+            theme={theme}
+            onThemeChange={onThemeChange}
+          />
+        </StrictMode>
+      );
+      vi.clearAllMocks();
+      const view = render(panel(editor, defaults));
+      await user.click(screen.getByRole("button", { name: "Open course theme" }));
+
+      await act(async () => {
+        replaceThemeAttr(editor, { malformed: true });
+        fireEvent.click(screen.getByRole("radio", { name: "Use Scaffold Editorial design" }));
+        if (transition === "external sync") {
+          replaceThemeAttr(editor, nextTheme);
+          flushSync(() => view.rerender(panel(editor, nextTheme)));
+          expect(
+            screen.getByRole("radio", { name: "Use Scaffold Coral colour system" }),
+          ).toBeChecked();
+        } else if (transition === "editor replacement") {
+          const replacement = createEditor(defaults);
+          flushSync(() => view.rerender(panel(replacement, defaults)));
+          expect(formActivity.cleanups).toHaveBeenCalledTimes(2);
+        } else {
+          view.unmount();
+        }
+      });
+
+      if (transition === "external sync") {
+        expect(screen.getByRole("radio", { name: "Use Scaffold Editorial design" })).toBeChecked();
+        expect(
+          screen.getByRole("radio", { name: "Use Scaffold Coral colour system" }),
+        ).toBeChecked();
+        expect(readTheme(editor)).toEqual(nextTheme);
+      } else if (transition === "editor replacement") {
+        expect(screen.getByRole("radio", { name: "Use Scaffold Flow design" })).toBeChecked();
+        expect(formActivity.subscriptions).toHaveBeenCalledTimes(3);
+        expect(formActivity.cleanups).toHaveBeenCalledTimes(2);
+      } else {
+        expect(formActivity.cleanups).toHaveBeenCalledTimes(2);
+      }
+      expect(formActivity.writes).not.toHaveBeenCalled();
+      expect(selectCourseDesign).toHaveBeenCalledTimes(1);
+      expect(onThemeChange).not.toHaveBeenCalled();
+    },
+  );
+
+  it("preserves a complete reset committed while a refusal is pending", async () => {
+    const user = userEvent.setup();
+    const defaults = createDefaultPersistedCourseTheme();
+    const editor = createEditor({
+      ...defaults,
+      design: reference(alternateDesign),
+      colourSystem: reference(alternateColourSystem),
+    });
+    const initial = readTheme(editor);
+    const onThemeChange = vi.fn();
+    vi.clearAllMocks();
+    render(
+      <StrictMode>
+        <PanelHarness editor={editor} onThemeChange={onThemeChange} />
+      </StrictMode>,
+    );
+    await user.click(screen.getByRole("button", { name: "Open course theme" }));
+
+    await act(async () => {
+      replaceThemeAttr(editor, { malformed: true });
+      fireEvent.click(screen.getByRole("radio", { name: "Use Scaffold Flow design" }));
+      replaceThemeAttr(editor, initial);
+      flushSync(() =>
+        fireEvent.click(screen.getByRole("button", { name: "Reset complete theme" })),
+      );
+    });
+
+    expect(screen.getByRole("radio", { name: "Use Scaffold Flow design" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Use Scaffold Indigo colour system" })).toBeChecked();
+    expect(readTheme(editor)).toEqual(defaults);
+    expect(onThemeChange).toHaveBeenCalledExactlyOnceWith(defaults);
+    expect(selectCourseDesign).toHaveBeenCalledTimes(1);
+    expect(formActivity.writes).not.toHaveBeenCalled();
   });
 
   it("disables theme mutations without a live editor", () => {
@@ -739,11 +1012,21 @@ function reference(definition: { id: string; revision: string }): CourseThemeRef
 }
 
 function readTheme(editor: Editor): PersistedCourseTheme {
-  return structuredClone(editor.getJSON().content![0]!.attrs!["theme"]);
+  const theme: unknown = readCourseDocumentFixture(editor).attrs?.["theme"];
+  const parsed = PersistedCourseThemeSchema.parse(theme);
+  expect(theme).toStrictEqual(parsed);
+  return parsed;
+}
+
+function readCourseDocumentFixture(editor: Editor): JSONContent {
+  const courseDocument = editor.getJSON().content?.[0];
+  if (!courseDocument) throw new Error("Expected a Course document fixture");
+  return courseDocument;
 }
 
 function replaceThemeAttr(editor: Editor, theme: unknown): void {
-  const courseDocument = editor.state.doc.firstChild!;
+  const courseDocument = editor.state.doc.firstChild;
+  if (!courseDocument) throw new Error("Expected a Course document fixture");
   editor.view.dispatch(
     editor.state.tr.setNodeMarkup(0, undefined, {
       ...courseDocument.attrs,

@@ -1,3 +1,4 @@
+import { requireSurfaceFixtureValue } from "../testing/surface-fixture-values";
 import { describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 
@@ -29,12 +30,12 @@ const ASSESSMENT_SURFACE_VARIANT_IDS: ReadonlySet<string> = new Set([
 ]);
 
 describe("surface authoring view map", () => {
-  it("covers the exact built-in 28-variant set", () => {
+  it("covers the exact built-in 29-variant set", () => {
     expect(
       builtInSurfaceVariantRegistry.definitions.filter((definition) =>
         builtInSurfaceAuthoringViewMap.get(definition.id),
       ),
-    ).toHaveLength(28);
+    ).toHaveLength(29);
     expect(builtInSurfaceAuthoringViewBindings.map(({ variantId }) => variantId)).toEqual(
       builtInSurfaceVariantRegistry.definitions.map(({ id }) => id),
     );
@@ -85,7 +86,7 @@ describe("surface authoring view map", () => {
     if (!binding) return;
     const input: SurfaceAuthoringViewBinding[] = [{ ...binding }];
     const registry = {
-      definitions: [builtInSurfaceVariantRegistry.definitions[0]!],
+      definitions: [requireSurfaceFixtureValue(builtInSurfaceVariantRegistry.definitions[0])],
       get: (variantId: string) =>
         variantId === builtInSurfaceVariantRegistry.definitions[0]?.id
           ? builtInSurfaceVariantRegistry.definitions[0]
@@ -145,7 +146,7 @@ describe("surface authoring view map", () => {
     const registered = map.get(definition.id);
     if (!registered) throw new Error("Expected registered surface authoring view.");
 
-    options[0]!.label = "Changed";
+    requireSurfaceFixtureValue(options[0]).label = "Changed";
     options.push({ value: "expanded", label: "Expanded" });
     defaultOpenSections.push("advanced");
 

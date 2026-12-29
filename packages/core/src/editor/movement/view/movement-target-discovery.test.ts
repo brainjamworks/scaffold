@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { requirePresent } from "../require-present.test-helper";
 import { Editor, Node, type JSONContent } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -94,7 +95,7 @@ const mounted: DiscoveryHarness[] = [];
 
 afterEach(() => {
   while (mounted.length > 0) {
-    const harness = mounted.pop()!;
+    const harness = requirePresent(mounted.pop());
     harness.editor.destroy();
     harness.element.remove();
   }
@@ -113,7 +114,7 @@ describe("movement target discovery", () => {
     ]);
     const sourcePos = nodePos(harness.editor, TEST_CONTAINER, "container-a");
     const targetPos = nodePos(harness.editor, TEST_BLOCK, "target-b");
-    const source = resolveMovementNodeContext(harness.editor.state.doc, sourcePos)!;
+    const source = requirePresent(resolveMovementNodeContext(harness.editor.state.doc, sourcePos));
     const descendants = vi.spyOn(harness.editor.state.doc, "descendants");
     const nodeDOM = vi.spyOn(harness.editor.view, "nodeDOM");
 
@@ -145,7 +146,7 @@ describe("movement target discovery", () => {
   it("discovers only contained siblings in the same owner", () => {
     const harness = makeEditor([containedGroup(["a", "b"]), containedGroup(["outside"])]);
     const sourcePos = nodePos(harness.editor, CONTAINED_ITEM, "a");
-    const source = resolveMovementNodeContext(harness.editor.state.doc, sourcePos)!;
+    const source = requirePresent(resolveMovementNodeContext(harness.editor.state.doc, sourcePos));
 
     const result = discoverMovementTargetDescriptors({
       blockDefinitions,
@@ -164,7 +165,7 @@ describe("movement target discovery", () => {
   it("lets a contained owner widen target eligibility without feature knowledge", () => {
     const harness = makeEditor([containedGroup(["a", "b"]), containedGroup(["outside"])]);
     const sourcePos = nodePos(harness.editor, CONTAINED_ITEM, "a");
-    const source = resolveMovementNodeContext(harness.editor.state.doc, sourcePos)!;
+    const source = requirePresent(resolveMovementNodeContext(harness.editor.state.doc, sourcePos));
     const canTargetContained = vi.fn(
       (sourceContext: typeof source, targetContext: typeof source) =>
         sourceContext.nodeType === targetContext.nodeType &&
@@ -193,7 +194,7 @@ describe("movement target discovery", () => {
     ]);
     const sourcePos = nodePos(harness.editor, TEST_BLOCK, "source-a");
     const targetPos = nodePos(harness.editor, TEST_BLOCK, "target-b");
-    const source = resolveMovementNodeContext(harness.editor.state.doc, sourcePos)!;
+    const source = requirePresent(resolveMovementNodeContext(harness.editor.state.doc, sourcePos));
     const target = requiredElement<HTMLElement>(
       harness.element,
       `[data-node="${TEST_BLOCK}"][data-id="target-b"]`,

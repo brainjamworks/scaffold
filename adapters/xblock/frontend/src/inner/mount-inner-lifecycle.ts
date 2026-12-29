@@ -1,3 +1,5 @@
+import { isRecord } from "../bridge/protocol";
+import { readSupportedInitPayload } from "./read-supported-init-payload";
 import { createXBlockInnerBridge } from "./xblock-inner-bridge";
 import type { ScaffoldXBlockInnerInitPayload, ScaffoldXBlockView } from "../types";
 import type { XBlockInnerBridge } from "./xblock-inner-bridge";
@@ -26,7 +28,7 @@ export function mountXBlockInner({ view, mount }: MountXBlockInnerOptions): void
   }
 
   let mounted = false;
-  const bridge = createXBlockInnerBridge<ScaffoldXBlockInnerInitPayload>({
+  const bridge = createXBlockInnerBridge({
     sessionId,
     expectedParentOrigin: parentOrigin,
     parentWindow: window.parent,
@@ -41,42 +43,71 @@ export function mountXBlockInner({ view, mount }: MountXBlockInnerOptions): void
     },
     onInit(payload) {
       if (mounted) return;
-      if (payload.view !== view) {
-        const message = `Scaffold iframe view mismatch: expected ${view}, received ${payload.view}.`;
+      const fail = (message: string) => {
         renderFatalError(root, message);
         bridge.reportFatalError({ message });
+      };
+      if (!isRecord(payload) || payload.view !== view) {
+        fail(`Scaffold iframe view mismatch: expected ${view}.`);
         return;
+      }
+      const access = payload.artifactAccess;
+      if (!isRecord(access)) {
+        fail("Scaffold artifact access is invalid.");
+        return;
+      }
+      switch (access.status) {
+        case "supported":
+          break;
+        case "not-published":
+        case "invalid":
+          mounted = true;
+          renderFatalError(
+            root,
+            access.status === "not-published"
+              ? "This course has not been published."
+              : "The Scaffold document is invalid.",
+          );
+          reportHeight();
+          return;
+        case "unsupported-core-format": {
+          const { documentVersion, supportedVersion } = access;
+          if (
+            typeof documentVersion !== "number" ||
+            !Number.isInteger(documentVersion) ||
+            typeof supportedVersion !== "number" ||
+            !Number.isInteger(supportedVersion)
+          ) {
+            fail("Scaffold artifact access is invalid.");
+            return;
+          }
+          mounted = true;
+          renderFatalError(
+            root,
+            documentVersion < supportedVersion
+              ? "This course uses an older version of Scaffold that this runtime does not support."
+              : "This course was created by a newer version of Scaffold.",
+          );
+          reportHeight();
+          return;
+        }
+        default:
+          fail("Scaffold artifact access is invalid.");
+          return;
       }
 
-      const accessStatus = payload.artifactAccess?.status;
-      if (
-        accessStatus !== "supported" &&
-        accessStatus !== "not-published" &&
-        accessStatus !== "requires-scaffold-plus" &&
-        accessStatus !== "invalid" &&
-        accessStatus !== "unsupported-core-format"
-      ) {
-        const message = "Scaffold artifact access is invalid.";
-        renderFatalError(root, message);
-        bridge.reportFatalError({ message });
-        return;
-      }
-      if (accessStatus !== "supported") {
-        mounted = true;
-        renderArtifactUnavailable(root, accessStatus);
-        reportHeight();
-        return;
-      }
-      if (!payload.artifact) {
-        const message = "Supported Scaffold payload is missing its artifact.";
-        renderFatalError(root, message);
-        bridge.reportFatalError({ message });
+      let initPayload: ScaffoldXBlockInnerInitPayload;
+      try {
+        initPayload = readSupportedInitPayload(payload, view);
+      } catch (error) {
+        console.error("Invalid Scaffold iframe initialization", error);
+        fail("Scaffold iframe initialization is invalid.");
         return;
       }
 
       mounted = true;
       root.replaceChildren();
-      mount(root, payload, bridge);
+      mount(root, initPayload, bridge);
       reportHeight();
     },
   });
@@ -101,6 +132,9 @@ export function readDocumentHeight(root?: HTMLElement | null): number {
   return Math.max(root.scrollHeight, root.offsetHeight, root.clientHeight);
 }
 
+const WHEEL_SCROLL_BOUNDARY_EPSILON = 0.5;
+const ROOT_SCROLL_OVERFLOW_EPSILON = 1;
+
 export function installWheelScrollForwarding(
   documentHost: Document,
   requestHostScroll: (deltaY: number) => void,
@@ -111,39 +145,65 @@ export function installWheelScrollForwarding(
       event.ctrlKey ||
       event.metaKey ||
       event.shiftKey ||
+      event.altKey ||
+      !Number.isFinite(event.deltaY) ||
       event.deltaY === 0 ||
       Math.abs(event.deltaX) > Math.abs(event.deltaY) ||
-      canConsumeVerticalWheel(event.target, event.deltaY, documentHost)
+      shouldRetainVerticalWheel(event.target, event.deltaY, documentHost)
     ) {
       return;
     }
 
+    const deltaY = normalizeWheelDelta(event, documentHost.defaultView);
+    if (!Number.isFinite(deltaY) || deltaY === 0) {
+      return;
+    }
+
     event.preventDefault();
-    requestHostScroll(normalizeWheelDelta(event, documentHost.defaultView));
+    requestHostScroll(deltaY);
   };
 
   documentHost.addEventListener("wheel", handleWheel, { passive: false });
   return () => documentHost.removeEventListener("wheel", handleWheel);
 }
 
-function canConsumeVerticalWheel(
+function shouldRetainVerticalWheel(
   target: EventTarget | null,
   deltaY: number,
   documentHost: Document,
 ): boolean {
-  let element = target instanceof Element ? target : null;
-  while (element) {
-    const style = documentHost.defaultView?.getComputedStyle(element);
-    const overflowY = style?.overflowY;
-    const scrollable = overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay";
+  const view = documentHost.defaultView;
+  const scrollingElement = documentHost.scrollingElement;
+  const documentElement = documentHost.documentElement;
 
-    if (scrollable && element.scrollHeight > element.clientHeight) {
+  let element = resolveWheelTargetElement(target, documentHost);
+
+  while (element) {
+    const style = view?.getComputedStyle(element);
+    const isRootScroller = element === scrollingElement || element === documentElement;
+    const overflowY = style?.overflowY;
+    const scrollable = isRootScroller
+      ? overflowY !== "hidden" && overflowY !== "clip"
+      : overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay";
+
+    if (scrollable && element.clientHeight > 0) {
       const maxScrollTop = element.scrollHeight - element.clientHeight;
-      if (
-        (deltaY < 0 && element.scrollTop > 0) ||
-        (deltaY > 0 && element.scrollTop < maxScrollTop)
-      ) {
-        return true;
+      const minOverflow = isRootScroller
+        ? ROOT_SCROLL_OVERFLOW_EPSILON
+        : WHEEL_SCROLL_BOUNDARY_EPSILON;
+
+      if (maxScrollTop > minOverflow) {
+        if (
+          (deltaY < 0 && element.scrollTop > WHEEL_SCROLL_BOUNDARY_EPSILON) ||
+          (deltaY > 0 && element.scrollTop + WHEEL_SCROLL_BOUNDARY_EPSILON < maxScrollTop)
+        ) {
+          return true;
+        }
+
+        const overscrollY = readOverscrollBehaviorY(style);
+        if (overscrollY === "contain" || overscrollY === "none") {
+          return true;
+        }
       }
     }
 
@@ -152,9 +212,36 @@ function canConsumeVerticalWheel(
   return false;
 }
 
+function resolveWheelTargetElement(
+  target: EventTarget | null,
+  documentHost: Document,
+): Element | null {
+  const view = documentHost.defaultView;
+  if (!view) return null;
+  if (target instanceof view.Element) return target;
+  if (target === documentHost) return documentHost.scrollingElement ?? documentHost.documentElement;
+  if (target instanceof view.Node) return target.parentElement;
+  return null;
+}
+
+function readOverscrollBehaviorY(style: CSSStyleDeclaration | null | undefined): string {
+  if (!style) return "";
+  if (style.overscrollBehaviorY) return style.overscrollBehaviorY;
+  const shorthand = style.overscrollBehavior?.trim();
+  if (!shorthand) return "";
+  const parts = shorthand.split(/\s+/);
+  return parts[1] ?? parts[0] ?? "";
+}
+
 function normalizeWheelDelta(event: WheelEvent, windowHost: Window | null): number {
   if (event.deltaMode === 1) return event.deltaY * 16;
-  if (event.deltaMode === 2) return event.deltaY * (windowHost?.innerHeight ?? 800);
+  if (event.deltaMode === 2) {
+    const viewportHeight =
+      windowHost && Number.isFinite(windowHost.innerHeight) && windowHost.innerHeight > 0
+        ? windowHost.innerHeight
+        : 800;
+    return event.deltaY * viewportHeight;
+  }
   return event.deltaY;
 }
 
@@ -171,19 +258,4 @@ function renderFatalError(root: HTMLElement, message: string): void {
 
   alert.append(title, details);
   root.append(alert);
-}
-
-function renderArtifactUnavailable(
-  root: HTMLElement,
-  status: "not-published" | "requires-scaffold-plus" | "invalid" | "unsupported-core-format",
-): void {
-  const message =
-    status === "not-published"
-      ? "This course has not been published."
-      : status === "requires-scaffold-plus"
-        ? "This course requires Scaffold Plus."
-        : status === "unsupported-core-format"
-          ? "This course was created by a newer version of Scaffold."
-          : "The Scaffold document is invalid.";
-  renderFatalError(root, message);
 }

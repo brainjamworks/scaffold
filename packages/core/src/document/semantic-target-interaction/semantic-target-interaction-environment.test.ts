@@ -66,12 +66,12 @@ describe("SemanticTargetInteractionEnvironment", () => {
       binding,
     });
     await expect(
-      first.environment.coordinator.activate(fixture.surfaces[0]!.surface, {
+      first.environment.coordinator.activate(requirePresent(fixture.surfaces[0]).surface, {
         origin: "configured-presentation",
       }),
     ).resolves.toEqual({
       kind: "interrupted",
-      requestedId: fixture.surfaces[0]!.surface,
+      requestedId: requirePresent(fixture.surfaces[0]).surface,
     });
   });
 
@@ -147,7 +147,7 @@ describe("SemanticTargetInteractionEnvironment", () => {
       definitions: fixture.definitions,
       revision: 1,
     });
-    const targetId = fixture.surfaces[0]!.publishedParagraph;
+    const targetId = requirePresent(fixture.surfaces[0]).publishedParagraph;
     const ownerId = EmbeddedNodeIdSchema.parse("owner0000001");
     const childId = EmbeddedNodeIdSchema.parse("child0000001");
     const location = projected.locationById.get(targetId);
@@ -273,3 +273,9 @@ describe("SemanticTargetInteractionEnvironment", () => {
     }
   });
 });
+
+function requirePresent<T>(value: T): NonNullable<T> {
+  if (value === undefined || value === null)
+    throw new Error("Expected fixture value to be present");
+  return value;
+}

@@ -8,6 +8,8 @@ import type { LayoutRegistry } from "@/editor/arrangements/layout/model/layout-r
 import type { BlockDefinitionLookup } from "@/editor/blocks/block-registry";
 import type { BoundedPlacement } from "@/editor/frame/model/bounded-placement";
 
+import { safeGetPos } from "@/editor/prosemirror/position/node-view-position";
+
 export type BoundedContainerType = "cell" | "region" | "section";
 
 export function isFillOccupantNode(
@@ -54,12 +56,7 @@ export function resolveActiveBoundedPlacementForNodeView(input: {
 }): BoundedPlacement | undefined {
   if (typeof input.getPos !== "function") return undefined;
 
-  let pos: number | undefined;
-  try {
-    pos = input.getPos();
-  } catch {
-    return undefined;
-  }
+  const pos = safeGetPos(input.getPos);
   return resolveActiveBoundedPlacement({
     blockDefinitions: input.blockDefinitions,
     capability: input.capability,

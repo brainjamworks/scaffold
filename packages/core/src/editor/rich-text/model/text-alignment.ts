@@ -60,7 +60,7 @@ export function readTextBlockHorizontalAlignment(
 export function setTextBlockHorizontalAlignmentInTransaction(
   tr: Transaction,
   pos: number,
-  value: HorizontalAlignment,
+  value: unknown,
 ): Transaction | null {
   if (!isHorizontalAlignment(value) || !Number.isInteger(pos) || pos < 0) return null;
   const node = tr.doc.nodeAt(pos);
@@ -84,10 +84,7 @@ function isScaffoldTextBlock(node: ProseMirrorNode): boolean {
 }
 
 function parseScaffoldTextAlignment(value: unknown): ScaffoldTextAlignment | null {
-  return typeof value === "string" &&
-    SCAFFOLD_TEXT_ALIGNMENTS.includes(value as ScaffoldTextAlignment)
-    ? (value as ScaffoldTextAlignment)
-    : null;
+  return SCAFFOLD_TEXT_ALIGNMENTS.find((alignment) => alignment === value) ?? null;
 }
 
 function isHorizontalAlignment(value: unknown): value is HorizontalAlignment {

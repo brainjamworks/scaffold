@@ -1,3 +1,5 @@
+import { MEDIA_UPLOAD_TYPES } from "@scaffold/core/ports";
+import { isRecord } from "../bridge/protocol";
 import { validateMediaUploadFile } from "@scaffold/core/media-policy";
 import type {
   MediaPort,
@@ -5,7 +7,7 @@ import type {
   ScaffoldResolvedMediaMap,
 } from "@scaffold/core/ports";
 
-import type { BridgeHandlerResponse } from "./handler-response";
+import { readXBlockHandlerResponse } from "./handler-response";
 import type { XBlockInnerBridge } from "./xblock-inner-bridge";
 
 export interface XBlockMediaPortOptions {
@@ -28,10 +30,17 @@ export function createXBlockMediaPort(
       const resolvedUrl = resolvedMedia[mediaId];
       if (resolvedUrl) return resolvedUrl;
 
-      const response = await bridge.request<BridgeHandlerResponse & { url?: unknown }>(
-        "media.resolve",
-        { mediaId, context: mediaContext },
+      const response = readXBlockHandlerResponse(
+        await bridge.request("media.resolve", { mediaId, context: mediaContext }),
       );
+
+      if (response.success === false) {
+        throw new Error(
+          typeof response.error === "string"
+            ? response.error
+            : "XBlock media resolver rejected the request",
+        );
+      }
 
       if (typeof response.url !== "string") {
         throw new Error("XBlock media resolver did not return a URL");
@@ -40,34 +49,41 @@ export function createXBlockMediaPort(
       return response.url;
     },
     list: async (filter) => {
-      const response = await bridge.request<BridgeHandlerResponse & { items?: unknown }>(
-        "media.list",
-        {
+      const response = readXBlockHandlerResponse(
+        await bridge.request("media.list", {
           context: mediaContext,
           ...(filter?.kind ? { kind: filter.kind } : {}),
           ...(filter?.mediaType ? { mediaType: filter.mediaType } : {}),
-        },
+        }),
       );
 
+      if (response.success === false) {
+        throw new Error(
+          typeof response.error === "string"
+            ? response.error
+            : "XBlock media list request was rejected",
+        );
+      }
+
       if (!Array.isArray(response.items)) return [];
-      const items = response.items as Array<Record<string, unknown>>;
-      return items
-        .filter(
-          (raw): raw is Record<string, unknown> =>
-            typeof raw.id === "string" &&
-            typeof raw.url === "string" &&
-            typeof raw.mediaType === "string",
-        )
-        .map((raw) => ({
-          id: String(raw.id),
-          url: String(raw.url),
-          mediaType: raw.mediaType as never,
-          fileName: typeof raw.fileName === "string" ? raw.fileName : "",
-          mimeType: typeof raw.mimeType === "string" ? raw.mimeType : "",
-          size: typeof raw.size === "number" ? raw.size : 0,
-          ...(typeof raw.createdAt === "string" ? { createdAt: raw.createdAt } : {}),
-          ...(typeof raw.thumbnailUrl === "string" ? { thumbnailUrl: raw.thumbnailUrl } : {}),
-        }));
+      const items: unknown[] = response.items;
+      return items.flatMap((raw) => {
+        if (!isRecord(raw) || typeof raw.id !== "string" || typeof raw.url !== "string") return [];
+        const mediaType = MEDIA_UPLOAD_TYPES.find((type) => type === raw.mediaType);
+        if (!mediaType) return [];
+        return [
+          {
+            id: raw.id,
+            url: raw.url,
+            mediaType,
+            fileName: typeof raw.fileName === "string" ? raw.fileName : "",
+            mimeType: typeof raw.mimeType === "string" ? raw.mimeType : "",
+            size: typeof raw.size === "number" ? raw.size : 0,
+            ...(typeof raw.createdAt === "string" ? { createdAt: raw.createdAt } : {}),
+            ...(typeof raw.thumbnailUrl === "string" ? { thumbnailUrl: raw.thumbnailUrl } : {}),
+          },
+        ];
+      });
     },
     upload: async (file, meta, onProgress) => {
       const mediaType = validateMediaUploadFile(file, meta.mediaType);
@@ -75,15 +91,21 @@ export function createXBlockMediaPort(
       const dataUrl = await readFileAsDataUrl(file);
       onProgress?.(60);
 
-      const response = await bridge.request<
-        BridgeHandlerResponse & { mediaId?: unknown; url?: unknown }
-      >("media.upload", {
-        context: mediaContext,
-        mediaType,
-        filename: file.name,
-        contentType: file.type,
-        dataUrl,
-      });
+      const response = readXBlockHandlerResponse(
+        await bridge.request("media.upload", {
+          context: mediaContext,
+          mediaType,
+          filename: file.name,
+          contentType: file.type,
+          dataUrl,
+        }),
+      );
+
+      if (response.success === false) {
+        throw new Error(
+          typeof response.error === "string" ? response.error : "XBlock media upload was rejected",
+        );
+      }
 
       if (typeof response.mediaId !== "string" || typeof response.url !== "string") {
         throw new Error("XBlock media upload did not return a media id and URL");

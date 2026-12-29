@@ -10,7 +10,7 @@
     min-width: 0;
   }
 
-  [data-node="region"] .sc-layout-frame[data-bounded-placement="fill"] > .sc-course-tabs {
+  :where([data-node="region"]) .sc-layout-frame[data-bounded-placement="fill"] > .sc-course-tabs {
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);
     align-self: stretch;
@@ -20,9 +20,9 @@
     overflow: hidden;
   }
 
-  [data-node="region"]
+  :where([data-node="region"])
     .sc-layout-frame[data-bounded-placement="fill"]
-    > .sc-course-tabs
+    > :where(.sc-course-tabs)
     > .sc-course-tabs__content {
     display: grid;
     grid-template-rows: minmax(0, 1fr);
@@ -47,23 +47,25 @@
   .sc-course-tabs__item {
     position: relative;
     display: inline-flex;
+    max-inline-size: 100%;
     flex: 0 0 auto;
     align-items: center;
   }
 
   .sc-course-tabs__trigger {
+    box-sizing: border-box;
     display: inline-flex;
     min-height: 2.75rem;
+    max-inline-size: 100%;
     flex: 0 0 auto;
     align-items: center;
     justify-content: center;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 
   .sc-course-tabs__trigger-label {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .sc-course-tabs__item:has(.sc-app-tabs-handle) .sc-course-tabs__trigger-label {
@@ -75,8 +77,11 @@
   }
 
   .sc-app-tabs-add {
+    box-sizing: border-box;
+    max-inline-size: 100%;
     flex: 0 0 auto;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 
   .sc-app-tabs-handle,
@@ -100,11 +105,11 @@
   .sc-course-tabs__item:focus-within .sc-app-tabs-action,
   .sc-app-tabs-handle:focus-visible,
   .sc-app-tabs-action:focus-visible,
-  [data-authoring-frame="layout"][data-authoring-chrome-active]
-    .sc-course-tabs__item[data-state="active"]
+  :where([data-authoring-frame="layout"])[data-authoring-chrome-active]
+    :where(.sc-course-tabs__item)[data-state="active"]
     .sc-app-tabs-handle,
-  [data-authoring-frame="layout"][data-authoring-chrome-active]
-    .sc-course-tabs__item[data-state="active"]
+  :where([data-authoring-frame="layout"])[data-authoring-chrome-active]
+    :where(.sc-course-tabs__item)[data-state="active"]
     .sc-app-tabs-action {
     pointer-events: auto;
   }
@@ -125,14 +130,21 @@
     height: 100%;
   }
 
-  [data-node="region"]
+  :where([data-node="region"])
     .sc-layout-frame[data-bounded-placement="fill"]
-    > .sc-course-tabs
-    .sc-course-tabs__panel-frame:has(> .sc-course-tabs__panel[data-state="active"]),
-  [data-node="region"]
-    .sc-layout-frame[data-bounded-placement="fill"]
-    > .sc-course-tabs
-    .sc-course-tabs__panel[data-state="active"] {
+    > :where(.sc-course-tabs)
+    > :where(.sc-course-tabs__content)
+    > :where([data-node-view-content-react])
+    > :where(.react-renderer)
+    > .sc-course-tabs__panel-frame:where(:has(> .sc-course-tabs__panel[data-state="active"])),
+  :where([data-node="region"])
+    :where(.sc-layout-frame)[data-bounded-placement="fill"]
+    > :where(.sc-course-tabs)
+    > :where(.sc-course-tabs__content)
+    > :where([data-node-view-content-react])
+    > :where(.react-renderer)
+    > :where(.sc-course-tabs__panel-frame)
+    > .sc-course-tabs__panel[data-state="active"] {
     display: grid;
     grid-template-rows: minmax(0, 1fr);
     height: 100%;
@@ -158,8 +170,8 @@
     visibility: visible;
   }
 
-  [data-authoring-frame="layout"][data-authoring-chrome-active]
-    .sc-course-tabs__item[data-state="active"]
+  :where([data-authoring-frame="layout"])[data-authoring-chrome-active]
+    :where(.sc-course-tabs__item)[data-state="active"]
     .sc-app-tabs-action {
     opacity: 0.64;
     visibility: visible;
@@ -169,7 +181,7 @@
     min-height: 2.75rem;
   }
 
-  .sc-course-tabs__list:is([data-variant="default"], [data-variant="underline"])
+  :where(.sc-course-tabs__list):is([data-variant="default"], [data-variant="underline"])
     > .sc-app-block-add.sc-app-tabs-add {
     align-self: stretch;
     margin-bottom: -1px;
@@ -181,7 +193,7 @@
     border-radius: 0;
   }
 
-  .sc-course-tabs__list[data-variant="pills"] > .sc-app-block-add.sc-app-tabs-add {
+  :where(.sc-course-tabs__list)[data-variant="pills"] > .sc-app-block-add.sc-app-tabs-add {
     min-height: var(--spacing-touch-target);
     padding: 0.5rem 0.75rem;
     border-radius: 9999px;

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { requirePresent } from "../require-present.test-helper";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Editor } from "@tiptap/core";
@@ -197,9 +198,10 @@ it("separates Course presentation from App authoring controls and maps semantic 
     Array.from(items ?? []).map((item) => item.id),
   );
   const title = section?.querySelector<HTMLElement>(".sc-course-numbered-list__title");
-  expect((title?.compareDocumentPosition(list!) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(
-    0,
-  );
+  expect(
+    (title?.compareDocumentPosition(requirePresent(list, "list")) ?? 0) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).not.toBe(0);
   expect(list?.contains(document.querySelector(".sc-app-numbered-list-icon-picker"))).toBe(false);
   expect(list?.contains(document.querySelector(".sc-app-numbered-list-add"))).toBe(false);
 
@@ -308,7 +310,14 @@ it("persists an author-selected item state into learner runtime", async () => {
 it("keeps the final delete action focusable and explains why it is unavailable", async () => {
   const user = userEvent.setup();
   const content = numberedListFixture();
-  content.content![0]!.content = content.content![0]!.content?.slice(0, 2) ?? [];
+  requirePresent(
+    requirePresent(content.content, "content.content")[0],
+    "content.content[0]",
+  ).content =
+    requirePresent(
+      requirePresent(content.content, "content.content")[0],
+      "content.content[0]",
+    ).content?.slice(0, 2) ?? [];
   const fixture = makeDisposableNumberedListEditor(content);
   const deleteButton = await screen.findByRole("button", {
     name: "Delete numbered list item 1",
@@ -318,7 +327,7 @@ it("keeps the final delete action focusable and explains why it is unavailable",
   expect(deleteButton.hasAttribute("disabled")).toBe(false);
   const explanationId = deleteButton.getAttribute("aria-describedby");
   expect(explanationId).not.toBeNull();
-  expect(document.getElementById(explanationId!)).toHaveTextContent(
+  expect(document.getElementById(requirePresent(explanationId, "explanationId"))).toHaveTextContent(
     "A numbered list must contain at least one item.",
   );
 

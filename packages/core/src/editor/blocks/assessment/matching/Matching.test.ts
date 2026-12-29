@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { requirePresent } from "../drag-drop/require-present.test-helper";
 
 import { Editor, Node as TiptapNode, type JSONContent } from "@tiptap/core";
 import UniqueID from "@tiptap/extension-unique-id";
@@ -11,6 +12,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 
 import { createScaffoldApplication } from "@/composition/application/create-scaffold-application";
+import { createCourseDocumentAuthoringExtensions } from "@/composition/authoring/create-authoring-composition";
+import { createCoreScaffoldAuthoringComposition } from "@/composition/authoring/scaffold-authoring-composition";
 import { createScaffoldCapabilitiesStorageExtension } from "@/composition/extensions/scaffold-capabilities-storage";
 import {
   assessmentProblemOutcome,
@@ -44,7 +47,6 @@ import { AssessmentSummaryFeedbackNode } from "@/editor/blocks/assessment/shared
 import { AssessmentTitleNode } from "@/editor/blocks/assessment/shared/nodes/assessment-title";
 import { findAncestorAssessmentBlockId } from "@/editor/assessment/shared/model/assessment-prosemirror";
 import { ExtendedParagraph } from "@/editor/rich-text/model/paragraph";
-import { SurfaceMatchingQuestionNode } from "@/editor/surfaces/model/assessment/surface-matching-question-node";
 
 import { matchingBlockDefinition } from "./matching-definition";
 import {
@@ -88,7 +90,6 @@ function makeEditor(editable = true) {
       ExtendedParagraph,
       createRuntimeBlockFrameAttributesExtension([matchingBlockDefinition.nodeType]),
       BoundedRegionTestNode,
-      SurfaceMatchingQuestionNode,
       createScaffoldInteractionOwnerExtension(builtInBlockRegistry),
       AssessmentTitleNode,
       AssessmentInstructionsNode,
@@ -110,7 +111,6 @@ function createDisposableMatchingEditor(content: JSONContent) {
       ExtendedParagraph,
       createRuntimeBlockFrameAttributesExtension([matchingBlockDefinition.nodeType]),
       BoundedRegionTestNode,
-      SurfaceMatchingQuestionNode,
       createScaffoldInteractionOwnerExtension(builtInBlockRegistry),
       AssessmentTitleNode,
       AssessmentInstructionsNode,
@@ -165,15 +165,10 @@ function authoringMovementFixture(editor: Editor, children: ReturnType<typeof cr
     },
     children,
   );
-  const dragEnvironment = createElement(InteractionDragEnvironmentProvider, {
-    children: movementLayer,
-    coordinateRoot,
-    coordinateSpace,
-  });
-  const overlayBoundary = createElement(AuthoringOverlayBoundary, {
-    children: dragEnvironment,
-    ownerRoot: coordinateRoot,
-  });
+  const dragEnvironmentProps = { coordinateRoot, coordinateSpace, children: movementLayer };
+  const dragEnvironment = createElement(InteractionDragEnvironmentProvider, dragEnvironmentProps);
+  const overlayProps = { children: dragEnvironment, ownerRoot: coordinateRoot };
+  const overlayBoundary = createElement(AuthoringOverlayBoundary, overlayProps);
   return createElement(
     InteractionProvider,
     { store: getInteractionFacadeStoreForEditor(editor) },
@@ -290,13 +285,37 @@ function matchingBlock(attrs: Record<string, unknown> = {}): JSONContent {
   return block;
 }
 
+function makeSurfaceAuthoringEditor(content: JSONContent) {
+  return new Editor({
+    extensions: createCourseDocumentAuthoringExtensions({
+      editable: true,
+      composition: createCoreScaffoldAuthoringComposition(),
+    }),
+    content,
+  });
+}
+
 function surfaceMatchingDoc(): JSONContent {
-  const doc = matchingDoc() as JSONContent;
-  const matching = doc.content?.[0];
-  if (!matching) throw new Error("Expected matching fixture block");
+  const matching = matchingBlock({ id: "target000001" });
   return {
-    ...doc,
-    content: [{ ...matching, type: "surface_matching_question" }],
+    type: "doc",
+    content: [
+      {
+        type: "courseDocument",
+        attrs: { mode: "slideshow" },
+        content: [
+          {
+            type: "courseSection",
+            attrs: { id: "section00001", title: "Introduction" },
+          },
+          {
+            type: "surface",
+            attrs: { id: "surface00001", variant: "slide-matching-question" },
+            content: [{ ...matching, type: "surface_matching_question" }],
+          },
+        ],
+      },
+    ],
   };
 }
 
@@ -337,25 +356,39 @@ function describedText(selector: string): string | null {
 
 describe("composite matching node", () => {
   it("reads item feedback through a Matching assessment Surface", async () => {
-    const editor = makeEditor();
+    const editor = makeSurfaceAuthoringEditor(surfaceMatchingDoc());
     const user = userEvent.setup();
-    editor.commands.setContent(surfaceMatchingDoc());
+    try {
+      editor.state.doc.check();
 
-    renderAssessmentEditor(editor);
+      let surfaceQuestionCount = 0;
+      let standaloneMatchingCount = 0;
+      editor.state.doc.descendants((node) => {
+        if (node.type.name === "surface_matching_question") surfaceQuestionCount += 1;
+        if (node.type.name === "matching") standaloneMatchingCount += 1;
+      });
+      expect(surfaceQuestionCount).toBe(1);
+      expect(standaloneMatchingCount).toBe(0);
 
-    const firstPair = await waitFor(() => {
-      const element = document.body.querySelector<HTMLElement>(
-        '[data-node="matching-pair"][data-item-id="item__000001"]',
+      renderAssessmentEditor(editor);
+
+      const firstPair = await waitFor(() => {
+        expect(document.body.querySelector("[data-course-document][data-id]")).toBeInstanceOf(
+          HTMLElement,
+        );
+        const element = document.body.querySelector<HTMLElement>(
+          '[data-node="matching-pair"][data-item-id="item__000001"]',
+        );
+        expect(element).toBeInstanceOf(HTMLElement);
+        return requirePresent(element);
+      });
+      await user.click(
+        within(firstPair).getByRole("button", { name: "Edit feedback for item ‘Term 1’" }),
       );
-      expect(element).toBeInstanceOf(HTMLElement);
-      return element as HTMLElement;
-    });
-    await user.click(
-      within(firstPair).getByRole("button", { name: "Edit feedback for item ‘Term 1’" }),
-    );
-    expect(await screen.findByLabelText("Feedback editor")).toHaveTextContent("Good term match");
-
-    editor.destroy();
+      expect(await screen.findByLabelText("Feedback editor")).toHaveTextContent("Good term match");
+    } finally {
+      editor.destroy();
+    }
   });
 
   it("declares bounded fill placement", () => {
@@ -424,7 +457,7 @@ describe("composite matching node", () => {
         '[data-node="matching-pair"][data-item-id="item__000002"]',
       );
       expect(element).toBeInstanceOf(HTMLElement);
-      return element as HTMLElement;
+      return requirePresent(element);
     });
     await user.click(within(pair).getByRole("button", { name: "Add feedback for item ‘Term 2’" }));
     const feedbackEditor = await screen.findByLabelText("Feedback editor");
@@ -458,7 +491,7 @@ describe("composite matching node", () => {
       }
     });
 
-    expect(moveSiblingNode(editor, secondPairPos!, "up")).toBe(true);
+    expect(moveSiblingNode(editor, requirePresent(secondPairPos), "up")).toBe(true);
     const blockJson = editor.getJSON().content?.[0] as JSONContent | undefined;
     const group = blockJson?.content?.[3] as JSONContent | undefined;
     expect(group?.content?.map((pair) => pair.content?.[0]?.attrs?.["id"])).toEqual([
@@ -473,7 +506,7 @@ describe("composite matching node", () => {
     const fixture = createDisposableMatchingEditor({
       type: "doc",
       content: [
-        matchingDoc().content?.[0] as JSONContent,
+        requirePresent(matchingDoc().content?.[0]),
         {
           type: "paragraph",
           content: [{ type: "text", text: "Keep after matching" }],
@@ -519,7 +552,8 @@ describe("composite matching node", () => {
         'button[aria-label^="Add feedback for item"]',
       );
       expect(element).toBeInstanceOf(HTMLButtonElement);
-      return element as HTMLButtonElement;
+      if (!(element instanceof HTMLButtonElement)) throw new Error("Expected a button.");
+      return element;
     });
     const deleteAction = screen.getByRole("button", { name: "Delete matching pair 1" });
     const moveAction = screen.getByRole("button", {
@@ -749,7 +783,7 @@ describe("composite matching node", () => {
     );
     expect(target).toBeInstanceOf(HTMLElement);
     expect(target).not.toHaveAttribute("role");
-    const placement = within(target!).getByRole("button");
+    const placement = within(requirePresent(target)).getByRole("button");
     expect(placement).toHaveClass("sc-course-matching__place-action");
     expect(placement).toHaveAttribute("aria-disabled", "true");
     expect(placement).toHaveAttribute("tabindex", "0");
@@ -761,11 +795,13 @@ describe("composite matching node", () => {
     fireEvent.click(placement);
 
     await waitFor(() => {
-      expect(target!.querySelector(".sc-course-matching__remove-action")).toBeInstanceOf(
-        HTMLButtonElement,
-      );
+      expect(
+        requirePresent(target).querySelector(".sc-course-matching__remove-action"),
+      ).toBeInstanceOf(HTMLButtonElement);
     });
-    const remove = target!.querySelector<HTMLButtonElement>(".sc-course-matching__remove-action")!;
+    const remove = requirePresent(
+      requirePresent(target).querySelector<HTMLButtonElement>(".sc-course-matching__remove-action"),
+    );
     expect(placement).toHaveAttribute("aria-disabled", "true");
     expect(placement.contains(remove)).toBe(false);
 
@@ -788,7 +824,7 @@ describe("composite matching node", () => {
     );
     expect(target).toBeInstanceOf(HTMLElement);
     fireEvent.keyDown(item, { key: "Enter" });
-    fireEvent.keyDown(target!, { key: " " });
+    fireEvent.keyDown(requirePresent(target), { key: " " });
 
     await waitFor(() => {
       expect(localAssessmentResponse(assessmentStore, problemId)).toMatchObject({
@@ -798,7 +834,7 @@ describe("composite matching node", () => {
     expect(item).toHaveAttribute("aria-disabled", "true");
     expect(item).toHaveAttribute("tabindex", "-1");
 
-    fireEvent.keyDown(target!, { key: " " });
+    fireEvent.keyDown(requirePresent(target), { key: " " });
     expect(localAssessmentResponse(assessmentStore, problemId)).toMatchObject({
       matches: { item__000001: "target_00002" },
     });
@@ -827,9 +863,11 @@ describe("composite matching node", () => {
     });
 
     fireEvent.click(
-      document.body.querySelector(
-        '[data-target-id="target_00002"][data-matching-drop-target] .sc-course-matching__place-action',
-      )!,
+      requirePresent(
+        document.body.querySelector(
+          '[data-target-id="target_00002"][data-matching-drop-target] .sc-course-matching__place-action',
+        ),
+      ),
     );
     expect(localAssessmentResponse(assessmentStore, problemId)).toMatchObject({
       matches: { item__000001: "target_00001" },
@@ -984,9 +1022,11 @@ describe("composite matching node", () => {
     });
 
     fireEvent.click(
-      document.body.querySelector(
-        '[data-target-id="target_00002"][data-matching-drop-target] .sc-course-matching__place-action',
-      )!,
+      requirePresent(
+        document.body.querySelector(
+          '[data-target-id="target_00002"][data-matching-drop-target] .sc-course-matching__place-action',
+        ),
+      ),
     );
 
     await waitFor(() => {
@@ -1182,9 +1222,7 @@ describe("composite matching node", () => {
     fireEvent.click(screen.getByText("Submit"));
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Show answer" })).toBeInstanceOf(
-        HTMLButtonElement,
-      );
+      expect(screen.getByRole("button", { name: "Show answer" })).toBeInstanceOf(HTMLButtonElement);
     });
     fireEvent.click(screen.getByRole("button", { name: "Show answer" }));
 

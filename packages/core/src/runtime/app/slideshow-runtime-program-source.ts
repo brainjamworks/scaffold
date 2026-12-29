@@ -6,7 +6,7 @@ import type {
 import type {
   SlideshowSurfaceRuntimeProgram,
   SlideshowSurfaceRuntimeProgramSource,
-} from "@/runtime/players/slideshow/slideshow-surface-runtime-composition";
+} from "@/composition/model/slideshow-surface-program";
 
 export function createSlideshowRuntimeProgramSource({
   presentation,

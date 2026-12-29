@@ -4,6 +4,7 @@ import {
   useEditorState,
   type NodeViewProps,
 } from "@tiptap/react";
+import { useAnnotatedFigureOwner } from "./use-annotated-figure-owner";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactElement } from "react";
 
 import { MediaExpandButton } from "@/editor/media/presentation/MediaExpandButton";
@@ -18,6 +19,11 @@ import {
   useLearningEventReporter,
   type LearningEventReporter,
 } from "@/runtime/learning-events/LearningEventRuntimeProvider";
+import {
+  resolveRuntimeExposedChildVisualTargetIds,
+  type PresentationTargetMarkerFilter,
+} from "@/runtime/presentation/visual/runtime-visual-target-eligibility";
+import { useRuntimeExposedChildVisualTargetIds } from "@/runtime/presentation/visual/use-runtime-visual-target-eligibility";
 import type { AnnotatedFigureData } from "@scaffold/contracts";
 import { Lightbox, type LightboxItem } from "@/ui/components/Lightbox/Lightbox";
 import * as Popover from "@/ui/components/Popover/Popover";
@@ -36,14 +42,23 @@ import {
   type AnnotatedFigureAnnotationProjection,
 } from "./annotated-figure-document-model";
 import {
+  resolveAnnotatedFigureRuntimeKey,
+  useAnnotatedFigureRuntimeAnchorHandoff,
+  useSharedAnnotatedFigureRuntimeSource,
+} from "./annotated-figure-runtime-anchor";
+import {
   createAnnotatedFigureRuntimeController,
   useAnnotatedFigureOpenAnnotationId,
   type AnnotatedFigureRuntimeController,
 } from "./annotated-figure-runtime-controller";
+import { annotatedFigureDefinition } from "./annotated-figure-definition";
 import { AnnotatedFigureRuntimeCaptionList } from "./AnnotatedFigureRuntimeCaptionList";
-import { useResolvedAnnotatedFigureSource } from "./AnnotatedFigureModel";
 import { AnnotatedFigureSurface } from "./AnnotatedFigureSurface";
-import { emptyAnnotatedFigureData } from "./content";
+import {
+  ANNOTATED_FIGURE_ANNOTATION_NODE,
+  ANNOTATED_FIGURE_NODE,
+  emptyAnnotatedFigureData,
+} from "./content";
 
 const EMPTY_ANNOTATIONS: readonly AnnotatedFigureAnnotationProjection[] = [];
 
@@ -55,7 +70,11 @@ interface AnnotatedFigureRuntimeCompositionProps {
   errorMessage: string | null;
   expandAction?: ReactElement | null;
   fileUrl: string | null;
+  imageKey?: string | null;
+  markAnnotationTargets: PresentationTargetMarkerFilter;
+  onImageError?: (failedUrl: string) => void;
   onOpenAnnotation?: (annotationId: string) => void;
+  onPinElementChange?: (annotationId: string, element: HTMLElement | null) => void;
   presentation: "compact" | "expanded";
 }
 
@@ -73,7 +92,11 @@ function AnnotatedFigureRuntimeComposition({
   errorMessage,
   expandAction,
   fileUrl,
+  imageKey,
+  markAnnotationTargets,
+  onImageError,
   onOpenAnnotation,
+  onPinElementChange,
   presentation,
 }: AnnotatedFigureRuntimeCompositionProps) {
   const openAnnotationId = useAnnotatedFigureOpenAnnotationId(controller);
@@ -82,8 +105,10 @@ function AnnotatedFigureRuntimeComposition({
   const openAnnotation = annotations.find((annotation) => annotation.id === openAnnotationId);
   const liveOpenAnnotation =
     active && data.captionDisplay === "popover" ? openAnnotation : undefined;
-  const markCaptionTargets = presentation === "expanded" && data.captionDisplay === "list";
-  const markPinTargets = !markCaptionTargets;
+  const markCaptionTargets =
+    presentation === "expanded" && data.captionDisplay === "list" ? markAnnotationTargets : false;
+  const markPinTargets =
+    presentation === "expanded" && data.captionDisplay === "list" ? false : markAnnotationTargets;
   const openRuntimeAnnotation = (annotationId: string) => {
     if (controller.getOpenAnnotationId() === annotationId) return;
     onOpenAnnotation?.(annotationId);
@@ -124,6 +149,16 @@ function AnnotatedFigureRuntimeComposition({
               className="sc-course-annotated-figure__caption-popover"
               collisionPadding={12}
               onClick={(event) => event.stopPropagation()}
+              onInteractOutside={(event) => {
+                const target = event.target;
+                if (
+                  target instanceof Element &&
+                  stageRef.current?.contains(target) &&
+                  target.closest("[data-pin] button")
+                ) {
+                  event.preventDefault();
+                }
+              }}
               onEscapeKeyDown={(event) => {
                 event.preventDefault();
                 controller.setOpenAnnotationId(null, "learner");
@@ -143,6 +178,7 @@ function AnnotatedFigureRuntimeComposition({
                     {renderRuntimeRichTextNode(
                       projectedAnnotation.captionNode.toJSON(),
                       `annotated-figure-popover:${projectedAnnotation.id}`,
+                      { markPresentationTargets: false },
                     )}
                   </div>
                 ) : null}
@@ -162,7 +198,10 @@ function AnnotatedFigureRuntimeComposition({
         errorMessage={errorMessage}
         expandAction={expandAction}
         fileUrl={fileUrl}
+        {...(imageKey !== undefined ? { imageKey } : {})}
         markAnnotationTargets={markPinTargets}
+        {...(onImageError ? { onImageError } : {})}
+        {...(onPinElementChange ? { onPinElementChange } : {})}
         presentation={presentation === "expanded" ? "lightbox" : "compact"}
         stageRef={stageRef}
         {...(data.captionDisplay === "popover"
@@ -187,29 +226,59 @@ function AnnotatedFigureRuntimeComposition({
 }
 
 export function AnnotatedFigureCanvasRuntimeView(props: NodeViewProps) {
-  useEditorState({
-    editor: props.editor,
-    selector: ({ transactionNumber }) => transactionNumber,
-  });
-  const owner = resolveAnnotatedFigureOwnerAtPosition(
-    props.editor.state.doc,
-    safeGetPos(props.getPos),
-  );
-  const model = owner ? resolveAnnotatedFigureModel(owner) : null;
+  const owner = useAnnotatedFigureOwner(props);
+  const model = useMemo(() => (owner ? resolveAnnotatedFigureModel(owner) : null), [owner]);
   const mediaPort = useMediaPort();
   const learningEventReporter = useLearningEventReporter();
   const presentedSurfaceId = useRuntimePresentedSurfaceId();
-  const owningSurfaceId = resolveOwningRuntimeSurfaceId(props.editor.state.doc, props.getPos);
+  const owningSurfaceId = useEditorState({
+    editor: props.editor,
+    selector: ({ editor }) => resolveOwningRuntimeSurfaceId(editor.state.doc, props.getPos),
+  });
   const isPresented =
     presentedSurfaceId === undefined ||
     (presentedSurfaceId !== null && owningSurfaceId === presentedSurfaceId);
   const data = model?.data ?? emptyAnnotatedFigureData();
-  const source = useResolvedAnnotatedFigureSource(data, mediaPort);
+  const figureKey = resolveAnnotatedFigureRuntimeKey(owner);
+  const source = useSharedAnnotatedFigureRuntimeSource({
+    editor: props.editor,
+    figureKey,
+    data,
+    mediaPort,
+  });
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const expandButtonRef = useRef<HTMLButtonElement | null>(null);
   const annotations = model?.annotations ?? EMPTY_ANNOTATIONS;
+  const annotationIds = useMemo(
+    () => annotations.map((annotation) => annotation.id),
+    [annotations],
+  );
+  const eligibleAnnotationTargetIds = useRuntimeExposedChildVisualTargetIds(
+    props.editor,
+    (editor) => {
+      const currentOwner = resolveAnnotatedFigureOwnerAtPosition(
+        editor.state.doc,
+        safeGetPos(props.getPos),
+      );
+      return resolveRuntimeExposedChildVisualTargetIds({
+        childIds: annotationIds,
+        childNodeType: ANNOTATED_FIGURE_ANNOTATION_NODE,
+        editor,
+        ...(currentOwner ? { getOwnerPos: () => currentOwner.pos } : {}),
+        ownerDefinition: annotatedFigureDefinition,
+        ownerNode: currentOwner?.node,
+        ownerNodeType: ANNOTATED_FIGURE_NODE,
+      });
+    },
+  );
+  const { registerPinElement } = useAnnotatedFigureRuntimeAnchorHandoff({
+    editor: props.editor,
+    figureKey,
+    hasMountedPins: source.hasMountedPins,
+    annotationIds,
+  });
   const ownerId = String(model?.owner.node.attrs["id"] ?? "annotated-figure");
-  const controller = useMemo(createAnnotatedFigureRuntimeController, []);
+  const [controller] = useState(createAnnotatedFigureRuntimeController);
   const getOwnerPos = useCallback(() => {
     const currentOwner = resolveAnnotatedFigureOwnerAtPosition(
       props.editor.state.doc,
@@ -282,6 +351,10 @@ export function AnnotatedFigureCanvasRuntimeView(props: NodeViewProps) {
     [annotations, isPresented, learningEventReporter, ownerId],
   );
 
+  if (lightboxOpen && !source.resolvedUrl) {
+    setLightboxOpen(false);
+  }
+
   const lightboxItems = useMemo<LightboxItem[]>(() => {
     if (!source.resolvedUrl) return [];
     return [
@@ -301,6 +374,9 @@ export function AnnotatedFigureCanvasRuntimeView(props: NodeViewProps) {
               data={data}
               errorMessage={source.errorMessage}
               fileUrl={source.resolvedUrl}
+              imageKey={source.imageLoadKey}
+              markAnnotationTargets={false}
+              onImageError={source.onImageError}
               onOpenAnnotation={recordAnnotationOpened}
               presentation="expanded"
             />
@@ -316,6 +392,8 @@ export function AnnotatedFigureCanvasRuntimeView(props: NodeViewProps) {
     ownerId,
     recordAnnotationOpened,
     source.errorMessage,
+    source.imageLoadKey,
+    source.onImageError,
     source.resolvedUrl,
   ]);
 
@@ -345,7 +423,11 @@ export function AnnotatedFigureCanvasRuntimeView(props: NodeViewProps) {
           ) : null
         }
         fileUrl={source.resolvedUrl}
+        imageKey={source.imageLoadKey}
+        markAnnotationTargets={eligibleAnnotationTargetIds}
+        onImageError={source.onImageError}
         onOpenAnnotation={recordAnnotationOpened}
+        onPinElementChange={registerPinElement}
         presentation="compact"
       />
       <Lightbox

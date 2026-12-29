@@ -9,7 +9,7 @@ import {
   Fragment,
   type Node as ProseMirrorNode,
 } from "@tiptap/pm/model";
-import { describe, expect, it } from "vite-plus/test";
+import { assert, describe, expect, it } from "vite-plus/test";
 
 import { COURSE_SECTION_NODE_TYPE, createCourseSectionNode } from "./course-section";
 
@@ -43,20 +43,22 @@ describe("Course Section node", () => {
       | (() => Record<string, unknown>)
       | undefined;
 
-    expect(courseSectionType).toBeDefined();
-    expect(courseSectionType!.spec.atom).toBe(true);
-    expect(courseSectionType!.spec.selectable).toBe(true);
-    expect(courseSectionType!.spec.draggable).toBe(false);
-    expect(courseSectionType!.spec.content).toBe("");
-    expect(courseSectionType!.isLeaf).toBe(true);
+    assert.exists(courseSectionType);
+    expect(courseSectionType.spec.atom).toBe(true);
+    expect(courseSectionType.spec.selectable).toBe(true);
+    expect(courseSectionType.spec.draggable).toBe(false);
+    expect(courseSectionType.spec.content).toBe("");
+    expect(courseSectionType.isLeaf).toBe(true);
     expect(Object.keys(addAttributes?.() ?? {})).toEqual(["title"]);
-    expect(courseSectionType!.spec.attrs?.["id"]).toBeDefined();
-    expect(courseSectionType!.validContent(Fragment.empty)).toBe(true);
+    expect(courseSectionType.spec.attrs?.["id"]).toBeDefined();
+    expect(courseSectionType.validContent(Fragment.empty)).toBe(true);
   });
 
   it("round-trips canonical JSON with empty content", () => {
     const schema = makeSchema();
-    const original = schema.nodes[COURSE_SECTION_NODE_TYPE]!.createChecked({
+    const courseSectionType = schema.nodes[COURSE_SECTION_NODE_TYPE];
+    assert.exists(courseSectionType);
+    const original = courseSectionType.createChecked({
       id: COURSE_SECTION_ID,
       title: "Introduction",
     });
@@ -71,7 +73,8 @@ describe("Course Section node", () => {
 
   it("rejects structurally invalid child content", () => {
     const schema = makeSchema();
-    const courseSectionType = schema.nodes[COURSE_SECTION_NODE_TYPE]!;
+    const courseSectionType = schema.nodes[COURSE_SECTION_NODE_TYPE];
+    assert.exists(courseSectionType);
 
     expect(() =>
       courseSectionType.createChecked(
@@ -103,7 +106,9 @@ describe("Course Section node", () => {
   it("safely escapes authored title text in serialized HTML", () => {
     const schema = makeSchema();
     const title = 'Introduction "quoted" & <unsafe>';
-    const courseSection = schema.nodes[COURSE_SECTION_NODE_TYPE]!.createChecked({
+    const courseSectionType = schema.nodes[COURSE_SECTION_NODE_TYPE];
+    assert.exists(courseSectionType);
+    const courseSection = courseSectionType.createChecked({
       id: COURSE_SECTION_ID,
       title,
     });

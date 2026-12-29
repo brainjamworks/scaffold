@@ -9,6 +9,7 @@ export interface ProcessFlowStepNodeOptions {
 }
 
 export function createProcessFlowStepNode(options: ProcessFlowStepNodeOptions = {}) {
+  const { addNodeView } = options;
   return Node.create({
     name: PROCESS_FLOW_STEP_NODE,
     ...fieldContainerSpec({ content: "paragraph paragraph?" }),
@@ -18,17 +19,13 @@ export function createProcessFlowStepNode(options: ProcessFlowStepNodeOptions = 
     },
 
     renderHTML({ HTMLAttributes }) {
-      return [
-        "li",
-        mergeAttributes(HTMLAttributes, { "data-node": "process-flow-step" }),
-        0,
-      ];
+      return ["li", mergeAttributes(HTMLAttributes, { "data-node": "process-flow-step" }), 0];
     },
 
-    ...(options.addNodeView
+    ...(addNodeView
       ? {
           addNodeView() {
-            return options.addNodeView!();
+            return addNodeView();
           },
         }
       : {}),

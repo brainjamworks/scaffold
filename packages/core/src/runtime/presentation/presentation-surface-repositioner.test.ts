@@ -8,6 +8,7 @@ import type {
   PresentationCueExecutionOutcome,
   PresentationFeatureStateReconstructor,
 } from "./presentation-cue-executor";
+import { createRepositionerWithMalformedCue } from "./malformed-playback-cases.mjs";
 import { createPresentationSurfaceRepositioner } from "./presentation-surface-repositioner";
 
 const SURFACE_ID = EmbeddedNodeIdSchema.parse("surface00001");
@@ -25,8 +26,8 @@ describe("createPresentationSurfaceRepositioner", () => {
       calls.push(`baseline:${ownerIds.join(",")}`);
     });
     const featureStateReconstructor: PresentationFeatureStateReconstructor = {
-      async reconstruct({ command }) {
-        calls.push(`execute:${command.type}`);
+      async reconstruct({ command, atMs }) {
+        calls.push(`execute:${command.type}@${atMs}`);
         return { kind: "succeeded" };
       },
     };
@@ -46,9 +47,9 @@ describe("createPresentationSurfaceRepositioner", () => {
 
     expect(calls).toEqual([
       `baseline:${OWNER_A},${OWNER_B},${OWNER_C}`,
-      "execute:select-a",
-      "execute:select-b",
-      "execute:select-a-again",
+      "execute:select-a@100",
+      "execute:select-b@200",
+      "execute:select-a-again@200",
     ]);
     expect(report).toMatchObject({
       kind: "applied",
@@ -76,7 +77,7 @@ describe("createPresentationSurfaceRepositioner", () => {
         error: { reason: "playback-not-allowed" },
       },
     ];
-    const reconstruct = vi.fn(async () => outcomes.shift()!);
+    const reconstruct = vi.fn(async () => requirePresent(outcomes.shift()));
     const featureStateReconstructor: PresentationFeatureStateReconstructor = { reconstruct };
     const repositioner = createPresentationSurfaceRepositioner({
       timeline: timeline([
@@ -234,6 +235,76 @@ describe("createPresentationSurfaceRepositioner", () => {
     await repositioner.reposition(position(100, "before-actions"));
     expect(featureState).toBe("baseline");
   });
+
+  it("never reconstructs or navigates for consume navigate-surface cues", async () => {
+    const destinationSurfaceId = EmbeddedNodeIdSchema.parse("surface00002");
+    const calls: string[] = [];
+    const replaceForOwners = vi.fn((ownerIds: readonly string[]) => {
+      calls.push(`baseline:${ownerIds.join(",")}`);
+    });
+    const reconstruct = vi.fn(async ({ command }) => {
+      calls.push(`reconstruct:${command.type}`);
+      return { kind: "succeeded" as const };
+    });
+    const repositioner = createPresentationSurfaceRepositioner({
+      timeline: timeline([
+        cue("action000001", 100, OWNER_A, TARGET_A, "select-a", "reconstruct-state"),
+        Object.freeze({
+          id: EmbeddedDataIdSchema.parse("action000002"),
+          atMs: 200,
+          command: Object.freeze({
+            kind: "navigate-surface" as const,
+            surfaceId: destinationSurfaceId,
+          }),
+          seekBehavior: "consume" as const,
+        }),
+        cue("action000003", 300, OWNER_B, TARGET_B, "select-b", "reconstruct-state"),
+      ]),
+      featureViewBaseline: { replaceForOwners },
+      featureStateReconstructor: { reconstruct },
+    });
+
+    const atNavigation = await repositioner.reposition(position(200));
+    const afterNavigation = await repositioner.reposition(position(500));
+
+    expect(calls).toEqual([
+      `baseline:${OWNER_A},${OWNER_B}`,
+      "reconstruct:select-a",
+      `baseline:${OWNER_A},${OWNER_B}`,
+      "reconstruct:select-a",
+      "reconstruct:select-b",
+    ]);
+    expect(atNavigation.cueReports.map(({ cueId }) => cueId)).toEqual(["action000001"]);
+    expect(afterNavigation.cueReports.map(({ cueId }) => cueId)).toEqual([
+      "action000001",
+      "action000003",
+    ]);
+  });
+
+  it("rejects a malformed timeline that marks navigate-surface as reconstruct-state", () => {
+    const replaceForOwners = vi.fn();
+    const reconstruct = vi.fn();
+    expect(() =>
+      createRepositionerWithMalformedCue(
+        {
+          timeline: timeline([]),
+          featureViewBaseline: { replaceForOwners },
+          featureStateReconstructor: { reconstruct },
+        },
+        {
+          id: EmbeddedDataIdSchema.parse("action000009"),
+          atMs: 200,
+          command: {
+            kind: "navigate-surface",
+            surfaceId: EmbeddedNodeIdSchema.parse("surface00002"),
+          },
+          seekBehavior: "reconstruct-state",
+        },
+      ),
+    ).toThrow(/cannot reconstruct non-target cue/i);
+    expect(replaceForOwners).not.toHaveBeenCalled();
+    expect(reconstruct).not.toHaveBeenCalled();
+  });
 });
 
 function position(timeMs: number, side: "before-actions" | "after-actions" = "after-actions") {
@@ -265,4 +336,9 @@ function cue(
     command: { kind: "target-command" as const, ownerId, targetId, type },
     seekBehavior,
   });
+}
+
+function requirePresent<T>(value: T | null | undefined): T {
+  if (value == null) throw new Error("Expected a fixture value.");
+  return value;
 }

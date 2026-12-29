@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ChangeEvent,
   type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
@@ -96,6 +97,8 @@ interface BottomWorkspaceResizeSession {
   readonly pointerId: number;
   readonly startClientY: number;
   readonly startHeightPx: number;
+  readonly preferredHeightPx: number;
+  nextHeightPx: number | null;
   readonly startCollapsed: boolean;
 }
 
@@ -111,10 +114,9 @@ export function EditorBottomPanel({
   heightStorageKey,
 }: EditorBottomPanelProps) {
   const contentId = useId();
+  const sizeControlRef = useRef<HTMLSelectElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const resizeSessionRef = useRef<BottomWorkspaceResizeSession | null>(null);
-  const heightStorageKeyRef = useRef(heightStorageKey);
-  heightStorageKeyRef.current = heightStorageKey;
   const [heightPx, setHeightPx] = useState(() =>
     readStoredHeightPx(heightStorageKey, initialHeightPx),
   );
@@ -145,14 +147,26 @@ export function EditorBottomPanel({
     const centreColumn =
       panelRef.current?.closest(".sc-editor-centre") ?? panelRef.current?.parentElement;
     if (!(centreColumn instanceof HTMLElement)) return;
+    const pageShell = centreColumn.parentElement?.matches(
+      '.sc-editor-shell[data-scroll-model="page"]',
+    );
+    const view = centreColumn.ownerDocument.defaultView;
     const updateAvailableHeight = () => {
-      if (centreColumn.clientHeight > 0) setAvailableHeightPx(centreColumn.clientHeight);
+      const columnHeight = centreColumn.clientHeight;
+      if (columnHeight <= 0) return;
+      setAvailableHeightPx(
+        pageShell && view ? Math.min(columnHeight, view.innerHeight) : columnHeight,
+      );
     };
     updateAvailableHeight();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(updateAvailableHeight);
-    observer.observe(centreColumn);
-    return () => observer.disconnect();
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(updateAvailableHeight);
+    observer?.observe(centreColumn);
+    if (pageShell) view?.addEventListener("resize", updateAvailableHeight);
+    return () => {
+      observer?.disconnect();
+      if (pageShell) view?.removeEventListener("resize", updateAvailableHeight);
+    };
   }, []);
 
   // Mirror the workspace height onto the centre column: the rail sizing variable reads it
@@ -161,17 +175,44 @@ export function EditorBottomPanel({
     const centreColumn =
       panelRef.current?.closest(".sc-editor-centre") ?? panelRef.current?.parentElement;
     if (!(centreColumn instanceof HTMLElement)) return;
-    centreColumn.style.setProperty(
-      "--sc-editor-bottom-workspace-height",
-      `${renderedHeightPx}px`,
-    );
+    centreColumn.style.setProperty("--sc-editor-bottom-workspace-height", `${renderedHeightPx}px`);
     return () => {
       centreColumn.style.removeProperty("--sc-editor-bottom-workspace-height");
     };
   }, [renderedHeightPx]);
 
+  function applySize(nextHeightPx: number | null) {
+    setCollapsed(nextHeightPx === null);
+    if (nextHeightPx !== null) setHeightPx(nextHeightPx);
+    writeStoredHeightPx(heightStorageKey, nextHeightPx ?? heightPx);
+  }
+
+  function handleSizeChange(event: ChangeEvent<HTMLSelectElement>) {
+    switch (event.currentTarget.value) {
+      case "collapsed":
+        applySize(null);
+        break;
+      case "restore":
+        applySize(heightPx);
+        break;
+      case "default":
+        applySize(BOTTOM_WORKSPACE_DEFAULT_HEIGHT_PX);
+        break;
+      case "large":
+        applySize(BOTTOM_WORKSPACE_MAX_HEIGHT_PX);
+        break;
+    }
+  }
+
+  const selectedSize = collapsed
+    ? "collapsed"
+    : heightPx === BOTTOM_WORKSPACE_DEFAULT_HEIGHT_PX
+      ? "default"
+      : heightPx === BOTTOM_WORKSPACE_MAX_HEIGHT_PX
+        ? "large"
+        : "custom";
+
   function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
-    const storageKey = heightStorageKeyRef.current;
     switch (event.key) {
       case "ArrowUp": {
         const nextHeightPx = clampBottomWorkspaceHeight(
@@ -180,9 +221,7 @@ export function EditorBottomPanel({
             : expandedHeightPx + BOTTOM_WORKSPACE_KEYBOARD_STEP_PX,
           maximumHeightPx,
         );
-        setHeightPx(nextHeightPx);
-        writeStoredHeightPx(storageKey, nextHeightPx);
-        setCollapsed(false);
+        applySize(nextHeightPx);
         break;
       }
       case "ArrowDown":
@@ -191,23 +230,18 @@ export function EditorBottomPanel({
             expandedHeightPx - BOTTOM_WORKSPACE_KEYBOARD_STEP_PX,
             maximumHeightPx,
           );
-          setHeightPx(nextHeightPx);
-          writeStoredHeightPx(storageKey, nextHeightPx);
+          applySize(nextHeightPx);
         }
         break;
       case "Home":
-        setCollapsed(true);
-        writeStoredHeightPx(storageKey, heightPx);
+        applySize(null);
         break;
       case "End":
-        setHeightPx(maximumHeightPx);
-        writeStoredHeightPx(storageKey, maximumHeightPx);
-        setCollapsed(false);
+        applySize(maximumHeightPx);
         break;
       case "Enter":
       case " ":
-        setCollapsed((current) => !current);
-        writeStoredHeightPx(storageKey, heightPx);
+        applySize(collapsed ? heightPx : null);
         break;
       default:
         return;
@@ -217,7 +251,13 @@ export function EditorBottomPanel({
   }
 
   function handlePanelKeyDown(event: KeyboardEvent<HTMLElement>) {
-    if (event.key === "Escape" && !event.defaultPrevented) onClose();
+    if (
+      event.key === "Escape" &&
+      !event.defaultPrevented &&
+      event.target !== sizeControlRef.current
+    ) {
+      onClose();
+    }
   }
 
   function handlePointerDown(event: PointerEvent<HTMLButtonElement>) {
@@ -228,6 +268,8 @@ export function EditorBottomPanel({
       pointerId: event.pointerId,
       startClientY: event.clientY,
       startHeightPx: expandedHeightPx,
+      preferredHeightPx: heightPx,
+      nextHeightPx: null,
       startCollapsed: collapsed,
     };
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -237,7 +279,8 @@ export function EditorBottomPanel({
     const session = resizeSessionRef.current;
     if (!session || session.pointerId !== event.pointerId) return;
     const nextHeightPx = session.startHeightPx + session.startClientY - event.clientY;
-    setHeightPx(clampBottomWorkspaceHeight(Math.round(nextHeightPx), maximumHeightPx));
+    session.nextHeightPx = clampBottomWorkspaceHeight(Math.round(nextHeightPx), maximumHeightPx);
+    setHeightPx(session.nextHeightPx);
     setCollapsed(false);
   }
 
@@ -245,7 +288,7 @@ export function EditorBottomPanel({
     const session = resizeSessionRef.current;
     if (!session || session.pointerId !== event.pointerId) return;
     resizeSessionRef.current = null;
-    writeStoredHeightPx(heightStorageKeyRef.current, heightPx);
+    if (session.nextHeightPx !== null) writeStoredHeightPx(heightStorageKey, session.nextHeightPx);
     event.currentTarget.releasePointerCapture(event.pointerId);
   }
 
@@ -253,88 +296,109 @@ export function EditorBottomPanel({
     const session = resizeSessionRef.current;
     if (!session || session.pointerId !== event.pointerId) return;
     resizeSessionRef.current = null;
-    setHeightPx(session.startHeightPx);
+    setHeightPx(session.preferredHeightPx);
     setCollapsed(session.startCollapsed);
   }
 
+  const panelStyle: CSSProperties & Record<"--sc-editor-bottom-workspace-height", string> = {
+    "--sc-editor-bottom-workspace-height": `${renderedHeightPx}px`,
+  };
   return (
     <section
       ref={panelRef}
       className="sc-editor-bottom-panel"
       data-state={collapsed ? "collapsed" : "expanded"}
-      style={
-        {
-          "--sc-editor-bottom-workspace-height": `${renderedHeightPx}px`,
-        } as CSSProperties
-      }
+      style={panelStyle}
       onKeyDown={handlePanelKeyDown}
     >
-      <button
-        type="button"
-        className="sc-editor-bottom-panel-resize-handle"
-        role="separator"
-        aria-label="Resize bottom workspace"
-        aria-controls={contentId}
-        aria-orientation="horizontal"
-        aria-valuemin={0}
-        aria-valuemax={maximumHeightPx}
-        aria-valuenow={collapsed ? 0 : expandedHeightPx}
-        aria-valuetext={collapsed ? "Collapsed" : `${expandedHeightPx} pixels, expanded`}
-        onKeyDown={handleKeyDown}
-        onPointerCancel={handlePointerCancel}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-      />
-      <div className="sc-editor-bottom-panel-header">
-        <div className="sc-editor-bottom-panel-tablist" role="tablist" aria-label={tabsLabel}>
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              id={`${contentId}-tab-${tab.id}`}
-              type="button"
-              role="tab"
-              aria-selected={tab.id === activeTabId}
-              aria-controls={tabpanelId}
-              onClick={() => onTabChange(tab.id)}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-        <div className="sc-editor-bottom-panel-header-actions">
-          {headerActions}
-          <div ref={setHeaderActionsElement} />
-        </div>
-        <IconButton
-          size="sm"
-          className="sc-editor-bottom-panel-close"
-          aria-label="Close workspace"
-          onClick={onClose}
+      <div className="sc-editor-bottom-panel-sizing">
+        <button
+          type="button"
+          className="sc-editor-bottom-panel-resize-handle"
+          role="separator"
+          aria-label="Resize bottom workspace"
+          aria-controls={contentId}
+          aria-orientation="horizontal"
+          aria-valuemin={0}
+          aria-valuemax={maximumHeightPx}
+          aria-valuenow={collapsed ? 0 : expandedHeightPx}
+          aria-valuetext={collapsed ? "Collapsed" : `${expandedHeightPx} pixels, expanded`}
+          onKeyDown={handleKeyDown}
+          onPointerCancel={handlePointerCancel}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+        />
+        <select
+          ref={sizeControlRef}
+          className="sc-editor-bottom-panel-size"
+          aria-label="Bottom workspace size"
+          aria-controls={contentId}
+          value={selectedSize}
+          onChange={handleSizeChange}
         >
-          <X size={iconXs} aria-hidden />
-        </IconButton>
+          <option value="collapsed">{collapsed ? "Collapsed" : "Collapse"}</option>
+          {collapsed ? <option value="restore">Restore size</option> : null}
+          <option value="default">Default size</option>
+          <option value="large">Large size</option>
+          {selectedSize === "custom" ? (
+            <option value="custom" disabled>
+              Custom size
+            </option>
+          ) : null}
+        </select>
       </div>
-      <div className="sc-editor-bottom-panel-status" ref={setStatusElement} />
-      <div
-        id={contentId}
-        className="sc-editor-bottom-panel-scroll"
-        role="region"
-        aria-label={regionLabel}
-        hidden={collapsed}
-      >
-        {activeTab ? (
-          <BottomPanelSlotsContext.Provider value={slots}>
-            <div
-              id={tabpanelId}
-              className="sc-editor-bottom-panel-tabpanel"
-              role="tabpanel"
-              aria-labelledby={`${contentId}-tab-${activeTab.id}`}
-            >
-              {activeTab.content}
-            </div>
-          </BottomPanelSlotsContext.Provider>
-        ) : null}
+      <div className="sc-editor-bottom-panel-content" hidden={collapsed}>
+        <div className="sc-editor-bottom-panel-header">
+          <div className="sc-editor-bottom-panel-tablist" role="tablist" aria-label={tabsLabel}>
+            {tabs.map((tab) => (
+              <button
+                key={tab.id}
+                id={`${contentId}-tab-${tab.id}`}
+                type="button"
+                role="tab"
+                aria-selected={tab.id === activeTabId}
+                aria-controls={tabpanelId}
+                onClick={() => onTabChange(tab.id)}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+          <div className="sc-editor-bottom-panel-header-actions">
+            {headerActions}
+            <div ref={setHeaderActionsElement} />
+          </div>
+          <IconButton
+            size="sm"
+            className="sc-editor-bottom-panel-close"
+            aria-label="Close workspace"
+            onClick={onClose}
+          >
+            <X size={iconXs} aria-hidden />
+          </IconButton>
+        </div>
+        <div className="sc-editor-bottom-panel-status" ref={setStatusElement} />
+        <div
+          id={contentId}
+          className="sc-editor-bottom-panel-scroll"
+          role="region"
+          aria-label={regionLabel}
+          hidden={collapsed}
+        >
+          {activeTab ? (
+            <BottomPanelSlotsContext.Provider value={slots}>
+              <div
+                id={tabpanelId}
+                className="sc-editor-bottom-panel-tabpanel"
+                role="tabpanel"
+                aria-labelledby={`${contentId}-tab-${activeTab.id}`}
+              >
+                {activeTab.content}
+              </div>
+            </BottomPanelSlotsContext.Provider>
+          ) : null}
+        </div>
       </div>
     </section>
   );

@@ -119,7 +119,11 @@ export function deterministicShuffle<T extends { targetId: string }>(
   const shuffled = input.slice();
   for (let index = shuffled.length - 1; index > 0; index -= 1) {
     const swapIndex = Math.floor(random() * (index + 1));
-    [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex]!, shuffled[index]!];
+    const current = shuffled[index];
+    const swapped = shuffled[swapIndex];
+    if (current === undefined || swapped === undefined) throw new Error("Invalid shuffle index.");
+    shuffled[index] = swapped;
+    shuffled[swapIndex] = current;
   }
   if (
     shuffled.length > 1 &&
@@ -280,7 +284,13 @@ function orderedMatchingRecord(
   matches: Readonly<Record<string, string>>,
   itemIds: readonly string[],
 ): Record<string, string> {
-  return Object.fromEntries(itemIds.map((itemId) => [itemId, matches[itemId]!]));
+  return Object.fromEntries(
+    itemIds.map((itemId) => {
+      const targetId = matches[itemId];
+      if (targetId === undefined) throw new Error("Validated match is missing.");
+      return [itemId, targetId] as const;
+    }),
+  );
 }
 
 export function matchedItemId(
@@ -347,13 +357,7 @@ export function createMatchingItemNode(options: MatchingFieldNodeOptions = {}) {
       return ["div", mergeAttributes(HTMLAttributes, { "data-slot": "matching-item" }), 0];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }
 
@@ -370,13 +374,7 @@ export function createMatchingTargetNode(options: MatchingFieldNodeOptions = {})
       return ["div", mergeAttributes(HTMLAttributes, { "data-slot": "matching-target" }), 0];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }
 
@@ -397,13 +395,7 @@ export function createMatchingPairNode(options: MatchingFieldNodeOptions = {}) {
       return ["div", mergeAttributes(HTMLAttributes, { "data-node": "matching-pair" }), 0];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }
 
@@ -431,12 +423,6 @@ export function createMatchingPairsGroupNode(options: MatchingPairsGroupNodeOpti
       ];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }

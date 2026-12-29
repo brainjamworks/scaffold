@@ -17,7 +17,14 @@ const audioBlockConfiguration = defineConfiguration({
   sheet: {
     title: "Audio settings",
     defaultOpenSections: ["accessibility"],
-    sections: [{ id: "accessibility", title: "Accessibility" }],
+    sections: [
+      {
+        id: "accessibility",
+        title: "Accessibility",
+        description:
+          "If this clip conveys information, add a labelled transcript or equivalent text next to the Audio block in reading order. Include relevant speech, speaker changes and meaningful sounds.",
+      },
+    ],
   },
   controls: [
     {

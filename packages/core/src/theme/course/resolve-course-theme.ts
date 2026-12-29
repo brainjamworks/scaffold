@@ -7,11 +7,21 @@ import {
 import { builtInThemeFonts } from "@/theme/model/built-in-fonts";
 import type { ScaffoldColorMode } from "@/theme/state/color-mode";
 
-import type {
-  CourseColourSystemRegistry,
-  CourseColourSystemRevision,
+import {
+  createCourseColourSystemRegistry,
+  type CourseColourSystemRegistry,
+  type CourseColourSystemRevision,
 } from "./colour-systems/registry";
-import type { CourseDesignRadixConfig, CourseDesignThemeRegistry } from "./designs/registry";
+import { SCAFFOLD_INDIGO_COLOUR_SYSTEM_V1 } from "./colour-systems/scaffold-indigo/v1";
+import { createDefaultPersistedCourseTheme } from "./default-course-theme";
+import {
+  COURSE_APPROVED_DESIGN_TOKEN_PROPERTIES,
+  createCourseDesignThemeRegistry,
+  type CourseApprovedDesignTokenProperty,
+  type CourseDesignRadixConfig,
+  type CourseDesignThemeRegistry,
+} from "./designs/registry";
+import { SCAFFOLD_FLOW_DESIGN_V1 } from "./designs/scaffold-flow/v1/definition";
 import {
   createCourseSemanticStateProperties,
   type CourseSemanticStateCssProperty,
@@ -34,12 +44,16 @@ export type CourseThemeFontCssProperty =
   | "--code-font-family";
 export type CourseDataSeriesCssProperty =
   `--sc-course-data-series-${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`;
-export type CourseThemeCssProperty =
+export type CourseThemeBaseCssProperty =
   | CourseThemeFontCssProperty
   | CourseDataSeriesCssProperty
   | CourseSemanticStateCssProperty
   | CourseApprovedAuthorOverrideProperty;
-export type CourseThemeRootStyle = Readonly<Record<CourseThemeCssProperty, string>>;
+export type CourseThemeCssProperty = CourseThemeBaseCssProperty | CourseApprovedDesignTokenProperty;
+export type CourseThemeRootStyle = Readonly<
+  Record<CourseThemeBaseCssProperty, string> &
+    Partial<Record<CourseApprovedDesignTokenProperty, string>>
+>;
 
 export type ResolvedCourseRadixThemeProps = Readonly<
   { appearance: ScaffoldColorMode } & CourseDesignRadixConfig & CourseColourSystemRevision["radix"]
@@ -51,7 +65,7 @@ export type ResolvedCourseTheme = Readonly<{
   colourSystem: Readonly<CourseThemeRef>;
   appearance: ScaffoldColorMode;
   radixThemeProps: ResolvedCourseRadixThemeProps;
-  rootClassNames: readonly ["sc-course", `sc-course-theme-${string}`];
+  rootClassNames: readonly ["sc-course", ...`sc-course-theme-${string}`[]];
   rootStyle: CourseThemeRootStyle;
 }>;
 
@@ -62,6 +76,18 @@ export type UnavailableCourseTheme = Readonly<{
 }>;
 
 export type ResolveCourseThemeResult = ResolvedCourseTheme | UnavailableCourseTheme;
+
+export type ResolvedCourseThemeWithFallback =
+  | Readonly<{
+      status: "ready";
+      theme: ResolvedCourseTheme;
+      unavailable: null;
+    }>
+  | Readonly<{
+      status: "fallback";
+      theme: ResolvedCourseTheme;
+      unavailable: UnavailableCourseTheme;
+    }>;
 
 export type ResolveCourseThemeInput = Readonly<{
   theme: PersistedCourseTheme;
@@ -117,10 +143,22 @@ export function resolveCourseTheme(input: ResolveCourseThemeInput): ResolveCours
     ...colourSystem.radix,
     radius: design.authorMappings.design.roundness[authorDesign.roundness],
   });
-  const rootClassNames = Object.freeze([
-    "sc-course",
-    design.rootClassName,
-  ]) as ResolvedCourseTheme["rootClassNames"];
+  const rootClassNames = Object.freeze(
+    design.baseRootClassName && design.baseRootClassName !== design.rootClassName
+      ? ["sc-course", design.baseRootClassName, design.rootClassName]
+      : ["sc-course", design.rootClassName],
+  ) as ResolvedCourseTheme["rootClassNames"];
+  const tokenOverrides: Partial<Record<CourseApprovedDesignTokenProperty, string>> = {};
+  if (design.tokenOverrides) {
+    for (const [key, value] of Object.entries(design.tokenOverrides)) {
+      const property = COURSE_APPROVED_DESIGN_TOKEN_PROPERTIES.find(
+        (candidate) => candidate === key,
+      );
+      if (property !== undefined && value !== undefined) {
+        tokenOverrides[property] = value.trim();
+      }
+    }
+  }
   const rootStyle = Object.freeze({
     "--default-font-family": fontFamily(defaultFont),
     "--heading-font-family": fontFamily(headingFont),
@@ -143,6 +181,7 @@ export function resolveCourseTheme(input: ResolveCourseThemeInput): ResolveCours
     "--sc-course-author-density": design.authorMappings.design.density[authorDesign.density],
     ...createCourseDataSeriesProperties(colourSystem, input.appearance),
     ...createCourseSemanticStateProperties(colourSystem),
+    ...tokenOverrides,
   }) satisfies CourseThemeRootStyle;
 
   return Object.freeze({
@@ -153,6 +192,81 @@ export function resolveCourseTheme(input: ResolveCourseThemeInput): ResolveCours
     radixThemeProps,
     rootClassNames,
     rootStyle,
+  });
+}
+
+/**
+ * Resolves a Course theme for rendering, falling back to a safe built-in default when a saved
+ * host design or colour system is unavailable without mutating the saved persisted reference.
+ */
+export function resolveCourseThemeWithFallback(
+  input: ResolveCourseThemeInput,
+): ResolvedCourseThemeWithFallback {
+  const direct = resolveCourseTheme(input);
+  if (direct.status === "ready") {
+    return Object.freeze({
+      status: "ready",
+      theme: direct,
+      unavailable: null,
+    });
+  }
+
+  const defaultTheme = createDefaultPersistedCourseTheme();
+  const fallbackDesign =
+    input.designs.get(input.theme.design) ??
+    input.designs.get(defaultTheme.design) ??
+    SCAFFOLD_FLOW_DESIGN_V1;
+  const fallbackColourSystem =
+    input.colourSystems.get(input.theme.colourSystem) ??
+    input.colourSystems.get(fallbackDesign.defaultColourSystem) ??
+    input.colourSystems.get(defaultTheme.colourSystem) ??
+    SCAFFOLD_INDIGO_COLOUR_SYSTEM_V1;
+
+  const fallbackDesigns = input.designs.get({
+    id: fallbackDesign.id,
+    revision: fallbackDesign.revision,
+  })
+    ? input.designs
+    : createCourseDesignThemeRegistry([fallbackDesign]);
+  const fallbackColourSystems = input.colourSystems.get({
+    id: fallbackColourSystem.id,
+    revision: fallbackColourSystem.revision,
+  })
+    ? input.colourSystems
+    : createCourseColourSystemRegistry([fallbackColourSystem]);
+
+  const fallbackCandidate: PersistedCourseTheme = {
+    schemaVersion: 1,
+    design: { id: fallbackDesign.id, revision: fallbackDesign.revision },
+    colourSystem: { id: fallbackColourSystem.id, revision: fallbackColourSystem.revision },
+    overrides: input.theme.overrides,
+  };
+
+  let fallbackResult: ResolveCourseThemeResult;
+  try {
+    fallbackResult = resolveCourseTheme({
+      theme: fallbackCandidate,
+      appearance: input.appearance,
+      designs: fallbackDesigns,
+      colourSystems: fallbackColourSystems,
+    });
+  } catch {
+    fallbackResult = resolveCourseTheme({
+      theme: { ...fallbackCandidate, overrides: {} },
+      appearance: input.appearance,
+      designs: fallbackDesigns,
+      colourSystems: fallbackColourSystems,
+    });
+  }
+
+  if (fallbackResult.status !== "ready") {
+    throw new Error("Safe Course theme fallback failed to resolve");
+  }
+
+  return Object.freeze({
+    status: "fallback",
+    theme: fallbackResult,
+    unavailable: direct,
   });
 }
 

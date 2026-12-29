@@ -1,10 +1,20 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import type {
   ScaffoldAuthoringArtifact,
   ScaffoldAuthoringEntryHostServices,
 } from "@/host/contracts";
+import { UiLocaleProvider } from "@/host/providers/UiLocaleProvider";
 import type { ScaffoldApplication } from "@/composition/application/create-scaffold-application";
+import { PAGE_ACTIVITY_SURFACE_VARIANT } from "@/editor/surfaces/model/templates/page-activity";
 import { AppThemeProvider } from "@/theme/app/AppThemeProvider";
 import { useAuthoringColorMode } from "@/theme/state/authoring-color-mode";
 import { Button } from "@/ui/components/Button/Button";
@@ -14,9 +24,12 @@ import { AuthoringColorModeButton } from "@/editor/shell/chrome/AuthoringColorMo
 
 import {
   DocumentCreationGate,
+  type DocumentCreationCapabilities,
+  type DocumentCreationCatalogSupport,
   type DocumentCreationRequest,
   type DocumentCreationState,
 } from "./DocumentCreationGate";
+import type { AuthoringArtifactCreationResult } from "./createAndPersistAuthoringArtifact";
 import type { ScaffoldAuthoringAppProps } from "./ScaffoldAuthoringApp";
 import "./ScaffoldAuthoringEntry.css";
 
@@ -51,30 +64,80 @@ export interface ScaffoldAuthoringEntryProps extends Omit<
   application: ScaffoldApplication;
   artifact: ScaffoldAuthoringArtifact | null;
   services: ScaffoldAuthoringEntryHostServices;
+  /**
+   * Explicit host opt-in for capability-gated creation formats (such as Activity).
+   * Omitted by default to preserve existing Flow and Slides creation gate defaults.
+   */
+  creationCapabilities?: Partial<DocumentCreationCapabilities>;
+  /** Locale preference for UI formatting in authoring and Preview. */
+  uiLocale?: string;
 }
 
-export function ScaffoldAuthoringEntry({
+export function ScaffoldAuthoringEntry({ uiLocale, ...props }: ScaffoldAuthoringEntryProps) {
+  return (
+    <UiLocaleProvider uiLocale={uiLocale}>
+      <ScaffoldAuthoringEntryContent {...props} />
+    </UiLocaleProvider>
+  );
+}
+
+function ScaffoldAuthoringEntryContent({
   application,
   artifact,
-  productAccess,
+  creationCapabilities,
   services,
   ...appProps
-}: ScaffoldAuthoringEntryProps) {
+}: Omit<ScaffoldAuthoringEntryProps, "uiLocale">) {
+  const creationGateRef = useRef<HTMLElement>(null);
   const [createdArtifactState, setCreatedArtifactState] = useState<{
-    source: ScaffoldAuthoringArtifact | null;
-    result: Awaited<ReturnType<ArtifactCreationCapability["createAndPersistAuthoringArtifact"]>>;
+    result: AuthoringArtifactCreationResult;
+    titleInputRef: ((input: HTMLInputElement | null) => void) | undefined;
   } | null>(null);
   const [creationState, setCreationState] = useState<DocumentCreationState>("idle");
   const [readyCapability, setReadyCapability] = useState<ReadyAuthoringCapability | null>(null);
   const [failedCapability, setFailedCapability] = useState<FailedCapability | null>(null);
-  const creationPendingRef = useRef(false);
-  const activeCreation =
-    artifact === null && createdArtifactState?.source === artifact
-      ? createdArtifactState.result.isOk()
-        ? createdArtifactState.result.value
-        : null
-      : null;
+  const inFlightCreationAbortRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(true);
+  const savingRef = useRef(false);
+  const activeCreation = artifact === null ? (createdArtifactState?.result ?? null) : null;
   const activeArtifact = artifact ?? activeCreation?.artifact ?? null;
+  const catalogSupport = useMemo<DocumentCreationCatalogSupport>(
+    () => ({
+      availableActionIds: new Set(
+        application.authoring.catalogues.inDocument.actions.map((action) => action.id),
+      ),
+      supportsActivitySurface: Boolean(
+        application.capabilities.surfaces.registry
+          .get(PAGE_ACTIVITY_SURFACE_VARIANT)
+          ?.modes.includes("page"),
+      ),
+    }),
+    [application],
+  );
+
+  useLayoutEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      inFlightCreationAbortRef.current?.abort();
+      inFlightCreationAbortRef.current = null;
+    };
+  }, []);
+
+  const [previousArtifact, setPreviousArtifact] = useState(artifact);
+  if (previousArtifact !== artifact) {
+    setPreviousArtifact(artifact);
+    if (artifact !== null) {
+      setCreatedArtifactState(null);
+      setCreationState("idle");
+    }
+  }
+
+  useLayoutEffect(() => {
+    if (artifact === null) return;
+    inFlightCreationAbortRef.current?.abort();
+    inFlightCreationAbortRef.current = null;
+  }, [artifact]);
 
   useEffect(() => {
     if (!activeArtifact || readyCapability || failedCapability) return;
@@ -91,16 +154,28 @@ export function ScaffoldAuthoringEntry({
     };
   }, [activeArtifact, failedCapability, readyCapability]);
 
+  const handleCancelCreation = useCallback(() => {
+    const controller = inFlightCreationAbortRef.current;
+    if (!controller || savingRef.current) return;
+    inFlightCreationAbortRef.current = null;
+    controller.abort();
+    setCreationState("idle");
+  }, []);
+
   const handleCreateDocument = useCallback(
     (request: DocumentCreationRequest) => {
-      if (creationPendingRef.current) return;
-      creationPendingRef.current = true;
+      if (inFlightCreationAbortRef.current) return;
+      savingRef.current = false;
+      const attemptController = new AbortController();
+      inFlightCreationAbortRef.current = attemptController;
       setCreationState("creating");
       setFailedCapability(null);
 
+      const isAttemptActive = () => mountedRef.current && !attemptController.signal.aborted;
+
       const readyPromise = loadReadyAuthoringCapability()
         .then((capability) => {
-          setReadyCapability(capability);
+          if (mountedRef.current) setReadyCapability(capability);
           return capability;
         })
         .catch(() => {
@@ -109,32 +184,41 @@ export function ScaffoldAuthoringEntry({
       const creationCapabilityPromise = loadArtifactCreationCapability().catch(() => {
         throw new CapabilityLoadError("artifact_creation");
       });
-      const creationPromise = Promise.all([readyPromise, creationCapabilityPromise])
-        .then(([readyAuthoring, { createAndPersistAuthoringArtifact }]) =>
-          createAndPersistAuthoringArtifact({
-            ...request,
-            productAccess,
+      void Promise.all([readyPromise, creationCapabilityPromise])
+        .then(([readyAuthoring, { createAndPersistAuthoringArtifact }]) => {
+          if (!isAttemptActive()) return null;
+          return createAndPersistAuthoringArtifact({
+            intent: request.intent,
+            ...(request.intent === "activity" && request.presetId !== undefined
+              ? { presetId: request.presetId }
+              : {}),
+            ...(request.intent === "activity" && request.blockActionIds !== undefined
+              ? { blockActionIds: request.blockActionIds }
+              : {}),
+            ...(creationCapabilities ? { capabilities: creationCapabilities } : {}),
+            onSaving: () => {
+              savingRef.current = true;
+              setCreationState("saving");
+            },
             services,
             authoringEnvironment: readyAuthoring.createScaffoldAuthoringAppEnvironment(application),
-          }),
-        )
+            signal: attemptController.signal,
+          });
+        })
         .then((result) => {
+          if (!result || !isAttemptActive()) return;
           if (result.isErr()) {
-            setCreationState("error");
-            return result;
+            setCreationState(result.error.reason === "cancelled" ? "idle" : "error");
+            return;
           }
           setCreatedArtifactState({
-            source: artifact,
-            result,
+            result: result.value,
+            titleInputRef: createReadyTitleFocusRef(creationGateRef.current),
           });
-          return result;
-        });
-
-      void Promise.all([readyPromise, creationPromise])
-        .then(([, result]) => {
-          if (result.isOk()) setCreationState("idle");
+          setCreationState("idle");
         })
         .catch((error: unknown) => {
+          if (!isAttemptActive()) return;
           if (error instanceof CapabilityLoadError) {
             setFailedCapability(error.capability);
             return;
@@ -142,10 +226,12 @@ export function ScaffoldAuthoringEntry({
           setCreationState("error");
         })
         .finally(() => {
-          creationPendingRef.current = false;
+          if (inFlightCreationAbortRef.current === attemptController) {
+            inFlightCreationAbortRef.current = null;
+          }
         });
     },
-    [application, artifact, productAccess, services],
+    [application, creationCapabilities, services],
   );
 
   if (failedCapability) {
@@ -159,7 +245,14 @@ export function ScaffoldAuthoringEntry({
   if (!activeArtifact) {
     return (
       <ScaffoldAuthoringEntryAppSurface>
-        <DocumentCreationGate onCreate={handleCreateDocument} state={creationState} />
+        <DocumentCreationGate
+          {...(creationCapabilities ? { capabilities: creationCapabilities } : {})}
+          catalogSupport={catalogSupport}
+          onCancel={handleCancelCreation}
+          onCreate={handleCreateDocument}
+          rootRef={creationGateRef}
+          state={creationState}
+        />
       </ScaffoldAuthoringEntryAppSurface>
     );
   }
@@ -179,10 +272,28 @@ export function ScaffoldAuthoringEntry({
       application={application}
       artifact={activeArtifact}
       initialSavedArtifactRevision={activeCreation?.artifactRevision ?? null}
-      productAccess={productAccess}
       services={services}
+      titleInputRef={artifact === null ? createdArtifactState?.titleInputRef : undefined}
     />
   );
+}
+
+function createReadyTitleFocusRef(gate: HTMLElement | null) {
+  const ownerDocument = gate?.ownerDocument;
+  if (!ownerDocument || !gate?.contains(ownerDocument.activeElement)) return undefined;
+
+  let pending = true;
+  return (input: HTMLInputElement | null) => {
+    if (!input || !pending) return;
+    pending = false;
+    // The focused creation control was removed. Leave any newly focused control alone.
+    if (
+      input.ownerDocument === ownerDocument &&
+      ownerDocument.activeElement === ownerDocument.body
+    ) {
+      input.focus();
+    }
+  };
 }
 
 function ScaffoldAuthoringEntryAppSurface({ children }: { children: ReactNode }) {

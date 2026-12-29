@@ -1,8 +1,7 @@
 import { lazy, Suspense, useCallback, useMemo } from "react";
 
-import type { ScaffoldRuntimeComposition } from "@/composition/runtime/scaffold-runtime-composition";
+import type { ScaffoldApplication } from "@/composition/application/create-scaffold-application";
 import type { ScaffoldLearnerBootstrap } from "@/host/contracts";
-import type { ScaffoldProductAccess } from "@/host/contracts/product-access";
 import type { ScaffoldColorMode } from "@/theme/state/color-mode";
 import { AppShellState } from "@/ui/components/app/AppShellState/AppShellState";
 
@@ -42,9 +41,8 @@ export interface AuthorPreviewStageProps {
   readonly artifactId: string;
   readonly title: string;
   readonly mode: ScaffoldLearnerBootstrap["mode"];
-  readonly composition: ScaffoldRuntimeComposition;
+  readonly composition: ScaffoldApplication["runtime"];
   readonly hostColorMode: ScaffoldColorMode;
-  readonly productAccess: ScaffoldProductAccess;
   readonly session: Pick<
     AuthorPreviewSessionController,
     "connectPresentationPlayback" | "connectLearnerInteractionReports" | "showSurface"
@@ -60,7 +58,6 @@ export function AuthorPreviewStage({
   mode,
   composition,
   hostColorMode,
-  productAccess,
   session,
 }: AuthorPreviewStageProps) {
   const runtimeGeneration = active.runtimeGeneration;
@@ -115,7 +112,6 @@ export function AuthorPreviewStage({
         composition={composition}
         bootstrap={bootstrap}
         hostColorMode={hostColorMode}
-        productAccess={productAccess}
         slideshowSizing="contained"
         services={active.services}
         authorPreviewRuntimeMount={authorPreviewRuntimeMount}

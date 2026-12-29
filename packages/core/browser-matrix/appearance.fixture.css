@@ -1,0 +1,26 @@
+/* These panels represent embedded scopes in a fixed-size review fixture. */
+.sc-appearance-fixture > .radix-themes {
+  min-height: 0;
+}
+
+.sc-motion-viewport {
+  scroll-behavior: smooth;
+}
+
+.sc-motion-probe button {
+  display: grid;
+}
+
+.sc-motion-probe,
+.sc-motion-probe::before,
+.sc-motion-probe::after {
+  animation-duration: 3s;
+  animation-iteration-count: infinite;
+  transition-duration: 1s;
+  scroll-behavior: smooth;
+}
+
+.sc-motion-probe::before,
+.sc-motion-probe::after {
+  content: "";
+}

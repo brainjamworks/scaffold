@@ -52,22 +52,22 @@
   }
 
   .sc-app-mark-material .sc-app-mark-tile--tl {
-    background: rgb(255 255 255 / 0.88);
+    background: color-mix(in srgb, var(--color-accent-foreground) 88%, transparent);
   }
 
   .sc-app-mark-material .sc-app-mark-tile--bl {
-    background: oklch(0.68 0.18 175 / 0.82); /* teal */
+    background: color-mix(in oklch, var(--color-accent) 82%, transparent); /* teal */
   }
 
   .sc-app-mark-material .sc-app-mark-tile--br {
-    background: oklch(0.64 0.22 18 / 0.86); /* coral */
+    background: color-mix(in oklch, var(--color-secondary) 86%, transparent); /* coral */
   }
 
   .sc-app-mark-material .sc-app-mark-tile--slot {
-    border: 2px dashed rgb(255 255 255 / 0.42);
-    background: rgb(255 255 255 / 0.03);
+    border: 2px dashed color-mix(in srgb, var(--color-accent-foreground) 42%, transparent);
+    background: color-mix(in srgb, var(--color-accent-foreground) 3%, transparent);
     box-shadow: none;
-    color: rgb(255 255 255 / 0.55);
+    color: color-mix(in srgb, var(--color-accent-foreground) 55%, transparent);
   }
 
   @media (prefers-reduced-transparency: reduce) {
@@ -77,15 +77,15 @@
     }
 
     .sc-app-mark-material .sc-app-mark-tile--tl {
-      background: #ffffff;
+      background: var(--color-accent-foreground);
     }
 
     .sc-app-mark-material .sc-app-mark-tile--bl {
-      background: oklch(0.68 0.18 175);
+      background: var(--color-accent);
     }
 
     .sc-app-mark-material .sc-app-mark-tile--br {
-      background: oklch(0.64 0.22 18);
+      background: var(--color-secondary);
     }
   }
 }

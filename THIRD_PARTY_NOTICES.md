@@ -4,273 +4,214 @@ This generated inventory records production dependencies that may be bundled
 in Scaffold adapter distributions. The packages remain subject to their own
 licence terms; project links identify their upstream source and notices.
 
-| Package                                 | Version    | Licence                 | Project                                                                                                  |
-| --------------------------------------- | ---------- | ----------------------- | -------------------------------------------------------------------------------------------------------- |
-| @cortex-js/compute-engine               | 0.30.2     | MIT                     | [upstream](https://cortexjs.io/compute-engine/)                                                          |
-| @dnd-kit/abstract                       | 0.5.0      | MIT                     | [upstream](https://github.com/clauderic/dnd-kit#readme)                                                  |
-| @dnd-kit/collision                      | 0.5.0      | MIT                     | [upstream](https://github.com/clauderic/dnd-kit#readme)                                                  |
-| @dnd-kit/dom                            | 0.5.0      | MIT                     | [upstream](https://github.com/clauderic/dnd-kit#readme)                                                  |
-| @dnd-kit/geometry                       | 0.5.0      | MIT                     | [upstream](https://github.com/clauderic/dnd-kit#readme)                                                  |
-| @dnd-kit/react                          | 0.5.0      | MIT                     | [upstream](https://github.com/clauderic/dnd-kit#readme)                                                  |
-| @dnd-kit/state                          | 0.5.0      | MIT                     | [upstream](https://github.com/clauderic/dnd-kit#readme)                                                  |
-| @floating-ui/core                       | 1.7.5      | MIT                     | [upstream](https://floating-ui.com)                                                                      |
-| @floating-ui/dom                        | 1.7.6      | MIT                     | [upstream](https://floating-ui.com)                                                                      |
-| @floating-ui/react-dom                  | 2.1.8      | MIT                     | [upstream](https://floating-ui.com/docs/react-dom)                                                       |
-| @floating-ui/utils                      | 0.2.11     | MIT                     | [upstream](https://floating-ui.com)                                                                      |
-| @fontsource-variable/jetbrains-mono     | 5.2.8      | OFL-1.1                 | [upstream](https://fontsource.org/fonts/jetbrains-mono)                                                  |
-| @fontsource/atkinson-hyperlegible       | 5.2.8      | OFL-1.1                 | [upstream](https://fontsource.org/fonts/atkinson-hyperlegible)                                           |
-| @fontsource/inter                       | 5.2.8      | OFL-1.1                 | [upstream](https://fontsource.org/fonts/inter)                                                           |
-| @fontsource/poppins                     | 5.2.7      | OFL-1.1                 | [upstream](https://fontsource.org/fonts/poppins)                                                         |
-| @fontsource/silkscreen                  | 5.2.8      | OFL-1.1                 | [upstream](https://fontsource.org/fonts/silkscreen)                                                      |
-| @fontsource/source-serif-4              | 5.2.8      | OFL-1.1                 | [upstream](https://fontsource.org/fonts/source-serif-4)                                                  |
-| @hookform/resolvers                     | 5.4.0      | MIT                     | [upstream](https://react-hook-form.com)                                                                  |
-| @internationalized/date                 | 3.12.2     | Apache-2.0              | [upstream](https://github.com/adobe/react-spectrum/tree/main#readme)                                     |
-| @internationalized/number               | 3.6.7      | Apache-2.0              | [upstream](https://github.com/adobe/react-spectrum#readme)                                               |
-| @internationalized/string               | 3.2.9      | Apache-2.0              | [upstream](https://github.com/adobe/react-spectrum#readme)                                               |
-| @napi-rs/canvas                         | 0.1.100    | MIT                     | [upstream](https://github.com/Brooooooklyn/canvas#readme)                                                |
-| @phosphor-icons/react                   | 2.1.10     | MIT                     | [upstream](https://phosphoricons.com)                                                                    |
-| @preact/signals-core                    | 1.14.4     | MIT                     | [upstream](https://preactjs.com)                                                                         |
-| @radix-ui/colors                        | 3.0.0      | MIT                     |                                                                                                          |
-| @radix-ui/number                        | 1.1.2      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/number                        | 1.1.3      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/primitive                     | 1.1.4      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/primitive                     | 1.1.7      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-accessible-icon         | 1.1.15     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-accordion               | 1.2.13     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-accordion               | 1.2.20     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-alert-dialog            | 1.1.23     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-arrow                   | 1.1.15     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-arrow                   | 1.1.9      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-aspect-ratio            | 1.1.15     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-avatar                  | 1.2.6      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-checkbox                | 1.3.11     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-checkbox                | 1.3.4      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-collapsible             | 1.1.13     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-collapsible             | 1.1.20     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-collection              | 1.1.10     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-collection              | 1.1.15     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-collection              | 1.1.9      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-compose-refs            | 1.1.3      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-compose-refs            | 1.1.5      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-context                 | 1.1.4      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-context                 | 1.2.2      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-context-menu            | 2.3.7      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-dialog                  | 1.1.16     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-dialog                  | 1.1.23     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-direction               | 1.1.2      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-direction               | 1.1.4      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-dismissable-layer       | 1.1.12     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-dismissable-layer       | 1.1.19     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-dropdown-menu           | 2.1.17     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-dropdown-menu           | 2.1.24     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-focus-guards            | 1.1.4      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-focus-guards            | 1.1.6      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-focus-scope             | 1.1.16     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-focus-scope             | 1.1.9      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-form                    | 0.1.16     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-hover-card              | 1.1.23     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-id                      | 1.1.2      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-id                      | 1.1.4      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-label                   | 2.1.15     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-menu                    | 2.1.17     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-menu                    | 2.1.24     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-menubar                 | 1.1.24     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-navigation-menu         | 1.2.22     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-one-time-password-field | 0.1.16     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-password-toggle-field   | 0.1.11     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-popover                 | 1.1.16     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-popover                 | 1.1.23     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-popper                  | 1.3.0      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-popper                  | 1.3.7      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-portal                  | 1.1.11     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-portal                  | 1.1.17     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-presence                | 1.1.10     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-presence                | 1.1.6      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-primitive               | 2.1.10     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-primitive               | 2.1.5      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-primitive               | 2.1.6      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-progress                | 1.1.16     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-radio-group             | 1.4.0      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-radio-group             | 1.4.7      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-roving-focus            | 1.1.12     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-roving-focus            | 1.1.13     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-roving-focus            | 1.1.19     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-scroll-area             | 1.2.18     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-select                  | 2.3.0      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-select                  | 2.3.7      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-separator               | 1.1.10     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-separator               | 1.1.15     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-slider                  | 1.4.7      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-slot                    | 1.2.5      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-slot                    | 1.3.0      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-slot                    | 1.3.3      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-switch                  | 1.3.0      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-switch                  | 1.3.7      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-tabs                    | 1.1.14     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-tabs                    | 1.1.21     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-toast                   | 1.2.23     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-toggle                  | 1.1.11     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-toggle                  | 1.1.12     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-toggle                  | 1.1.18     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-toggle-group            | 1.1.13     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-toggle-group            | 1.1.19     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-toolbar                 | 1.1.13     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-toolbar                 | 1.1.19     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-tooltip                 | 1.2.16     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-tooltip                 | 1.2.9      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-use-callback-ref        | 1.1.2      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-use-callback-ref        | 1.1.4      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-use-controllable-state  | 1.2.3      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-use-controllable-state  | 1.2.6      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-use-effect-event        | 0.0.3      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-use-effect-event        | 0.0.5      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-use-escape-keydown      | 1.1.2      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-use-escape-keydown      | 1.1.5      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-use-is-hydrated         | 0.1.3      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-use-layout-effect       | 1.1.2      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-use-layout-effect       | 1.1.4      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-use-previous            | 1.1.2      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-use-previous            | 1.1.4      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-use-rect                | 1.1.2      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-use-rect                | 1.1.4      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-use-size                | 1.1.2      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-use-size                | 1.1.4      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-visually-hidden         | 1.2.11     | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/react-visually-hidden         | 1.2.5      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/rect                          | 1.1.2      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/rect                          | 1.1.3      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| @radix-ui/themes                        | 3.3.0      | MIT                     | [upstream](https://radix-ui.com/themes)                                                                  |
-| @react-types/shared                     | 3.36.0     | Apache-2.0              | [upstream](https://github.com/adobe/react-spectrum#readme)                                               |
-| @revolist/react-datagrid                | 4.21.9     | MIT                     | [upstream](https://github.com/revolist/revogrid#readme)                                                  |
-| @revolist/revogrid                      | 4.21.9     | MIT                     | [upstream](https://rv-grid.com)                                                                          |
-| @standard-schema/utils                  | 0.3.0      | MIT                     | [upstream](https://github.com/standard-schema/standard-schema#readme)                                    |
-| @swc/helpers                            | 0.5.23     | Apache-2.0              | [upstream](https://swc.rs)                                                                               |
-| @tiptap/core                            | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-blockquote            | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-bold                  | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-bubble-menu           | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-bullet-list           | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-code                  | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-code-block            | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-document              | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-dropcursor            | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-floating-menu         | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-gapcursor             | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-hard-break            | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-heading               | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-highlight             | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-horizontal-rule       | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-italic                | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-link                  | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-list                  | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-list-item             | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-list-keymap           | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-mathematics           | 3.26.0     | MIT                     | [upstream](https://tiptap.dev/api/extensions/mathematics)                                                |
-| @tiptap/extension-ordered-list          | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-paragraph             | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-strike                | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-subscript             | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-superscript           | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-table                 | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-table-cell            | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-table-header          | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-table-row             | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-text                  | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-text-align            | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-text-style            | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-underline             | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/extension-unique-id             | 3.26.0     | MIT                     | [upstream](https://tiptap.dev/api/extensions/unique-id)                                                  |
-| @tiptap/extensions                      | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/html                            | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/pm                              | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/react                           | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/starter-kit                     | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @tiptap/suggestion                      | 3.26.0     | MIT                     | [upstream](https://tiptap.dev)                                                                           |
-| @types/hast                             | 3.0.4      | MIT                     | [upstream](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/hast)                    |
-| @types/node                             | 24.13.1    | MIT                     | [upstream](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/node)                    |
-| @types/react                            | 19.2.17    | MIT                     | [upstream](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/react)                   |
-| @types/react-dom                        | 19.2.3     | MIT                     | [upstream](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/react-dom)               |
-| @types/trusted-types                    | 2.0.7      | MIT                     | [upstream](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/trusted-types)           |
-| @types/unist                            | 3.0.3      | MIT                     | [upstream](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/unist)                   |
-| @types/use-sync-external-store          | 0.0.6      | MIT                     | [upstream](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/use-sync-external-store) |
-| @types/whatwg-mimetype                  | 3.0.2      | MIT                     | [upstream](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/whatwg-mimetype)         |
-| @types/ws                               | 8.18.1     | MIT                     | [upstream](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/ws)                      |
-| aria-hidden                             | 1.2.6      | MIT                     | [upstream](https://github.com/theKashey/aria-hidden#readme)                                              |
-| better-result                           | 3.0.1      | MIT                     | [upstream](https://better-result.dev)                                                                    |
-| buffer-image-size                       | 0.6.4      | MIT                     | [upstream](https://github.com/evidentpoint/buffer-image-size#readme)                                     |
-| class-variance-authority                | 0.7.1      | Apache-2.0              | [upstream](https://github.com/joe-bell/cva#readme)                                                       |
-| classnames                              | 2.5.1      | MIT                     | [upstream](https://github.com/JedWatson/classnames#readme)                                               |
-| client-only                             | 0.0.1      | MIT                     | [upstream](https://reactjs.org/)                                                                         |
-| clsx                                    | 2.1.1      | MIT                     | [upstream](https://github.com/lukeed/clsx#readme)                                                        |
-| commander                               | 8.3.0      | MIT                     | [upstream](https://github.com/tj/commander.js#readme)                                                    |
-| complex-esm                             | 2.1.1-esm1 | MIT                     | [upstream](https://raw.org/article/complex-numbers-in-javascript/)                                       |
-| csstype                                 | 3.2.3      | MIT                     | [upstream](https://github.com/frenic/csstype#readme)                                                     |
-| decimal.js                              | 10.6.0     | MIT                     | [upstream](https://github.com/MikeMcl/decimal.js#readme)                                                 |
-| dequal                                  | 2.0.3      | MIT                     | [upstream](https://github.com/lukeed/dequal#readme)                                                      |
-| detect-node-es                          | 1.1.0      | MIT                     | [upstream](https://github.com/thekashey/detect-node)                                                     |
-| devlop                                  | 1.1.0      | MIT                     | [upstream](https://github.com/wooorm/devlop#readme)                                                      |
-| dompurify                               | 3.4.12     | (MPL-2.0 OR Apache-2.0) | [upstream](https://github.com/cure53/DOMPurify)                                                          |
-| echarts                                 | 6.1.0      | Apache-2.0              | [upstream](https://echarts.apache.org)                                                                   |
-| entities                                | 7.0.1      | BSD-2-Clause            | [upstream](https://github.com/fb55/entities#readme)                                                      |
-| fast-equals                             | 5.4.0      | MIT                     | [upstream](https://github.com/planttheidea/fast-equals#readme)                                           |
-| get-nonce                               | 1.0.1      | MIT                     | [upstream](https://github.com/theKashey/get-nonce)                                                       |
-| happy-dom                               | 20.10.2    | MIT                     | [upstream](https://github.com/capricorn86/happy-dom)                                                     |
-| highlight.js                            | 11.11.1    | BSD-3-Clause            | [upstream](https://highlightjs.org/)                                                                     |
-| idb                                     | 8.0.3      | ISC                     | [upstream](https://github.com/jakearchibald/idb#readme)                                                  |
-| js-tokens                               | 4.0.0      | MIT                     | [upstream](https://github.com/lydell/js-tokens#readme)                                                   |
-| katex                                   | 0.16.47    | MIT                     | [upstream](https://katex.org)                                                                            |
-| linkifyjs                               | 4.3.3      | MIT                     | [upstream](https://linkify.js.org)                                                                       |
-| loose-envify                            | 1.4.0      | MIT                     | [upstream](https://github.com/zertosh/loose-envify)                                                      |
-| lowlight                                | 3.3.0      | MIT                     | [upstream](https://github.com/wooorm/lowlight#readme)                                                    |
-| make-cancellable-promise                | 2.0.0      | MIT                     | [upstream](https://github.com/wojtekmaj/make-cancellable-promise#readme)                                 |
-| make-event-props                        | 2.0.0      | MIT                     | [upstream](https://github.com/wojtekmaj/make-event-props#readme)                                         |
-| mathlive                                | 0.108.3    | MIT                     | [upstream](https://github.com/arnog/mathlive#readme)                                                     |
-| merge-refs                              | 2.0.0      | MIT                     | [upstream](https://github.com/wojtekmaj/merge-refs#readme)                                               |
-| nanoid                                  | 5.1.16     | MIT                     | [upstream](https://github.com/ai/nanoid#readme)                                                          |
-| orderedmap                              | 2.1.1      | MIT                     | [upstream](https://github.com/marijnh/orderedmap#readme)                                                 |
-| pdfjs-dist                              | 5.4.296    | Apache-2.0              | [upstream](https://mozilla.github.io/pdf.js/)                                                            |
-| prosemirror-changeset                   | 2.4.1      | MIT                     |                                                                                                          |
-| prosemirror-commands                    | 1.7.1      | MIT                     | [upstream](https://github.com/prosemirror/prosemirror-commands#readme)                                   |
-| prosemirror-dropcursor                  | 1.8.2      | MIT                     | [upstream](https://github.com/prosemirror/prosemirror-dropcursor#readme)                                 |
-| prosemirror-gapcursor                   | 1.4.1      | MIT                     | [upstream](https://github.com/prosemirror/prosemirror-gapcursor#readme)                                  |
-| prosemirror-history                     | 1.5.0      | MIT                     | [upstream](https://github.com/prosemirror/prosemirror-history#readme)                                    |
-| prosemirror-inputrules                  | 1.5.1      | MIT                     | [upstream](https://github.com/prosemirror/prosemirror-inputrules#readme)                                 |
-| prosemirror-keymap                      | 1.2.3      | MIT                     | [upstream](https://github.com/prosemirror/prosemirror-keymap#readme)                                     |
-| prosemirror-model                       | 1.25.7     | MIT                     |                                                                                                          |
-| prosemirror-schema-list                 | 1.5.1      | MIT                     | [upstream](https://github.com/prosemirror/prosemirror-schema-list#readme)                                |
-| prosemirror-state                       | 1.4.4      | MIT                     | [upstream](https://github.com/prosemirror/prosemirror-state#readme)                                      |
-| prosemirror-tables                      | 1.8.5      | MIT                     | [upstream](https://github.com/ProseMirror/prosemirror-tables#readme)                                     |
-| prosemirror-transform                   | 1.12.0     | MIT                     | [upstream](https://github.com/prosemirror/prosemirror-transform#readme)                                  |
-| prosemirror-view                        | 1.41.8     | MIT                     |                                                                                                          |
-| radix-ui                                | 1.6.7      | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
-| react                                   | 19.2.7     | MIT                     | [upstream](https://react.dev/)                                                                           |
-| react-aria                              | 3.50.0     | Apache-2.0              | [upstream](https://github.com/adobe/react-spectrum#readme)                                               |
-| react-aria-components                   | 1.19.0     | Apache-2.0              | [upstream](https://github.com/adobe/react-spectrum#readme)                                               |
-| react-dom                               | 19.2.7     | MIT                     | [upstream](https://react.dev/)                                                                           |
-| react-hook-form                         | 7.77.0     | MIT                     | [upstream](https://react-hook-form.com)                                                                  |
-| react-pdf                               | 10.4.1     | MIT                     | [upstream](https://github.com/wojtekmaj/react-pdf#readme)                                                |
-| react-remove-scroll                     | 2.7.2      | MIT                     | [upstream](https://github.com/theKashey/react-remove-scroll#readme)                                      |
-| react-remove-scroll-bar                 | 2.3.8      | MIT                     | [upstream](https://github.com/theKashey/react-remove-scroll-bar#readme)                                  |
-| react-stately                           | 3.48.0     | Apache-2.0              | [upstream](https://github.com/adobe/react-spectrum#readme)                                               |
-| react-style-singleton                   | 2.2.3      | MIT                     | [upstream](https://github.com/theKashey/react-style-singleton#readme)                                    |
-| rope-sequence                           | 1.3.4      | MIT                     | [upstream](https://github.com/marijnh/rope-sequence#readme)                                              |
-| scheduler                               | 0.27.0     | MIT                     | [upstream](https://react.dev/)                                                                           |
-| sonner                                  | 2.0.8      | MIT                     | [upstream](https://sonner.emilkowal.ski/)                                                                |
-| tiny-invariant                          | 1.3.3      | MIT                     | [upstream](https://github.com/alexreardon/tiny-invariant#readme)                                         |
-| tslib                                   | 2.3.0      | 0BSD                    | [upstream](https://www.typescriptlang.org/)                                                              |
-| tslib                                   | 2.8.1      | 0BSD                    | [upstream](https://www.typescriptlang.org/)                                                              |
-| undici-types                            | 7.18.2     | MIT                     | [upstream](https://undici.nodejs.org)                                                                    |
-| use-callback-ref                        | 1.3.3      | MIT                     | [upstream](https://github.com/theKashey/use-callback-ref#readme)                                         |
-| use-sidecar                             | 1.1.3      | MIT                     | [upstream](https://github.com/theKashey/use-sidecar)                                                     |
-| use-sync-external-store                 | 1.6.0      | MIT                     | [upstream](https://github.com/facebook/react#readme)                                                     |
-| uuid                                    | 14.0.0     | MIT                     | [upstream](https://github.com/uuidjs/uuid#readme)                                                        |
-| w3c-keyname                             | 2.2.8      | MIT                     | [upstream](https://github.com/marijnh/w3c-keyname#readme)                                                |
-| warning                                 | 4.0.3      | MIT                     | [upstream](https://github.com/BerkeleyTrue/warning)                                                      |
-| whatwg-mimetype                         | 3.0.0      | MIT                     | [upstream](https://github.com/jsdom/whatwg-mimetype#readme)                                              |
-| ws                                      | 8.21.0     | MIT                     | [upstream](https://github.com/websockets/ws)                                                             |
-| zod                                     | 3.25.76    | MIT                     | [upstream](https://zod.dev)                                                                              |
-| zrender                                 | 6.1.0      | BSD-3-Clause            | [upstream](https://github.com/ecomfe/zrender#readme)                                                     |
-| zustand                                 | 5.0.14     | MIT                     | [upstream](https://github.com/pmndrs/zustand)                                                            |
+| Package                                 | Version | Licence                 | Project                                                                                                  |
+| --------------------------------------- | ------- | ----------------------- | -------------------------------------------------------------------------------------------------------- |
+| @dnd-kit/abstract                       | 0.5.4   | MIT                     | [upstream](https://github.com/clauderic/dnd-kit#readme)                                                  |
+| @dnd-kit/collision                      | 0.5.4   | MIT                     | [upstream](https://github.com/clauderic/dnd-kit#readme)                                                  |
+| @dnd-kit/dom                            | 0.5.4   | MIT                     | [upstream](https://github.com/clauderic/dnd-kit#readme)                                                  |
+| @dnd-kit/geometry                       | 0.5.4   | MIT                     | [upstream](https://github.com/clauderic/dnd-kit#readme)                                                  |
+| @dnd-kit/react                          | 0.5.4   | MIT                     | [upstream](https://github.com/clauderic/dnd-kit#readme)                                                  |
+| @dnd-kit/state                          | 0.5.4   | MIT                     | [upstream](https://github.com/clauderic/dnd-kit#readme)                                                  |
+| @floating-ui/core                       | 1.7.5   | MIT                     | [upstream](https://floating-ui.com)                                                                      |
+| @floating-ui/dom                        | 1.7.6   | MIT                     | [upstream](https://floating-ui.com)                                                                      |
+| @floating-ui/react-dom                  | 2.1.8   | MIT                     | [upstream](https://floating-ui.com/docs/react-dom)                                                       |
+| @floating-ui/utils                      | 0.2.11  | MIT                     | [upstream](https://floating-ui.com)                                                                      |
+| @fontsource-variable/jetbrains-mono     | 5.2.8   | OFL-1.1                 | [upstream](https://fontsource.org/fonts/jetbrains-mono)                                                  |
+| @fontsource/atkinson-hyperlegible       | 5.2.8   | OFL-1.1                 | [upstream](https://fontsource.org/fonts/atkinson-hyperlegible)                                           |
+| @fontsource/inter                       | 5.2.8   | OFL-1.1                 | [upstream](https://fontsource.org/fonts/inter)                                                           |
+| @fontsource/poppins                     | 5.2.7   | OFL-1.1                 | [upstream](https://fontsource.org/fonts/poppins)                                                         |
+| @fontsource/silkscreen                  | 5.2.8   | OFL-1.1                 | [upstream](https://fontsource.org/fonts/silkscreen)                                                      |
+| @fontsource/source-serif-4              | 5.2.8   | OFL-1.1                 | [upstream](https://fontsource.org/fonts/source-serif-4)                                                  |
+| @hookform/resolvers                     | 5.4.0   | MIT                     | [upstream](https://react-hook-form.com)                                                                  |
+| @internationalized/date                 | 3.12.2  | Apache-2.0              | [upstream](https://github.com/adobe/react-spectrum/tree/main#readme)                                     |
+| @internationalized/number               | 3.6.7   | Apache-2.0              | [upstream](https://github.com/adobe/react-spectrum#readme)                                               |
+| @internationalized/string               | 3.2.9   | Apache-2.0              | [upstream](https://github.com/adobe/react-spectrum#readme)                                               |
+| @napi-rs/canvas                         | 1.2.1   | MIT                     | [upstream](https://github.com/Brooooooklyn/canvas#readme)                                                |
+| @phosphor-icons/react                   | 2.1.10  | MIT                     | [upstream](https://phosphoricons.com)                                                                    |
+| @preact/signals-core                    | 1.14.4  | MIT                     | [upstream](https://preactjs.com)                                                                         |
+| @radix-ui/colors                        | 3.0.0   | MIT                     |                                                                                                          |
+| @radix-ui/number                        | 1.1.3   | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/primitive                     | 1.1.7   | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-accessible-icon         | 1.1.15  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-accordion               | 1.2.20  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-alert-dialog            | 1.1.23  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-arrow                   | 1.1.15  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-aspect-ratio            | 1.1.15  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-avatar                  | 1.2.6   | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-checkbox                | 1.3.11  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-collapsible             | 1.1.20  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-collection              | 1.1.15  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-compose-refs            | 1.1.5   | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-context                 | 1.2.2   | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-context-menu            | 2.3.7   | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-dialog                  | 1.1.23  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-direction               | 1.1.4   | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-dismissable-layer       | 1.1.19  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-dropdown-menu           | 2.1.24  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-focus-guards            | 1.1.6   | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-focus-scope             | 1.1.16  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-form                    | 0.1.16  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-hover-card              | 1.1.23  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-id                      | 1.1.4   | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-label                   | 2.1.15  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-menu                    | 2.1.24  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-menubar                 | 1.1.24  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-navigation-menu         | 1.2.22  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-one-time-password-field | 0.1.16  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-password-toggle-field   | 0.1.11  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-popover                 | 1.1.23  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-popper                  | 1.3.7   | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-portal                  | 1.1.17  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-presence                | 1.1.10  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-primitive               | 2.1.10  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-progress                | 1.1.16  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-radio-group             | 1.4.7   | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-roving-focus            | 1.1.19  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-scroll-area             | 1.2.18  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-select                  | 2.3.7   | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-separator               | 1.1.15  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-slider                  | 1.4.7   | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-slot                    | 1.3.3   | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-switch                  | 1.3.7   | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-tabs                    | 1.1.21  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-toast                   | 1.2.23  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-toggle                  | 1.1.18  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-toggle-group            | 1.1.19  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-toolbar                 | 1.1.19  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-tooltip                 | 1.2.16  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-use-callback-ref        | 1.1.4   | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-use-controllable-state  | 1.2.6   | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-use-effect-event        | 0.0.5   | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-use-escape-keydown      | 1.1.5   | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-use-is-hydrated         | 0.1.3   | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-use-layout-effect       | 1.1.4   | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-use-previous            | 1.1.4   | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-use-rect                | 1.1.4   | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-use-size                | 1.1.4   | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/react-visually-hidden         | 1.2.11  | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/rect                          | 1.1.3   | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| @radix-ui/themes                        | 3.3.0   | MIT                     | [upstream](https://radix-ui.com/themes)                                                                  |
+| @react-types/shared                     | 3.36.0  | Apache-2.0              | [upstream](https://github.com/adobe/react-spectrum#readme)                                               |
+| @revolist/react-datagrid                | 4.21.9  | MIT                     | [upstream](https://github.com/revolist/revogrid#readme)                                                  |
+| @revolist/revogrid                      | 4.21.9  | MIT                     | [upstream](https://rv-grid.com)                                                                          |
+| @standard-schema/utils                  | 0.3.0   | MIT                     | [upstream](https://github.com/standard-schema/standard-schema#readme)                                    |
+| @swc/helpers                            | 0.5.23  | Apache-2.0              | [upstream](https://swc.rs)                                                                               |
+| @tiptap/core                            | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-blockquote            | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-bold                  | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-bubble-menu           | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-bullet-list           | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-code                  | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-code-block            | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-document              | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-dropcursor            | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-floating-menu         | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-gapcursor             | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-hard-break            | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-heading               | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-highlight             | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-horizontal-rule       | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-italic                | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-link                  | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-list                  | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-list-item             | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-list-keymap           | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-mathematics           | 3.35.3  | MIT                     | [upstream](https://tiptap.dev/api/extensions/mathematics)                                                |
+| @tiptap/extension-ordered-list          | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-paragraph             | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-strike                | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-subscript             | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-superscript           | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-table                 | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-table-cell            | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-table-header          | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-table-row             | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-text                  | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-text-align            | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-text-style            | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-underline             | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/extension-unique-id             | 3.35.3  | MIT                     | [upstream](https://tiptap.dev/api/extensions/unique-id)                                                  |
+| @tiptap/extensions                      | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/pm                              | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/react                           | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/starter-kit                     | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @tiptap/suggestion                      | 3.35.3  | MIT                     | [upstream](https://tiptap.dev)                                                                           |
+| @types/hast                             | 3.0.4   | MIT                     | [upstream](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/hast)                    |
+| @types/react                            | 19.3.4  | MIT                     | [upstream](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/react)                   |
+| @types/react-dom                        | 19.3.0  | MIT                     | [upstream](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/react-dom)               |
+| @types/trusted-types                    | 2.0.7   | MIT                     | [upstream](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/trusted-types)           |
+| @types/unist                            | 3.0.3   | MIT                     | [upstream](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/unist)                   |
+| @types/use-sync-external-store          | 0.0.6   | MIT                     | [upstream](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/use-sync-external-store) |
+| animejs                                 | 4.5.0   | MIT                     | [upstream](https://animejs.com)                                                                          |
+| aria-hidden                             | 1.2.6   | MIT                     | [upstream](https://github.com/theKashey/aria-hidden#readme)                                              |
+| better-result                           | 3.0.1   | MIT                     | [upstream](https://better-result.dev)                                                                    |
+| classnames                              | 2.5.1   | MIT                     | [upstream](https://github.com/JedWatson/classnames#readme)                                               |
+| client-only                             | 0.0.1   | MIT                     | [upstream](https://reactjs.org/)                                                                         |
+| clsx                                    | 2.1.1   | MIT                     | [upstream](https://github.com/lukeed/clsx#readme)                                                        |
+| commander                               | 15.1.0  | MIT                     | [upstream](https://github.com/tj/commander.js#readme)                                                    |
+| csstype                                 | 3.2.3   | MIT                     | [upstream](https://github.com/frenic/csstype#readme)                                                     |
+| dequal                                  | 2.0.3   | MIT                     | [upstream](https://github.com/lukeed/dequal#readme)                                                      |
+| detect-node-es                          | 1.1.0   | MIT                     | [upstream](https://github.com/thekashey/detect-node)                                                     |
+| devlop                                  | 1.1.0   | MIT                     | [upstream](https://github.com/wooorm/devlop#readme)                                                      |
+| dompurify                               | 3.5.2   | (MPL-2.0 OR Apache-2.0) | [upstream](https://github.com/cure53/DOMPurify)                                                          |
+| echarts                                 | 6.1.0   | Apache-2.0              | [upstream](https://echarts.apache.org)                                                                   |
+| es-toolkit                              | 1.54.0  | MIT                     | [upstream](https://es-toolkit.dev)                                                                       |
+| fast-equals                             | 5.4.0   | MIT                     | [upstream](https://github.com/planttheidea/fast-equals#readme)                                           |
+| get-nonce                               | 1.0.1   | MIT                     | [upstream](https://github.com/theKashey/get-nonce)                                                       |
+| highlight.js                            | 11.11.1 | BSD-3-Clause            | [upstream](https://highlightjs.org/)                                                                     |
+| idb                                     | 8.0.3   | ISC                     | [upstream](https://github.com/jakearchibald/idb#readme)                                                  |
+| js-tokens                               | 4.0.0   | MIT                     | [upstream](https://github.com/lydell/js-tokens#readme)                                                   |
+| katex                                   | 0.18.10 | MIT                     | [upstream](https://katex.org)                                                                            |
+| linkifyjs                               | 4.3.3   | MIT                     | [upstream](https://linkify.js.org)                                                                       |
+| loose-envify                            | 1.4.0   | MIT                     | [upstream](https://github.com/zertosh/loose-envify)                                                      |
+| lowlight                                | 3.3.0   | MIT                     | [upstream](https://github.com/wooorm/lowlight#readme)                                                    |
+| make-cancellable-promise                | 2.0.0   | MIT                     | [upstream](https://github.com/wojtekmaj/make-cancellable-promise#readme)                                 |
+| make-event-props                        | 2.0.0   | MIT                     | [upstream](https://github.com/wojtekmaj/make-event-props#readme)                                         |
+| mathlive                                | 0.111.4 | MIT                     | [upstream](https://github.com/arnog/mathlive#readme)                                                     |
+| merge-refs                              | 2.0.0   | MIT                     | [upstream](https://github.com/wojtekmaj/merge-refs#readme)                                               |
+| nanoid                                  | 5.1.16  | MIT                     | [upstream](https://github.com/ai/nanoid#readme)                                                          |
+| orderedmap                              | 2.1.1   | MIT                     | [upstream](https://github.com/marijnh/orderedmap#readme)                                                 |
+| pdfjs-dist                              | 6.5.438 | Apache-2.0              | [upstream](https://mozilla.github.io/pdf.js/)                                                            |
+| prosemirror-changeset                   | 2.5.0   | MIT                     |                                                                                                          |
+| prosemirror-commands                    | 1.7.3   | MIT                     |                                                                                                          |
+| prosemirror-dropcursor                  | 1.8.4   | MIT                     |                                                                                                          |
+| prosemirror-gapcursor                   | 1.4.1   | MIT                     | [upstream](https://github.com/prosemirror/prosemirror-gapcursor#readme)                                  |
+| prosemirror-history                     | 1.5.1   | MIT                     |                                                                                                          |
+| prosemirror-inputrules                  | 1.5.1   | MIT                     | [upstream](https://github.com/prosemirror/prosemirror-inputrules#readme)                                 |
+| prosemirror-keymap                      | 1.2.3   | MIT                     | [upstream](https://github.com/prosemirror/prosemirror-keymap#readme)                                     |
+| prosemirror-model                       | 1.25.12 | MIT                     |                                                                                                          |
+| prosemirror-schema-list                 | 1.5.1   | MIT                     | [upstream](https://github.com/prosemirror/prosemirror-schema-list#readme)                                |
+| prosemirror-state                       | 1.4.4   | MIT                     | [upstream](https://github.com/prosemirror/prosemirror-state#readme)                                      |
+| prosemirror-tables                      | 1.8.5   | MIT                     | [upstream](https://github.com/ProseMirror/prosemirror-tables#readme)                                     |
+| prosemirror-transform                   | 1.12.2  | MIT                     |                                                                                                          |
+| prosemirror-view                        | 1.42.6  | MIT                     |                                                                                                          |
+| radix-ui                                | 1.6.7   | MIT                     | [upstream](https://radix-ui.com/primitives)                                                              |
+| react                                   | 19.3.1  | MIT                     | [upstream](https://react.dev/)                                                                           |
+| react-aria                              | 3.50.0  | Apache-2.0              | [upstream](https://github.com/adobe/react-spectrum#readme)                                               |
+| react-aria-components                   | 1.19.0  | Apache-2.0              | [upstream](https://github.com/adobe/react-spectrum#readme)                                               |
+| react-dom                               | 19.3.1  | MIT                     | [upstream](https://react.dev/)                                                                           |
+| react-hook-form                         | 7.77.0  | MIT                     | [upstream](https://react-hook-form.com)                                                                  |
+| react-pdf                               | 11.1.0  | MIT                     | [upstream](https://github.com/wojtekmaj/react-pdf#readme)                                                |
+| react-remove-scroll                     | 2.7.2   | MIT                     | [upstream](https://github.com/theKashey/react-remove-scroll#readme)                                      |
+| react-remove-scroll-bar                 | 2.3.8   | MIT                     | [upstream](https://github.com/theKashey/react-remove-scroll-bar#readme)                                  |
+| react-stately                           | 3.48.0  | Apache-2.0              | [upstream](https://github.com/adobe/react-spectrum#readme)                                               |
+| react-style-singleton                   | 2.2.3   | MIT                     | [upstream](https://github.com/theKashey/react-style-singleton#readme)                                    |
+| rope-sequence                           | 1.3.4   | MIT                     | [upstream](https://github.com/marijnh/rope-sequence#readme)                                              |
+| scheduler                               | 0.28.0  | MIT                     | [upstream](https://react.dev/)                                                                           |
+| sonner                                  | 2.0.8   | MIT                     | [upstream](https://sonner.emilkowal.ski/)                                                                |
+| tiny-invariant                          | 1.3.3   | MIT                     | [upstream](https://github.com/alexreardon/tiny-invariant#readme)                                         |
+| tslib                                   | 2.3.0   | 0BSD                    | [upstream](https://www.typescriptlang.org/)                                                              |
+| tslib                                   | 2.8.1   | 0BSD                    | [upstream](https://www.typescriptlang.org/)                                                              |
+| use-callback-ref                        | 1.3.3   | MIT                     | [upstream](https://github.com/theKashey/use-callback-ref#readme)                                         |
+| use-sidecar                             | 1.1.3   | MIT                     | [upstream](https://github.com/theKashey/use-sidecar)                                                     |
+| use-sync-external-store                 | 1.6.0   | MIT                     | [upstream](https://github.com/facebook/react#readme)                                                     |
+| uuid                                    | 14.0.0  | MIT                     | [upstream](https://github.com/uuidjs/uuid#readme)                                                        |
+| w3c-keyname                             | 2.2.8   | MIT                     | [upstream](https://github.com/marijnh/w3c-keyname#readme)                                                |
+| warning                                 | 4.0.3   | MIT                     | [upstream](https://github.com/BerkeleyTrue/warning)                                                      |
+| xstate                                  | 5.32.6  | MIT                     | [upstream](https://github.com/statelyai/xstate/tree/main/packages/core#readme)                           |
+| zod                                     | 3.25.76 | MIT                     | [upstream](https://zod.dev)                                                                              |
+| zrender                                 | 6.1.0   | BSD-3-Clause            | [upstream](https://github.com/ecomfe/zrender#readme)                                                     |
+| zustand                                 | 5.0.14  | MIT                     | [upstream](https://github.com/pmndrs/zustand)                                                            |
 
 Generated with `node scripts/generate-third-party-notices.mjs` from the
 production dependency graph locked by `pnpm-lock.yaml`.
@@ -285,42 +226,12 @@ and declared licence remains explicit.
 
 **Applies to:**
 
-- `@cortex-js/compute-engine@0.30.2` — declared `MIT`
-
-```text
-MIT License
-
-Copyright (c) 2019 CortexJS
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-### Text 2: `LICENSE`
-
-**Applies to:**
-
-- `@dnd-kit/abstract@0.5.0` — declared `MIT`
-- `@dnd-kit/collision@0.5.0` — declared `MIT`
-- `@dnd-kit/dom@0.5.0` — declared `MIT`
-- `@dnd-kit/geometry@0.5.0` — declared `MIT`
-- `@dnd-kit/react@0.5.0` — declared `MIT`
-- `@dnd-kit/state@0.5.0` — declared `MIT`
+- `@dnd-kit/abstract@0.5.4` — declared `MIT`
+- `@dnd-kit/collision@0.5.4` — declared `MIT`
+- `@dnd-kit/dom@0.5.4` — declared `MIT`
+- `@dnd-kit/geometry@0.5.4` — declared `MIT`
+- `@dnd-kit/react@0.5.4` — declared `MIT`
+- `@dnd-kit/state@0.5.4` — declared `MIT`
 
 ```text
 MIT License
@@ -346,7 +257,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 3: `LICENSE`
+### Text 2: `LICENSE`
 
 **Applies to:**
 
@@ -378,7 +289,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 4: `LICENSE`
+### Text 3: `LICENSE`
 
 **Applies to:**
 
@@ -480,7 +391,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
-### Text 5: `LICENSE`
+### Text 4: `LICENSE`
 
 **Applies to:**
 
@@ -582,7 +493,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
-### Text 6: `LICENSE`
+### Text 5: `LICENSE`
 
 **Applies to:**
 
@@ -684,7 +595,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
-### Text 7: `LICENSE`
+### Text 6: `LICENSE`
 
 **Applies to:**
 
@@ -786,7 +697,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
-### Text 8: `LICENSE`
+### Text 7: `LICENSE`
 
 **Applies to:**
 
@@ -888,7 +799,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
-### Text 9: `LICENSE`
+### Text 8: `LICENSE`
 
 **Applies to:**
 
@@ -990,7 +901,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
-### Text 10: `LICENSE`
+### Text 9: `LICENSE`
 
 **Applies to:**
 
@@ -1021,7 +932,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 11: `LICENSE`
+### Text 10: `LICENSE`
 
 **Applies to:**
 
@@ -1237,11 +1148,11 @@ SOFTWARE.
    limitations under the License.
 ```
 
-### Text 12: `LICENSE`
+### Text 11: `LICENSE`
 
 **Applies to:**
 
-- `@napi-rs/canvas@0.1.100` — declared `MIT`
+- `@napi-rs/canvas@1.2.1` — declared `MIT`
 
 ```text
 MIT License
@@ -1265,9 +1176,43 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+src/svg_doc/broken_image.png is Chromium's broken-image icon
+(third_party/blink/public/default_100_percent/blink/broken_image.png),
+used under the Chromium license:
+
+Copyright 2015 The Chromium Authors
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google LLC nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 13: `LICENSE`
+### Text 12: `LICENSE`
 
 **Applies to:**
 
@@ -1297,7 +1242,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 14: `LICENSE`
+### Text 13: `LICENSE`
 
 **Applies to:**
 
@@ -1327,7 +1272,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 15: `LICENSE`
+### Text 14: `LICENSE`
 
 **Applies to:**
 
@@ -1357,117 +1302,69 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 16: `LICENSE`
+### Text 15: `LICENSE`
 
 **Applies to:**
 
-- `@radix-ui/number@1.1.2` — declared `MIT`
 - `@radix-ui/number@1.1.3` — declared `MIT`
-- `@radix-ui/primitive@1.1.4` — declared `MIT`
 - `@radix-ui/primitive@1.1.7` — declared `MIT`
 - `@radix-ui/react-accessible-icon@1.1.15` — declared `MIT`
-- `@radix-ui/react-accordion@1.2.13` — declared `MIT`
 - `@radix-ui/react-accordion@1.2.20` — declared `MIT`
 - `@radix-ui/react-alert-dialog@1.1.23` — declared `MIT`
 - `@radix-ui/react-arrow@1.1.15` — declared `MIT`
-- `@radix-ui/react-arrow@1.1.9` — declared `MIT`
 - `@radix-ui/react-aspect-ratio@1.1.15` — declared `MIT`
 - `@radix-ui/react-avatar@1.2.6` — declared `MIT`
 - `@radix-ui/react-checkbox@1.3.11` — declared `MIT`
-- `@radix-ui/react-checkbox@1.3.4` — declared `MIT`
-- `@radix-ui/react-collapsible@1.1.13` — declared `MIT`
 - `@radix-ui/react-collapsible@1.1.20` — declared `MIT`
-- `@radix-ui/react-collection@1.1.10` — declared `MIT`
 - `@radix-ui/react-collection@1.1.15` — declared `MIT`
-- `@radix-ui/react-collection@1.1.9` — declared `MIT`
-- `@radix-ui/react-compose-refs@1.1.3` — declared `MIT`
 - `@radix-ui/react-compose-refs@1.1.5` — declared `MIT`
-- `@radix-ui/react-context@1.1.4` — declared `MIT`
 - `@radix-ui/react-context@1.2.2` — declared `MIT`
 - `@radix-ui/react-context-menu@2.3.7` — declared `MIT`
-- `@radix-ui/react-dialog@1.1.16` — declared `MIT`
 - `@radix-ui/react-dialog@1.1.23` — declared `MIT`
-- `@radix-ui/react-direction@1.1.2` — declared `MIT`
 - `@radix-ui/react-direction@1.1.4` — declared `MIT`
-- `@radix-ui/react-dismissable-layer@1.1.12` — declared `MIT`
 - `@radix-ui/react-dismissable-layer@1.1.19` — declared `MIT`
-- `@radix-ui/react-dropdown-menu@2.1.17` — declared `MIT`
 - `@radix-ui/react-dropdown-menu@2.1.24` — declared `MIT`
-- `@radix-ui/react-focus-guards@1.1.4` — declared `MIT`
 - `@radix-ui/react-focus-guards@1.1.6` — declared `MIT`
 - `@radix-ui/react-focus-scope@1.1.16` — declared `MIT`
-- `@radix-ui/react-focus-scope@1.1.9` — declared `MIT`
 - `@radix-ui/react-form@0.1.16` — declared `MIT`
 - `@radix-ui/react-hover-card@1.1.23` — declared `MIT`
-- `@radix-ui/react-id@1.1.2` — declared `MIT`
 - `@radix-ui/react-id@1.1.4` — declared `MIT`
 - `@radix-ui/react-label@2.1.15` — declared `MIT`
-- `@radix-ui/react-menu@2.1.17` — declared `MIT`
 - `@radix-ui/react-menu@2.1.24` — declared `MIT`
 - `@radix-ui/react-menubar@1.1.24` — declared `MIT`
 - `@radix-ui/react-navigation-menu@1.2.22` — declared `MIT`
 - `@radix-ui/react-one-time-password-field@0.1.16` — declared `MIT`
 - `@radix-ui/react-password-toggle-field@0.1.11` — declared `MIT`
-- `@radix-ui/react-popover@1.1.16` — declared `MIT`
 - `@radix-ui/react-popover@1.1.23` — declared `MIT`
-- `@radix-ui/react-popper@1.3.0` — declared `MIT`
 - `@radix-ui/react-popper@1.3.7` — declared `MIT`
-- `@radix-ui/react-portal@1.1.11` — declared `MIT`
 - `@radix-ui/react-portal@1.1.17` — declared `MIT`
 - `@radix-ui/react-presence@1.1.10` — declared `MIT`
-- `@radix-ui/react-presence@1.1.6` — declared `MIT`
 - `@radix-ui/react-primitive@2.1.10` — declared `MIT`
-- `@radix-ui/react-primitive@2.1.5` — declared `MIT`
-- `@radix-ui/react-primitive@2.1.6` — declared `MIT`
 - `@radix-ui/react-progress@1.1.16` — declared `MIT`
-- `@radix-ui/react-radio-group@1.4.0` — declared `MIT`
 - `@radix-ui/react-radio-group@1.4.7` — declared `MIT`
-- `@radix-ui/react-roving-focus@1.1.12` — declared `MIT`
-- `@radix-ui/react-roving-focus@1.1.13` — declared `MIT`
 - `@radix-ui/react-roving-focus@1.1.19` — declared `MIT`
 - `@radix-ui/react-scroll-area@1.2.18` — declared `MIT`
-- `@radix-ui/react-select@2.3.0` — declared `MIT`
 - `@radix-ui/react-select@2.3.7` — declared `MIT`
-- `@radix-ui/react-separator@1.1.10` — declared `MIT`
 - `@radix-ui/react-separator@1.1.15` — declared `MIT`
 - `@radix-ui/react-slider@1.4.7` — declared `MIT`
-- `@radix-ui/react-slot@1.2.5` — declared `MIT`
-- `@radix-ui/react-slot@1.3.0` — declared `MIT`
 - `@radix-ui/react-slot@1.3.3` — declared `MIT`
-- `@radix-ui/react-switch@1.3.0` — declared `MIT`
 - `@radix-ui/react-switch@1.3.7` — declared `MIT`
-- `@radix-ui/react-tabs@1.1.14` — declared `MIT`
 - `@radix-ui/react-tabs@1.1.21` — declared `MIT`
 - `@radix-ui/react-toast@1.2.23` — declared `MIT`
-- `@radix-ui/react-toggle@1.1.11` — declared `MIT`
-- `@radix-ui/react-toggle@1.1.12` — declared `MIT`
 - `@radix-ui/react-toggle@1.1.18` — declared `MIT`
-- `@radix-ui/react-toggle-group@1.1.13` — declared `MIT`
 - `@radix-ui/react-toggle-group@1.1.19` — declared `MIT`
-- `@radix-ui/react-toolbar@1.1.13` — declared `MIT`
 - `@radix-ui/react-toolbar@1.1.19` — declared `MIT`
 - `@radix-ui/react-tooltip@1.2.16` — declared `MIT`
-- `@radix-ui/react-tooltip@1.2.9` — declared `MIT`
-- `@radix-ui/react-use-callback-ref@1.1.2` — declared `MIT`
 - `@radix-ui/react-use-callback-ref@1.1.4` — declared `MIT`
-- `@radix-ui/react-use-controllable-state@1.2.3` — declared `MIT`
 - `@radix-ui/react-use-controllable-state@1.2.6` — declared `MIT`
-- `@radix-ui/react-use-effect-event@0.0.3` — declared `MIT`
 - `@radix-ui/react-use-effect-event@0.0.5` — declared `MIT`
-- `@radix-ui/react-use-escape-keydown@1.1.2` — declared `MIT`
 - `@radix-ui/react-use-escape-keydown@1.1.5` — declared `MIT`
 - `@radix-ui/react-use-is-hydrated@0.1.3` — declared `MIT`
-- `@radix-ui/react-use-layout-effect@1.1.2` — declared `MIT`
 - `@radix-ui/react-use-layout-effect@1.1.4` — declared `MIT`
-- `@radix-ui/react-use-previous@1.1.2` — declared `MIT`
 - `@radix-ui/react-use-previous@1.1.4` — declared `MIT`
-- `@radix-ui/react-use-rect@1.1.2` — declared `MIT`
 - `@radix-ui/react-use-rect@1.1.4` — declared `MIT`
-- `@radix-ui/react-use-size@1.1.2` — declared `MIT`
 - `@radix-ui/react-use-size@1.1.4` — declared `MIT`
 - `@radix-ui/react-visually-hidden@1.2.11` — declared `MIT`
-- `@radix-ui/react-visually-hidden@1.2.5` — declared `MIT`
-- `@radix-ui/rect@1.1.2` — declared `MIT`
 - `@radix-ui/rect@1.1.3` — declared `MIT`
 - `radix-ui@1.6.7` — declared `MIT`
 
@@ -1495,7 +1392,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 17: `LICENSE`
+### Text 16: `LICENSE`
 
 **Applies to:**
 
@@ -1525,7 +1422,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 18: `LICENSE`
+### Text 17: `LICENSE`
 
 **Applies to:**
 
@@ -1556,7 +1453,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 19: `LICENSE`
+### Text 18: `LICENSE`
 
 **Applies to:**
 
@@ -1586,7 +1483,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 20: `LICENSE`
+### Text 19: `LICENSE`
 
 **Applies to:**
 
@@ -1796,51 +1693,50 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### Text 21: `LICENSE`, `LICENSE.md`
+### Text 20: `LICENSE`, `LICENSE.md`
 
 **Applies to:**
 
-- `@tiptap/core@3.26.0` — declared `MIT`
-- `@tiptap/extension-blockquote@3.26.0` — declared `MIT`
-- `@tiptap/extension-bold@3.26.0` — declared `MIT`
-- `@tiptap/extension-bubble-menu@3.26.0` — declared `MIT`
-- `@tiptap/extension-bullet-list@3.26.0` — declared `MIT`
-- `@tiptap/extension-code@3.26.0` — declared `MIT`
-- `@tiptap/extension-code-block@3.26.0` — declared `MIT`
-- `@tiptap/extension-document@3.26.0` — declared `MIT`
-- `@tiptap/extension-dropcursor@3.26.0` — declared `MIT`
-- `@tiptap/extension-floating-menu@3.26.0` — declared `MIT`
-- `@tiptap/extension-gapcursor@3.26.0` — declared `MIT`
-- `@tiptap/extension-hard-break@3.26.0` — declared `MIT`
-- `@tiptap/extension-heading@3.26.0` — declared `MIT`
-- `@tiptap/extension-highlight@3.26.0` — declared `MIT`
-- `@tiptap/extension-horizontal-rule@3.26.0` — declared `MIT`
-- `@tiptap/extension-italic@3.26.0` — declared `MIT`
-- `@tiptap/extension-link@3.26.0` — declared `MIT`
-- `@tiptap/extension-list@3.26.0` — declared `MIT`
-- `@tiptap/extension-list-item@3.26.0` — declared `MIT`
-- `@tiptap/extension-list-keymap@3.26.0` — declared `MIT`
-- `@tiptap/extension-mathematics@3.26.0` — declared `MIT`
-- `@tiptap/extension-ordered-list@3.26.0` — declared `MIT`
-- `@tiptap/extension-paragraph@3.26.0` — declared `MIT`
-- `@tiptap/extension-strike@3.26.0` — declared `MIT`
-- `@tiptap/extension-subscript@3.26.0` — declared `MIT`
-- `@tiptap/extension-superscript@3.26.0` — declared `MIT`
-- `@tiptap/extension-table@3.26.0` — declared `MIT`
-- `@tiptap/extension-table-cell@3.26.0` — declared `MIT`
-- `@tiptap/extension-table-header@3.26.0` — declared `MIT`
-- `@tiptap/extension-table-row@3.26.0` — declared `MIT`
-- `@tiptap/extension-text@3.26.0` — declared `MIT`
-- `@tiptap/extension-text-align@3.26.0` — declared `MIT`
-- `@tiptap/extension-text-style@3.26.0` — declared `MIT`
-- `@tiptap/extension-underline@3.26.0` — declared `MIT`
-- `@tiptap/extension-unique-id@3.26.0` — declared `MIT`
-- `@tiptap/extensions@3.26.0` — declared `MIT`
-- `@tiptap/html@3.26.0` — declared `MIT`
-- `@tiptap/pm@3.26.0` — declared `MIT`
-- `@tiptap/react@3.26.0` — declared `MIT`
-- `@tiptap/starter-kit@3.26.0` — declared `MIT`
-- `@tiptap/suggestion@3.26.0` — declared `MIT`
+- `@tiptap/core@3.35.3` — declared `MIT`
+- `@tiptap/extension-blockquote@3.35.3` — declared `MIT`
+- `@tiptap/extension-bold@3.35.3` — declared `MIT`
+- `@tiptap/extension-bubble-menu@3.35.3` — declared `MIT`
+- `@tiptap/extension-bullet-list@3.35.3` — declared `MIT`
+- `@tiptap/extension-code@3.35.3` — declared `MIT`
+- `@tiptap/extension-code-block@3.35.3` — declared `MIT`
+- `@tiptap/extension-document@3.35.3` — declared `MIT`
+- `@tiptap/extension-dropcursor@3.35.3` — declared `MIT`
+- `@tiptap/extension-floating-menu@3.35.3` — declared `MIT`
+- `@tiptap/extension-gapcursor@3.35.3` — declared `MIT`
+- `@tiptap/extension-hard-break@3.35.3` — declared `MIT`
+- `@tiptap/extension-heading@3.35.3` — declared `MIT`
+- `@tiptap/extension-highlight@3.35.3` — declared `MIT`
+- `@tiptap/extension-horizontal-rule@3.35.3` — declared `MIT`
+- `@tiptap/extension-italic@3.35.3` — declared `MIT`
+- `@tiptap/extension-link@3.35.3` — declared `MIT`
+- `@tiptap/extension-list@3.35.3` — declared `MIT`
+- `@tiptap/extension-list-item@3.35.3` — declared `MIT`
+- `@tiptap/extension-list-keymap@3.35.3` — declared `MIT`
+- `@tiptap/extension-mathematics@3.35.3` — declared `MIT`
+- `@tiptap/extension-ordered-list@3.35.3` — declared `MIT`
+- `@tiptap/extension-paragraph@3.35.3` — declared `MIT`
+- `@tiptap/extension-strike@3.35.3` — declared `MIT`
+- `@tiptap/extension-subscript@3.35.3` — declared `MIT`
+- `@tiptap/extension-superscript@3.35.3` — declared `MIT`
+- `@tiptap/extension-table@3.35.3` — declared `MIT`
+- `@tiptap/extension-table-cell@3.35.3` — declared `MIT`
+- `@tiptap/extension-table-header@3.35.3` — declared `MIT`
+- `@tiptap/extension-table-row@3.35.3` — declared `MIT`
+- `@tiptap/extension-text@3.35.3` — declared `MIT`
+- `@tiptap/extension-text-align@3.35.3` — declared `MIT`
+- `@tiptap/extension-text-style@3.35.3` — declared `MIT`
+- `@tiptap/extension-underline@3.35.3` — declared `MIT`
+- `@tiptap/extension-unique-id@3.35.3` — declared `MIT`
+- `@tiptap/extensions@3.35.3` — declared `MIT`
+- `@tiptap/pm@3.35.3` — declared `MIT`
+- `@tiptap/react@3.35.3` — declared `MIT`
+- `@tiptap/starter-kit@3.35.3` — declared `MIT`
+- `@tiptap/suggestion@3.35.3` — declared `MIT`
 
 ```text
 MIT License
@@ -1866,19 +1762,16 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 22: `LICENSE`
+### Text 21: `LICENSE`
 
 **Applies to:**
 
 - `@types/hast@3.0.4` — declared `MIT`
-- `@types/node@24.13.1` — declared `MIT`
-- `@types/react@19.2.17` — declared `MIT`
-- `@types/react-dom@19.2.3` — declared `MIT`
+- `@types/react@19.3.4` — declared `MIT`
+- `@types/react-dom@19.3.0` — declared `MIT`
 - `@types/trusted-types@2.0.7` — declared `MIT`
 - `@types/unist@3.0.3` — declared `MIT`
 - `@types/use-sync-external-store@0.0.6` — declared `MIT`
-- `@types/whatwg-mimetype@3.0.2` — declared `MIT`
-- `@types/ws@8.18.1` — declared `MIT`
 
 ```text
     MIT License
@@ -1902,6 +1795,24 @@ SOFTWARE.
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE
+```
+
+### Text 22: `LICENSE.md`
+
+**Applies to:**
+
+- `animejs@4.5.0` — declared `MIT`
+
+```text
+The MIT License
+
+Copyright (c) 2025 Julian Garnier
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
 ### Text 23: `LICENSE`
@@ -1973,223 +1884,6 @@ SOFTWARE.
 
 **Applies to:**
 
-- `buffer-image-size@0.6.4` — declared `MIT`
-
-```text
-The MIT License (MIT)
-
-Copyright © 2017 Aditya Yadav, http://netroy.in
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the “Software”), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-```
-
-### Text 26: `LICENSE`
-
-**Applies to:**
-
-- `class-variance-authority@0.7.1` — declared `Apache-2.0`
-
-```text
-                                 Apache License
-                           Version 2.0, January 2004
-                        http://www.apache.org/licenses/
-
-   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
-
-   1. Definitions.
-
-      "License" shall mean the terms and conditions for use, reproduction,
-      and distribution as defined by Sections 1 through 9 of this document.
-
-      "Licensor" shall mean the copyright owner or entity authorized by
-      the copyright owner that is granting the License.
-
-      "Legal Entity" shall mean the union of the acting entity and all
-      other entities that control, are controlled by, or are under common
-      control with that entity. For the purposes of this definition,
-      "control" means (i) the power, direct or indirect, to cause the
-      direction or management of such entity, whether by contract or
-      otherwise, or (ii) ownership of fifty percent (50%) or more of the
-      outstanding shares, or (iii) beneficial ownership of such entity.
-
-      "You" (or "Your") shall mean an individual or Legal Entity
-      exercising permissions granted by this License.
-
-      "Source" form shall mean the preferred form for making modifications,
-      including but not limited to software source code, documentation
-      source, and configuration files.
-
-      "Object" form shall mean any form resulting from mechanical
-      transformation or translation of a Source form, including but
-      not limited to compiled object code, generated documentation,
-      and conversions to other media types.
-
-      "Work" shall mean the work of authorship, whether in Source or
-      Object form, made available under the License, as indicated by a
-      copyright notice that is included in or attached to the work
-      (an example is provided in the Appendix below).
-
-      "Derivative Works" shall mean any work, whether in Source or Object
-      form, that is based on (or derived from) the Work and for which the
-      editorial revisions, annotations, elaborations, or other modifications
-      represent, as a whole, an original work of authorship. For the purposes
-      of this License, Derivative Works shall not include works that remain
-      separable from, or merely link (or bind by name) to the interfaces of,
-      the Work and Derivative Works thereof.
-
-      "Contribution" shall mean any work of authorship, including
-      the original version of the Work and any modifications or additions
-      to that Work or Derivative Works thereof, that is intentionally
-      submitted to Licensor for inclusion in the Work by the copyright owner
-      or by an individual or Legal Entity authorized to submit on behalf of
-      the copyright owner. For the purposes of this definition, "submitted"
-      means any form of electronic, verbal, or written communication sent
-      to the Licensor or its representatives, including but not limited to
-      communication on electronic mailing lists, source code control systems,
-      and issue tracking systems that are managed by, or on behalf of, the
-      Licensor for the purpose of discussing and improving the Work, but
-      excluding communication that is conspicuously marked or otherwise
-      designated in writing by the copyright owner as "Not a Contribution."
-
-      "Contributor" shall mean Licensor and any individual or Legal Entity
-      on behalf of whom a Contribution has been received by Licensor and
-      subsequently incorporated within the Work.
-
-   2. Grant of Copyright License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      copyright license to reproduce, prepare Derivative Works of,
-      publicly display, publicly perform, sublicense, and distribute the
-      Work and such Derivative Works in Source or Object form.
-
-   3. Grant of Patent License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      (except as stated in this section) patent license to make, have made,
-      use, offer to sell, sell, import, and otherwise transfer the Work,
-      where such license applies only to those patent claims licensable
-      by such Contributor that are necessarily infringed by their
-      Contribution(s) alone or by combination of their Contribution(s)
-      with the Work to which such Contribution(s) was submitted. If You
-      institute patent litigation against any entity (including a
-      cross-claim or counterclaim in a lawsuit) alleging that the Work
-      or a Contribution incorporated within the Work constitutes direct
-      or contributory patent infringement, then any patent licenses
-      granted to You under this License for that Work shall terminate
-      as of the date such litigation is filed.
-
-   4. Redistribution. You may reproduce and distribute copies of the
-      Work or Derivative Works thereof in any medium, with or without
-      modifications, and in Source or Object form, provided that You
-      meet the following conditions:
-
-      (a) You must give any other recipients of the Work or
-          Derivative Works a copy of this License; and
-
-      (b) You must cause any modified files to carry prominent notices
-          stating that You changed the files; and
-
-      (c) You must retain, in the Source form of any Derivative Works
-          that You distribute, all copyright, patent, trademark, and
-          attribution notices from the Source form of the Work,
-          excluding those notices that do not pertain to any part of
-          the Derivative Works; and
-
-      (d) If the Work includes a "NOTICE" text file as part of its
-          distribution, then any Derivative Works that You distribute must
-          include a readable copy of the attribution notices contained
-          within such NOTICE file, excluding those notices that do not
-          pertain to any part of the Derivative Works, in at least one
-          of the following places: within a NOTICE text file distributed
-          as part of the Derivative Works; within the Source form or
-          documentation, if provided along with the Derivative Works; or,
-          within a display generated by the Derivative Works, if and
-          wherever such third-party notices normally appear. The contents
-          of the NOTICE file are for informational purposes only and
-          do not modify the License. You may add Your own attribution
-          notices within Derivative Works that You distribute, alongside
-          or as an addendum to the NOTICE text from the Work, provided
-          that such additional attribution notices cannot be construed
-          as modifying the License.
-
-      You may add Your own copyright statement to Your modifications and
-      may provide additional or different license terms and conditions
-      for use, reproduction, or distribution of Your modifications, or
-      for any such Derivative Works as a whole, provided Your use,
-      reproduction, and distribution of the Work otherwise complies with
-      the conditions stated in this License.
-
-   5. Submission of Contributions. Unless You explicitly state otherwise,
-      any Contribution intentionally submitted for inclusion in the Work
-      by You to the Licensor shall be under the terms and conditions of
-      this License, without any additional terms or conditions.
-      Notwithstanding the above, nothing herein shall supersede or modify
-      the terms of any separate license agreement you may have executed
-      with Licensor regarding such Contributions.
-
-   6. Trademarks. This License does not grant permission to use the trade
-      names, trademarks, service marks, or product names of the Licensor,
-      except as required for reasonable and customary use in describing the
-      origin of the Work and reproducing the content of the NOTICE file.
-
-   7. Disclaimer of Warranty. Unless required by applicable law or
-      agreed to in writing, Licensor provides the Work (and each
-      Contributor provides its Contributions) on an "AS IS" BASIS,
-      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
-      implied, including, without limitation, any warranties or conditions
-      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
-      PARTICULAR PURPOSE. You are solely responsible for determining the
-      appropriateness of using or redistributing the Work and assume any
-      risks associated with Your exercise of permissions under this License.
-
-   8. Limitation of Liability. In no event and under no legal theory,
-      whether in tort (including negligence), contract, or otherwise,
-      unless required by applicable law (such as deliberate and grossly
-      negligent acts) or agreed to in writing, shall any Contributor be
-      liable to You for damages, including any direct, indirect, special,
-      incidental, or consequential damages of any character arising as a
-      result of this License or out of the use or inability to use the
-      Work (including but not limited to damages for loss of goodwill,
-      work stoppage, computer failure or malfunction, or any and all
-      other commercial damages or losses), even if such Contributor
-      has been advised of the possibility of such damages.
-
-   9. Accepting Warranty or Additional Liability. While redistributing
-      the Work or Derivative Works thereof, You may choose to offer,
-      and charge a fee for, acceptance of support, warranty, indemnity,
-      or other liability obligations and/or rights consistent with this
-      License. However, in accepting such obligations, You may act only
-      on Your own behalf and on Your sole responsibility, not on behalf
-      of any other Contributor, and only if You agree to indemnify,
-      defend, and hold each Contributor harmless for any liability
-      incurred by, or claims asserted against, such Contributor by reason
-      of your accepting any such warranty or additional liability.
-
-   END OF TERMS AND CONDITIONS
-
-   Copyright 2022 Joe Bell
-
-   Licensed under the Apache License, Version 2.0 (the "License");
-   you may not use this file except in compliance with the License.
-   You may obtain a copy of the License at
-
-       http://www.apache.org/licenses/LICENSE-2.0
-
-   Unless required by applicable law or agreed to in writing, software
-   distributed under the License is distributed on an "AS IS" BASIS,
-   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-   See the License for the specific language governing permissions and
-   limitations under the License.
-```
-
-### Text 27: `LICENSE`
-
-**Applies to:**
-
 - `classnames@2.5.1` — declared `MIT`
 
 ```text
@@ -2216,14 +1910,14 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 28: `LICENSE`
+### Text 26: `LICENSE`
 
 **Applies to:**
 
-- `client-only@0.0.1` — declared `MIT`; text supplied by `react@19.2.7`
-- `react@19.2.7` — declared `MIT`
-- `react-dom@19.2.7` — declared `MIT`
-- `scheduler@0.27.0` — declared `MIT`
+- `client-only@0.0.1` — declared `MIT`; text supplied by `react@19.3.1`
+- `react@19.3.1` — declared `MIT`
+- `react-dom@19.3.1` — declared `MIT`
+- `scheduler@0.28.0` — declared `MIT`
 - `use-sync-external-store@1.6.0` — declared `MIT`
 
 ```text
@@ -2250,7 +1944,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 29: `license`
+### Text 27: `license`
 
 **Applies to:**
 
@@ -2268,11 +1962,11 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 30: `LICENSE`
+### Text 28: `LICENSE`
 
 **Applies to:**
 
-- `commander@8.3.0` — declared `MIT`
+- `commander@15.1.0` — declared `MIT`
 
 ```text
 (The MIT License)
@@ -2299,37 +1993,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 31: `LICENSE`
-
-**Applies to:**
-
-- `complex-esm@2.1.1-esm1` — declared `MIT`
-
-```text
-MIT License
-
-Copyright (c) 2018 Robert Eisele
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-### Text 32: `LICENSE`
+### Text 29: `LICENSE`
 
 **Applies to:**
 
@@ -2357,39 +2021,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 33: `LICENCE.md`
-
-**Applies to:**
-
-- `decimal.js@10.6.0` — declared `MIT`
-
-```text
-The MIT Licence.
-
-Copyright (c) 2025 Michael Mclaughlin
-
-Permission is hereby granted, free of charge, to any person obtaining
-a copy of this software and associated documentation files (the
-'Software'), to deal in the Software without restriction, including
-without limitation the rights to use, copy, modify, merge, publish,
-distribute, sublicense, and/or sell copies of the Software, and to
-permit persons to whom the Software is furnished to do so, subject to
-the following conditions:
-
-The above copyright notice and this permission notice shall be
-included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,
-EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
-IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
-TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
-SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
-```
-
-### Text 34: `license`
+### Text 30: `license`
 
 **Applies to:**
 
@@ -2419,7 +2051,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Text 35: `LICENSE`
+### Text 31: `LICENSE`
 
 **Applies to:**
 
@@ -2449,7 +2081,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 36: `license`
+### Text 32: `license`
 
 **Applies to:**
 
@@ -2480,11 +2112,11 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 37: `LICENSE`
+### Text 33: `LICENSE`
 
 **Applies to:**
 
-- `dompurify@3.4.12` — declared `(MPL-2.0 OR Apache-2.0)`
+- `dompurify@3.5.2` — declared `(MPL-2.0 OR Apache-2.0)`
 
 ```text
 
@@ -2691,11 +2323,11 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
    limitations under the License.
 ```
 
-### Text 38: `LICENSE-MPL`
+### Text 34: `LICENSE-MPL`
 
 **Applies to:**
 
-- `dompurify@3.4.12` — declared `(MPL-2.0 OR Apache-2.0)`
+- `dompurify@3.5.2` — declared `(MPL-2.0 OR Apache-2.0)`
 
 ```text
 Mozilla Public License Version 2.0
@@ -3073,7 +2705,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 ```
 
-### Text 39: `LICENSE`
+### Text 35: `LICENSE`
 
 **Applies to:**
 
@@ -3304,7 +2936,7 @@ The following files embed [d3.js](https://github.com/d3/d3) BSD 3-Clause:
 See `/licenses/LICENSE-d3` for details of the license.
 ```
 
-### Text 40: `NOTICE`
+### Text 36: `NOTICE`
 
 **Applies to:**
 
@@ -3318,27 +2950,85 @@ This product includes software developed at
 The Apache Software Foundation (https://www.apache.org/).
 ```
 
-### Text 41: `LICENSE`
+### Text 37: `LICENSE`
 
 **Applies to:**
 
-- `entities@7.0.1` — declared `BSD-2-Clause`
+- `es-toolkit@1.54.0` — declared `MIT`
 
 ```text
-Copyright (c) Felix Böhm
-All rights reserved.
+MIT License
 
-Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+Copyright (c) 2024 Viva Republica, Inc.
 
-Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
-Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
 
-THIS IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS,
-EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
-### Text 42: `LICENSE`
+### Text 38: `NOTICE`
+
+**Applies to:**
+
+- `es-toolkit@1.54.0` — declared `MIT`
+
+```text
+es-toolkit
+
+Parts of the test suite and compatibility layer in es-toolkit/compat are
+derived from Lodash (https://github.com/lodash/lodash).
+
+Lodash copyright notice and MIT permission notice:
+
+Copyright OpenJS Foundation and other contributors <https://openjsf.org/>
+
+Based on Underscore.js, copyright Jeremy Ashkenas,
+DocumentCloud and Investigative Reporters & Editors <http://underscorejs.org/>
+
+This software consists of voluntary contributions made by many
+individuals. For exact contribution history, see the revision history
+available at https://github.com/lodash/lodash
+
+The following license applies to all parts of this software except as
+documented below:
+
+====
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+### Text 39: `LICENSE`
 
 **Applies to:**
 
@@ -3368,7 +3058,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 43: `LICENSE`
+### Text 40: `LICENSE`
 
 **Applies to:**
 
@@ -3398,37 +3088,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 44: `LICENSE`
-
-**Applies to:**
-
-- `happy-dom@20.10.2` — declared `MIT`
-
-```text
-MIT License
-
-Copyright (c) 2019 David Ortner (capricorn86)
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-### Text 45: `LICENSE`
+### Text 41: `LICENSE`
 
 **Applies to:**
 
@@ -3466,7 +3126,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 46: `LICENSE`
+### Text 42: `LICENSE`
 
 **Applies to:**
 
@@ -3481,7 +3141,7 @@ Permission to use, copy, modify, and/or distribute this software for any purpose
 THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### Text 47: `LICENSE`
+### Text 43: `LICENSE`
 
 **Applies to:**
 
@@ -3511,11 +3171,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Text 48: `LICENSE`
+### Text 44: `LICENSE`
 
 **Applies to:**
 
-- `katex@0.16.47` — declared `MIT`
+- `katex@0.18.10` — declared `MIT`
 
 ```text
 The MIT License (MIT)
@@ -3541,7 +3201,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 49: `LICENSE`
+### Text 45: `LICENSE`
 
 **Applies to:**
 
@@ -3569,7 +3229,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Text 50: `LICENSE`
+### Text 46: `LICENSE`
 
 **Applies to:**
 
@@ -3599,7 +3259,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Text 51: `license`
+### Text 47: `license`
 
 **Applies to:**
 
@@ -3630,7 +3290,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 52: `LICENSE`
+### Text 48: `LICENSE`
 
 **Applies to:**
 
@@ -3660,7 +3320,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 53: `LICENSE`
+### Text 49: `LICENSE`
 
 **Applies to:**
 
@@ -3690,11 +3350,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 54: `LICENSE.txt`
+### Text 50: `LICENSE.txt`
 
 **Applies to:**
 
-- `mathlive@0.108.3` — declared `MIT`
+- `mathlive@0.111.4` — declared `MIT`
 
 ```text
 Copyright (c) 2017 - present Arno Gourdol. All rights reserved.
@@ -3718,12 +3378,11 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 55: `LICENSE`
+### Text 51: `LICENSE`
 
 **Applies to:**
 
 - `merge-refs@2.0.0` — declared `MIT`
-- `react-pdf@10.4.1` — declared `MIT`
 
 ```text
 MIT License
@@ -3749,7 +3408,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 56: `LICENSE`
+### Text 52: `LICENSE`
 
 **Applies to:**
 
@@ -3778,7 +3437,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Text 57: `LICENSE`
+### Text 53: `LICENSE`
 
 **Applies to:**
 
@@ -3807,11 +3466,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Text 58: `LICENSE`
+### Text 54: `LICENSE`
 
 **Applies to:**
 
-- `pdfjs-dist@5.4.296` — declared `Apache-2.0`
+- `pdfjs-dist@6.5.438` — declared `Apache-2.0`
 
 ```text
 
@@ -3993,11 +3652,317 @@ THE SOFTWARE.
    END OF TERMS AND CONDITIONS
 ```
 
+### Text 55: `wasm/LICENSE_JBIG2`
+
+**Applies to:**
+
+- `pdfjs-dist@6.5.438` — declared `Apache-2.0`
+
+```text
+// Copyright 2014 The PDFium Authors
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//    * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//    * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//    * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+                                 Apache License
+                           Version 2.0, January 2004
+                        https://www.apache.org/licenses/
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+   1. Definitions.
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+   END OF TERMS AND CONDITIONS
+   APPENDIX: How to apply the Apache License to your work.
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+   Copyright [yyyy] [name of copyright owner]
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+       https://www.apache.org/licenses/LICENSE-2.0
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+```
+
+### Text 56: `wasm/LICENSE_OPENJPEG`
+
+**Applies to:**
+
+- `pdfjs-dist@6.5.438` — declared `Apache-2.0`
+
+```text
+/*
+ * The copyright in this software is being made available under the 2-clauses
+ * BSD License, included below. This software may be subject to other third
+ * party and contributor rights, including patent rights, and no such rights
+ * are granted under this license.
+ *
+ * Copyright (c) 2002-2014, Universite catholique de Louvain (UCL), Belgium
+ * Copyright (c) 2002-2014, Professor Benoit Macq
+ * Copyright (c) 2003-2014, Antonin Descampe
+ * Copyright (c) 2003-2009, Francois-Olivier Devaux
+ * Copyright (c) 2005, Herve Drolon, FreeImage Team
+ * Copyright (c) 2002-2003, Yannick Verschueren
+ * Copyright (c) 2001-2003, David Janssens
+ * Copyright (c) 2011-2012, Centre National d'Etudes Spatiales (CNES), France
+ * Copyright (c) 2012, CS Systemes d'Information, France
+ *
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * are met:
+ * 1. Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS `AS IS'
+ * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ * ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+ * LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+ * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+ * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+ * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+ * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ * POSSIBILITY OF SUCH DAMAGE.
+ */
+```
+
+### Text 57: `wasm/LICENSE_PDFJS_JBIG2`
+
+**Applies to:**
+
+- `pdfjs-dist@6.5.438` — declared `Apache-2.0`
+
+```text
+Copyright 2026 Mozilla Foundation
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```
+
+### Text 58: `wasm/LICENSE_PDFJS_OPENJPEG`
+
+**Applies to:**
+
+- `pdfjs-dist@6.5.438` — declared `Apache-2.0`
+
+```text
+Copyright (c) 2024, Mozilla Foundation
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 ### Text 59: `LICENSE`
 
 **Applies to:**
 
-- `prosemirror-changeset@2.4.1` — declared `MIT`
+- `prosemirror-changeset@2.5.0` — declared `MIT`
 
 ```text
 Copyright (C) 2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
@@ -4025,17 +3990,17 @@ THE SOFTWARE.
 
 **Applies to:**
 
-- `prosemirror-commands@1.7.1` — declared `MIT`
-- `prosemirror-dropcursor@1.8.2` — declared `MIT`
+- `prosemirror-commands@1.7.3` — declared `MIT`
+- `prosemirror-dropcursor@1.8.4` — declared `MIT`
 - `prosemirror-gapcursor@1.4.1` — declared `MIT`
-- `prosemirror-history@1.5.0` — declared `MIT`
+- `prosemirror-history@1.5.1` — declared `MIT`
 - `prosemirror-inputrules@1.5.1` — declared `MIT`
 - `prosemirror-keymap@1.2.3` — declared `MIT`
-- `prosemirror-model@1.25.7` — declared `MIT`
+- `prosemirror-model@1.25.12` — declared `MIT`
 - `prosemirror-schema-list@1.5.1` — declared `MIT`
 - `prosemirror-state@1.4.4` — declared `MIT`
-- `prosemirror-transform@1.12.0` — declared `MIT`
-- `prosemirror-view@1.41.8` — declared `MIT`
+- `prosemirror-transform@1.12.2` — declared `MIT`
+- `prosemirror-view@1.42.6` — declared `MIT`
 
 ```text
 Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
@@ -4091,6 +4056,36 @@ THE SOFTWARE.
 
 **Applies to:**
 
+- `react-pdf@11.1.0` — declared `MIT`
+
+```text
+MIT License
+
+Copyright (c) 2017–2026 Wojciech Maj
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### Text 63: `LICENSE`
+
+**Applies to:**
+
 - `rope-sequence@1.3.4` — declared `MIT`
 
 ```text
@@ -4115,7 +4110,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Text 63: `LICENSE.md`
+### Text 64: `LICENSE.md`
 
 **Applies to:**
 
@@ -4145,7 +4140,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 64: `LICENSE`
+### Text 65: `LICENSE`
 
 **Applies to:**
 
@@ -4175,7 +4170,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 65: `LICENSE.txt`
+### Text 66: `LICENSE.txt`
 
 **Applies to:**
 
@@ -4195,36 +4190,6 @@ INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
 LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
 OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
-```
-
-### Text 66: `LICENSE`
-
-**Applies to:**
-
-- `undici-types@7.18.2` — declared `MIT`
-
-```text
-MIT License
-
-Copyright (c) Matteo Collina and Undici contributors
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
 ```
 
 ### Text 67: `LICENSE.md`
@@ -4275,52 +4240,38 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 69: `LICENSE.txt`
+### Text 69: `LICENSE`
 
 **Applies to:**
 
-- `whatwg-mimetype@3.0.0` — declared `MIT`
+- `xstate@5.32.6` — declared `MIT`
 
 ```text
-Copyright © Domenic Denicola <d@domenic.me>
+The MIT License (MIT)
 
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+Copyright (c) 2015 David Khourshid
 
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-```
-
-### Text 70: `LICENSE`
-
-**Applies to:**
-
-- `ws@8.21.0` — declared `MIT`
-
-```text
-Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>
-Copyright (c) 2013 Arnout Kazemier and contributors
-Copyright (c) 2016 Luigi Pinca and contributors
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of
-this software and associated documentation files (the "Software"), to deal in
-the Software without restriction, including without limitation the rights to
-use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software is furnished to do so,
-subject to the following conditions:
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
 The above copyright notice and this permission notice shall be included in all
 copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
-FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
-COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
-IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
-CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 ```
 
-### Text 71: `LICENSE`
+### Text 70: `LICENSE`
 
 **Applies to:**
 
@@ -4350,7 +4301,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Text 72: `LICENSE`
+### Text 71: `LICENSE`
 
 **Applies to:**
 
@@ -4388,7 +4339,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Text 73: `LICENSE`
+### Text 72: `LICENSE`
 
 **Applies to:**
 

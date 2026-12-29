@@ -1,10 +1,23 @@
-import { ScaffoldDocumentContentSchema, type ScaffoldDocumentContent } from "@scaffold/contracts";
+import { requirePresent } from "@/document/authoring/testing/require-present";
+import {
+  EmbeddedNodeIdSchema,
+  ScaffoldDocumentContentSchema,
+  type ScaffoldDocumentContent,
+} from "@scaffold/contracts";
 import { Result } from "better-result";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { buildCompilationSnapshot } from "@/authoring/publication/build-compilation-snapshot";
-import type { PreparedLearnerContent } from "@/authoring/publication/prepare-learner-content";
+import {
+  prepareLearnerContent,
+  resolveLearnerPublicationDestination,
+  type PreparedLearnerContent,
+} from "@/authoring/publication/prepare-learner-content";
 import { createScaffoldApplication } from "@/composition/application/create-scaffold-application";
+import {
+  HOST_EXTENSION_PACK_IDS,
+  createTestHostExtensionPack,
+} from "@/composition/application/fixtures/host-extension-pack-fixture";
 import {
   createCourseDocumentAuthoringEnvironment,
   getCourseDocumentAuthoringEnvironmentState,
@@ -12,12 +25,14 @@ import {
 import type { CourseDocumentAuthoringFailure } from "@/document/authoring/CourseDocumentEditor";
 import { createScaffoldDocumentContent } from "@/format/artifact";
 import type {
+  LearnerPublicationDestination,
   LearnerPublicationPort,
   LearnerPublicationStatus,
   LearnerPublicationStatusResult,
   LearnerPublishResult,
 } from "@/host/ports";
 import { learnerPublicationStatusFailed, learnerPublishFailed } from "@/host/ports";
+import { malformedPublicationDestination } from "./malformed-publication-destination.mjs";
 import type { AuthoringSaveSnapshot } from "./authoring-save-controller";
 import {
   createAuthoringPublicationController,
@@ -113,6 +128,116 @@ describe("AuthoringPublicationController", () => {
       }),
     });
     await expect(unexpected.controller.loadStatus()).rejects.toBe(defect);
+  });
+
+  it("deduplicates explicit retries and caches success with the newer saved revision", async () => {
+    const cause = new DOMException("read aborted", "AbortError");
+    const failed = learnerPublicationStatusFailed({
+      reason: "read-aborted",
+      artifactId: "artifact-1",
+      cause,
+    });
+    const hostStatus = deferred<LearnerPublicationStatusResult>();
+    const harness = createHarness({
+      getStatus: vi
+        .fn<LearnerPublicationPort["getStatus"]>()
+        .mockResolvedValueOnce(failed)
+        .mockReturnValueOnce(hostStatus.promise),
+    });
+
+    expect(await harness.controller.loadStatus()).toBe(failed);
+    expect(await harness.controller.loadStatus()).toBe(failed);
+    expect(harness.publication.getStatus).toHaveBeenCalledOnce();
+    expect(await harness.controller.publish()).toMatchObject({
+      error: { reason: "status-not-loaded" },
+    });
+    const retry = harness.controller.retryStatus();
+    expect(harness.controller.retryStatus()).toBe(retry);
+    expect(harness.controller.loadStatus()).toBe(retry);
+    expect(harness.controller.getSnapshot()).toMatchObject({
+      publishState: "loading",
+      lastFailure: { failure: { cause } },
+    });
+
+    harness.document.setRevision(1);
+    harness.saving.set({
+      currentLocalRevision: 1,
+      lastSaved: { localRevision: 1, artifactRevision: "saved-during-retry" },
+    });
+    hostStatus.resolve(Result.ok(status("older-host-revision")));
+    expect(await retry).toMatchObject({
+      value: { currentArtifactRevision: "saved-during-retry" },
+    });
+    expect(harness.controller.retryStatus()).toBe(retry);
+    expect(harness.controller.getSnapshot()).toMatchObject({
+      publishState: "not-published",
+      lastFailure: null,
+    });
+    expect(harness.publication.getStatus).toHaveBeenCalledTimes(2);
+    expect(harness.publication.publish).not.toHaveBeenCalled();
+  });
+
+  it("keeps a repeated read failure actionable and leaves retry defects observable", async () => {
+    const failed = learnerPublicationStatusFailed({
+      reason: "storage-unavailable",
+      artifactId: "artifact-1",
+      cause: new Error("storage paused"),
+    });
+    const repeated = learnerPublicationStatusFailed({
+      reason: "read-aborted",
+      artifactId: "artifact-1",
+      cause: new DOMException("read aborted", "AbortError"),
+    });
+    const defect = new Error("broken publication status invariant");
+    const harness = createHarness({
+      getStatus: vi
+        .fn<LearnerPublicationPort["getStatus"]>()
+        .mockResolvedValueOnce(failed)
+        .mockResolvedValueOnce(repeated)
+        .mockRejectedValueOnce(defect),
+    });
+    await harness.controller.loadStatus();
+
+    expect(await harness.controller.retryStatus()).toBe(repeated);
+    if (repeated.isOk()) throw new Error("Expected a failed status result");
+    const failure = harness.controller.getSnapshot().lastFailure;
+    expect(failure?.reason).toBe("status-load-failed");
+    expect(failure?.reason === "status-load-failed" && failure.failure).toBe(repeated.error);
+    await expect(harness.controller.retryStatus()).rejects.toBe(defect);
+    expect(harness.controller.getSnapshot().publishState).toBe("error");
+  });
+
+  it("ignores an in-flight retry completion after disposal", async () => {
+    const hostStatus = deferred<LearnerPublicationStatusResult>();
+    const harness = createHarness({
+      getStatus: vi
+        .fn<LearnerPublicationPort["getStatus"]>()
+        .mockResolvedValueOnce(
+          learnerPublicationStatusFailed({
+            reason: "read-aborted",
+            artifactId: "artifact-1",
+            cause: new DOMException("read aborted", "AbortError"),
+          }),
+        )
+        .mockReturnValueOnce(hostStatus.promise),
+    });
+    await harness.controller.loadStatus();
+    const retry = harness.controller.retryStatus();
+    await Promise.resolve();
+    expect(harness.publication.getStatus).toHaveBeenCalledTimes(2);
+
+    const listener = vi.fn();
+    harness.controller.subscribe(listener);
+    const snapshot = harness.controller.getSnapshot();
+    harness.controller.dispose();
+    hostStatus.resolve(Result.ok(status("revision-0")));
+    await retry;
+
+    expect(harness.controller.getSnapshot()).toBe(snapshot);
+    expect(harness.controller.retryStatus()).toBe(retry);
+    expect(harness.publication.getStatus).toHaveBeenCalledTimes(2);
+    expect(harness.saving.seedCalls).toEqual([]);
+    expect(listener).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -323,7 +448,254 @@ describe("AuthoringPublicationController", () => {
     expect(replacement.controller.getSnapshot().status?.publishedArtifactRevision).toBeNull();
     replacement.controller.dispose();
   });
+
+  describe("destination composition readiness", () => {
+    const hostApp = createScaffoldApplication({ packs: [createTestHostExtensionPack()] });
+    const coreApp = createScaffoldApplication();
+    const hostAuthoring = getCourseDocumentAuthoringEnvironmentState(
+      createCourseDocumentAuthoringEnvironment({ composition: hostApp.authoring }),
+    );
+
+    it("blocks unsafe publication when destination lacks two host features, reporting both with stable IDs and without mutation", async () => {
+      const { content, blockId, layoutId } = hostTwoFeatureDocument();
+      const before = structuredClone(content);
+      const destination: LearnerPublicationDestination = {
+        status: "known",
+        composition: coreApp.runtime,
+        destinationId: "core-destination",
+      };
+      const harness = createHarness({
+        content,
+        destination,
+        prepare: (input) =>
+          prepareLearnerContent(input, {
+            capabilities: hostAuthoring.capabilities,
+            authoringSchema: hostAuthoring.schema,
+            destination: resolveLearnerPublicationDestination(destination, hostApp.runtime),
+          }),
+        build: (input, revision) =>
+          buildCompilationSnapshot(
+            input,
+            revision,
+            hostAuthoring.schema,
+            hostApp.authoring.documentTree,
+          ),
+      });
+      await harness.controller.loadStatus();
+
+      const result = await harness.controller.publish();
+
+      expect(result.isErr()).toBe(true);
+      if (result.isOk()) throw new Error("expected unsupported destination refusal");
+      expect(result.error).toEqual({
+        reason: "unavailable-content",
+        unavailableContent: [
+          {
+            kind: "block",
+            capabilityId: HOST_EXTENSION_PACK_IDS.blockNodeType,
+            stableId: blockId,
+            path: ["content", 0, "content", 0, "content", 0],
+          },
+          {
+            kind: "layout",
+            capabilityId: HOST_EXTENSION_PACK_IDS.layoutId,
+            stableId: layoutId,
+            path: ["content", 0, "content", 0, "content", 1],
+          },
+        ],
+      });
+      expect(harness.controller.getSnapshot().publishState).toBe("unavailable-content");
+      expect(harness.publication.publish).not.toHaveBeenCalled();
+      expect(content).toEqual(before);
+    });
+
+    it("distinguishes unknown destination from unsupported variant and blocks unsafe publication", async () => {
+      const destination: LearnerPublicationDestination = {
+        status: "unknown",
+        destinationId: "external-lms",
+      };
+      const harness = createHarness({
+        destination,
+        prepare: (input) =>
+          prepareLearnerContent(input, {
+            capabilities: hostAuthoring.capabilities,
+            authoringSchema: hostAuthoring.schema,
+            destination: resolveLearnerPublicationDestination(destination, hostApp.runtime),
+          }),
+      });
+      await harness.controller.loadStatus();
+
+      const result = await harness.controller.publish();
+
+      expect(result.isErr()).toBe(true);
+      if (result.isOk()) throw new Error("expected unknown destination refusal");
+      expect(result.error).toEqual({
+        reason: "unknown-destination",
+        destinationId: "external-lms",
+      });
+      expect(harness.controller.getSnapshot().publishState).toBe("unknown-destination");
+      expect(harness.publication.publish).not.toHaveBeenCalled();
+    });
+
+    it("publishes when the destination composition supports all reachable document requirements", async () => {
+      const { content } = hostTwoFeatureDocument();
+      const matchingDestination: LearnerPublicationDestination = {
+        status: "known",
+        composition: hostApp.runtime,
+        destinationId: "host-destination",
+      };
+      const hostHarness = createHarness({
+        content,
+        destination: matchingDestination,
+        prepare: (input) =>
+          prepareLearnerContent(input, {
+            capabilities: hostAuthoring.capabilities,
+            authoringSchema: hostAuthoring.schema,
+            destination: resolveLearnerPublicationDestination(matchingDestination, hostApp.runtime),
+          }),
+        build: (input, revision) =>
+          buildCompilationSnapshot(
+            input,
+            revision,
+            hostAuthoring.schema,
+            hostApp.authoring.documentTree,
+          ),
+      });
+      await hostHarness.controller.loadStatus();
+
+      const hostResult = await hostHarness.controller.publish();
+      expect(hostResult.isOk()).toBe(true);
+      expect(hostHarness.publication.publish).toHaveBeenCalledTimes(1);
+      expect(hostHarness.controller.getSnapshot().publishState).toBe("published");
+
+      // Core-only document authored in hostApp also publishes cleanly to coreApp.runtime.
+      const coreDestination: LearnerPublicationDestination = {
+        status: "known",
+        composition: coreApp.runtime,
+        destinationId: "core-destination",
+      };
+      const coreDocHarness = createHarness({
+        content: document("coreonly0001"),
+        destination: coreDestination,
+        prepare: (input) =>
+          prepareLearnerContent(input, {
+            capabilities: hostAuthoring.capabilities,
+            authoringSchema: hostAuthoring.schema,
+            destination: resolveLearnerPublicationDestination(coreDestination, hostApp.runtime),
+          }),
+      });
+      await coreDocHarness.controller.loadStatus();
+
+      const coreResult = await coreDocHarness.controller.publish();
+      expect(coreResult.isOk()).toBe(true);
+      expect(coreDocHarness.publication.publish).toHaveBeenCalledTimes(1);
+      expect(coreDocHarness.controller.getSnapshot().publishState).toBe("published");
+    });
+
+    it("retains host-side unknown-destination and unavailable-content refusals with distinct states", async () => {
+      const unknownCause = new Error("destination metadata unavailable");
+      const unknownHarness = createHarness({
+        publish: vi.fn(async () =>
+          learnerPublishFailed({
+            reason: "unknown-destination",
+            artifactId: "artifact-1",
+            destinationId: "remote-lms",
+            cause: unknownCause,
+          }),
+        ),
+      });
+      await unknownHarness.controller.loadStatus();
+      const unknownResult = await unknownHarness.controller.publish();
+      expect(unknownResult.isErr()).toBe(true);
+      expect(unknownHarness.controller.getSnapshot().publishState).toBe("unknown-destination");
+
+      const unavailableCause = new Error("missing pack on host");
+      const unavailableHarness = createHarness({
+        publish: vi.fn(async () =>
+          learnerPublishFailed({
+            reason: "unavailable-content",
+            artifactId: "artifact-1",
+            unavailableContent: [
+              {
+                kind: "block",
+                capabilityId: HOST_EXTENSION_PACK_IDS.blockNodeType,
+                stableId: "pubblck00001",
+                path: ["content", 0, "content", 0, "content", 0],
+              },
+            ],
+            cause: unavailableCause,
+          }),
+        ),
+      });
+      await unavailableHarness.controller.loadStatus();
+      const unavailableResult = await unavailableHarness.controller.publish();
+      expect(unavailableResult.isErr()).toBe(true);
+      expect(unavailableHarness.controller.getSnapshot().publishState).toBe("unavailable-content");
+    });
+
+    it("throws on malformed publication destination invariants without calling publish", async () => {
+      const harness = createHarness({
+        destination: malformedPublicationDestination,
+      });
+      await harness.controller.loadStatus();
+
+      await expect(harness.controller.publish()).rejects.toThrow(
+        "Known learner publication destination must provide its composition.",
+      );
+      expect(harness.publication.publish).not.toHaveBeenCalled();
+    });
+  });
 });
+
+function hostTwoFeatureDocument(): {
+  readonly content: ScaffoldDocumentContent;
+  readonly blockId: string;
+  readonly layoutId: string;
+} {
+  const blockId = EmbeddedNodeIdSchema.parse("pubblck00001");
+  const layoutId = EmbeddedNodeIdSchema.parse("publyot00001");
+  const content = createScaffoldDocumentContent({
+    mode: "page",
+    surfaceId: EmbeddedNodeIdSchema.parse("pubsurf00001"),
+  });
+  requirePresent(
+    requirePresent(requirePresent(requirePresent(content.content)[0]).content)[0],
+  ).content = [
+    {
+      type: HOST_EXTENSION_PACK_IDS.blockNodeType,
+      attrs: { id: blockId, data: { label: HOST_EXTENSION_PACK_IDS.blockDefaultLabel } },
+    },
+    {
+      type: "layout",
+      attrs: { id: layoutId, variant: HOST_EXTENSION_PACK_IDS.layoutId, options: {} },
+      content: [
+        {
+          type: "section",
+          attrs: {
+            id: EmbeddedNodeIdSchema.parse("pubsect00001"),
+            role: "host-panel",
+            label: "Panel 1",
+            options: {},
+          },
+          content: [
+            {
+              type: "layer",
+              attrs: { id: EmbeddedNodeIdSchema.parse("publayr00001") },
+              content: [
+                {
+                  type: "paragraph",
+                  attrs: { id: EmbeddedNodeIdSchema.parse("pubpara00001") },
+                  content: [{ type: "text", text: HOST_EXTENSION_PACK_IDS.layoutDefaultText }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ];
+  return { content: ScaffoldDocumentContentSchema.parse(content), blockId, layoutId };
+}
 
 interface Harness {
   readonly controller: ReturnType<typeof createAuthoringPublicationController>;
@@ -338,6 +710,7 @@ interface Harness {
 function createHarness({
   build,
   content = document("authorsurf01"),
+  destination,
   getStatus = vi.fn(async () => Result.ok(status("revision-0"))),
   hostStatus,
   initialSavedArtifactRevision = null,
@@ -350,6 +723,7 @@ function createHarness({
     typeof createAuthoringPublicationController
   >[0]["buildCompilationSnapshot"];
   readonly content?: ScaffoldDocumentContent;
+  readonly destination?: LearnerPublicationDestination;
   readonly getStatus?: LearnerPublicationPort["getStatus"];
   readonly hostStatus?: LearnerPublicationStatus;
   readonly initialSavedArtifactRevision?: string | null;
@@ -361,6 +735,7 @@ function createHarness({
   const documentOwner = new FakeDocument(content);
   const saving = new FakeSaving(documentOwner.getSnapshot());
   const publication = {
+    ...(destination !== undefined ? { destination } : {}),
     getStatus: vi.fn(hostStatus ? async () => Result.ok(hostStatus) : getStatus),
     publish: vi.fn(publish),
   };

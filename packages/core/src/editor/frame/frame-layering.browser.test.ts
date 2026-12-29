@@ -49,6 +49,7 @@ describe("Frame cascade layering", () => {
     `);
 
     const container = document.createElement("div");
+    container.className = "sc-block-resize-container";
     container.dataset.resizeContainer = "";
     container.dataset.boundedPlacement = "fill";
     document.body.append(container);
@@ -65,6 +66,7 @@ describe("Frame cascade layering", () => {
 
     const chrome = document.createElement("div");
     if (marker.startsWith("data-")) {
+      chrome.className = "sc-block-resize-wrapper";
       chrome.setAttribute(marker, "");
     } else {
       chrome.className = marker;

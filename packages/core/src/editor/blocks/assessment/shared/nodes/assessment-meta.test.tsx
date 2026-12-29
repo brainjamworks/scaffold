@@ -125,17 +125,17 @@ describe("assessment metadata", () => {
   });
 
   it("makes each clipped metadata field independently focusable for its marquee", async () => {
-    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(
-      function (this: HTMLElement) {
-        return this.classList.contains("sc-course-assessment-meta-content--inline") ? 120 : 0;
-      },
-    );
-    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(
-      function (this: HTMLElement) {
-        if (this.tagName !== "P") return 0;
-        return (this.textContent?.length ?? 0) * 10;
-      },
-    );
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains("sc-course-assessment-meta-content--inline") ? 120 : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.tagName !== "P") return 0;
+      return (this.textContent?.length ?? 0) * 10;
+    });
     const editor = makeEditor(
       mcqDoc({
         title: "A deliberately long assessment title",

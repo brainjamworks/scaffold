@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 
+import { EXAMPLE_HOST_EDITORIAL_DESIGN_V1 } from "../fixtures/host-course-theme-fixture";
 import { SCAFFOLD_FLOW_DESIGN_V1 } from "./scaffold-flow/v1/definition";
 import {
+  COURSE_APPROVED_DESIGN_TOKEN_PROPERTIES,
   builtInCourseDesignThemeRegistry,
   createCourseDesignThemeRegistry,
   type CourseDesignThemeRevision,
-  type CourseThemeNonColourAuthorValues,
 } from "./registry";
 
 const EXPECTED_SCAFFOLD_FLOW_AUTHOR_MAPPINGS_V1 = {
@@ -167,23 +168,21 @@ describe("Course design theme registry", () => {
 
   it("rejects unknown font ids", () => {
     const definition = cloneDefinition(SCAFFOLD_FLOW_DESIGN_V1);
-    definition.typography.defaultFontId =
-      "host-font" as CourseDesignThemeRevision["typography"]["defaultFontId"];
+    Reflect.set(definition.typography, "defaultFontId", "host-font");
 
     expect(() => createCourseDesignThemeRegistry([definition])).toThrow(/font/i);
   });
 
   it("rejects root classes outside the Course theme namespace", () => {
     const definition = cloneDefinition(SCAFFOLD_FLOW_DESIGN_V1);
-    definition.rootClassName =
-      "host-theme-scaffold-flow-r1" as CourseDesignThemeRevision["rootClassName"];
+    Reflect.set(definition, "rootClassName", "host-theme-scaffold-flow-r1");
 
     expect(() => createCourseDesignThemeRegistry([definition])).toThrow(/root class/i);
   });
 
   it("rejects unsupported Radix configuration", () => {
     const definition = cloneDefinition(SCAFFOLD_FLOW_DESIGN_V1);
-    definition.radix.radius = "enormous" as CourseDesignThemeRevision["radix"]["radius"];
+    Reflect.set(definition.radix, "radius", "enormous");
 
     expect(() => createCourseDesignThemeRegistry([definition])).toThrow(/radix/i);
   });
@@ -221,12 +220,10 @@ describe("Course design theme registry", () => {
 
   it("rejects invalid and unknown author default values", () => {
     const invalidTypography = cloneDefinition(SCAFFOLD_FLOW_DESIGN_V1);
-    invalidTypography.authorDefaults.typography.courseTextSize =
-      "extra-large" as CourseThemeNonColourAuthorValues["typography"]["courseTextSize"];
+    Reflect.set(invalidTypography.authorDefaults.typography, "courseTextSize", "extra-large");
 
     const invalidDesign = cloneDefinition(SCAFFOLD_FLOW_DESIGN_V1);
-    invalidDesign.authorDefaults.design.shadow =
-      "hard" as CourseThemeNonColourAuthorValues["design"]["shadow"];
+    Reflect.set(invalidDesign.authorDefaults.design, "shadow", "hard");
 
     const unknownRootKey = cloneDefinition(SCAFFOLD_FLOW_DESIGN_V1);
     Object.assign(unknownRootKey.authorDefaults, { colors: {} });
@@ -243,8 +240,7 @@ describe("Course design theme registry", () => {
 
   it("rejects unknown author-default fonts", () => {
     const definition = cloneDefinition(SCAFFOLD_FLOW_DESIGN_V1);
-    definition.authorDefaults.typography.defaultFontId =
-      "host-font" as CourseThemeNonColourAuthorValues["typography"]["defaultFontId"];
+    Reflect.set(definition.authorDefaults.typography, "defaultFontId", "host-font");
 
     expect(() => createCourseDesignThemeRegistry([definition])).toThrow(/unknown.*font/i);
   });
@@ -266,12 +262,10 @@ describe("Course design theme registry", () => {
 
   it("rejects out-of-range default weights", () => {
     const outOfRangeBodyWeight = cloneDefinition(SCAFFOLD_FLOW_DESIGN_V1);
-    outOfRangeBodyWeight.authorDefaults.typography.bodyWeight =
-      700 as CourseThemeNonColourAuthorValues["typography"]["bodyWeight"];
+    Reflect.set(outOfRangeBodyWeight.authorDefaults.typography, "bodyWeight", 700);
 
     const outOfRangeHeadingWeight = cloneDefinition(SCAFFOLD_FLOW_DESIGN_V1);
-    outOfRangeHeadingWeight.authorDefaults.typography.headingWeight =
-      900 as CourseThemeNonColourAuthorValues["typography"]["headingWeight"];
+    Reflect.set(outOfRangeHeadingWeight.authorDefaults.typography, "headingWeight", 900);
 
     for (const definition of [outOfRangeBodyWeight, outOfRangeHeadingWeight]) {
       expect(() => createCourseDesignThemeRegistry([definition])).toThrow(
@@ -306,6 +300,64 @@ describe("Course design theme registry", () => {
     Reflect.set(definition.authorMappings.design.roundness, "rounded", "enormous");
 
     expect(() => createCourseDesignThemeRegistry([definition])).toThrow(/author mappings/i);
+  });
+
+  it("registers and deep-freezes a host design with a built-in base class and approved token overrides", () => {
+    const hostDesign = cloneDefinition(EXAMPLE_HOST_EDITORIAL_DESIGN_V1);
+    const registry = createCourseDesignThemeRegistry([SCAFFOLD_FLOW_DESIGN_V1, hostDesign]);
+    const registered = registry.get({ id: hostDesign.id, revision: hostDesign.revision });
+
+    expect(registered).toEqual(EXAMPLE_HOST_EDITORIAL_DESIGN_V1);
+    expect(Object.isFrozen(registered)).toBe(true);
+    expect(Object.isFrozen(registered?.tokenOverrides)).toBe(true);
+    expect(COURSE_APPROVED_DESIGN_TOKEN_PROPERTIES).toContain("--sc-container-flow-gap");
+  });
+
+  it("rejects an unsupported baseRootClassName", () => {
+    const definition = cloneDefinition(EXAMPLE_HOST_EDITORIAL_DESIGN_V1);
+    Reflect.set(definition, "baseRootClassName", "sc-course-theme-unknown-v1");
+
+    expect(() => createCourseDesignThemeRegistry([definition])).toThrow(/base root class/i);
+  });
+
+  it("rejects unapproved token override property names", () => {
+    const unapprovedCustomProperty = cloneDefinition(EXAMPLE_HOST_EDITORIAL_DESIGN_V1);
+    Reflect.set(unapprovedCustomProperty, "tokenOverrides", {
+      "--sc-unapproved-token": "1rem",
+    });
+
+    const rawCssProperty = cloneDefinition(EXAMPLE_HOST_EDITORIAL_DESIGN_V1);
+    Reflect.set(rawCssProperty, "tokenOverrides", {
+      backgroundImage: "url(https://example.com/x.png)",
+    });
+
+    for (const definition of [unapprovedCustomProperty, rawCssProperty]) {
+      expect(() => createCourseDesignThemeRegistry([definition])).toThrow(
+        /unsupported course design token override/i,
+      );
+    }
+  });
+
+  it("rejects raw CSS payloads inside approved token overrides and author mappings", () => {
+    const rawPayloads = [
+      "1rem; color: red",
+      "1rem } body { display: none",
+      "url(https://example.com/x.svg)",
+      "@import 'evil.css'",
+      "expression(alert(1))",
+      "1rem\ncolor: red",
+      "   ",
+    ];
+
+    for (const payload of rawPayloads) {
+      const badToken = cloneDefinition(EXAMPLE_HOST_EDITORIAL_DESIGN_V1);
+      Reflect.set(badToken, "tokenOverrides", { "--sc-container-flow-gap": payload });
+      expect(() => createCourseDesignThemeRegistry([badToken])).toThrow(/invalid css token/i);
+
+      const badMapping = cloneDefinition(SCAFFOLD_FLOW_DESIGN_V1);
+      Reflect.set(badMapping.authorMappings.design.shadow, "soft", payload);
+      expect(() => createCourseDesignThemeRegistry([badMapping])).toThrow(/author mappings/i);
+    }
   });
 });
 

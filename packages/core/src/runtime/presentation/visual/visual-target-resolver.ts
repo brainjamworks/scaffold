@@ -25,14 +25,14 @@ export function createVisualTargetResolver(surfaceRoot: HTMLElement): VisualTarg
       if (!surfaceRoot.isConnected) return unavailable(targetId);
       const selector = `[${PRESENTATION_VISUAL_TARGET_ID_ATTRIBUTE}="${CSS.escape(targetId)}"]`;
       const matches = surfaceRoot.querySelectorAll<HTMLElement>(selector);
-      if (matches.length === 0) return unavailable(targetId);
+      const element = matches[0];
+      if (!element) return unavailable(targetId);
       if (matches.length > 1) {
         throw new Error(
           `Presentation target "${targetId}" has duplicate visual anchors in the active Surface.`,
         );
       }
 
-      const element = matches[0]!;
       const inactiveLayer = element.closest<HTMLElement>(
         '[data-node="layer"][data-layer-state="inactive"]',
       );

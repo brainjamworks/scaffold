@@ -1,19 +1,29 @@
 @layer sc-reset, sc-base, sc-components, sc-overlays, sc-adapters;
 
 @layer sc-components {
-  [data-text-align="left"] {
-    margin-inline-start: 0;
-    margin-inline-end: auto;
-  }
+  :where(
+    .sc-course,
+    .scaffold-authoring-surface-view,
+    .scaffold-runtime-surface-view,
+    .sc-field-content,
+    .sc-rich-text-area,
+    .sc-runtime-rich-text,
+    .sc-course-assessment-meta-instructions
+  ) {
+    & [data-text-align="left"] {
+      margin-inline-start: 0;
+      margin-inline-end: auto;
+    }
 
-  [data-text-align="center"] {
-    margin-inline-start: auto;
-    margin-inline-end: auto;
-  }
+    & [data-text-align="center"] {
+      margin-inline-start: auto;
+      margin-inline-end: auto;
+    }
 
-  [data-text-align="right"] {
-    margin-inline-start: auto;
-    margin-inline-end: 0;
+    & [data-text-align="right"] {
+      margin-inline-start: auto;
+      margin-inline-end: 0;
+    }
   }
 
   .sc-course-assessment-meta-instructions [data-text-align] {

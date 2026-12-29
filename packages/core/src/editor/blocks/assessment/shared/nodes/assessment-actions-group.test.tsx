@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { requireAssessmentElement } from "@/editor/blocks/assessment/shared/testing/assessment-fixtures";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Editor, Node, type JSONContent } from "@tiptap/core";
@@ -195,9 +196,12 @@ describe("assessment_actions_group", () => {
       expect(actionGroupControls()).toBeInstanceOf(HTMLElement);
     });
 
-    const submit = within(actionGroupControls()).getByRole("button", {
-      name: "Submit",
-    }) as HTMLButtonElement;
+    const submit = requireAssessmentElement(
+      within(actionGroupControls()).getByRole("button", {
+        name: "Submit",
+      }),
+      HTMLButtonElement,
+    );
     expect(submit.disabled).toBe(true);
   });
 
@@ -336,8 +340,8 @@ describe("assessment_actions_group", () => {
 
     const nextHintAction = authoringHintDialog().querySelector('[aria-label="Next hint"]');
     expect(nextHintAction).toBeInstanceOf(HTMLButtonElement);
-    (nextHintAction as HTMLButtonElement).focus();
-    fireEvent.click(nextHintAction as HTMLButtonElement);
+    requireAssessmentElement(nextHintAction, HTMLButtonElement).focus();
+    fireEvent.click(requireAssessmentElement(nextHintAction, HTMLButtonElement));
 
     await waitFor(() => {
       expect(authoringHintDialog().getAttribute("aria-label")).toBe("Hint 2");
@@ -349,7 +353,7 @@ describe("assessment_actions_group", () => {
 
     const addHintAction = authoringHintDialog().querySelector('[data-action="add-hint"]');
     expect(addHintAction).toBeInstanceOf(HTMLButtonElement);
-    fireEvent.click(addHintAction as HTMLButtonElement);
+    fireEvent.click(requireAssessmentElement(addHintAction, HTMLButtonElement));
 
     await waitFor(() => {
       const dialog = authoringHintDialog();
@@ -363,7 +367,7 @@ describe("assessment_actions_group", () => {
 
     const deleteHintAction = authoringHintDialog().querySelector('[aria-label="Delete hint 3"]');
     expect(deleteHintAction).toBeInstanceOf(HTMLButtonElement);
-    fireEvent.click(deleteHintAction as HTMLButtonElement);
+    fireEvent.click(requireAssessmentElement(deleteHintAction, HTMLButtonElement));
 
     await waitFor(() => {
       expect(authoringHintDialog().getAttribute("aria-label")).toBe("Hint 2");
@@ -385,9 +389,12 @@ describe("assessment_actions_group", () => {
     });
 
     const controls = actionGroupControls();
-    const initialSubmit = within(controls).getByRole("button", {
-      name: "Submit",
-    }) as HTMLButtonElement;
+    const initialSubmit = requireAssessmentElement(
+      within(controls).getByRole("button", {
+        name: "Submit",
+      }),
+      HTMLButtonElement,
+    );
     expect(initialSubmit.disabled).toBe(true);
 
     act(() => {
@@ -397,9 +404,12 @@ describe("assessment_actions_group", () => {
     });
 
     await waitFor(() => {
-      const submit = within(actionGroupControls()).getByRole("button", {
-        name: "Submit",
-      }) as HTMLButtonElement;
+      const submit = requireAssessmentElement(
+        within(actionGroupControls()).getByRole("button", {
+          name: "Submit",
+        }),
+        HTMLButtonElement,
+      );
       expect(submit.disabled).toBe(false);
     });
 
@@ -416,11 +426,15 @@ describe("assessment_actions_group", () => {
   });
 
   it("renders runtime hint and summary children inside the action group without portal markers", async () => {
+    const user = userEvent.setup();
     const editor = makeRuntimeMcqEditor();
     const port = incorrectRuntimePort();
 
     renderRuntimeEditor(editor, port);
 
+    await waitFor(() => {
+      expect(within(actionGroup()).queryByRole("button", { name: "Show feedback" })).toBeNull();
+    });
     await submitIncorrectRuntimeAnswer();
 
     await waitFor(() => {
@@ -436,6 +450,13 @@ describe("assessment_actions_group", () => {
       HTMLElement,
     );
     expectNoAssessmentActionPortalMarkers();
+
+    await user.click(within(group).getByRole("button", { name: "Show feedback" }));
+    await waitFor(() => {
+      const dialog = document.body.querySelector('[role="dialog"][aria-label="Feedback"]');
+      if (!(dialog instanceof HTMLElement)) throw new Error("Expected runtime feedback dialog");
+      expect(within(dialog).getByText("Review the explanation.")).toBeInstanceOf(HTMLElement);
+    });
   });
 
   it("reveals runtime hints from the nested action group structure", async () => {
@@ -600,11 +621,11 @@ function captureAssessmentStore(store: AssessmentStoreApi | null) {
 function renderAssessmentEditor(editor: Editor) {
   return render(
     createAssessmentRuntimeTestRoot({
-      children: createElement(CourseThemeProvider, {
-        appearance: "light",
-        theme: createDefaultPersistedCourseTheme(),
-        children: createElement(EditorContent, { editor }),
-      }),
+      children: (
+        <CourseThemeProvider appearance="light" theme={createDefaultPersistedCourseTheme()}>
+          <EditorContent editor={editor} />
+        </CourseThemeProvider>
+      ),
       onStore: captureAssessmentStore,
     }),
   );
@@ -652,9 +673,12 @@ async function submitIncorrectRuntimeAnswer() {
   });
 
   await waitFor(() => {
-    const submit = within(actionGroupControls()).getByRole("button", {
-      name: "Submit",
-    }) as HTMLButtonElement;
+    const submit = requireAssessmentElement(
+      within(actionGroupControls()).getByRole("button", {
+        name: "Submit",
+      }),
+      HTMLButtonElement,
+    );
     expect(submit.disabled).toBe(false);
   });
 

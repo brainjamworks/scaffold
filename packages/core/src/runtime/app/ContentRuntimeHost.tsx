@@ -1,16 +1,16 @@
 import type { Editor as TiptapEditor } from "@tiptap/core";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { getRuntimeSemanticDocumentSourceForEditor } from "@/composition/runtime/create-runtime-composition";
+import { getRuntimeSemanticDocumentSourceForEditor } from "@/runtime/foundation/runtime-semantic-document";
 import type { ScaffoldRuntimeComposition } from "@/composition/runtime/scaffold-runtime-composition";
 import { getControlCapabilityCatalogueForEditor } from "@/document/control-binding";
 import type { SurfaceId } from "@/document/model/course-structure";
 import type { ScaffoldLearnerPublication } from "@/host/contracts";
-import type { ScaffoldProductAccess } from "@/host/contracts/product-access";
+import type { LearnerInteractionPreviewReportsPort } from "@/learner-interaction/model";
 import {
-  compileLearnerInteractions,
-  type LearnerInteractionPreviewReportsPort,
-} from "@/learner-interaction/model";
+  compileSlideshowProgram,
+  type SlideshowCompilationFailure,
+} from "@/composition/model/compile-slideshow-program";
 import type { PresentationPreviewPlaybackPort } from "@/presentation/model";
 import { CourseDocumentAttrsSchema } from "@/schemas/course-document";
 import { CourseThemeProvider } from "@/theme/course/CourseThemeProvider";
@@ -27,11 +27,15 @@ import {
   LearnerActivityRuntimeProvider,
 } from "../learner-activity/LearnerActivityRuntimeProvider";
 import { selectRuntimePlayer } from "../players/player-selection";
-import type { RuntimePlayerSelection, SlideshowPlayerSizing } from "../players/player-types";
+import type {
+  PagePlayerPresentation,
+  RuntimePlayerSelection,
+  SlideshowPlayerSizing,
+} from "../players/player-types";
 import { PagePlayer } from "../players/page/PagePlayer";
 import { SlideshowPlayer } from "../players/slideshow/SlideshowPlayer";
 import type { SurfaceExitPolicy } from "../players/slideshow/slideshow-surface-change";
-import type { SlideshowSurfaceRuntimeProgramSource } from "../players/slideshow/slideshow-surface-runtime-composition";
+import type { SlideshowSurfaceRuntimeProgramSource } from "@/composition/model/slideshow-surface-program";
 import { ScaffoldArtifactIdentityProvider } from "@/host/providers/ScaffoldArtifactIdentityProvider";
 import {
   LearningEventRuntimeProvider,
@@ -49,7 +53,7 @@ export interface ContentRuntimeHostProps {
   initialAssessmentSnapshot?: unknown;
   initialLearnerActivitySnapshot?: unknown;
   publication: ScaffoldLearnerPublication;
-  productAccess: ScaffoldProductAccess;
+  pagePresentation?: PagePlayerPresentation;
   slideshowSizing?: SlideshowPlayerSizing;
   onEditorReady?: (editor: TiptapEditor) => void;
 }
@@ -80,8 +84,8 @@ export function ContentRuntimeHostWithSurfaceExitPolicy({
   initialAssessmentSnapshot,
   initialLearnerActivitySnapshot,
   publication,
-  productAccess,
   hostColorMode,
+  pagePresentation,
   slideshowSizing,
   onEditorReady,
   surfaceExitPolicy,
@@ -93,16 +97,17 @@ export function ContentRuntimeHostWithSurfaceExitPolicy({
   const colorMode = useLearnerColorMode(hostColorMode);
   const runtimeArtifactId = artifactId ?? null;
   const readiness = useMemo(
-    () => prepareRuntimeLearnerPublication(publication, composition, productAccess),
-    [composition, productAccess, publication],
+    () => prepareRuntimeLearnerPublication(publication, composition),
+    [composition, publication],
   );
-  const playerSelection = useMemo(
-    () =>
-      readiness.status === "supported"
-        ? selectRuntimePlayer(readiness.preparedDocument.content)
-        : null,
-    [readiness],
-  );
+  const player = useMemo(() => {
+    if (readiness.status !== "supported") return null;
+    const { content } = readiness.preparedDocument;
+    const selection = selectRuntimePlayer(content);
+    if (!selection) return null;
+    const { theme } = CourseDocumentAttrsSchema.parse(content.content?.[0]?.attrs);
+    return { selection, theme };
+  }, [readiness]);
   if (readiness.status !== "supported") {
     return (
       <div className="sc-content-runtime-host" data-testid="scaffold-runtime-host">
@@ -115,17 +120,13 @@ export function ContentRuntimeHostWithSurfaceExitPolicy({
     );
   }
 
-  if (!playerSelection) {
+  if (!player) {
     return (
       <div className="sc-content-runtime-host" data-testid="scaffold-runtime-host">
         <ContentRuntimeUnavailable reason="invalid-course-structure" />
       </div>
     );
   }
-  const courseDocumentAttrs = CourseDocumentAttrsSchema.parse(
-    readiness.preparedDocument.content.content?.[0]?.attrs,
-  );
-
   return (
     <ScaffoldArtifactIdentityProvider artifactId={runtimeArtifactId}>
       <LearningEventRuntimeProvider
@@ -147,18 +148,22 @@ export function ContentRuntimeHostWithSurfaceExitPolicy({
               data-scaffold-color-mode={colorMode}
             >
               <CourseThemeProvider
-                theme={courseDocumentAttrs.theme}
+                theme={player.theme}
                 appearance={colorMode}
-                hasBackground={playerSelection.player !== "page"}
+                designs={composition.courseThemes.designs}
+                colourSystems={composition.courseThemes.colourSystems}
+                unavailableFeedback={authorPreviewRuntimeMount ? "status" : "silent"}
+                hasBackground={player.selection.player !== "page"}
               >
                 <LearnerActivityReadinessGate>
                   <HydratedRuntimePlayer
                     preparedDocument={readiness.preparedDocument}
-                    playerSelection={playerSelection}
+                    playerSelection={player.selection}
                     runtimeArtifactId={runtimeArtifactId}
                     surfaceExitPolicy={surfaceExitPolicy}
                     {...(authorPreviewRuntimeMount ? { authorPreviewRuntimeMount } : {})}
                     {...(onEditorReady ? { onEditorReady } : {})}
+                    {...(pagePresentation ? { pagePresentation } : {})}
                     {...(slideshowSizing ? { slideshowSizing } : {})}
                   />
                 </LearnerActivityReadinessGate>
@@ -176,6 +181,7 @@ interface HydratedRuntimePlayerProps {
   readonly preparedDocument: PreparedRuntimeDocument;
   readonly playerSelection: RuntimePlayerSelection;
   readonly runtimeArtifactId: string | null;
+  readonly pagePresentation?: PagePlayerPresentation;
   readonly slideshowSizing?: SlideshowPlayerSizing;
   readonly surfaceExitPolicy: SurfaceExitPolicy;
   readonly authorPreviewRuntimeMount?: AuthorPreviewRuntimeMount;
@@ -186,6 +192,7 @@ function HydratedRuntimePlayer({
   preparedDocument,
   playerSelection,
   runtimeArtifactId,
+  pagePresentation,
   slideshowSizing,
   surfaceExitPolicy,
   authorPreviewRuntimeMount,
@@ -194,14 +201,17 @@ function HydratedRuntimePlayer({
   const rendererReadyRef = useRef(false);
   const [runtimeProgramOwner, setRuntimeProgramOwner] = useState<{
     readonly preparedDocument: PreparedRuntimeDocument;
-    readonly source: SlideshowSurfaceRuntimeProgramSource;
+    readonly result:
+      | { readonly status: "ready"; readonly source: SlideshowSurfaceRuntimeProgramSource }
+      | { readonly status: "blocked"; readonly error: SlideshowCompilationFailure };
   } | null>(null);
+  const learnerProgram =
+    !authorPreviewRuntimeMount && runtimeProgramOwner?.preparedDocument === preparedDocument
+      ? runtimeProgramOwner.result
+      : null;
   const surfaceRuntimeProgramSource =
     authorPreviewRuntimeMount?.programSource ??
-    (runtimeProgramOwner?.preparedDocument === preparedDocument
-      ? runtimeProgramOwner.source
-      : undefined);
-  const authorPreviewProgramSource = authorPreviewRuntimeMount?.programSource;
+    (learnerProgram?.status === "ready" ? learnerProgram.source : undefined);
   const isAuthorPreview = authorPreviewRuntimeMount !== undefined;
   const surfaceIds = playerSelection.structure.surfaceIds;
   const activeSurfaceIdRef = useRef<SurfaceId | null>(surfaceIds[0] ?? null);
@@ -209,9 +219,14 @@ function HydratedRuntimePlayer({
     reporter: LearningEventReporter;
     surfaceId: string;
   } | null>(null);
-  if (activeSurfaceIdRef.current === null || !surfaceIds.includes(activeSurfaceIdRef.current)) {
-    activeSurfaceIdRef.current = surfaceIds[0] ?? null;
-  }
+
+  useLayoutEffect(() => {
+    const active = activeSurfaceIdRef.current;
+    if (active === null || !surfaceIds.includes(active)) {
+      activeSurfaceIdRef.current = surfaceIds[0] ?? null;
+    }
+  });
+
   const recordSurfaceExperienced = useCallback(
     (surfaceId: SurfaceId | null) => {
       if (surfaceId === null) {
@@ -220,7 +235,7 @@ function HydratedRuntimePlayer({
       }
       const surfaceIndex = surfaceIds.findIndex((candidate) => candidate === surfaceId);
       if (surfaceIndex < 0) return;
-      const selectedSurfaceId = surfaceIds[surfaceIndex]!;
+      const selectedSurfaceId = surfaceId;
       activeSurfaceIdRef.current = selectedSurfaceId;
       if (!rendererReadyRef.current) return;
       const previous = recordedSurfaceRef.current;
@@ -251,42 +266,43 @@ function HydratedRuntimePlayer({
   );
   const handleRendererReady = useCallback(
     (editor: TiptapEditor) => {
-      rendererReadyRef.current = true;
-      recordSurfaceExperienced(activeSurfaceIdRef.current);
-      if (playerSelection.player === "slideshow") {
-        let source = authorPreviewProgramSource;
-        if (!source) {
-          const semanticSource = getRuntimeSemanticDocumentSourceForEditor(editor);
-          if (semanticSource.courseStructure.kind !== "slideshow") {
-            throw new Error("Slideshow runtime semantic source has Page Course Structure.");
-          }
-          const courseDocument = preparedDocument.content.content?.[0];
-          if (courseDocument?.type !== "courseDocument") {
-            throw new Error("Learner Interaction runtime requires a Course Document root.");
-          }
-          const configuration =
-            CourseDocumentAttrsSchema.parse(courseDocument.attrs).learnerInteractions ?? null;
-          const compilation = compileLearnerInteractions({
-            configuration,
+      if (playerSelection.player === "slideshow" && !isAuthorPreview) {
+        const semanticSource = getRuntimeSemanticDocumentSourceForEditor(editor);
+        if (semanticSource.courseStructure.kind !== "slideshow") {
+          throw new Error("Slideshow runtime semantic source has Page Course Structure.");
+        }
+        const courseDocument = preparedDocument.content.content?.[0];
+        if (courseDocument?.type !== "courseDocument") {
+          throw new Error("Slideshow runtime requires a Course Document root.");
+        }
+        const compilation = compileSlideshowProgram(
+          CourseDocumentAttrsSchema.parse(courseDocument.attrs),
+          {
             courseStructure: semanticSource.courseStructure,
             semanticSnapshot: semanticSource.semantics,
             controlCapabilities: getControlCapabilityCatalogueForEditor(editor),
-          });
-          source = createSlideshowRuntimeProgramSource({
-            learnerInteractions: compilation.surfaceById,
-          });
-        }
-        if (!isAuthorPreview) {
+          },
+        );
+        if (compilation.isErr()) {
           setRuntimeProgramOwner({
             preparedDocument,
-            source,
+            result: { status: "blocked", error: compilation.error },
           });
+          return;
         }
+        setRuntimeProgramOwner({
+          preparedDocument,
+          result: {
+            status: "ready",
+            source: createSlideshowRuntimeProgramSource(compilation.value),
+          },
+        });
       }
+      rendererReadyRef.current = true;
+      recordSurfaceExperienced(activeSurfaceIdRef.current);
       onEditorReady?.(editor);
     },
     [
-      authorPreviewProgramSource,
       isAuthorPreview,
       onEditorReady,
       playerSelection.player,
@@ -301,16 +317,28 @@ function HydratedRuntimePlayer({
     }
   }, [recordSurfaceExperienced]);
 
-  const runtimeContent =
-    playerSelection.player === "page" ? (
+  if (learnerProgram?.status === "blocked") {
+    return <ContentRuntimeUnavailable reason="presentation-compilation-failed" />;
+  }
+
+  if (playerSelection.player === "page") {
+    return (
       <PagePlayer
         artifactId={runtimeArtifactId}
         preparedDocument={preparedDocument}
+        presentation={pagePresentation ?? playerSelection.presentation}
         onRendererReady={handleRendererReady}
         surfaceId={playerSelection.structure.surfaceIds[0]}
       />
-    ) : (
+    );
+  }
+
+  const programPending = !isAuthorPreview && learnerProgram === null;
+  return (
+    <>
+      {programPending ? <div role="status">Preparing slideshow…</div> : null}
       <SlideshowPlayer
+        programPending={programPending}
         artifactId={runtimeArtifactId}
         preparedDocument={preparedDocument}
         onActiveSurfaceChange={recordSurfaceExperienced}
@@ -340,19 +368,19 @@ function HydratedRuntimePlayer({
           : {})}
         {...(slideshowSizing ? { sizing: slideshowSizing } : {})}
       />
-    );
-  return runtimeContent;
+    </>
+  );
 }
 
 function ContentRuntimeUnavailable({
   reason,
 }: {
   reason:
+    | "presentation-compilation-failed"
     | "invalid-course-structure"
     | "invalid-learner-content"
     | "missing-initial-content"
     | "not-published"
-    | "requires-scaffold-plus"
     | "unsupported-core-format"
     | "unavailable-content";
 }) {

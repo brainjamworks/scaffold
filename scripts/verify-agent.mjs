@@ -31,7 +31,9 @@ export function parseArguments(args) {
     if (argument === "--check") {
       const check = args[++index];
       if (!CHECK_COMMANDS[check]) {
-        throw new Error(`Unknown check ${JSON.stringify(check)}. Use one of: ${Object.keys(CHECK_COMMANDS).join(", ")}.`);
+        throw new Error(
+          `Unknown check ${JSON.stringify(check)}. Use one of: ${Object.keys(CHECK_COMMANDS).join(", ")}.`,
+        );
       }
       options.checks.push(check);
       continue;
@@ -124,7 +126,9 @@ function printHumanReport(report) {
   console.log(`RESULT: ${report.result}`);
   console.log(`changed_files: ${report.changedFiles.length}`);
   console.log(`scope: ${report.scope.status}`);
-  console.log(`checks: ${report.checks.map(({ name, status }) => `${name}=${status}`).join(", ") || "NOT_REQUESTED"}`);
+  console.log(
+    `checks: ${report.checks.map(({ name, status }) => `${name}=${status}`).join(", ") || "NOT_REQUESTED"}`,
+  );
   if (report.scope.outsideScope.length > 0) {
     console.log(`outside_scope: ${report.scope.outsideScope.join(", ")}`);
   }

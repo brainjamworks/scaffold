@@ -23,7 +23,10 @@ import {
 
 import type { ResolvedAuthoringNode } from "@/editor/prosemirror/authoring-target";
 
-import { defaultDragDropCanvasData, DRAG_DROP_CANVAS_NODE_TYPE } from "@/editor/assessment/drag-drop/drag-drop-canvas-shared";
+import {
+  defaultDragDropCanvasData,
+  DRAG_DROP_CANVAS_NODE_TYPE,
+} from "@/editor/assessment/drag-drop/drag-drop-canvas-shared";
 import { isDragDropOwnerNodeType } from "@/editor/assessment/drag-drop/node-codecs";
 
 export interface DragDropAuthoringModel {
@@ -224,18 +227,23 @@ export function reorderDragDropMarkersChecked({
 }): DragDropAuthoringResult {
   const model = resolveCurrentModel(tr, target);
   if (!model.ok) return model;
-  const byId = new Map(model.model.data.markers.map((marker) => [marker.id, marker]));
-  if (
-    markerIds.length !== byId.size ||
-    new Set(markerIds).size !== markerIds.length ||
-    markerIds.some((id) => !byId.has(id as EmbeddedDataId))
-  ) {
+  const byId = new Map<string, DragDropMarker>(
+    model.model.data.markers.map((marker) => [marker.id, marker]),
+  );
+  if (markerIds.length !== byId.size || new Set(markerIds).size !== markerIds.length) {
     throw new Error("Drag and Drop marker reorder must contain every current marker exactly once.");
   }
   return setModel(tr, model.model, {
     data: {
       ...model.model.data,
-      markers: markerIds.map((id) => byId.get(id as EmbeddedDataId)!),
+      markers: markerIds.map((id) => {
+        const marker = byId.get(id);
+        if (!marker)
+          throw new Error(
+            "Drag and Drop marker reorder must contain every current marker exactly once.",
+          );
+        return marker;
+      }),
     },
   });
 }

@@ -1,3 +1,4 @@
+import type { Transaction } from "@tiptap/pm/state";
 import type { Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import {
@@ -10,7 +11,7 @@ import {
   createAssessmentFeedbackContent,
   isScaffoldRichTextDocumentEmpty,
 } from "@/schemas/rich-text";
-import { isValidEditorDocPos } from "@/editor/prosemirror/position/document-position";
+import { findAncestorNode } from "@/editor/prosemirror/position/document-position";
 
 export const ASSESSMENT_ATTR_NODE_TYPES = [
   "mcq",
@@ -39,35 +40,32 @@ export interface AssessmentAttrParent {
   node: ProseMirrorNode;
 }
 
-const assessmentAttrNodeTypeSet = new Set<string>(ASSESSMENT_ATTR_NODE_TYPES);
+const assessmentAttrNodeTypesByName = new Map<string, AssessmentAttrNodeType>(
+  ASSESSMENT_ATTR_NODE_TYPES.map((type) => [type, type]),
+);
 
 export function resolveAssessmentAttrParent(
   editor: Editor,
   childPos: number,
   allowedTypes: readonly AssessmentAttrNodeType[] = ASSESSMENT_ATTR_NODE_TYPES,
 ): AssessmentAttrParent | null {
-  if (!isValidEditorDocPos(editor, childPos)) return null;
   const allowed = new Set<string>(allowedTypes);
-  const $pos = editor.state.doc.resolve(childPos);
-  for (let depth = $pos.depth; depth > 0; depth -= 1) {
-    const node = $pos.node(depth);
-    if (!assessmentAttrNodeTypeSet.has(node.type.name)) continue;
-    if (!allowed.has(node.type.name)) continue;
-    return {
-      typeName: node.type.name as AssessmentAttrNodeType,
-      pos: $pos.before(depth),
-      node,
-    };
-  }
-  return null;
+  const parent = findAncestorNode(
+    editor.state.doc,
+    childPos,
+    (node) => assessmentAttrNodeTypesByName.has(node.type.name) && allowed.has(node.type.name),
+  );
+  const typeName = parent && assessmentAttrNodeTypesByName.get(parent.node.type.name);
+  return parent && typeName ? { ...parent, typeName } : null;
 }
 
 export function setAssessmentAttr(
   editor: Editor,
   parent: AssessmentAttrParent,
   assessment: unknown,
+  dispatch: (transaction: Transaction) => void = (transaction) => editor.view.dispatch(transaction),
 ): void {
-  editor.view.dispatch(
+  dispatch(
     editor.state.tr.setNodeMarkup(parent.pos, null, {
       ...parent.node.attrs,
       assessment,

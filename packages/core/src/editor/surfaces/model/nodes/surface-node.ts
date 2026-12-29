@@ -100,7 +100,9 @@ export function createSurfaceNode(options: SurfaceNodeOptions = {}) {
     ...(options.addNodeView
       ? {
           addNodeView() {
-            return options.addNodeView!();
+            const addNodeView = options.addNodeView;
+            if (!addNodeView) throw new Error("Expected a Surface node view factory");
+            return addNodeView.call(options);
           },
         }
       : {}),

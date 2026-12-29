@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { requireFigureFixture } from "../testing/figure-fixture";
 import { Editor, type JSONContent } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { afterEach, describe, expect, it } from "vite-plus/test";
@@ -96,7 +97,9 @@ describe("createAnnotatedFigureCaptionTarget", () => {
     const reorderedPos = target.getPos();
     expect(reorderedPos).toBeTypeOf("number");
     expect(reorderedPos).not.toBe(initialPos);
-    expect(editor.state.doc.nodeAt(reorderedPos!)?.attrs["id"]).toBe("annot0000002");
+    expect(editor.state.doc.nodeAt(requireFigureFixture(reorderedPos))?.attrs["id"]).toBe(
+      "annot0000002",
+    );
 
     const reorderedFigure = findFigure(editor);
     const reorderedModel = resolveAnnotatedFigureModel(reorderedFigure);

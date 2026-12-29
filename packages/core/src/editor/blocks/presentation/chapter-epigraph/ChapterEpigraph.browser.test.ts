@@ -22,6 +22,11 @@ it("positions the constrained epigraph box with its block alignment", () => {
   const quote = host.querySelector<HTMLElement>(".sc-course-chapter-epigraph");
   const content = host.querySelector<HTMLElement>(".sc-course-chapter-epigraph__content");
   if (!quote || !content) throw new Error("Expected the Chapter epigraph fixture to render.");
+  const attribution = document.createElement("div");
+  attribution.className = "sc-course-chapter-epigraph__attribution";
+  attribution.style.width = "100px";
+  attribution.textContent = "Author";
+  content.append(attribution);
 
   expect(quote.getBoundingClientRect().left - host.getBoundingClientRect().left).toBeCloseTo(
     150,
@@ -29,6 +34,10 @@ it("positions the constrained epigraph box with its block alignment", () => {
   );
   expect(getComputedStyle(quote).textAlign).toBe("center");
   expect(getComputedStyle(content).alignItems).toBe("center");
+  expect(attribution.getBoundingClientRect().left - quote.getBoundingClientRect().left).toBeCloseTo(
+    100,
+    0,
+  );
 
   quote.dataset["align"] = "right";
 
@@ -37,7 +46,16 @@ it("positions the constrained epigraph box with its block alignment", () => {
     0,
   );
   expect(getComputedStyle(quote).textAlign).toBe("right");
-  expect(getComputedStyle(content).alignItems).toBe("flex-end");
+  // Compare with the browser's serialization of flex-end as well as the visible edge.
+  const reference = document.createElement("div");
+  reference.style.display = "flex";
+  reference.style.alignItems = "flex-end";
+  host.append(reference);
+  expect(getComputedStyle(content).alignItems).toBe(getComputedStyle(reference).alignItems);
+  expect(attribution.getBoundingClientRect().right).toBeCloseTo(
+    quote.getBoundingClientRect().right,
+    0,
+  );
 });
 
 it("gives the Pocket Atlas epigraph distinct quote and attribution rhythm", () => {

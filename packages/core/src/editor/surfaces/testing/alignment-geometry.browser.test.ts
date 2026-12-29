@@ -1,3 +1,4 @@
+import { requireSurfaceFixtureValue } from "./surface-fixture-values";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import "@/styles/globals.css";
@@ -85,7 +86,10 @@ describe("capable Surface vertical content geometry", () => {
 
       expect(authoring).toBeDefined();
       expect(runtime).toBeDefined();
-      expect(verticalOffset(authoring!.rendered)).toBeCloseTo(verticalOffset(runtime!.rendered), 0);
+      expect(verticalOffset(requireSurfaceFixtureValue(authoring).rendered)).toBeCloseTo(
+        verticalOffset(requireSurfaceFixtureValue(runtime).rendered),
+        0,
+      );
     }
   });
 });

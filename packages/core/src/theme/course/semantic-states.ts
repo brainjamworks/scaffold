@@ -49,7 +49,21 @@ export function createCourseSemanticStateProperties(
     }
   }
 
-  return Object.freeze(properties) as CourseSemanticStateProperties;
+  assertCompleteStateProperties(properties);
+  return Object.freeze(properties);
+}
+
+function assertCompleteStateProperties(
+  properties: Partial<CourseSemanticStateProperties>,
+): asserts properties is CourseSemanticStateProperties {
+  for (const state of COURSE_SEMANTIC_STATES) {
+    for (const role of COURSE_SEMANTIC_STATE_ROLES) {
+      const property = `--sc-course-state-${state}-${role}` as const;
+      if (typeof properties[property] !== "string") {
+        throw new Error(`Missing Course semantic state property: ${property}`);
+      }
+    }
+  }
 }
 
 function scaleForState(

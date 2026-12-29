@@ -2,7 +2,11 @@ import type { Editor } from "@tiptap/core";
 
 import { createInteractionStore, type InteractionStore } from "../../facade/interaction-store";
 
-const SCAFFOLD_INTERACTION_OWNER_STORAGE = "scaffoldInteractionOwner";
+declare module "@tiptap/core" {
+  interface Storage {
+    scaffoldInteractionOwner?: ScaffoldInteractionOwnerStorage;
+  }
+}
 
 export interface ScaffoldInteractionOwnerStorage {
   facadeStore: InteractionStore;
@@ -23,9 +27,5 @@ export function getInteractionFacadeStoreForEditor(editor: Editor): InteractionS
 }
 
 export function findInteractionFacadeStoreForEditor(editor: Editor): InteractionStore | null {
-  const editorStorage = editor.storage as unknown as Record<string, unknown>;
-  const storage = editorStorage[SCAFFOLD_INTERACTION_OWNER_STORAGE] as
-    | Partial<ScaffoldInteractionOwnerStorage>
-    | undefined;
-  return storage?.facadeStore ?? null;
+  return editor.storage.scaffoldInteractionOwner?.facadeStore ?? null;
 }

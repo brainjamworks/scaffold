@@ -1,7 +1,10 @@
 import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "vite-plus/test";
 
-import { createDragDropCanvasNode, defaultDragDropCanvasData } from "@/editor/assessment/drag-drop/drag-drop-canvas-shared";
+import {
+  createDragDropCanvasNode,
+  defaultDragDropCanvasData,
+} from "@/editor/assessment/drag-drop/drag-drop-canvas-shared";
 import { createDragDropNode } from "./node";
 import { parseDragDropAuthoredQuestion } from "@/editor/assessment/drag-drop/node-codecs";
 

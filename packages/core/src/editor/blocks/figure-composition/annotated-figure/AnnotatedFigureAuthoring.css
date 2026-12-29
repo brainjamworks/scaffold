@@ -26,7 +26,7 @@
     border: 1px solid var(--sc-app-color-border);
     border-radius: var(--sc-app-radius-control);
     background: color-mix(in oklch, var(--sc-app-color-background) 92%, transparent);
-    box-shadow: 0 1px 3px rgb(9 9 11 / 16%);
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--black-a4) 80%, transparent);
     color: var(--sc-app-color-text-secondary);
     opacity: 1;
   }
@@ -95,19 +95,21 @@
     color: var(--sc-app-color-text-muted);
   }
 
-  .radix-themes .sc-icon-button.sc-app-annotated-figure__image-action:hover:not(:disabled) {
+  :where(.radix-themes)
+    .sc-icon-button.sc-app-annotated-figure__image-action:hover:where(:not(:disabled)) {
     border-color: var(--sc-app-color-primary);
     background: color-mix(in oklch, var(--sc-app-color-primary) 6%, var(--sc-app-color-background));
     color: var(--sc-app-color-primary);
   }
 
-  .radix-themes .sc-icon-button.sc-app-annotated-figure__image-action--danger:hover:not(:disabled) {
+  :where(.radix-themes)
+    .sc-icon-button.sc-app-annotated-figure__image-action--danger:hover:where(:not(:disabled)) {
     border-color: var(--sc-app-color-error);
     background: var(--sc-app-color-error-background);
     color: var(--sc-app-color-error);
   }
 
-  .radix-themes .sc-icon-button.sc-app-annotated-figure__image-action:focus-visible {
+  :where(.radix-themes) .sc-icon-button.sc-app-annotated-figure__image-action:focus-visible {
     outline: 2px solid var(--sc-app-color-focus-outline);
     outline-offset: 2px;
   }
@@ -177,7 +179,8 @@
   }
 
   .sc-app-annotated-figure-workspace__caption-field > p,
-  .sc-app-annotated-figure-workspace__caption-preview > p {
+  .sc-app-annotated-figure-workspace__caption-preview
+    > :is(p, :where(.sc-runtime-rich-text-heading)) {
     margin: 0;
   }
 

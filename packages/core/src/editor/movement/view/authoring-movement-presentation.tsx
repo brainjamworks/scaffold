@@ -1,13 +1,7 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  type CSSProperties,
-} from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
 import type { Editor } from "@tiptap/core";
 
+import { useInteractionDragSession } from "@/editor/interactions/drag/react/InteractionDragSession";
 import { useInteractionDragSource } from "@/editor/interactions/drag/react/use-interaction-drag-source";
 import type { AnyMovementIntent } from "../model/movement-intents";
 import type { MovementNodeContext } from "../model/movement-policy";
@@ -20,6 +14,7 @@ export const AUTHORING_MOVEMENT_SILHOUETTE_SURFACE_ATTR =
 export const AUTHORING_MOVEMENT_ACTIVATION_ID_ATTR = "data-authoring-movement-activation-id";
 export const AUTHORING_MOVEMENT_SNAPSHOT_CHROME_ATTR = "data-authoring-movement-snapshot-chrome";
 
+const MOVEMENT_SILHOUETTE_CLASS = "sc-app-movement-silhouette";
 const MAX_AUTHORING_MOVEMENT_PREVIEW_SIZE = 280;
 
 export interface AuthoringMovementDragData {
@@ -30,7 +25,15 @@ export interface AuthoringMovementDragData {
   readonly label: string;
   readonly projection?: AuthoringContainedMovementProjection;
   readonly strategy?: AuthoringContainedMovementStrategy;
+  readonly sourceIdentity: string | Element;
   readonly sourcePos: number | null | undefined;
+}
+
+// Only the movement registration can supply the typed callbacks and strategies.
+const movementSourcePayloads = new WeakSet<object>();
+
+export function isAuthoringMovementDragData(value: unknown): value is AuthoringMovementDragData {
+  return value !== null && typeof value === "object" && movementSourcePayloads.has(value);
 }
 
 export interface AuthoringContainedMovementStrategy {
@@ -77,6 +80,7 @@ interface AuthoringMovementDragSourceInput {
   readonly label: string;
   readonly projection?: AuthoringContainedMovementProjection;
   readonly strategy?: AuthoringContainedMovementStrategy;
+  readonly sourceIdentity?: string | Element;
   readonly sourcePos: number | null | undefined;
 }
 
@@ -98,13 +102,18 @@ export function useAuthoringMovementDragSource({
   label,
   projection,
   strategy,
+  sourceIdentity = id,
   sourcePos,
 }: AuthoringMovementDragSourceInput) {
+  const session = useInteractionDragSession();
+  const sourcePresentationSettled = session.sourcePresentationSettled;
   const getPresentationElementRef = useRef(getPresentationElement);
   const getSourcePosRef = useRef(getSourcePos);
   const sourceElementRef = useRef<HTMLElement | null>(null);
-  getPresentationElementRef.current = getPresentationElement;
-  getSourcePosRef.current = getSourcePos;
+  useLayoutEffect(() => {
+    getPresentationElementRef.current = getPresentationElement;
+    getSourcePosRef.current = getSourcePos;
+  }, [getPresentationElement, getSourcePos]);
 
   const readPresentationElement = useCallback(() => getPresentationElementRef.current(), []);
   const readSourcePos = useCallback(() => getSourcePosRef.current?.(), []);
@@ -117,6 +126,7 @@ export function useAuthoringMovementDragSource({
       label,
       ...(projection ? { projection } : {}),
       ...(strategy ? { strategy } : {}),
+      sourceIdentity,
       sourcePos,
     }),
     [
@@ -127,10 +137,14 @@ export function useAuthoringMovementDragSource({
       projection,
       readPresentationElement,
       readSourcePos,
+      sourceIdentity,
       sourcePos,
       strategy,
     ],
   );
+  useLayoutEffect(() => {
+    movementSourcePayloads.add(data);
+  }, [data]);
   const drag = useInteractionDragSource<AuthoringMovementDragData>({
     data,
     disabled,
@@ -141,13 +155,13 @@ export function useAuthoringMovementDragSource({
   const sourceRef = drag.sourceRef;
   const boundSourceRefRef = useRef(sourceRef);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const nextElement = readPresentationElement();
     const previousElement = sourceElementRef.current;
     const previousSourceRef = boundSourceRefRef.current;
     if (previousSourceRef !== sourceRef) previousSourceRef(null);
     if (previousElement && previousElement !== nextElement) {
-      previousElement.removeAttribute(AUTHORING_MOVEMENT_SILHOUETTE_ATTR);
+      setMovementSilhouette(previousElement, false);
     }
     boundSourceRefRef.current = sourceRef;
     sourceElementRef.current = nextElement;
@@ -157,22 +171,24 @@ export function useAuthoringMovementDragSource({
   useLayoutEffect(() => {
     const sourceElement = sourceElementRef.current;
     if (!sourceElement) return;
-    if (drag.isPlaceholder) {
-      sourceElement.setAttribute(AUTHORING_MOVEMENT_SILHOUETTE_ATTR, "");
-    } else {
-      sourceElement.removeAttribute(AUTHORING_MOVEMENT_SILHOUETTE_ATTR);
-    }
+    setMovementSilhouette(sourceElement, drag.isPlaceholder);
+    if (!drag.isPlaceholder) sourcePresentationSettled(id);
   });
 
   useLayoutEffect(() => {
     return () => {
-      sourceElementRef.current?.removeAttribute(AUTHORING_MOVEMENT_SILHOUETTE_ATTR);
+      if (sourceElementRef.current) setMovementSilhouette(sourceElementRef.current, false);
       sourceElementRef.current = null;
       boundSourceRefRef.current(null);
     };
   }, []);
 
   return { ...drag, activationId: id };
+}
+
+function setMovementSilhouette(element: HTMLElement, active: boolean): void {
+  element.classList.toggle(MOVEMENT_SILHOUETTE_CLASS, active);
+  element.toggleAttribute(AUTHORING_MOVEMENT_SILHOUETTE_ATTR, active);
 }
 
 export function captureAuthoringMovementSnapshot(
@@ -183,7 +199,8 @@ export function captureAuthoringMovementSnapshot(
   if (!positiveFinite(rect.width) || !positiveFinite(rect.height)) return null;
 
   const clone = sourceElement.cloneNode(true);
-  if (!(clone instanceof sourceElement.ownerDocument.defaultView!.HTMLElement)) return null;
+  const ownerWindow = sourceElement.ownerDocument.defaultView;
+  if (!ownerWindow || !(clone instanceof ownerWindow.HTMLElement)) return null;
 
   copyComputedPresentation(sourceElement, clone);
   sanitizeSnapshot(clone);
@@ -259,27 +276,38 @@ function copyComputedPresentation(sourceRoot: HTMLElement, cloneRoot: HTMLElemen
 }
 
 function copyRenderedControlState(source: HTMLElement, clone: HTMLElement): void {
-  if (source.localName === "input" && clone.localName === "input") {
-    const sourceInput = source as HTMLInputElement;
-    const cloneInput = clone as HTMLInputElement;
-    cloneInput.value = sourceInput.value;
-    cloneInput.checked = sourceInput.checked;
-  } else if (source.localName === "textarea" && clone.localName === "textarea") {
-    const sourceTextArea = source as HTMLTextAreaElement;
-    const cloneTextArea = clone as HTMLTextAreaElement;
-    cloneTextArea.value = sourceTextArea.value;
-    cloneTextArea.textContent = sourceTextArea.value;
-  } else if (source.localName === "select" && clone.localName === "select") {
-    (clone as HTMLSelectElement).value = (source as HTMLSelectElement).value;
-  } else if (source.localName === "details" && clone.localName === "details") {
-    (clone as HTMLDetailsElement).open = (source as HTMLDetailsElement).open;
-  } else if (source.localName === "canvas" && clone.localName === "canvas") {
-    const sourceCanvas = source as HTMLCanvasElement;
-    const cloneCanvas = clone as HTMLCanvasElement;
+  const ownerWindow = source.ownerDocument.defaultView;
+  if (!ownerWindow) return;
+  if (
+    source instanceof ownerWindow.HTMLInputElement &&
+    clone instanceof ownerWindow.HTMLInputElement
+  ) {
+    clone.value = source.value;
+    clone.checked = source.checked;
+  } else if (
+    source instanceof ownerWindow.HTMLTextAreaElement &&
+    clone instanceof ownerWindow.HTMLTextAreaElement
+  ) {
+    clone.value = source.value;
+    clone.textContent = source.value;
+  } else if (
+    source instanceof ownerWindow.HTMLSelectElement &&
+    clone instanceof ownerWindow.HTMLSelectElement
+  ) {
+    clone.value = source.value;
+  } else if (
+    source instanceof ownerWindow.HTMLDetailsElement &&
+    clone instanceof ownerWindow.HTMLDetailsElement
+  ) {
+    clone.open = source.open;
+  } else if (
+    source instanceof ownerWindow.HTMLCanvasElement &&
+    clone instanceof ownerWindow.HTMLCanvasElement
+  ) {
     try {
-      cloneCanvas.width = sourceCanvas.width;
-      cloneCanvas.height = sourceCanvas.height;
-      cloneCanvas.getContext("2d")?.drawImage(sourceCanvas, 0, 0);
+      clone.width = source.width;
+      clone.height = source.height;
+      clone.getContext("2d")?.drawImage(source, 0, 0);
     } catch {
       // A tainted canvas cannot be copied; its sized inert shell remains.
     }
@@ -297,7 +325,7 @@ function sanitizeSnapshot(root: HTMLElement): void {
   for (const element of elements) {
     element.removeAttribute("id");
     element.removeAttribute("autofocus");
-    element.removeAttribute(AUTHORING_MOVEMENT_SILHOUETTE_ATTR);
+    setMovementSilhouette(element, false);
     element.setAttribute("contenteditable", "false");
     for (const attribute of [...element.attributes]) {
       if (attribute.name.startsWith("on") || ID_REFERENCE_ATTRIBUTES.has(attribute.name)) {
@@ -326,7 +354,8 @@ function freezeEmbeddedMedia(element: HTMLElement): void {
     element.removeAttribute("autoplay");
     element.setAttribute("preload", "none");
     try {
-      (element as HTMLMediaElement).pause();
+      const ownerWindow = element.ownerDocument.defaultView;
+      if (ownerWindow && element instanceof ownerWindow.HTMLMediaElement) element.pause();
     } catch {
       // Some DOM implementations expose media without a working pause method.
     }

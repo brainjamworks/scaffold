@@ -1,7 +1,7 @@
 import { CardsIcon as Cards, ShuffleIcon as Shuffle } from "@phosphor-icons/react";
-import { FlashcardDataSchema } from "@scaffold/contracts";
+import { FlashcardDataSchema, FlashcardLearnerActivityDataSchema } from "@scaffold/contracts";
 import { defineConfiguration } from "@/editor/configuration/definition";
-import { defineBlock } from "@/editor/blocks/block-definition";
+import { defineBlock, defineLearnerActivityCapability } from "@/editor/blocks/block-definition";
 
 import {
   FLASHCARD_BLOCK_ID,
@@ -17,6 +17,14 @@ export const flashcardBlockDefinition = defineBlock({
   nodeType: FLASHCARD_NODE,
   title: "Flashcards",
   boundedPlacement: "fill",
+  capabilities: {
+    learnerActivity: defineLearnerActivityCapability({
+      activityKind: "flashcard",
+      stateSchema: FlashcardLearnerActivityDataSchema,
+      initialData: () => ({ currentCardId: null, flipped: {}, mastery: {} }),
+      graded: false,
+    }),
+  },
   documentTree: flashcardDocumentTree,
   control: {
     owner: {

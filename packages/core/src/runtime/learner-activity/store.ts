@@ -62,27 +62,24 @@ function structurallyEqualJson(left: unknown, right: unknown): boolean {
     return left.every((value, index) => structurallyEqualJson(value, right[index]));
   }
 
-  if (typeof left !== "object" || left === null || typeof right !== "object" || right === null) {
-    return false;
-  }
-
-  const leftRecord = left as Record<string, unknown>;
-  const rightRecord = right as Record<string, unknown>;
-  const leftKeys = Object.keys(leftRecord);
-  const rightKeys = Object.keys(rightRecord);
+  if (!isJsonRecord(left) || !isJsonRecord(right)) return false;
+  const leftKeys = Object.keys(left);
+  const rightKeys = Object.keys(right);
   if (leftKeys.length !== rightKeys.length) return false;
 
   return leftKeys.every(
     (key) =>
-      Object.prototype.hasOwnProperty.call(rightRecord, key) &&
-      structurallyEqualJson(leftRecord[key], rightRecord[key]),
+      Object.prototype.hasOwnProperty.call(right, key) &&
+      structurallyEqualJson(left[key], right[key]),
   );
 }
 
+function isJsonRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 function jsonRecord(value: unknown): Record<string, unknown> | null {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
+  return isJsonRecord(value) ? value : null;
 }
 
 function nestedRecord(data: LearnerActivityData, key: string): Record<string, unknown> | null {
@@ -180,6 +177,16 @@ function authoritativeLearningEvent(
         return undefined;
       }
       return { ...event, rating, masteredCount, total };
+    }
+    case "reveal-reflect-revealed": {
+      if (current.activityKind !== "reveal_reflect") return undefined;
+      if (previous.data["revealed"] === true || current.data["revealed"] !== true) {
+        return undefined;
+      }
+      const reflection =
+        typeof current.data["reflection"] === "string" ? current.data["reflection"] : "";
+      const hasReflection = reflection.trim().length > 0;
+      return event.hasReflection === hasReflection ? { ...event, hasReflection } : undefined;
     }
   }
 }
@@ -290,60 +297,30 @@ export function createLearnerActivityStore({
       blockLearningEvents.set(generation, learningEvent);
 
       const previousTail = saveTails.get(blockId) ?? Promise.resolve();
-      const nextTail = previousTail
-        .catch(() => undefined)
-        .then(async () => {
-          const response = await learnerActivityPort.save({
-            artifactId: normalizedArtifactId,
-            blockId,
-            record: saveRecord(record),
-          });
-          const authoritative = LearnerActivityRecordSchema.parse(response);
-          if (authoritative.updatedAt === null) {
-            throw new Error("Learner activity host save response must include updatedAt");
-          }
-          if (authoritative.activityKind !== record.activityKind) {
-            throw new Error("Learner activity host save response activityKind does not match");
-          }
-          const previousAuthoritative = lastAuthoritativeRecords.get(blockId);
-          if (get().saves[blockId]?.generation !== generation) {
-            // Ordinary learner-only generations remain coalesced into the latest accepted
-            // transition. A guided boundary must instead preserve the preceding learner event
-            // and advance past a guided delta so neither is attributed to the other.
-            const nextGenerationIsGuided =
-              blockLearningEvents.has(generation + 1) &&
-              blockLearningEvents.get(generation + 1) === null;
-            const shouldRecordTransition =
-              learningEvent !== null && (learningEvent !== undefined || nextGenerationIsGuided);
-            if (previousAuthoritative && shouldRecordTransition) {
-              const transition = authoritativeTransition(previousAuthoritative, authoritative);
-              if (transition) {
-                recordAuthoritativeTransition(
-                  blockId,
-                  previousAuthoritative,
-                  authoritative,
-                  transition,
-                  learningEvent,
-                  structurallyEqualJson(saveRecord(record), saveRecord(authoritative)),
-                );
-              }
-            }
-            if (learningEvent !== undefined || nextGenerationIsGuided) {
-              lastAuthoritativeRecords.set(blockId, authoritative);
-            }
-            return;
-          }
-
-          set((state) => ({
-            activities: { ...state.activities, [blockId]: authoritative },
-            saves: {
-              ...state.saves,
-              [blockId]: { status: "idle", generation, error: null },
-            },
-          }));
-          lastAuthoritativeRecords.set(blockId, authoritative);
-
-          if (previousAuthoritative) {
+      const persist = async () => {
+        const response = await learnerActivityPort.save({
+          artifactId: normalizedArtifactId,
+          blockId,
+          record: saveRecord(record),
+        });
+        const authoritative = LearnerActivityRecordSchema.parse(response);
+        if (authoritative.updatedAt === null) {
+          throw new Error("Learner activity host save response must include updatedAt");
+        }
+        if (authoritative.activityKind !== record.activityKind) {
+          throw new Error("Learner activity host save response activityKind does not match");
+        }
+        const previousAuthoritative = lastAuthoritativeRecords.get(blockId);
+        if (get().saves[blockId]?.generation !== generation) {
+          // Ordinary learner-only generations remain coalesced into the latest accepted
+          // transition. A guided boundary must instead preserve the preceding learner event
+          // and advance past a guided delta so neither is attributed to the other.
+          const nextGenerationIsGuided =
+            blockLearningEvents.has(generation + 1) &&
+            blockLearningEvents.get(generation + 1) === null;
+          const shouldRecordTransition =
+            learningEvent !== null && (learningEvent !== undefined || nextGenerationIsGuided);
+          if (previousAuthoritative && shouldRecordTransition) {
             const transition = authoritativeTransition(previousAuthoritative, authoritative);
             if (transition) {
               recordAuthoritativeTransition(
@@ -356,10 +333,39 @@ export function createLearnerActivityStore({
               );
             }
           }
-        })
-        .catch((error: unknown) => {
-          reconcileFailure(blockId, generation, error);
-        });
+          if (learningEvent !== undefined || nextGenerationIsGuided) {
+            lastAuthoritativeRecords.set(blockId, authoritative);
+          }
+          return;
+        }
+
+        set((state) => ({
+          activities: { ...state.activities, [blockId]: authoritative },
+          saves: {
+            ...state.saves,
+            [blockId]: { status: "idle", generation, error: null },
+          },
+        }));
+        lastAuthoritativeRecords.set(blockId, authoritative);
+
+        if (previousAuthoritative) {
+          const transition = authoritativeTransition(previousAuthoritative, authoritative);
+          if (transition) {
+            recordAuthoritativeTransition(
+              blockId,
+              previousAuthoritative,
+              authoritative,
+              transition,
+              learningEvent,
+              structurallyEqualJson(saveRecord(record), saveRecord(authoritative)),
+            );
+          }
+        }
+      };
+      // A failed generation must not prevent the next queued save.
+      const nextTail = previousTail.then(persist, persist).catch((error: unknown) => {
+        reconcileFailure(blockId, generation, error);
+      });
 
       saveTails.set(blockId, nextTail);
       void nextTail.finally(() => {
@@ -432,18 +438,25 @@ export function createLearnerActivityStore({
       setData: (blockId, data) => {
         const current = currentRecord(blockId);
         if (!current) return false;
-        const parsedData = LearnerActivityDataSchema.parse(data);
-        return commitMutation(blockId, { ...current, data: parsedData });
+        const parsedRecord = LearnerActivityRecordSchema.parse({
+          ...current,
+          data: LearnerActivityDataSchema.parse(data),
+        });
+        return commitMutation(blockId, parsedRecord);
       },
       patchData: (blockId, patch) => {
         const current = currentRecord(blockId);
         if (!current) return false;
         const parsedPatch = LearnerActivityDataSchema.parse(patch);
-        const data: LearnerActivityData = LearnerActivityDataSchema.parse({
+        const mergedData: LearnerActivityData = LearnerActivityDataSchema.parse({
           ...current.data,
           ...parsedPatch,
         });
-        return commitMutation(blockId, { ...current, data });
+        const parsedRecord = LearnerActivityRecordSchema.parse({
+          ...current,
+          data: mergedData,
+        });
+        return commitMutation(blockId, parsedRecord);
       },
       setCompleted: (blockId, completed) => {
         const current = currentRecord(blockId);
@@ -456,15 +469,15 @@ export function createLearnerActivityStore({
       updateActivity: (blockId, update) => {
         const current = currentRecord(blockId);
         if (!current) return false;
-        const data = LearnerActivityDataSchema.parse(update.data);
         if (typeof update.completed !== "boolean") {
           throw new Error("completed must be a boolean");
         }
-        return commitMutation(
-          blockId,
-          { ...current, data, completed: update.completed },
-          update.learningEvent,
-        );
+        const parsedRecord = LearnerActivityRecordSchema.parse({
+          ...current,
+          data: LearnerActivityDataSchema.parse(update.data),
+          completed: update.completed,
+        });
+        return commitMutation(blockId, parsedRecord, update.learningEvent);
       },
     };
   });

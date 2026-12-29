@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
   createXBlockAuthoringHostServices,
@@ -32,13 +32,10 @@ class RecordingBridge implements XBlockInnerBridge {
   destroy(): void {}
   requestHostScroll(): void {}
 
-  request<TResult = unknown, TPayload = unknown>(
-    type: XBlockBridgeRequestType,
-    payload: TPayload,
-  ): Promise<TResult> {
+  request(type: XBlockBridgeRequestType, payload: unknown): Promise<unknown> {
     this.requests.push({ type, payload });
     if (type === "assessment.revealHint") {
-      return Promise.resolve(this.revealHintResponse as TResult);
+      return Promise.resolve(this.revealHintResponse);
     }
     if (type === "assessment.revealAnswer") {
       return Promise.resolve({
@@ -48,7 +45,7 @@ class RecordingBridge implements XBlockInnerBridge {
           correctOptionId: "option_00001",
           feedbackByOptionId: {},
         },
-      } as TResult);
+      });
     }
     if (type === "persistence.createArtifact") {
       return Promise.resolve({
@@ -57,13 +54,13 @@ class RecordingBridge implements XBlockInnerBridge {
           id: "usage-v1",
           title: "Scaffold",
         },
-      } as TResult);
+      });
     }
     if (type === "persistence.saveArtifact") {
       return Promise.resolve({
         success: true,
         artifactRevision: "revision-2",
-      } as TResult);
+      });
     }
     if (type === "publication.publish") {
       return Promise.resolve({
@@ -73,27 +70,27 @@ class RecordingBridge implements XBlockInnerBridge {
           publishedArtifactRevision: "revision-2",
           publishedAt: "2026-08-10T10:00:00Z",
         },
-      } as TResult);
+      });
     }
     if (type === "media.resolve") {
       return Promise.resolve({
         success: true,
         mediaId: "media-from-handler",
         url: "https://cdn.example/media-from-handler.png",
-      } as TResult);
+      });
     }
     if (type === "media.list") {
       return Promise.resolve({
         success: true,
         items: [],
-      } as TResult);
+      });
     }
     if (type === "media.upload") {
       return Promise.resolve({
         success: true,
         mediaId: "media-uploaded",
         url: "https://cdn.example/media-uploaded.png",
-      } as TResult);
+      });
     }
     if (type.startsWith("assessment.quiz.")) {
       return Promise.resolve({
@@ -113,7 +110,7 @@ class RecordingBridge implements XBlockInnerBridge {
           answerReviewAuthorized: false,
         },
         problemsByTargetId: {},
-      } as TResult);
+      });
     }
     if (type.startsWith("assessment.")) {
       return Promise.resolve({
@@ -131,7 +128,7 @@ class RecordingBridge implements XBlockInnerBridge {
             items: {},
           },
         },
-      } as TResult);
+      });
     }
     if (type === "learnerActivity.load") {
       return Promise.resolve({
@@ -140,22 +137,22 @@ class RecordingBridge implements XBlockInnerBridge {
         activities: {
           block_000001: {
             activityKind: "flashcard",
-            data: { currentSectionId: "card-1" },
+            data: { currentCardId: "card-1" },
             completed: false,
             updatedAt: "2026-06-25T18:00:00Z",
           },
         },
-      } as TResult);
+      });
     }
     if (type === "learnerActivity.save") {
       return Promise.resolve({
         activityKind: "flashcard",
-        data: { currentSectionId: "card-2" },
+        data: { currentCardId: "card-2" },
         completed: true,
         updatedAt: "2026-06-25T18:10:00Z",
-      } as TResult);
+      });
     }
-    return Promise.resolve({} as TResult);
+    return Promise.resolve({});
   }
 
   sendReady(): void {}
@@ -327,7 +324,7 @@ describe("XBlock assessment ports", () => {
       activities: {
         block_000001: {
           activityKind: "flashcard",
-          data: { currentSectionId: "card-1" },
+          data: { currentCardId: "card-1" },
           completed: false,
           updatedAt: "2026-06-25T18:00:00Z",
         },
@@ -339,13 +336,13 @@ describe("XBlock assessment ports", () => {
         blockId: "block_000001",
         record: {
           activityKind: "flashcard",
-          data: { currentSectionId: "card-2" },
+          data: { currentCardId: "card-2" },
           completed: true,
         },
       }),
     ).resolves.toEqual({
       activityKind: "flashcard",
-      data: { currentSectionId: "card-2" },
+      data: { currentCardId: "card-2" },
       completed: true,
       updatedAt: "2026-06-25T18:10:00Z",
     });
@@ -362,7 +359,7 @@ describe("XBlock assessment ports", () => {
           blockId: "block_000001",
           record: {
             activityKind: "flashcard",
-            data: { currentSectionId: "card-2" },
+            data: { currentCardId: "card-2" },
             completed: true,
           },
         },
@@ -511,10 +508,21 @@ describe("XBlock assessment ports", () => {
     expect(loadedPublicationStatus.value).toBe(publicationStatus);
   });
 
-  it("returns an actionable write failure when the XBlock handler refuses Save", async () => {
-    const bridge = {
-      request: async () => ({ success: false, error: "save refused" }),
-    } as unknown as XBlockInnerBridge;
+  it.each([
+    { error: "authoring permission required", reason: "forbidden" },
+    { error: "artifact.title is required", reason: "invalid-payload" },
+    { error: "artifact is too large to save", reason: "invalid-payload" },
+  ])("returns an actionable XBlock Save failure for $error", async ({ error, reason }) => {
+    const response = { success: false, error };
+    const bridge: XBlockInnerBridge = {
+      destroy() {},
+      sendReady() {},
+      reportHeight() {},
+      requestHostScroll() {},
+      reportDirty() {},
+      reportFatalError() {},
+      request: async () => response,
+    };
     const result = await createXBlockArtifactPersistence(bridge).saveArtifact({
       artifact: {
         id: "artifact-1",
@@ -527,17 +535,46 @@ describe("XBlock assessment ports", () => {
     expect(result.isErr()).toBe(true);
     if (result.isOk()) throw new Error("expected XBlock artifact save to fail");
     expect(result.error).toMatchObject({
-      reason: "write-aborted",
+      reason,
       artifactId: "artifact-1",
-      cause: expect.objectContaining({ message: "save refused" }),
+      cause: expect.objectContaining({ message: error, cause: response }),
     });
+  });
+
+  it.each([
+    { success: false, error: "database write failed" },
+    { success: false, error: "artifact.title is required by another operation" },
+    { success: false },
+    { success: true, artifactRevision: " " },
+    { artifactRevision: "revision-2" },
+    null,
+  ])("keeps an unknown or malformed XBlock reply observable", async (response) => {
+    const bridge = new RecordingBridge();
+    vi.spyOn(bridge, "request").mockResolvedValueOnce(response);
+
+    await expect(
+      createXBlockArtifactPersistence(bridge).saveArtifact({
+        artifact: {
+          id: "artifact-1",
+          title: "Scaffold",
+          mode: "page",
+          content: { type: "doc", content: [] },
+        },
+      }),
+    ).rejects.toMatchObject({ cause: response });
   });
 
   it("keeps unexpected XBlock persistence defects observable", async () => {
     const defect = new Error("broken XBlock bridge invariant");
-    const bridge = {
+    const bridge: XBlockInnerBridge = {
+      destroy() {},
+      sendReady() {},
+      reportHeight() {},
+      requestHostScroll() {},
+      reportDirty() {},
+      reportFatalError() {},
       request: async () => Promise.reject(defect),
-    } as unknown as XBlockInnerBridge;
+    };
 
     await expect(
       createXBlockArtifactPersistence(bridge).saveArtifact({
@@ -557,10 +594,9 @@ describe("XBlock assessment ports", () => {
 
     await expect(
       services.artifactCreation.createArtifactMetadata({ mode: "slideshow" }),
-    ).resolves.toMatchObject({
+    ).resolves.toEqual({
       id: "usage-v1",
       title: "Scaffold",
-      requiresScaffoldPlus: false,
     });
 
     expect(bridge.requests).toEqual([
@@ -594,7 +630,6 @@ describe("XBlock assessment ports", () => {
         id: artifact.id,
         title: artifact.title,
         mode: artifact.mode,
-        requiresScaffoldPlus: false,
       },
       learnerContent: artifact.content,
       assessmentTargets: [],

@@ -1,0 +1,37 @@
+.sc-course-creative-scene {
+  width: 100%;
+  min-width: 0;
+}
+
+.sc-course-creative-scene__runtime,
+.sc-course-creative-scene__authoring {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.sc-course-creative-scene__invalid {
+  padding: 1rem;
+  border-radius: var(--sc-course-radius-md, 0.5rem);
+  border: 1px solid var(--sc-course-state-error-border, var(--ruby-8));
+  background: var(--sc-course-state-error-background, var(--ruby-3));
+  color: var(--sc-course-state-error-text, var(--ruby-12));
+  font-size: 0.875rem;
+}
+
+/* Fill bounded Slide regions cleanly when boundedPlacement="fill" is active. */
+[data-bounded-placement="fill"].sc-course-creative-scene,
+[data-bounded-placement="fill"] > .sc-course-creative-scene {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+[data-bounded-placement="fill"] .sc-course-creative-scene__runtime {
+  flex: 1 1 auto;
+  min-height: 0;
+  justify-content: center;
+}

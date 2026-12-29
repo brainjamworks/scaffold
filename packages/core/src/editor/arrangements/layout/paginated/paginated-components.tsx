@@ -1,8 +1,9 @@
-import { CaretLeftIcon as CaretLeft, CaretRightIcon as CaretRight } from "@phosphor-icons/react";
-import { useEffect, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 
 import { createAriaElementId } from "@/ui/accessibility/aria-element-id";
-import { iconSm } from "@/ui/tokens/icon-sizes";
+
+import { isLayoutOptionsRecord } from "../shared/model/is-layout-options-record";
+import { focusLayoutButton } from "../shared/view/focus-layout-button";
 
 interface LayoutNodeLike {
   childCount: number;
@@ -63,18 +64,24 @@ export function pageForOffset(
 
 export function nextPageForKey({
   key,
+  source,
   pageId,
   pages,
 }: {
   key: string;
+  source?: HTMLButtonElement;
   pageId: string;
   pages: readonly PaginatedPageSummary[];
 }): PaginatedPageSummary | null {
   const currentIndex = pages.findIndex((page) => page.id === pageId);
   if (currentIndex < 0) return null;
 
-  if (key === "ArrowRight") return pages[currentIndex + 1] ?? null;
-  if (key === "ArrowLeft") return pages[currentIndex - 1] ?? null;
+  if (key === "ArrowRight" || key === "ArrowLeft") {
+    const row = source?.closest("ol");
+    const rtl = row && row.ownerDocument.defaultView?.getComputedStyle(row).direction === "rtl";
+    const step = key === "ArrowRight" ? 1 : -1;
+    return pages[currentIndex + (rtl ? -step : step)] ?? null;
+  }
   if (key === "Home") return pages[0] ?? null;
   if (key === "End") return pages[pages.length - 1] ?? null;
   return null;
@@ -114,11 +121,16 @@ export function paginatedPanelAttributes({
   } as const;
 }
 
-export function focusPaginatedPageButton(layoutId: string, pageId: string): void {
-  window.requestAnimationFrame(() => {
-    const next = document.getElementById(paginatedPageButtonId(layoutId, pageId));
-    if (next instanceof HTMLButtonElement) next.focus();
-  });
+function focusPaginatedPageButton(
+  source: HTMLButtonElement,
+  layoutId: string,
+  pageId: string,
+): void {
+  focusLayoutButton(
+    source,
+    "[data-course-paginated-lane]",
+    paginatedPageButtonId(layoutId, pageId),
+  );
 }
 
 export function PaginatedLayoutShell({
@@ -128,6 +140,7 @@ export function PaginatedLayoutShell({
   layoutId,
   onActivate,
   pages,
+  runtime = false,
 }: {
   activeId: string | null;
   children: ReactNode;
@@ -135,11 +148,30 @@ export function PaginatedLayoutShell({
   layoutId: string;
   onActivate: (pageId: string) => void;
   pages: readonly PaginatedPageSummary[];
+  runtime?: boolean;
 }) {
   const currentIndex = activePageIndex(activeId, pages);
   const previousPage = pageForOffset(activeId, pages, -1);
   const nextPage = pageForOffset(activeId, pages, 1);
   const pageAnnouncement = `Page ${pages.length > 0 ? currentIndex + 1 : 0} of ${pages.length}`;
+
+  const activateStep = (
+    event: MouseEvent<HTMLButtonElement>,
+    page: PaginatedPageSummary | null,
+    endpoint: number,
+  ) => {
+    if (!page) return;
+    const button = event.currentTarget;
+    if (runtime && page.index === endpoint && button.ownerDocument.activeElement === button) {
+      // Move focus before the step button becomes disabled.
+      const id = paginatedPageButtonId(layoutId, page.id);
+      button
+        .closest("[data-course-paginated-nav]")
+        ?.querySelector<HTMLButtonElement>(`button#${CSS.escape(id)}`)
+        ?.focus({ preventScroll: true });
+    }
+    onActivate(page.id);
+  };
 
   useEffect(() => {
     if (!activeId) return;
@@ -171,12 +203,13 @@ export function PaginatedLayoutShell({
           type="button"
           aria-label="Previous page"
           disabled={!previousPage}
-          onClick={() => {
-            if (previousPage) onActivate(previousPage.id);
-          }}
+          onClick={(event) => activateStep(event, previousPage, 0)}
           className="sc-course-paginated__step sc-course-paginated__step--previous"
         >
-          <CaretLeft size={iconSm} aria-hidden />
+          {/* Paired punctuation mirrors with the computed writing direction. */}
+          <span className="sc-course-paginated__chevron" aria-hidden>
+            ‹
+          </span>
         </button>
         <div data-course-paginated-lane="" className="sc-course-paginated__lane">
           <ol className="sc-course-paginated__pages">
@@ -189,13 +222,14 @@ export function PaginatedLayoutShell({
                   onKeyDown={(event) => {
                     const next = nextPageForKey({
                       key: event.key,
+                      source: event.currentTarget,
                       pageId: page.id,
                       pages,
                     });
                     if (!next) return;
                     event.preventDefault();
+                    focusPaginatedPageButton(event.currentTarget, layoutId, next.id);
                     onActivate(next.id);
-                    focusPaginatedPageButton(layoutId, next.id);
                   }}
                   page={page}
                 />
@@ -208,12 +242,12 @@ export function PaginatedLayoutShell({
           type="button"
           aria-label="Next page"
           disabled={!nextPage}
-          onClick={() => {
-            if (nextPage) onActivate(nextPage.id);
-          }}
+          onClick={(event) => activateStep(event, nextPage, pages.length - 1)}
           className="sc-course-paginated__step sc-course-paginated__step--next"
         >
-          <CaretRight size={iconSm} aria-hidden />
+          <span className="sc-course-paginated__chevron" aria-hidden>
+            ›
+          </span>
         </button>
         <span aria-hidden className="sc-course-paginated__count">
           {pages.length > 0 ? currentIndex + 1 : 0}/{pages.length}
@@ -260,9 +294,7 @@ export function PaginatedPageButton({
 }
 
 function readObject(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
+  return isLayoutOptionsRecord(value) ? value : {};
 }
 
 function parseText(value: unknown): string | null {

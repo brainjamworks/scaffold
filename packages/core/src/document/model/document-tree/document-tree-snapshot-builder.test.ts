@@ -8,6 +8,8 @@ import {
   type DocumentTreeSnapshotItemInput,
 } from "./document-tree-snapshot-builder";
 
+import { addItemWithMalformedIdentity, appendDuplicateRoot } from "./malformed-snapshot-item.mjs";
+
 const ROOT_ID = EmbeddedNodeIdSchema.parse("surface00001");
 const CHILD_ID = EmbeddedNodeIdSchema.parse("block0000001");
 
@@ -159,6 +161,7 @@ describe("semantic snapshot builder", () => {
 
     expect(Object.isFrozen(snapshot)).toBe(true);
     expect(Object.isFrozen(snapshot.roots)).toBe(true);
+    expect(() => appendDuplicateRoot(snapshot)).toThrow(TypeError);
     expect(Object.isFrozen(snapshot.roots[0])).toBe(true);
     expect(Object.isFrozen(snapshot.roots[0]?.presentation)).toBe(true);
     expect(Object.isFrozen(snapshot.roots[0]?.presentation.actionIds)).toBe(true);
@@ -178,26 +181,22 @@ describe("semantic snapshot builder", () => {
     expect(Object.isFrozen(snapshot.diagnostics[0])).toBe(true);
     expect(snapshot.itemById).not.toHaveProperty("set");
     expect(snapshot.parentById).not.toHaveProperty("delete");
-    expect(() => (snapshot.roots as unknown as unknown[]).push("mutable")).toThrow();
   });
 
   it("uses a typed checked failure for malformed item identities", () => {
     const builder = createDocumentTreeSnapshotBuilder({ revision: 1, mode: "page" });
 
-    expect(() =>
-      builder.addItem({
-        item: item("invalid" as EmbeddedNodeId, "surface", "surface", "Page"),
-        parentId: null,
-        location: location(
-          "invalid" as EmbeddedNodeId,
-          "surface",
-          1,
-          20,
-          { kind: "node", pos: 1 },
-          null,
-        ),
-      }),
-    ).toThrowError(DocumentTreeSnapshotBuildError);
+    const input = {
+      item: item(ROOT_ID, "surface", "surface", "Page"),
+      parentId: null,
+      location: location(ROOT_ID, "surface", 1, 20, { kind: "node", pos: 1 }, null),
+    };
+    const addMalformedItem = () => addItemWithMalformedIdentity(builder, input);
+
+    expect(addMalformedItem).toThrowError(DocumentTreeSnapshotBuildError);
+    expect(addMalformedItem).toThrowError(
+      expect.objectContaining({ code: "invalid-item-id", itemId: null }),
+    );
   });
 });
 

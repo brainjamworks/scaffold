@@ -1,20 +1,22 @@
 import type { Editor as TiptapEditor, JSONContent } from "@tiptap/core";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { EmbeddedNodeId } from "@scaffold/contracts";
 import {
   getCourseDocumentAuthoringEnvironmentState,
   type CourseDocumentAuthoringEnvironment,
 } from "@/composition/authoring/create-authoring-composition";
-import {
-  getCourseDocumentAuthoringMountState,
-  type CourseDocumentAuthoringMount,
-} from "@/document/authoring/prepared-authoring-mount";
+import { type CourseDocumentAuthoringMount } from "@/document/authoring/prepared-authoring-mount";
 import { type PreparedScaffoldArtifactValue } from "@/document/authoring/prepare-scaffold-artifact-for-authoring";
 import type { UnavailableContentRef } from "@/document/model/establishment";
 import { projectCourseStructure } from "@/document/model/course-structure";
 import { resolveDocumentItemSurfaceId } from "@/document/model/document-tree";
 import { getDocumentTreeForEditor } from "@/document/authoring/document-tree";
 import { getEditorNavigationForEditor } from "@/document/authoring/editor-navigation";
+import { presentCopyActivityDiagnostic } from "@/document/authoring/activity-copy-commands";
+import {
+  bindClipboardMedia,
+  subscribeStructuralClipboardDiagnostics,
+} from "@/document/authoring/structural-clipboard-policy";
 import { cn } from "@/lib/cn";
 import { OverlayBoundary } from "@/ui/overlays/OverlayBoundary";
 import {
@@ -22,11 +24,18 @@ import {
   type AppNotificationId,
 } from "@/ui/components/app/AppNotifications/AppNotifications";
 import { buildCompilationSnapshot } from "@/authoring/publication/build-compilation-snapshot";
-import { prepareLearnerContent } from "@/authoring/publication/prepare-learner-content";
+import {
+  prepareLearnerContent,
+  resolveLearnerPublicationDestination,
+} from "@/authoring/publication/prepare-learner-content";
 import { ScaffoldServicesProvider } from "@/host/providers/ScaffoldServicesProvider";
 import { ScaffoldUnavailableAgentIntegration } from "@/editor/shell/agent/ScaffoldUnavailableAgentIntegration";
+import type {
+  EditorShellDockLayoutResult,
+  EditorShellDockSide,
+} from "@/editor/shell/chrome/EditorShell";
 import { Header } from "@/editor/shell/chrome/Header";
-import { useShellLayout } from "@/editor/shell/layout/ShellLayoutProvider";
+import { useShellLayout, useShellLayoutStore } from "@/editor/shell/layout/ShellLayoutProvider";
 import { SurfaceWorkspacesPanel } from "@/editor/shell/workspaces/SurfaceWorkspacesPanel";
 import { useMeasuredHeaderHeight } from "@/editor/shell/chrome/use-measured-header-height";
 import { Toolbar } from "@/editor/shell/chrome/Toolbar";
@@ -43,12 +52,35 @@ import { AuthorPreviewStage, loadAuthorPreviewRuntimeModule } from "./AuthorPrev
 import type {
   ScaffoldAuthoringAppSessionContentProps,
   ScaffoldLearnerPreviewContent,
-} from "./ScaffoldAuthoringApp";
+} from "./scaffold-authoring-app-props";
 import { useAuthorPreview } from "./use-author-preview";
 import { useAuthoringPublication } from "./use-authoring-publication";
 import { useAuthoringSave } from "./use-authoring-save";
-import { useAuthoringSaveLabel } from "./use-authoring-save-label";
+import { authoringSaveFailureMessage, useAuthoringSaveLabel } from "./use-authoring-save-label";
 import "./ScaffoldAuthoringApp.css";
+
+const INITIAL_DOCK_LAYOUT: EditorShellDockLayoutResult = {
+  leftPresentation: "inline",
+  rightPresentation: "inline",
+  activeOverlaySide: null,
+  hiddenOverlaySide: null,
+  canFitBothInline: true,
+  canFitLeftInline: true,
+  canFitRightInline: true,
+};
+
+function restoreFocusIfUnassigned(target: HTMLButtonElement | null): void {
+  if (!target?.isConnected) return;
+  const activeElement = target.ownerDocument.activeElement;
+  if (
+    activeElement &&
+    activeElement !== target.ownerDocument.body &&
+    activeElement !== target.ownerDocument.documentElement
+  ) {
+    return;
+  }
+  target.focus({ preventScroll: true });
+}
 
 export interface AuthoringSessionProps extends ScaffoldAuthoringAppSessionContentProps {
   readonly activeAuthoringMount: CourseDocumentAuthoringMount;
@@ -61,9 +93,9 @@ export function AuthoringSession({
   applicationColorMode,
   applicationElement,
   initialSavedArtifactRevision,
-  productAccess,
   services,
   hostHeaderActions,
+  titleInputRef,
   onAgentClose,
   enablePreview = true,
   onPreviewChange,
@@ -95,43 +127,97 @@ export function AuthoringSession({
   const outlineOpen = useShellLayout((state) => state.leftDock) === "outline";
   const resolvedAgentOpen = useShellLayout((state) => state.rightDock) === "agent";
   const surfaceWorkspaceRequest = useShellLayout((state) => state.bottomPanel);
-  const surfaceWorkspaceSelectionRef = useRef<{
-    source: string;
-    open: boolean;
-    surfaceId: EmbeddedNodeId | null;
-  }>({ source: contentSessionSource, open: false, surfaceId: null });
-  if (surfaceWorkspaceSelectionRef.current.source !== contentSessionSource) {
-    surfaceWorkspaceSelectionRef.current = {
+  const [workspaceSelection, setWorkspaceSelection] = useState({
+    source: contentSessionSource,
+    open: Boolean(surfaceWorkspaceRequest),
+    surfaceId: surfaceWorkspaceRequest?.surfaceId ?? null,
+  });
+  if (
+    workspaceSelection.source !== contentSessionSource ||
+    workspaceSelection.open !== Boolean(surfaceWorkspaceRequest)
+  ) {
+    setWorkspaceSelection({
       source: contentSessionSource,
-      open: false,
-      surfaceId: null,
-    };
+      open: Boolean(surfaceWorkspaceRequest),
+      surfaceId: surfaceWorkspaceRequest?.surfaceId ?? null,
+    });
   }
-  if (!surfaceWorkspaceRequest) {
-    surfaceWorkspaceSelectionRef.current.open = false;
-    surfaceWorkspaceSelectionRef.current.surfaceId = null;
-  } else if (!surfaceWorkspaceSelectionRef.current.open) {
-    surfaceWorkspaceSelectionRef.current.open = true;
-    surfaceWorkspaceSelectionRef.current.surfaceId = surfaceWorkspaceRequest.surfaceId;
-  }
-  const toggleLeftDock = useShellLayout((state) => state.toggleLeftDock);
-  const toggleRightDock = useShellLayout((state) => state.toggleRightDock);
-  const setLeftDock = useShellLayout((state) => state.setLeftDock);
-  const setRightDock = useShellLayout((state) => state.setRightDock);
-  const closeSurfaceWorkspace = useShellLayout((state) => state.closeBottomPanel);
-  const enterPreviewLayout = useShellLayout((state) => state.enterPreview);
-  const publicationNotificationIdRef = useRef<AppNotificationId | null>(null);
+  const layoutStore = useShellLayoutStore();
+  const toggleLeftDock = useCallback(
+    (...args: Parameters<ReturnType<typeof layoutStore.getState>["toggleLeftDock"]>) =>
+      layoutStore.getState().toggleLeftDock(...args),
+    [layoutStore],
+  );
+  const toggleRightDock = useCallback(
+    (...args: Parameters<ReturnType<typeof layoutStore.getState>["toggleRightDock"]>) =>
+      layoutStore.getState().toggleRightDock(...args),
+    [layoutStore],
+  );
+  const setLeftDock = useCallback(
+    (...args: Parameters<ReturnType<typeof layoutStore.getState>["setLeftDock"]>) =>
+      layoutStore.getState().setLeftDock(...args),
+    [layoutStore],
+  );
+  const setRightDock = useCallback(
+    (...args: Parameters<ReturnType<typeof layoutStore.getState>["setRightDock"]>) =>
+      layoutStore.getState().setRightDock(...args),
+    [layoutStore],
+  );
+  const closeSurfaceWorkspace = useCallback(
+    (...args: Parameters<ReturnType<typeof layoutStore.getState>["closeBottomPanel"]>) =>
+      layoutStore.getState().closeBottomPanel(...args),
+    [layoutStore],
+  );
+  const enterPreviewLayout = useCallback(
+    (...args: Parameters<ReturnType<typeof layoutStore.getState>["enterPreview"]>) =>
+      layoutStore.getState().enterPreview(...args),
+    [layoutStore],
+  );
   const outlineToggleRef = useRef<HTMLButtonElement | null>(null);
+  const agentToggleRef = useRef<HTMLButtonElement | null>(null);
+  const [dockLayout, setDockLayout] = useState<EditorShellDockLayoutResult>(INITIAL_DOCK_LAYOUT);
+  const dockLayoutRef = useRef<EditorShellDockLayoutResult>(INITIAL_DOCK_LAYOUT);
+  const [dockActivation, setDockActivation] = useState<{
+    readonly side: EditorShellDockSide;
+    readonly prevOutlineOpen: boolean;
+    readonly prevAgentOpen: boolean;
+  }>(() => ({
+    side: resolvedAgentOpen && !outlineOpen ? "right" : "left",
+    prevOutlineOpen: outlineOpen,
+    prevAgentOpen: resolvedAgentOpen,
+  }));
+
+  let lastActivatedDockSide = dockActivation.side;
+  if (
+    dockActivation.prevOutlineOpen !== outlineOpen ||
+    dockActivation.prevAgentOpen !== resolvedAgentOpen
+  ) {
+    if (
+      resolvedAgentOpen &&
+      !dockActivation.prevAgentOpen &&
+      !(outlineOpen && !dockActivation.prevOutlineOpen)
+    ) {
+      lastActivatedDockSide = "right";
+    } else if (outlineOpen && !dockActivation.prevOutlineOpen) {
+      lastActivatedDockSide = "left";
+    } else if (outlineOpen && !resolvedAgentOpen) {
+      lastActivatedDockSide = "left";
+    } else if (resolvedAgentOpen && !outlineOpen) {
+      lastActivatedDockSide = "right";
+    }
+    setDockActivation({
+      side: lastActivatedDockSide,
+      prevOutlineOpen: outlineOpen,
+      prevAgentOpen: resolvedAgentOpen,
+    });
+  }
+
+  const activateDockSide = useCallback((side: EditorShellDockSide) => {
+    setDockActivation((current) => (current.side === side ? current : { ...current, side }));
+  }, []);
   const headerRef = useRef<HTMLDivElement | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
   useMeasuredHeaderHeight(headerRef, mainRef);
-  const surfaceWorkspaceSessionRef = useRef({ source: contentSessionSource, key: 0 });
-  if (surfaceWorkspaceSessionRef.current.source !== contentSessionSource) {
-    surfaceWorkspaceSessionRef.current = {
-      source: contentSessionSource,
-      key: surfaceWorkspaceSessionRef.current.key + 1,
-    };
-  }
   const resolvedArtifactId = readyArtifact.id;
   const providerPorts = useMemo(
     () => ({
@@ -140,18 +226,30 @@ export function AuthoringSession({
     [services.media],
   );
 
-  const prepareCapturedLearnerContent = useCallback(
+  const preparePreviewLearnerContent = useCallback(
     (document: Parameters<typeof prepareLearnerContent>[0]) => {
       const environmentState = getCourseDocumentAuthoringEnvironmentState(authoringEnvironment);
-      const mountState = getCourseDocumentAuthoringMountState(activeAuthoringMount);
       return prepareLearnerContent(document, {
         capabilities: environmentState.capabilities,
         authoringSchema: environmentState.schema,
-        expectedRequiresScaffoldPlus: mountState.expectedRequiresScaffoldPlus,
-        productAccess: mountState.productAccess,
+        destination: resolveLearnerPublicationDestination(undefined, application.runtime),
       });
     },
-    [activeAuthoringMount, authoringEnvironment],
+    [application.runtime, authoringEnvironment],
+  );
+  const preparePublicationLearnerContent = useCallback(
+    (document: Parameters<typeof prepareLearnerContent>[0]) => {
+      const environmentState = getCourseDocumentAuthoringEnvironmentState(authoringEnvironment);
+      return prepareLearnerContent(document, {
+        capabilities: environmentState.capabilities,
+        authoringSchema: environmentState.schema,
+        destination: resolveLearnerPublicationDestination(
+          services.learnerPublication.destination,
+          application.runtime,
+        ),
+      });
+    },
+    [application.runtime, authoringEnvironment, services.learnerPublication],
   );
   const buildCapturedCompilationSnapshot = useCallback(
     (document: Parameters<typeof buildCompilationSnapshot>[0], revision: number) =>
@@ -169,14 +267,47 @@ export function AuthoringSession({
     saving: saveController,
     publication: services.learnerPublication,
     initialSavedArtifactRevision,
-    prepareLearnerContent: prepareCapturedLearnerContent,
+    prepareLearnerContent: preparePublicationLearnerContent,
     buildCompilationSnapshot: buildCapturedCompilationSnapshot,
   });
   const publicationController = publication.status === "ready" ? publication.controller : null;
   const publicationSnapshot = publication.status === "ready" ? publication.snapshot : null;
+  const publicationNotificationsRef = useRef<{
+    controller: NonNullable<typeof publicationController>;
+    ids: Set<AppNotificationId>;
+    currentId: AppNotificationId | null;
+  } | null>(null);
+  useLayoutEffect(() => {
+    if (!publicationController) return;
+    const owner = {
+      controller: publicationController,
+      ids: new Set<AppNotificationId>(),
+      currentId: null,
+    };
+    publicationNotificationsRef.current = owner;
+    return () => {
+      publicationNotificationsRef.current = null;
+      for (const id of owner.ids) appNotifications.dismiss(id);
+    };
+  }, [appNotifications, publicationController]);
+
   useEffect(() => {
-    publicationNotificationIdRef.current = null;
-  }, [publicationController]);
+    if (editor) {
+      return bindClipboardMedia(editor, services.media ?? null, {
+        documentKey: resolvedArtifactId,
+      });
+    }
+  }, [editor, resolvedArtifactId, services.media]);
+
+  useEffect(() => {
+    if (!editor) return;
+    return subscribeStructuralClipboardDiagnostics(editor, (diagnostic) => {
+      const feedback = presentCopyActivityDiagnostic(diagnostic);
+      appNotifications.notify("error", feedback.title, {
+        description: feedback.description,
+      });
+    });
+  }, [appNotifications, editor]);
 
   const handleEditorReady = useCallback(
     (nextEditor: TiptapEditor) => {
@@ -188,7 +319,8 @@ export function AuthoringSession({
   const handleDocumentError = useCallback(
     (failure: Parameters<typeof authoringDocument.reportDocumentError>[0]) => {
       authoringDocument.reportDocumentError(failure);
-      publicationNotificationIdRef.current = null;
+      const notifications = publicationNotificationsRef.current;
+      if (notifications) notifications.currentId = null;
     },
     [authoringDocument],
   );
@@ -208,7 +340,8 @@ export function AuthoringSession({
       sourceDocument: object,
     ) => {
       authoringDocument.acceptCanonicalUpdate(content, sourceDocument);
-      publicationNotificationIdRef.current = null;
+      const notifications = publicationNotificationsRef.current;
+      if (notifications) notifications.currentId = null;
     },
     [authoringDocument],
   );
@@ -230,7 +363,7 @@ export function AuthoringSession({
       return prepareAuthorPreview(
         input,
         {
-          prepareLearnerContent: prepareCapturedLearnerContent,
+          prepareLearnerContent: preparePreviewLearnerContent,
           buildCompilationSnapshot: buildCapturedCompilationSnapshot,
           ...(createPreviewServices ? { createServices: createPreviewServices } : {}),
           fallbackServices: services,
@@ -243,7 +376,7 @@ export function AuthoringSession({
       activeAuthoringMount,
       buildCapturedCompilationSnapshot,
       createPreviewServices,
-      prepareCapturedLearnerContent,
+      preparePreviewLearnerContent,
       services,
     ],
   );
@@ -322,7 +455,7 @@ export function AuthoringSession({
             structure,
           )
         : null;
-    const workspaceSurfaceId = surfaceWorkspaceSelectionRef.current.surfaceId;
+    const workspaceSurfaceId = workspaceSelection.surfaceId;
     const surfaceId =
       (workspaceSurfaceId && structure.surfaceById[workspaceSurfaceId]
         ? workspaceSurfaceId
@@ -338,33 +471,37 @@ export function AuthoringSession({
     preview,
     previewEntryPending,
     authoringDocument,
+    workspaceSelection.surfaceId,
   ]);
 
   const handleWorkspaceSurfaceChanged = useCallback(
     (surfaceId: EmbeddedNodeId) => {
-      surfaceWorkspaceSelectionRef.current.surfaceId = surfaceId;
+      setWorkspaceSelection((selection) => ({ ...selection, surfaceId }));
       if (preview) void authorPreviewSession?.showSurface(surfaceId);
     },
     [authorPreviewSession, preview],
   );
 
-  const notifyPublicationOutcome = useCallback(
-    (intent: "success" | "error", message: string, description: string) => {
-      const notificationId = publicationNotificationIdRef.current;
-      if (notificationId) {
-        appNotifications.update(notificationId, intent, message, { description });
-        return;
-      }
-      publicationNotificationIdRef.current = appNotifications.notify(intent, message, {
-        description,
-      });
-    },
-    [appNotifications],
-  );
-
   const publishNow = useCallback(async (): Promise<boolean> => {
-    if (!publicationController) return false;
-    const result = await publicationController.publish();
+    const owner = publicationNotificationsRef.current;
+    if (!owner || owner.controller !== publicationController) return false;
+    const result = await owner.controller.publish();
+    if (publicationNotificationsRef.current !== owner) return false;
+
+    const notifyPublicationOutcome = (
+      intent: "success" | "error",
+      message: string,
+      description: string,
+    ) => {
+      const options = { description, announce: false };
+      if (owner.currentId) {
+        appNotifications.update(owner.currentId, intent, message, options);
+      } else {
+        owner.currentId = appNotifications.notify(intent, message, options);
+        owner.ids.add(owner.currentId);
+      }
+    };
+
     if (result.isErr()) {
       if (
         result.error.reason === "publication-failed" ||
@@ -380,20 +517,73 @@ export function AuthoringSession({
       "This version is now live for learners.",
     );
     return true;
-  }, [notifyPublicationOutcome, publicationController]);
+  }, [appNotifications, publicationController]);
+
+  const handleDockLayoutChange = useCallback((layout: EditorShellDockLayoutResult) => {
+    dockLayoutRef.current = layout;
+    setDockLayout((current) =>
+      current.leftPresentation === layout.leftPresentation &&
+      current.rightPresentation === layout.rightPresentation &&
+      current.activeOverlaySide === layout.activeOverlaySide &&
+      current.hiddenOverlaySide === layout.hiddenOverlaySide &&
+      current.canFitBothInline === layout.canFitBothInline &&
+      current.canFitLeftInline === layout.canFitLeftInline &&
+      current.canFitRightInline === layout.canFitRightInline
+        ? current
+        : layout,
+    );
+  }, []);
+
+  const handleOutlineToggle = useCallback(() => {
+    if (outlineOpen && dockLayoutRef.current.hiddenOverlaySide === "left") {
+      activateDockSide("left");
+      return;
+    }
+    if (!outlineOpen) {
+      activateDockSide("left");
+      if (!dockLayoutRef.current.canFitBothInline && resolvedAgentOpen) {
+        setRightDock(null);
+      }
+    }
+    toggleLeftDock("outline");
+  }, [activateDockSide, outlineOpen, resolvedAgentOpen, setRightDock, toggleLeftDock]);
 
   const handleAgentToggle = useCallback(() => {
+    if (resolvedAgentOpen && dockLayoutRef.current.hiddenOverlaySide === "right") {
+      activateDockSide("right");
+      return;
+    }
+    if (!resolvedAgentOpen) {
+      activateDockSide("right");
+      if (!dockLayoutRef.current.canFitBothInline && outlineOpen) {
+        setLeftDock(null);
+      }
+    }
     toggleRightDock("agent");
-  }, [toggleRightDock]);
+  }, [activateDockSide, outlineOpen, resolvedAgentOpen, setLeftDock, toggleRightDock]);
 
   const handleAgentClose = useCallback(() => {
+    const surfacesHiddenOutlineOverlay =
+      dockLayoutRef.current.hiddenOverlaySide === "left" && !dockLayoutRef.current.canFitLeftInline;
     setRightDock(null);
     onAgentClose?.();
+    if (!surfacesHiddenOutlineOverlay) {
+      requestAnimationFrame(() => {
+        restoreFocusIfUnassigned(agentToggleRef.current);
+      });
+    }
   }, [onAgentClose, setRightDock]);
 
   const handleOutlineClose = useCallback(() => {
+    const surfacesHiddenAgentOverlay =
+      dockLayoutRef.current.hiddenOverlaySide === "right" &&
+      !dockLayoutRef.current.canFitRightInline;
     setLeftDock(null);
-    requestAnimationFrame(() => outlineToggleRef.current?.focus());
+    if (!surfacesHiddenAgentOverlay) {
+      requestAnimationFrame(() => {
+        restoreFocusIfUnassigned(outlineToggleRef.current);
+      });
+    }
   }, [setLeftDock]);
 
   const renderAuthoringNavigatorDock = useCallback(
@@ -413,15 +603,26 @@ export function AuthoringSession({
   );
 
   const publishState = publicationSnapshot?.publishState ?? "loading";
+  const outlineVisible =
+    outlineOpen && (!resolvedAgentOpen || dockLayout.hiddenOverlaySide !== "left");
+  const agentVisible =
+    resolvedAgentOpen && (!outlineOpen || dockLayout.hiddenOverlaySide !== "right");
   const appHeaderActions = (
     <AuthoringHeaderActions
+      publication={publicationSnapshot}
+      publishOwner={publicationController}
       title={title}
-      theme={{ course: courseTheme, editor, colorMode: applicationColorMode }}
+      theme={{
+        course: courseTheme,
+        editor,
+        colorMode: applicationColorMode,
+        registries: application.courseThemes,
+      }}
       status={{
         save: saveState,
         publish: publishState,
-        outlineOpen,
-        agentOpen: resolvedAgentOpen,
+        outlineOpen: outlineVisible,
+        agentOpen: agentVisible,
         preview,
         previewEntryPending,
         previewEntryAllowed:
@@ -438,12 +639,16 @@ export function AuthoringSession({
           authoringDocument.setEditor(editor);
         },
         toggleColorMode: toggleApplicationColorMode,
-        toggleOutline: () => toggleLeftDock("outline"),
+        toggleOutline: handleOutlineToggle,
         toggleAgent: handleAgentToggle,
         togglePreview: handlePreviewToggle,
         publish: publishNow,
+        retryPublicationStatus: () => {
+          void publicationController?.retryStatus();
+        },
       }}
       outlineToggleRef={outlineToggleRef}
+      agentToggleRef={agentToggleRef}
       {...(hostHeaderActions ? { hostHeaderActions } : {})}
     />
   );
@@ -458,7 +663,6 @@ export function AuthoringSession({
         mode={readyArtifact.mode}
         composition={application.runtime}
         hostColorMode={applicationColorMode}
-        productAccess={productAccess}
         session={authorPreviewSession}
       />
     ) : null;
@@ -467,12 +671,16 @@ export function AuthoringSession({
       <div ref={headerRef}>
         <Header
           title={title}
+          titleInputRef={titleInputRef}
           onTitleChange={(nextTitle) => {
             authoringDocument.setTitle(nextTitle);
-            publicationNotificationIdRef.current = null;
+            const notifications = publicationNotificationsRef.current;
+            if (notifications) notifications.currentId = null;
           }}
           brandSurface={applicationColorMode}
+          saveOwner={saveController}
           saveState={saveState}
+          saveFailureMessage={authoringSaveFailureMessage(save)}
           actions={appHeaderActions}
         />
       </div>
@@ -497,6 +705,9 @@ export function AuthoringSession({
               onUpdate={handleCanonicalUpdate}
               agentOpen={!preview && resolvedAgentOpen}
               onAgentClose={handleAgentClose}
+              onNavigatorDockClose={handleOutlineClose}
+              activeOverlayDock={lastActivatedDockSide}
+              onDockLayoutChange={handleDockLayoutChange}
               scrollModel={scrollModel}
               leftRail={renderLeftRail}
               rightRail={renderRightRail}
@@ -508,7 +719,7 @@ export function AuthoringSession({
                 ? {
                     bottomWorkspace: (
                       <SurfaceWorkspacesPanel
-                        key={surfaceWorkspaceSessionRef.current.key}
+                        key={contentSessionSource}
                         {...(resolvedArtifactId
                           ? {
                               heightStorageKey: `sc-editor-bottom-panel-height:${resolvedArtifactId}`,

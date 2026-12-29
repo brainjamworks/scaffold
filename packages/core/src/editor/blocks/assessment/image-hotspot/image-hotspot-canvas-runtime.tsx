@@ -11,7 +11,7 @@ import {
   findAncestorAssessmentBlockId,
   isInsideAssessmentContainer,
 } from "@/editor/assessment/shared/model/assessment-prosemirror";
-import { resolveAssessmentAttrParent } from "@/editor/blocks/assessment/shared/model/private-assessment-attrs";
+import { findAncestorNode } from "@/editor/prosemirror/position/document-position";
 import { resolveActiveBoundedPlacement } from "@/editor/bounded-containers/model/bounded-container-placement";
 import { safeGetPos } from "@/editor/prosemirror/position/node-view-position";
 
@@ -57,7 +57,11 @@ function isImageHotspotBoundedFillActive(
   editor: NodeViewProps["editor"],
   canvasPos: number,
 ): boolean {
-  const parent = resolveAssessmentAttrParent(editor, canvasPos, ["image_hotspot"]);
+  const parent = findAncestorNode(
+    editor.state.doc,
+    canvasPos,
+    (node) => node.type.name === "image_hotspot",
+  );
   if (!parent) return false;
   const capabilities = getScaffoldCapabilitiesForEditor(editor);
   return (

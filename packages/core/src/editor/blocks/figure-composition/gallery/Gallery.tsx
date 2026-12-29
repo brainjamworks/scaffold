@@ -1,7 +1,7 @@
 import { NodeViewContent, useEditorState, type NodeViewProps } from "@tiptap/react";
 import { PlusIcon as Plus, TrashIcon as Trash } from "@phosphor-icons/react";
 import type { Transaction } from "@tiptap/pm/state";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { GalleryItemDataSchema, type GalleryItemData } from "@scaffold/contracts";
 
 import { Lightbox } from "@/ui/components/Lightbox/Lightbox";
@@ -18,6 +18,7 @@ import { isValidEditorDocPos } from "@/editor/prosemirror/position/document-posi
 import { setNodeSelectionInTransaction } from "@/editor/selection/selection-transactions";
 import { useStatefulBlockSemanticActivationBinding } from "@/document/semantic-target-interaction/use-stateful-block-semantic-activation-binding";
 import { useMediaPort } from "@/host/providers/ScaffoldServicesProvider";
+import { safeGetPos } from "@/editor/prosemirror/position/node-view-position";
 import "./Gallery.css";
 import {
   FilePickerModal,
@@ -30,13 +31,19 @@ import {
   readGalleryItems,
   useGalleryLightboxItems,
   useResolvedGalleryItems,
+  type GalleryResolvedItem,
 } from "./GalleryModel";
 import {
   GalleryCarousel,
   GalleryEmptyState,
   GalleryGrid,
+  GalleryLightboxImage,
   GallerySharedCaption,
 } from "./GallerySurface";
+
+function renderLightboxImage(item: GalleryResolvedItem) {
+  return <GalleryLightboxImage key={item.key} item={item} />;
+}
 
 export function GalleryAuthoringView(props: NodeViewProps) {
   const data = parseGalleryData(props.node.attrs["data"]);
@@ -50,16 +57,9 @@ export function GalleryAuthoringView(props: NodeViewProps) {
   const resolved = useResolvedGalleryItems(rawItems, mediaPort);
 
   const [activeId, setActiveId] = useState<string | null>(rawItems[0]?.id ?? null);
-  useEffect(() => {
-    if (!rawItems.length) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setActiveId(null);
-      return;
-    }
-    if (!rawItems.some((item) => item.id === activeId)) {
-      setActiveId(rawItems[0]?.id ?? null);
-    }
-  }, [rawItems, activeId]);
+  if (activeId !== null ? !rawItems.some((item) => item.id === activeId) : rawItems.length > 0) {
+    setActiveId(rawItems[0]?.id ?? null);
+  }
 
   useStatefulBlockSemanticActivationBinding({
     childNodeType: GALLERY_ITEM_NODE,
@@ -79,8 +79,14 @@ export function GalleryAuthoringView(props: NodeViewProps) {
   const activeItem = resolved[activeIndex] ?? null;
 
   const [lightboxOpen, setLightboxOpen] = useState(false);
-  const lightboxReturnFocusRef = useRef<HTMLElement | null>(null);
-  const lightboxItems = useGalleryLightboxItems(resolved);
+  const lightboxOpener = useRef<{ trigger: HTMLElement; region: HTMLElement | null } | null>(null);
+  const lightboxReturnFocusRef = {
+    get current() {
+      const opener = lightboxOpener.current;
+      return opener?.trigger.isConnected ? opener.trigger : (opener?.region ?? null);
+    },
+  };
+  const lightboxItems = useGalleryLightboxItems(resolved, renderLightboxImage);
   const lightboxInitialIndex = Math.max(
     0,
     lightboxItems.findIndex((item) => item.key === activeId),
@@ -124,7 +130,7 @@ export function GalleryAuthoringView(props: NodeViewProps) {
   };
 
   const selectBlock = () => {
-    const pos = readNodePos(props);
+    const pos = safeGetPos(props.getPos);
     if (!isValidEditorDocPos(props.editor, pos)) return;
     props.editor.commands.setNodeSelection(pos);
     props.editor.view.focus();
@@ -152,8 +158,9 @@ export function GalleryAuthoringView(props: NodeViewProps) {
           ) : data.layout === "grid" ? (
             <GalleryGrid
               items={resolved}
+              markItemTargets={false}
               onTileClick={(id, trigger) => {
-                lightboxReturnFocusRef.current = trigger;
+                lightboxOpener.current = { trigger, region: trigger.parentElement };
                 setActiveId(id);
                 setLightboxOpen(true);
               }}
@@ -192,9 +199,10 @@ export function GalleryAuthoringView(props: NodeViewProps) {
               items={resolved}
               activeIndex={activeIndex}
               activeItem={activeItem}
+              markItemTargets={false}
               onSelect={setActiveId}
               onOpenLightbox={(trigger) => {
-                lightboxReturnFocusRef.current = trigger;
+                lightboxOpener.current = { trigger, region: trigger.parentElement };
                 setLightboxOpen(true);
               }}
               onBeforeSelect={selectBlock}
@@ -266,14 +274,6 @@ export function GalleryAuthoringView(props: NodeViewProps) {
  * Helpers
  * ────────────────────────────────────────────────────────────────── */
 
-function readNodePos(props: NodeViewProps): number | undefined {
-  try {
-    return props.getPos();
-  } catch {
-    return undefined;
-  }
-}
-
 function galleryCollectionTarget(props: NodeViewProps) {
   return {
     ownerId: String(props.node.attrs["id"]),
@@ -289,7 +289,7 @@ function dispatchCollectionMutation(
   result: CheckedMutationResult<Transaction>,
 ) {
   if (!result.ok) return false;
-  const pos = readNodePos(props);
+  const pos = safeGetPos(props.getPos);
   if (!isValidEditorDocPos(props.editor, pos)) return false;
   if (!setNodeSelectionInTransaction(result.tr, pos)) return false;
   props.editor.view.dispatch(result.tr);

@@ -12,9 +12,6 @@ import { createXBlockLearnerActivityPort } from "./learner-activity-port";
 import { createXBlockMediaPort } from "./media-port";
 import type { XBlockInnerBridge } from "./xblock-inner-bridge";
 
-export { createXBlockArtifactPersistence } from "./artifact-persistence-port";
-export { unwrapXBlockHandlerResponse } from "./handler-response";
-
 interface XBlockRuntimePortOptions {
   mediaContext?: ScaffoldMediaContext | undefined;
   resolvedMedia?: ScaffoldResolvedMediaMap | null | undefined;

@@ -11,13 +11,13 @@ describe("ImageBlockSurface ownership", () => {
   it.each([
     {
       expected: "missing",
-      props: { data: null, errorMessage: null, resolvedUrl: null },
+      props: { data: null, failure: null, resolvedUrl: null },
     },
     {
       expected: "loading",
       props: {
         data: { mode: "managed" as const, mediaId: "image-1" },
-        errorMessage: null,
+        failure: null,
         resolvedUrl: null,
       },
     },
@@ -25,7 +25,7 @@ describe("ImageBlockSurface ownership", () => {
       expected: "error",
       props: {
         data: { mode: "managed" as const, mediaId: "image-1" },
-        errorMessage: "Image unavailable",
+        failure: { reason: "missing-media-port" as const, mediaId: "image-1" },
         resolvedUrl: null,
       },
     },
@@ -33,7 +33,7 @@ describe("ImageBlockSurface ownership", () => {
       expected: "ready",
       props: {
         data: { mode: "external" as const, src: "https://example.com/image.jpg" },
-        errorMessage: null,
+        failure: null,
         resolvedUrl: "https://example.com/image.jpg",
       },
     },
@@ -50,7 +50,7 @@ describe("ImageBlockSurface ownership", () => {
     const { container } = render(
       <ImageBlockSurface
         data={{ mode: "external", src: "https://example.com/image.jpg", alt: "Example" }}
-        errorMessage={null}
+        failure={null}
         resolvedUrl="https://example.com/image.jpg"
       />,
     );
@@ -65,7 +65,7 @@ describe("ImageBlockSurface ownership", () => {
     const { container } = render(
       <ImageBlockSurface
         data={{ mode: "external", src: "https://example.com/image.jpg", alt: "Example" }}
-        errorMessage={null}
+        failure={null}
         resolvedUrl="https://example.com/image.jpg"
         replaceAction={<button type="button">Replace image</button>}
       />,

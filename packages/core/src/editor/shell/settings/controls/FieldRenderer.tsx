@@ -1,11 +1,5 @@
 import { lazy, Suspense } from "react";
-import {
-  useFormContext,
-  useWatch,
-  type FieldError,
-  type FieldErrors,
-  type FieldValues,
-} from "react-hook-form";
+import { useFormContext, useWatch, type FieldErrors, type FieldValues } from "react-hook-form";
 
 import type { SettingsSheetFieldDescriptor } from "@/editor/configuration/settings-sheet";
 
@@ -20,6 +14,7 @@ import { TextField } from "./fields/TextField";
 import { TextareaField } from "./fields/TextareaField";
 import { SettingsFieldIdScope, SettingsFieldStatus } from "./fields/shared";
 import type { SettingsFieldDocumentTarget } from "./fields/types";
+import { isSettingsRecord } from "./is-settings-record";
 
 const LazyDataGridField = lazy(() =>
   import("./fields/DataGridField").then(({ DataGridField }) => ({ default: DataGridField })),
@@ -51,7 +46,7 @@ export function FieldRenderer({
     if (!matchesEquals || !matchesOneOf) return null;
   }
 
-  const error = fieldErrorMessage(getFieldError(form.formState.errors, descriptor.name));
+  const error = getFieldErrorMessage(form.formState.errors, descriptor.name);
 
   return (
     <SettingsFieldIdScope {...(idPrefix ? { idPrefix } : {})}>
@@ -125,19 +120,22 @@ function SettingsFieldControl({
   }
 }
 
-function getFieldError(errors: FieldErrors<FieldValues>, name: string): FieldError | undefined {
+function getFieldErrorMessage(errors: FieldErrors<FieldValues>, name: string): string | undefined {
   const segments = name.split(".");
   let current: unknown = errors;
 
   for (const segment of segments) {
-    if (!current || typeof current !== "object") return undefined;
-    current = (current as Record<string, unknown>)[segment];
+    if (!isSettingsRecord(current) && !Array.isArray(current)) return undefined;
+    if (Array.isArray(current)) {
+      const index = Number(segment);
+      current =
+        Number.isSafeInteger(index) && String(index) === segment ? current[index] : undefined;
+    } else {
+      current = current[segment];
+    }
   }
 
-  if (!current || typeof current !== "object") return undefined;
-  return current as FieldError;
-}
-
-function fieldErrorMessage(error: FieldError | undefined): string | undefined {
-  return typeof error?.message === "string" && error.message.length > 0 ? error.message : undefined;
+  if (!isSettingsRecord(current)) return undefined;
+  const message = current["message"];
+  return typeof message === "string" && message.length > 0 ? message : undefined;
 }

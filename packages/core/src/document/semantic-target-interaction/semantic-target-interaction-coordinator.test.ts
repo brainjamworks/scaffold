@@ -17,8 +17,8 @@ describe("SemanticTargetInteractionCoordinator", () => {
       definitions: fixture.definitions,
       revision: 1,
     });
-    const targetId = fixture.surfaces[0]!.publishedParagraph;
-    const ids = fixture.surfaces[0]!;
+    const targetId = requirePresent(fixture.surfaces[0]).publishedParagraph;
+    const ids = requirePresent(fixture.surfaces[0]);
     const projectedLocation = projected.locationById.get(targetId);
     if (!projectedLocation) throw new Error("expected published target location");
     const locationById = new Map(projected.locationById);
@@ -73,14 +73,21 @@ describe("SemanticTargetInteractionCoordinator", () => {
       "surface",
       ...location.activationPath.map(({ ownerId, ownerKind }) => `${ownerKind}:${ownerId}`),
     ]);
-    expect(presentSurface).toHaveBeenCalledWith(location.surfaceId, requests[0]!.signal);
+    expect(presentSurface).toHaveBeenCalledWith(
+      location.surfaceId,
+      requirePresent(requests[0]).signal,
+    );
     expect(requests.map(({ origin }) => origin)).toEqual([
       "configured-presentation",
       "configured-presentation",
     ]);
     expect(new Set(requests.map(({ causationId }) => causationId)).size).toBe(1);
     expect(
-      new Set(requests.map(({ signal }) => signal).concat([presentSurface.mock.calls[0]![1]])),
+      new Set(
+        requests
+          .map(({ signal }) => signal)
+          .concat([requirePresent(presentSurface.mock.calls[0])[1]]),
+      ),
     ).toHaveLength(1);
   });
 
@@ -161,6 +168,110 @@ describe("SemanticTargetInteractionCoordinator", () => {
       harness.coordinator.activate(harness.targetId, { origin: "learner-interaction-rule" }),
     ).resolves.toEqual({ kind: "reached", requestedId: harness.targetId });
     expect(innerActivation).toHaveBeenCalledTimes(2);
+  });
+
+  it("withholds hidden Layout Sections before Section Layer bindings and preserves Section Layer refusal when Section is visible", async () => {
+    const outerLayout = relationship("layout000001", "section00001", "layout");
+    const innerSectionLayer = relationship("section00001", "layer0000001", "section");
+    const harness = createHarness([outerLayout, innerSectionLayer]);
+    let sectionVisible = false;
+    let layerVisible = false;
+    const sectionLayerActivation = vi.fn(async ({ origin }: { readonly origin: string }) => {
+      if (layerVisible) {
+        return {
+          kind: "already-visible" as const,
+          ownerId: innerSectionLayer.ownerId,
+          childId: innerSectionLayer.childId,
+        };
+      }
+      if (origin === "document-outline" || origin === "presentation-timeline") {
+        layerVisible = true;
+        return {
+          kind: "revealed" as const,
+          ownerId: innerSectionLayer.ownerId,
+          childId: innerSectionLayer.childId,
+        };
+      }
+      return {
+        kind: "refused" as const,
+        ownerId: innerSectionLayer.ownerId,
+        childId: innerSectionLayer.childId,
+        reason: "hidden-layer-ancestor" as const,
+      };
+    });
+    harness.registry.register({
+      ownerId: outerLayout.ownerId,
+      activate: async ({ requestedId, origin }) => {
+        if (sectionVisible) {
+          return {
+            kind: "already-visible" as const,
+            ownerId: outerLayout.ownerId,
+            childId: outerLayout.childId,
+          };
+        }
+        if (
+          requestedId === outerLayout.childId ||
+          origin === "document-outline" ||
+          origin === "presentation-timeline"
+        ) {
+          sectionVisible = true;
+          return {
+            kind: "revealed" as const,
+            ownerId: outerLayout.ownerId,
+            childId: outerLayout.childId,
+          };
+        }
+        return {
+          kind: "refused" as const,
+          ownerId: outerLayout.ownerId,
+          childId: outerLayout.childId,
+          reason: "authority-boundary" as const,
+        };
+      },
+    });
+    harness.registry.register({
+      ownerId: innerSectionLayer.ownerId,
+      activate: sectionLayerActivation,
+    });
+
+    for (const origin of ["configured-presentation", "learner-interaction-rule"] as const) {
+      await expect(harness.coordinator.activate(harness.targetId, { origin })).resolves.toEqual({
+        kind: "refused",
+        requestedId: harness.targetId,
+        ownerId: outerLayout.ownerId,
+        childId: outerLayout.childId,
+        nearestReachableOwnerId: harness.parentId,
+        reason: "authority-boundary",
+      });
+    }
+    expect(sectionLayerActivation).not.toHaveBeenCalled();
+
+    sectionVisible = true;
+    for (const origin of ["configured-presentation", "learner-interaction-rule"] as const) {
+      await expect(harness.coordinator.activate(harness.targetId, { origin })).resolves.toEqual({
+        kind: "refused",
+        requestedId: harness.targetId,
+        ownerId: innerSectionLayer.ownerId,
+        childId: innerSectionLayer.childId,
+        nearestReachableOwnerId: harness.parentId,
+        reason: "hidden-layer-ancestor",
+      });
+    }
+    expect(sectionLayerActivation).toHaveBeenCalledTimes(2);
+
+    sectionVisible = false;
+    await expect(
+      harness.coordinator.activate(harness.targetId, { origin: "document-outline" }),
+    ).resolves.toEqual({ kind: "reached", requestedId: harness.targetId });
+    expect(sectionVisible).toBe(true);
+    expect(layerVisible).toBe(true);
+
+    await expect(
+      harness.coordinator.activate(harness.targetId, { origin: "configured-presentation" }),
+    ).resolves.toEqual({ kind: "reached", requestedId: harness.targetId });
+    await expect(
+      harness.coordinator.activate(harness.targetId, { origin: "learner-interaction-rule" }),
+    ).resolves.toEqual({ kind: "reached", requestedId: harness.targetId });
   });
 
   it.each([
@@ -595,6 +706,154 @@ describe("SemanticTargetInteractionCoordinator", () => {
       "Semantic activation outcome identity does not match",
     );
   });
+
+  it("checks strict ancestors in reachability-only mode without activating the command owner's own child", async () => {
+    const outerRegion = relationship("region000001", "layer0000001", "region");
+    const outerLayout = relationship("layout000001", "section00001", "layout");
+    const ownLayout = relationship("layout000002", "target000001", "layout");
+    const harness = createHarness([outerRegion, outerLayout, ownLayout]);
+    // Set targetId's relationship childId to match harness.targetId so it is ownLayout's direct child.
+    const ownDirectChild: DocumentItemActivation = {
+      ownerId: ownLayout.ownerId,
+      childId: harness.targetId,
+      ownerKind: "layout",
+    };
+    harness.setPath([outerRegion, outerLayout, ownDirectChild]);
+
+    const selectedLayerByOwnerId = new Map([[outerRegion.ownerId, outerRegion.childId]]);
+    const regionActivate = vi.fn(async () => ({
+      kind: "already-visible" as const,
+      ownerId: outerRegion.ownerId,
+      childId: outerRegion.childId,
+    }));
+    const outerLayoutActivate = vi.fn(async () => ({
+      kind: "already-visible" as const,
+      ownerId: outerLayout.ownerId,
+      childId: outerLayout.childId,
+    }));
+    const ownLayoutActivate = vi.fn(async () => ({
+      kind: "revealed" as const,
+      ownerId: ownDirectChild.ownerId,
+      childId: ownDirectChild.childId,
+    }));
+    harness.registry.register({ ownerId: outerRegion.ownerId, activate: regionActivate });
+    harness.registry.register({ ownerId: outerLayout.ownerId, activate: outerLayoutActivate });
+    harness.registry.register({ ownerId: ownDirectChild.ownerId, activate: ownLayoutActivate });
+
+    await expect(
+      harness.coordinator.activate(harness.targetId, {
+        origin: "configured-presentation",
+        commandOwnerId: ownDirectChild.ownerId,
+        selectedLayerByOwnerId,
+      }),
+    ).resolves.toEqual({ kind: "reached", requestedId: harness.targetId });
+
+    expect(regionActivate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        requestedId: harness.targetId,
+        relationship: outerRegion,
+        reachabilityOnly: true,
+        selectedLayerByOwnerId,
+      }),
+    );
+    expect(outerLayoutActivate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        requestedId: harness.targetId,
+        relationship: outerLayout,
+        reachabilityOnly: true,
+        selectedLayerByOwnerId,
+      }),
+    );
+    expect(ownLayoutActivate).not.toHaveBeenCalled();
+
+    // Authoring navigation without commandOwnerId still activates the layout's own child.
+    await expect(
+      harness.coordinator.activate(harness.targetId, { origin: "document-outline" }),
+    ).resolves.toEqual({ kind: "reached", requestedId: harness.targetId });
+    expect(ownLayoutActivate).toHaveBeenCalledOnce();
+
+    // Non-layout block owner (e.g. Gallery / AnnotatedFigure) also skips its own direct child for commands.
+    const ownBlockChild: DocumentItemActivation = {
+      ownerId: EmbeddedNodeIdSchema.parse("block0000001"),
+      childId: harness.targetId,
+      ownerKind: "block",
+    };
+    const ownBlockActivate = vi.fn(async () => ({
+      kind: "revealed" as const,
+      ownerId: ownBlockChild.ownerId,
+      childId: ownBlockChild.childId,
+    }));
+    harness.setPath([outerRegion, ownBlockChild]);
+    harness.registry.register({ ownerId: ownBlockChild.ownerId, activate: ownBlockActivate });
+    await expect(
+      harness.coordinator.activate(harness.targetId, {
+        origin: "configured-presentation",
+        commandOwnerId: ownBlockChild.ownerId,
+        selectedLayerByOwnerId,
+      }),
+    ).resolves.toEqual({ kind: "reached", requestedId: harness.targetId });
+    expect(ownBlockActivate).not.toHaveBeenCalled();
+  });
+
+  it("never skips a Layer owner or a non-target descendant child even when ownerId matches commandOwnerId", async () => {
+    const harness = createHarness();
+    const sectionLayerRelationship: DocumentItemActivation = {
+      ownerId: EmbeddedNodeIdSchema.parse("section00001"),
+      childId: harness.targetId,
+      ownerKind: "section",
+    };
+    harness.setPath([sectionLayerRelationship]);
+    const layerActivate = vi.fn(async () => ({
+      kind: "refused" as const,
+      ownerId: sectionLayerRelationship.ownerId,
+      childId: sectionLayerRelationship.childId,
+      reason: "hidden-layer-ancestor" as const,
+    }));
+    harness.registry.register({
+      ownerId: sectionLayerRelationship.ownerId,
+      activate: layerActivate,
+    });
+
+    await expect(
+      harness.coordinator.activate(harness.targetId, {
+        origin: "configured-presentation",
+        commandOwnerId: sectionLayerRelationship.ownerId,
+      }),
+    ).resolves.toMatchObject({
+      kind: "refused",
+      ownerId: sectionLayerRelationship.ownerId,
+      childId: sectionLayerRelationship.childId,
+      reason: "hidden-layer-ancestor",
+    });
+    expect(layerActivate).toHaveBeenCalledOnce();
+
+    // A non-target child (descendant of hidden section) is still checked even when ownerId matches.
+    const layoutDescendantRelationship = relationship("layout000009", "section00009", "layout");
+    harness.setPath([layoutDescendantRelationship]);
+    const layoutActivate = vi.fn(async () => ({
+      kind: "refused" as const,
+      ownerId: layoutDescendantRelationship.ownerId,
+      childId: layoutDescendantRelationship.childId,
+      reason: "authority-boundary" as const,
+    }));
+    harness.registry.register({
+      ownerId: layoutDescendantRelationship.ownerId,
+      activate: layoutActivate,
+    });
+
+    await expect(
+      harness.coordinator.activate(harness.targetId, {
+        origin: "configured-presentation",
+        commandOwnerId: layoutDescendantRelationship.ownerId,
+      }),
+    ).resolves.toMatchObject({
+      kind: "refused",
+      ownerId: layoutDescendantRelationship.ownerId,
+      childId: layoutDescendantRelationship.childId,
+      reason: "authority-boundary",
+    });
+    expect(layoutActivate).toHaveBeenCalledOnce();
+  });
 });
 
 function createHarness(
@@ -610,8 +869,8 @@ function createHarness(
     definitions: fixture.definitions,
     revision: 1,
   });
-  const targetId = fixture.surfaces[0]!.publishedParagraph;
-  const surfaceId = fixture.surfaces[0]!.surface;
+  const targetId = requirePresent(fixture.surfaces[0]).publishedParagraph;
+  const surfaceId = requirePresent(fixture.surfaces[0]).surface;
   const parentId = projected.parentById.get(targetId);
   if (!parentId) throw new Error("expected target parent");
   let semantics = snapshotWithPath(projected, targetId, initialPath);
@@ -688,4 +947,10 @@ function deferred<T>() {
     resolve = resolver;
   });
   return { promise, resolve };
+}
+
+function requirePresent<T>(value: T): NonNullable<T> {
+  if (value === undefined || value === null)
+    throw new Error("Expected fixture value to be present");
+  return value;
 }

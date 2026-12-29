@@ -1,16 +1,22 @@
 // @vitest-environment happy-dom
 
+import { slideshowResizeEntry } from "../foundation/testing/resize-observer-entry";
+import { requirePresent } from "../foundation/testing/require-present";
+
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import {
   EmbeddedNodeIdSchema,
   type EmbeddedNodeId,
-  type LearnerInteractionRuleId,
+  EmbeddedDataIdSchema,
+  LearnerInteractionConfigurationV1Schema,
+  type LearnerActivitySnapshot,
+  ScaffoldDocumentContentSchema,
   type ScaffoldDocumentContent,
 } from "@scaffold/contracts";
 import { Result, type Result as ResultType } from "better-result";
 import userEvent from "@testing-library/user-event";
 import type { JSONContent } from "@tiptap/core";
-import { StrictMode, useCallback, useMemo, useSyncExternalStore } from "react";
+import { Profiler, StrictMode, useCallback, useMemo, useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import {
@@ -29,6 +35,8 @@ import { builtInSurfaceVariantRegistry } from "@/editor/surfaces/model/built-in-
 import type { SurfaceAuthoringViewProps } from "../../editor/surfaces/shared/surface-view-props";
 import type { SurfaceRuntimeViewProps } from "../../editor/surfaces/shared/surface-view-props";
 import { SurfaceRuntimeFrame } from "@/editor/surfaces/runtime/views/SurfaceRuntimeFrame";
+import type { ScaffoldColorMode } from "@/theme/state/color-mode";
+import type { LearnerActivityPort } from "@/host/ports/learner-activity";
 import type { LearningEventPort } from "@/host/ports/learning-events";
 import { createDefaultPersistedCourseTheme } from "@/theme/course/default-course-theme";
 import {
@@ -46,9 +54,8 @@ import {
 } from "./ContentRuntimeHost";
 import type { LearnerInteractionPreviewReportsPort } from "@/learner-interaction/model";
 import type { PresentationPreviewPlaybackPort } from "@/presentation/model";
-import type { SlideshowSurfaceRuntimeProgramSource } from "../players/slideshow/slideshow-surface-runtime-composition";
+import type { SlideshowSurfaceRuntimeProgramSource } from "@/composition/model/slideshow-surface-program";
 import { ScaffoldServicesProvider } from "@/host/providers/ScaffoldServicesProvider";
-import type { LearningEventSession } from "../learning-events/session";
 import type { PreparedAuthorPreview } from "@/editor/shell/authoring/author-preview-preparation";
 import {
   AuthorPreviewSessionController,
@@ -56,7 +63,6 @@ import {
 } from "@/editor/shell/authoring/author-preview-session-controller";
 
 const runtimeComposition = createCoreScaffoldRuntimeComposition();
-const coreProductAccess = { scaffoldPlusAuthorized: false } as const;
 
 function MountedAuthorPreviewSession({
   controller,
@@ -113,7 +119,7 @@ function MountedAuthorPreviewSession({
     <ContentRuntimeHostWithSurfaceExitPolicy
       artifactId="artifact-real-author-preview"
       composition={runtimeComposition}
-      publication={publication!}
+      publication={requirePresent(publication)}
       authorPreviewRuntimeMount={{
         initialSurfaceId: active.surfaceId,
         executionEnabled: snapshot.status === "preview",
@@ -122,27 +128,18 @@ function MountedAuthorPreviewSession({
         onPresentationPlaybackPortChange: connectPlayback,
         onLearnerInteractionReportsPortChange: connectReports,
       }}
-      productAccess={coreProductAccess}
       surfaceExitPolicy="observe-only"
     />
   );
 }
 
-type TestContentRuntimeHostProps = Omit<
-  ContentRuntimeHostProps,
-  "productAccess" | "publication"
-> & {
+type TestContentRuntimeHostProps = Omit<ContentRuntimeHostProps, "publication"> & {
   readonly initialContent: JSONContent | null;
-  readonly productAccess?: ContentRuntimeHostProps["productAccess"];
 };
 
 const fixturePublications = new WeakMap<JSONContent, ContentRuntimeHostProps["publication"]>();
 
-function ContentRuntimeHost({
-  initialContent,
-  productAccess = coreProductAccess,
-  ...props
-}: TestContentRuntimeHostProps) {
+function ContentRuntimeHost({ initialContent, ...props }: TestContentRuntimeHostProps) {
   let publication: ContentRuntimeHostProps["publication"];
   if (initialContent) {
     const cached = fixturePublications.get(initialContent);
@@ -158,16 +155,14 @@ function ContentRuntimeHost({
       issues: [{ code: "missing_content", message: "Learner publication is missing.", path: [] }],
     };
   }
-  return (
-    <PublicContentRuntimeHost {...props} productAccess={productAccess} publication={publication} />
-  );
+  return <PublicContentRuntimeHost {...props} publication={publication} />;
 }
 
 function normalizeRuntimeFixtureIds(content: JSONContent): void {
   const seen = new Set<string>();
   const stack = [content];
   while (stack.length > 0) {
-    const node = stack.pop()!;
+    const node = requirePresent(stack.pop());
     if (node.type !== "doc" && node.type !== "text") {
       const existingId = node.attrs?.id;
       let id = EmbeddedNodeIdSchema.safeParse(existingId).success
@@ -205,8 +200,8 @@ const LEARNER_OVERVIEW_ID = EmbeddedNodeIdSchema.parse("overview0001");
 const LEARNER_PRACTICE_ID = EmbeddedNodeIdSchema.parse("practice0001");
 
 const runtimeStoreFactories = vi.hoisted(() => ({
-  assessment: vi.fn(),
-  learnerActivity: vi.fn(),
+  assessment: vi.fn<typeof import("../assessment/assessment-store").createAssessmentStore>(),
+  learnerActivity: vi.fn<typeof import("../learner-activity/store").createLearnerActivityStore>(),
 }));
 
 const runtimePlayerSelectionCalls = vi.hoisted(() => vi.fn());
@@ -270,33 +265,26 @@ vi.mock("../players/slideshow/slideshow-surface-runtime-composition", async (imp
 
 vi.mock("../assessment/assessment-store", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../assessment/assessment-store")>();
+  runtimeStoreFactories.assessment.mockImplementation(actual.createAssessmentStore);
   return {
     ...actual,
-    createAssessmentStore: (...args: Parameters<typeof actual.createAssessmentStore>) => {
-      runtimeStoreFactories.assessment(...args);
-      return actual.createAssessmentStore(...args);
-    },
+    createAssessmentStore: runtimeStoreFactories.assessment,
   };
 });
 
 vi.mock("../learner-activity/store", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../learner-activity/store")>();
+  runtimeStoreFactories.learnerActivity.mockImplementation(actual.createLearnerActivityStore);
   return {
     ...actual,
-    createLearnerActivityStore: (...args: Parameters<typeof actual.createLearnerActivityStore>) => {
-      runtimeStoreFactories.learnerActivity(...args);
-      return actual.createLearnerActivityStore(...args);
-    },
+    createLearnerActivityStore: runtimeStoreFactories.learnerActivity,
   };
 });
 
 class ResizeObserverStub implements ResizeObserver {
   readonly observe = vi.fn((target: Element) => {
     if (!target.matches(".sc-slideshow-player__viewport, .sc-slideshow-player__stage")) return;
-    this.callback(
-      [{ target, contentRect: { width: 1024, height: 576 } } as ResizeObserverEntry],
-      this,
-    );
+    this.callback([slideshowResizeEntry(target)], this);
   });
   readonly unobserve = vi.fn();
   readonly disconnect = vi.fn();
@@ -343,10 +331,6 @@ function createLearningEventPort(
 
 function learningEventVerbs(port: ReturnType<typeof createLearningEventPort>): string[] {
   return port.accept.mock.calls.map(([event]) => event.verb.display.en ?? "");
-}
-
-interface StoreLearningEventOptions {
-  readonly getLearningEventSession?: () => LearningEventSession | null;
 }
 
 function runtimeDocumentWithBlock(block: JSONContent): JSONContent {
@@ -769,13 +753,13 @@ function sectionedRuntimeSlideshowContent(): JSONContent {
       type: "courseSection",
       attrs: { id: COURSE_SECTION_ID, title: "Introduction" },
     },
-    firstSurface!,
-    secondSurface!,
+    requirePresent(firstSurface),
+    requirePresent(secondSurface),
     {
       type: "courseSection",
       attrs: { id: SECOND_COURSE_SECTION_ID, title: "Practice" },
     },
-    thirdSurface!,
+    requirePresent(thirdSurface),
   ];
   return content;
 }
@@ -1079,10 +1063,12 @@ describe("ContentRuntimeHost", () => {
     const user = userEvent.setup();
     const content = presentationPreviewDocument();
     normalizeRuntimeFixtureIds(content);
-    const programSource = presentationAuthorPreviewRuntimeMount(SECOND_SLIDESHOW_SURFACE_ID, [
-      FIRST_SLIDESHOW_SURFACE_ID,
-      SECOND_SLIDESHOW_SURFACE_ID,
-    ]).programSource!;
+    const programSource = requirePresent(
+      presentationAuthorPreviewRuntimeMount(SECOND_SLIDESHOW_SURFACE_ID, [
+        FIRST_SLIDESHOW_SURFACE_ID,
+        SECOND_SLIDESHOW_SURFACE_ID,
+      ]).programSource,
+    );
     const services = {} as PreparedAuthorPreview["services"];
     const controller = new AuthorPreviewSessionController({
       prepare: async (_input, retainedServices) =>
@@ -1099,7 +1085,7 @@ describe("ContentRuntimeHost", () => {
           id: "artifact-real-author-preview",
           title: "Navigation",
           mode: "slideshow",
-          content: content as ScaffoldDocumentContent,
+          content: ScaffoldDocumentContentSchema.parse(content),
         },
       },
       SECOND_SLIDESHOW_SURFACE_ID,
@@ -1170,10 +1156,12 @@ describe("ContentRuntimeHost", () => {
     const user = userEvent.setup();
     const content = slideshowDocumentWithPortableLearnerRules();
     normalizeRuntimeFixtureIds(content);
-    const presentationSource = presentationAuthorPreviewRuntimeMount(FIRST_SLIDESHOW_SURFACE_ID, [
-      FIRST_SLIDESHOW_SURFACE_ID,
-      SECOND_SLIDESHOW_SURFACE_ID,
-    ]).programSource!;
+    const presentationSource = requirePresent(
+      presentationAuthorPreviewRuntimeMount(FIRST_SLIDESHOW_SURFACE_ID, [
+        FIRST_SLIDESHOW_SURFACE_ID,
+        SECOND_SLIDESHOW_SURFACE_ID,
+      ]).programSource,
+    );
     const interactionSource = learnerInteractionPreviewProgramSource();
     const programSource: SlideshowSurfaceRuntimeProgramSource = (surfaceId) => {
       const presentation = presentationSource(surfaceId);
@@ -1183,7 +1171,7 @@ describe("ContentRuntimeHost", () => {
         const rulesByEvent = new Map(baseInteractions.learnerInteractions.rulesByEvent);
         rulesByEvent.set(JSON.stringify([LEARNER_TABS_ID, LEARNER_PRACTICE_ID, "selected"]), [
           {
-            id: "rule00000001" as LearnerInteractionRuleId,
+            id: EmbeddedDataIdSchema.parse("rule00000001"),
             when: {
               ownerId: LEARNER_TABS_ID,
               targetId: LEARNER_PRACTICE_ID,
@@ -1233,18 +1221,18 @@ describe("ContentRuntimeHost", () => {
       },
     });
     await controller.enter(
-      documentSnapshot(1, content as ScaffoldDocumentContent),
+      documentSnapshot(1, ScaffoldDocumentContentSchema.parse(content)),
       FIRST_SLIDESHOW_SURFACE_ID,
     );
 
-    let retainedPlayback: PresentationPreviewPlaybackPort | null = null;
+    const retainedPlayback: { current: PresentationPreviewPlaybackPort | null } = { current: null };
     const staleRuntimeReports = vi.fn();
     let unsubscribeStaleReports: () => void = () => undefined;
     const { unmount } = render(
       <MountedAuthorPreviewSession
         controller={controller}
         onPlaybackPortChange={(port) => {
-          retainedPlayback ??= port;
+          retainedPlayback.current ??= port;
         }}
         onReportsPortChange={(port) => {
           if (!port || staleRuntimeReports.mock.calls.length > 0) return;
@@ -1260,34 +1248,39 @@ describe("ContentRuntimeHost", () => {
         surfaceId: FIRST_SLIDESHOW_SURFACE_ID,
       }),
     );
-    expect(retainedPlayback).not.toBeNull();
+    expect(retainedPlayback.current).not.toBeNull();
     await user.click(screen.getByRole("button", { name: "Play presentation" }));
-    expect(retainedPlayback!.getSnapshot()).toMatchObject({ phase: "playing" });
+    expect(requirePresent(retainedPlayback.current).getSnapshot()).toMatchObject({
+      phase: "playing",
+    });
     const initialRuntimeOwner = surfaceRuntimeLifecycle.created.mock.lastCall?.[1];
     const initialRuntimeCount = surfaceRuntimeLifecycle.created.mock.calls.length;
 
-    const changedJson = structuredClone(content) as JSONContent;
-    const changedAttrs = changedJson.content?.[0]?.attrs as Record<string, unknown> | undefined;
-    const changedConfiguration = changedAttrs?.["learnerInteractions"] as
-      | { surfaces?: Array<{ rules?: Array<{ isEnabled?: boolean }> }> }
-      | undefined;
-    if (!changedConfiguration?.surfaces?.[0]?.rules?.[0]) {
-      throw new Error("Expected learner configuration for refresh gating.");
-    }
-    changedConfiguration.surfaces[0].rules[0].isEnabled = false;
+    const changedJson = structuredClone(content);
+    const changedAttrs = requirePresent(changedJson.content?.[0]?.attrs);
+    const changedConfiguration = LearnerInteractionConfigurationV1Schema.parse(
+      changedAttrs["learnerInteractions"],
+    );
+    const firstRule = changedConfiguration.surfaces[0].rules[0];
+    firstRule.isEnabled = false;
+    changedAttrs["learnerInteractions"] = changedConfiguration;
     act(() => {
       controller.observeDocument({
         status: "valid",
-        snapshot: documentSnapshot(2, changedJson as ScaffoldDocumentContent),
+        snapshot: documentSnapshot(2, ScaffoldDocumentContentSchema.parse(changedJson)),
       });
     });
 
     expect(controller.getSnapshot()).toMatchObject({ status: "refreshing" });
-    expect(retainedPlayback!.getSnapshot()).toMatchObject({ phase: "paused" });
+    expect(requirePresent(retainedPlayback.current).getSnapshot()).toMatchObject({
+      phase: "paused",
+    });
     const play = screen.getByRole("button", { name: "Play presentation" });
     expect(play).toBeDisabled();
-    expect(retainedPlayback!.play().isOk()).toBe(true);
-    expect(retainedPlayback!.getSnapshot()).toMatchObject({ phase: "paused" });
+    expect(requirePresent(retainedPlayback.current).play().isOk()).toBe(true);
+    expect(requirePresent(retainedPlayback.current).getSnapshot()).toMatchObject({
+      phase: "paused",
+    });
     document.querySelectorAll<HTMLElement>("[inert]").forEach((element) => {
       element.removeAttribute("inert");
     });
@@ -1295,7 +1288,9 @@ describe("ContentRuntimeHost", () => {
     await user.click(screen.getByRole("tab", { name: "Practice" }));
     await Promise.resolve();
     expect(staleRuntimeReports).not.toHaveBeenCalled();
-    expect(retainedPlayback!.getSnapshot()).toMatchObject({ phase: "paused" });
+    expect(requirePresent(retainedPlayback.current).getSnapshot()).toMatchObject({
+      phase: "paused",
+    });
 
     act(() => {
       pendingRefresh.resolve(
@@ -1306,8 +1301,10 @@ describe("ContentRuntimeHost", () => {
       expect(controller.getSnapshot()).toMatchObject({ status: "refresh-failed" }),
     );
     expect(screen.getByRole("button", { name: "Play presentation" })).toBeDisabled();
-    expect(retainedPlayback!.play().isOk()).toBe(true);
-    expect(retainedPlayback!.getSnapshot()).toMatchObject({ phase: "paused" });
+    expect(requirePresent(retainedPlayback.current).play().isOk()).toBe(true);
+    expect(requirePresent(retainedPlayback.current).getSnapshot()).toMatchObject({
+      phase: "paused",
+    });
     document.querySelectorAll<HTMLElement>("[inert]").forEach((element) => {
       element.removeAttribute("inert");
     });
@@ -1322,7 +1319,7 @@ describe("ContentRuntimeHost", () => {
     act(() => {
       controller.observeDocument({
         status: "valid",
-        snapshot: documentSnapshot(3, content as ScaffoldDocumentContent),
+        snapshot: documentSnapshot(3, ScaffoldDocumentContentSchema.parse(content)),
       });
     });
     await waitFor(() =>
@@ -1384,7 +1381,6 @@ describe("ContentRuntimeHost", () => {
           ...initialMount,
           onPresentationPlaybackPortChange: onPortChange,
         }}
-        productAccess={coreProductAccess}
         surfaceExitPolicy="observe-only"
       />,
     );
@@ -1394,7 +1390,7 @@ describe("ContentRuntimeHost", () => {
     expect(runtimeStoreFactories.learnerActivity).toHaveBeenCalledTimes(1);
     const initialRuntimeOwner = surfaceRuntimeLifecycle.created.mock.lastCall?.[1];
     const initialRuntimeCount = surfaceRuntimeLifecycle.created.mock.calls.length;
-    expect(ports[0]!.play().isOk()).toBe(true);
+    expect(requirePresent(ports[0]).play().isOk()).toBe(true);
     const replacementMount = presentationAuthorPreviewRuntimeMount(FIRST_SLIDESHOW_SURFACE_ID, [
       FIRST_SLIDESHOW_SURFACE_ID,
       SECOND_SLIDESHOW_SURFACE_ID,
@@ -1408,7 +1404,6 @@ describe("ContentRuntimeHost", () => {
           ...replacementMount,
           onPresentationPlaybackPortChange: onPortChange,
         }}
-        productAccess={coreProductAccess}
         surfaceExitPolicy="observe-only"
       />,
     );
@@ -1421,7 +1416,7 @@ describe("ContentRuntimeHost", () => {
     expect(runtimeStoreFactories.assessment).toHaveBeenCalledTimes(1);
     expect(runtimeStoreFactories.learnerActivity).toHaveBeenCalledTimes(1);
     expect(ports[1]).not.toBe(ports[0]);
-    expect(ports[1]!.getSnapshot()).toMatchObject({
+    expect(requirePresent(ports[1]).getSnapshot()).toMatchObject({
       phase: "awaiting-start",
       currentTimeMs: 0,
       surfaceId: FIRST_SLIDESHOW_SURFACE_ID,
@@ -1432,9 +1427,9 @@ describe("ContentRuntimeHost", () => {
     const user = userEvent.setup();
     const content = slideshowDocumentWithPortableLearnerRules();
     normalizeRuntimeFixtureIds(content);
-    let reportsPort: LearnerInteractionPreviewReportsPort | null = null;
+    const reportsPort: { current: LearnerInteractionPreviewReportsPort | null } = { current: null };
     const onReportsPortChange = vi.fn((port: LearnerInteractionPreviewReportsPort | null) => {
-      reportsPort = port;
+      reportsPort.current = port;
     });
     const onPresentationPortChange = vi.fn();
     const { unmount } = render(
@@ -1450,14 +1445,13 @@ describe("ContentRuntimeHost", () => {
         }}
         composition={runtimeComposition}
         publication={{ status: "supported", learnerContent: content }}
-        productAccess={coreProductAccess}
         surfaceExitPolicy="observe-only"
       />,
     );
 
-    await waitFor(() => expect(reportsPort).not.toBeNull());
+    await waitFor(() => expect(reportsPort.current).not.toBeNull());
     const reportListener = vi.fn();
-    reportsPort!.subscribeReports(reportListener);
+    requirePresent(reportsPort.current).subscribeReports(reportListener);
     await user.click(screen.getByRole("tab", { name: "Practice" }));
 
     await waitFor(() => expect(reportListener).toHaveBeenCalledOnce());
@@ -1487,7 +1481,7 @@ describe("ContentRuntimeHost", () => {
       ],
     });
     const content = runtimeDocumentContent({ mode: "slideshow" });
-    content.content![0]!.content = [
+    requirePresent(content.content?.[0]).content = [
       { type: "courseSection", attrs: { id: COURSE_SECTION_ID, title: "Private content" } },
       capability.definition.createSurface({ surfaceId: createEmbeddedNodeId() }),
     ];
@@ -1505,7 +1499,7 @@ describe("ContentRuntimeHost", () => {
     expect(
       document.body.querySelector(`[data-private-runtime-surface="${capability.definition.id}"]`),
     ).not.toBeNull();
-    expect(getScaffoldCapabilitiesForEditor(onEditorReady.mock.calls[0]![0])).toBe(
+    expect(getScaffoldCapabilitiesForEditor(requirePresent(onEditorReady.mock.calls[0])[0])).toBe(
       application.runtime.capabilities,
     );
     expect(screen.getByTestId("slideshow-player")).toBeInTheDocument();
@@ -1563,10 +1557,10 @@ describe("ContentRuntimeHost", () => {
       />,
     );
 
-    const assessmentOptions = runtimeStoreFactories.assessment.mock
-      .calls[0]?.[0] as StoreLearningEventOptions;
-    const learnerActivityOptions = runtimeStoreFactories.learnerActivity.mock
-      .calls[0]?.[0] as StoreLearningEventOptions;
+    const assessmentOptions = requirePresent(runtimeStoreFactories.assessment.mock.calls[0]?.[0]);
+    const learnerActivityOptions = requirePresent(
+      runtimeStoreFactories.learnerActivity.mock.calls[0]?.[0],
+    );
 
     expect(assessmentOptions.getLearningEventSession).toEqual(expect.any(Function));
     expect(learnerActivityOptions.getLearningEventSession).toEqual(expect.any(Function));
@@ -2256,10 +2250,10 @@ describe("ContentRuntimeHost", () => {
     await waitFor(() =>
       expect(learningEventVerbs(firstPort)).toEqual(["initialized", "experienced"]),
     );
-    const assessmentOptions = runtimeStoreFactories.assessment.mock
-      .calls[0]?.[0] as StoreLearningEventOptions;
-    const learnerActivityOptions = runtimeStoreFactories.learnerActivity.mock
-      .calls[0]?.[0] as StoreLearningEventOptions;
+    const assessmentOptions = requirePresent(runtimeStoreFactories.assessment.mock.calls[0]?.[0]);
+    const learnerActivityOptions = requirePresent(
+      runtimeStoreFactories.learnerActivity.mock.calls[0]?.[0],
+    );
     const getSession = assessmentOptions.getLearningEventSession;
     const firstSession = getSession?.();
     expect(firstSession).not.toBeNull();
@@ -2304,7 +2298,7 @@ describe("ContentRuntimeHost", () => {
     const choice = await screen.findByRole("radio", { name: "B" });
     await user.click(choice);
 
-    await waitFor(() => expect((choice as HTMLInputElement).checked).toBe(true));
+    await waitFor(() => expect(choice).toBeChecked());
   });
 
   it("keeps Matching keyboard selection interactive through StrictMode replay", async () => {
@@ -2430,7 +2424,6 @@ describe("ContentRuntimeHost", () => {
       <PublicContentRuntimeHost
         artifactId="artifact-single-establishment"
         composition={runtimeComposition}
-        productAccess={coreProductAccess}
         publication={{ status: "supported", learnerContent }}
         onEditorReady={onEditorReady}
       />,
@@ -2534,12 +2527,6 @@ describe("ContentRuntimeHost", () => {
     },
     {
       publication: {
-        status: "requires-scaffold-plus" as const,
-      },
-      reason: "requires-scaffold-plus",
-    },
-    {
-      publication: {
         status: "unsupported-core-format" as const,
         documentVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION + 1,
         supportedVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION,
@@ -2556,7 +2543,6 @@ describe("ContentRuntimeHost", () => {
         <PublicContentRuntimeHost
           artifactId="artifact-refused-publication"
           composition={runtimeComposition}
-          productAccess={coreProductAccess}
           publication={publication}
           onEditorReady={onEditorReady}
         />,
@@ -2571,39 +2557,61 @@ describe("ContentRuntimeHost", () => {
     },
   );
 
-  it("refuses a Plus-required learner document before player selection or Tiptap", () => {
-    const content = runtimeDocumentContent();
-    content.content![0]!.attrs!["requiresScaffoldPlus"] = true;
-    const onEditorReady = vi.fn();
+  it("refuses historical v5 and legacy-flagged learner documents before player selection or Tiptap", () => {
+    for (const legacyFlag of [false, true]) {
+      const legacyV5 = runtimeDocumentContent();
+      requirePresent(legacyV5.content?.[0]?.attrs)["schemaVersion"] = 5;
+      requirePresent(legacyV5.content?.[0]?.attrs)["requiresScaffoldPlus"] = legacyFlag;
+      const onEditorReady = vi.fn();
 
-    render(
-      <PublicContentRuntimeHost
-        artifactId="artifact-plus-required"
-        composition={runtimeComposition}
-        productAccess={coreProductAccess}
-        publication={{ status: "supported", learnerContent: content }}
-        onEditorReady={onEditorReady}
-      />,
-    );
+      const v5View = render(
+        <PublicContentRuntimeHost
+          artifactId="artifact-historical-v5"
+          composition={runtimeComposition}
+          publication={{ status: "supported", learnerContent: legacyV5 }}
+          onEditorReady={onEditorReady}
+        />,
+      );
 
-    expect(screen.getByTestId("scaffold-runtime-unavailable")).toHaveAttribute(
-      "data-runtime-unavailable-reason",
-      "requires-scaffold-plus",
-    );
-    expect(runtimePlayerSelectionCalls).not.toHaveBeenCalled();
-    expect(onEditorReady).not.toHaveBeenCalled();
+      expect(screen.getByTestId("scaffold-runtime-unavailable")).toHaveAttribute(
+        "data-runtime-unavailable-reason",
+        "unsupported-core-format",
+      );
+      expect(runtimePlayerSelectionCalls).not.toHaveBeenCalled();
+      expect(onEditorReady).not.toHaveBeenCalled();
+      v5View.unmount();
+
+      const legacyV6 = runtimeDocumentContent();
+      requirePresent(legacyV6.content?.[0]?.attrs)["requiresScaffoldPlus"] = legacyFlag;
+      const v6View = render(
+        <PublicContentRuntimeHost
+          artifactId="artifact-legacy-flag"
+          composition={runtimeComposition}
+          publication={{ status: "supported", learnerContent: legacyV6 }}
+          onEditorReady={onEditorReady}
+        />,
+      );
+
+      expect(screen.getByTestId("scaffold-runtime-unavailable")).toHaveAttribute(
+        "data-runtime-unavailable-reason",
+        "invalid-learner-content",
+      );
+      expect(runtimePlayerSelectionCalls).not.toHaveBeenCalled();
+      expect(onEditorReady).not.toHaveBeenCalled();
+      v6View.unmount();
+    }
   });
 
   it("refuses future Core format before runtime player selection or Tiptap", () => {
     const content = runtimeDocumentContent();
-    content.content![0]!.attrs!.schemaVersion = SCAFFOLD_DOCUMENT_FORMAT_VERSION + 1;
+    requirePresent(content.content?.[0]?.attrs).schemaVersion =
+      SCAFFOLD_DOCUMENT_FORMAT_VERSION + 1;
     const onEditorReady = vi.fn();
 
     render(
       <PublicContentRuntimeHost
         artifactId="artifact-future-format"
         composition={runtimeComposition}
-        productAccess={coreProductAccess}
         publication={{ status: "supported", learnerContent: content }}
         onEditorReady={onEditorReady}
       />,
@@ -2619,14 +2627,13 @@ describe("ContentRuntimeHost", () => {
 
   it("refuses current-format invalid Course attrs before player selection or Tiptap", () => {
     const content = runtimeDocumentContent();
-    delete content.content![0]!.attrs!.theme;
+    delete requirePresent(content.content?.[0]?.attrs).theme;
     const onEditorReady = vi.fn();
 
     render(
       <PublicContentRuntimeHost
         artifactId="artifact-invalid-course-attrs"
         composition={runtimeComposition}
-        productAccess={coreProductAccess}
         publication={{ status: "supported", learnerContent: content }}
         onEditorReady={onEditorReady}
       />,
@@ -2644,13 +2651,15 @@ describe("ContentRuntimeHost", () => {
     {
       name: "missing",
       mutate: (content: JSONContent) => {
-        delete content.content![0]!.content![0]!.attrs!.id;
+        delete requirePresent(content.content?.[0]?.content?.[0]?.attrs).id;
       },
     },
     {
       name: "duplicate",
       mutate: (content: JSONContent) => {
-        content.content![0]!.content![0]!.attrs!.id = content.content![0]!.attrs!.id;
+        requirePresent(content.content?.[0]?.content?.[0]?.attrs).id = requirePresent(
+          content.content?.[0]?.attrs,
+        ).id;
       },
     },
   ])("refuses $name mounted IDs before player selection or Tiptap", ({ mutate }) => {
@@ -2662,7 +2671,6 @@ describe("ContentRuntimeHost", () => {
       <PublicContentRuntimeHost
         artifactId="artifact-invalid-identity"
         composition={runtimeComposition}
-        productAccess={coreProductAccess}
         publication={{ status: "supported", learnerContent: content }}
         onEditorReady={onEditorReady}
       />,
@@ -2678,7 +2686,7 @@ describe("ContentRuntimeHost", () => {
 
   it("refuses compatibility working JSON before runtime player selection", () => {
     const content = runtimeDocumentContent();
-    content.content![0]!.content![0]!.content = [
+    requirePresent(content.content?.[0]?.content?.[0]).content = [
       {
         type: "unavailable_block",
         attrs: {
@@ -2713,7 +2721,7 @@ describe("ContentRuntimeHost", () => {
 
   it("refuses unknown learner nodes before runtime player selection", () => {
     const content = runtimeDocumentContent();
-    content.content![0]!.content![0]!.content = [
+    requirePresent(content.content?.[0]?.content?.[0]).content = [
       { type: "plus_private_block", attrs: { id: "plusblock001" } },
     ];
 
@@ -2847,6 +2855,86 @@ describe("ContentRuntimeHost", () => {
     expect(screen.queryByTestId("course-document-runtime-renderer")).toBeNull();
   });
 
+  it.each([false, true])(
+    "shows slideshow startup until compilation settles (blocked: %s)",
+    async (blocked) => {
+      const measurements: Array<() => void> = [];
+      vi.stubGlobal(
+        "ResizeObserver",
+        class extends ResizeObserverStub {
+          constructor(callback: ResizeObserverCallback) {
+            super((entries, observer) => measurements.push(() => callback(entries, observer)));
+          }
+        },
+      );
+      const onEditorReady = vi.fn();
+      const content = runtimeDocumentContent({
+        mode: "slideshow",
+        surfaceIds: [FIRST_SLIDESHOW_SURFACE_ID],
+      });
+      if (blocked) {
+        requirePresent(content.content?.[0]?.attrs)["presentation"] = {
+          schemaVersion: 1,
+          autoAdvance: false,
+          allowPrevious: true,
+          surfaces: [
+            {
+              surfaceId: FIRST_SLIDESHOW_SURFACE_ID,
+              durationMs: 1_000,
+              layerTracks: [],
+              actions: [
+                {
+                  kind: "trigger",
+                  id: "action000001",
+                  isEnabled: true,
+                  atMs: 500,
+                  command: {
+                    kind: "target-command",
+                    targetId: createEmbeddedNodeId(),
+                    type: "select-tab",
+                  },
+                },
+              ],
+            },
+          ],
+        };
+      }
+      render(
+        <ContentRuntimeHost
+          composition={runtimeComposition}
+          artifactId="artifact-startup"
+          initialContent={content}
+          onEditorReady={onEditorReady}
+        />,
+      );
+
+      const player = screen.getByTestId("slideshow-player");
+      expect(player).toHaveAttribute("inert");
+      expect(player).toHaveAttribute("aria-busy", "true");
+      expect(player).not.toBeVisible();
+      const loading = screen.getByText("Preparing slideshow…");
+      expect(loading).toHaveAttribute("role", "status");
+      expect(loading).toBeVisible();
+      expect(player).not.toContainElement(loading);
+
+      act(() => requirePresent(measurements[0])());
+      if (blocked) {
+        expect(await screen.findByTestId("scaffold-runtime-unavailable")).toHaveAttribute(
+          "data-runtime-unavailable-reason",
+          "presentation-compilation-failed",
+        );
+        expect(player).not.toBeInTheDocument();
+        expect(onEditorReady).not.toHaveBeenCalled();
+      } else {
+        await waitFor(() => expect(onEditorReady).toHaveBeenCalledOnce());
+        expect(screen.getByTestId("slideshow-player")).toBe(player);
+        expect(player).not.toHaveAttribute("inert");
+        expect(player).toBeVisible();
+      }
+      expect(loading).not.toBeInTheDocument();
+    },
+  );
+
   it("renders one-surface slideshow mode through the slideshow player", async () => {
     const onEditorReady = vi.fn();
 
@@ -2946,6 +3034,216 @@ describe("ContentRuntimeHost", () => {
       ).toBe("true"),
     );
     expect(screen.getByText("2 of 2")).toBeInTheDocument();
+  });
+
+  it("isolates OS appearance updates while retaining learner progress in two hosts", async () => {
+    let matches = false;
+    const mediaQuery = new EventTarget();
+    const attach = vi.spyOn(mediaQuery, "addEventListener");
+    const detach = vi.spyOn(mediaQuery, "removeEventListener");
+    const originalMatchMedia = window.matchMedia.bind(window);
+    const matchMedia = vi.fn((query: string) =>
+      query === "(prefers-color-scheme: dark)"
+        ? Object.assign(mediaQuery, { matches })
+        : originalMatchMedia(query),
+    );
+    vi.stubGlobal("matchMedia", matchMedia);
+    const setDark = (dark: boolean) => {
+      matches = dark;
+      Object.assign(mediaQuery, { matches });
+      act(() => {
+        mediaQuery.dispatchEvent(new Event("change"));
+      });
+    };
+
+    const content = runtimeDocumentWithBlock(runtimeMcqBlock());
+    const load = vi.fn(async () => null);
+    const learnerActivity = {
+      load,
+      save: vi.fn<LearnerActivityPort["save"]>(async ({ record }) => ({
+        ...record,
+        updatedAt: "2026-12-28T12:00:00Z",
+      })),
+    };
+    const initialAssessmentSnapshot = {
+      snapshotVersion: 2,
+      artifactId: "artifact-appearance",
+      problems: {},
+      quizzes: {
+        quiz__000001: {
+          attemptId: "attempt-appearance",
+          status: "in_progress",
+          currentTargetId: "target_00001",
+          submittedTargetIds: [],
+          startedAt: "2026-12-28T12:00:00Z",
+          finishedAt: null,
+          expiresAt: null,
+          score: null,
+          successStatus: null,
+          resultsByTargetId: {},
+          answerReviewAuthorized: false,
+        },
+      },
+    };
+    const onFirstEditor = vi.fn();
+    const onSecondEditor = vi.fn();
+    const onCommit = vi.fn();
+    const root = (hostColorMode?: ScaffoldColorMode, courseTitle?: string) => (
+      <ScaffoldServicesProvider ports={{ learnerActivity }}>
+        <Profiler id="overridden" onRender={onCommit}>
+          <ContentRuntimeHost
+            artifactId="artifact-appearance"
+            composition={runtimeComposition}
+            initialContent={content}
+            onEditorReady={onFirstEditor}
+            initialAssessmentSnapshot={initialAssessmentSnapshot}
+            {...(hostColorMode ? { hostColorMode } : {})}
+            {...(courseTitle ? { courseTitle } : {})}
+          />
+        </Profiler>
+        <Profiler id="browser" onRender={onCommit}>
+          <ContentRuntimeHost
+            artifactId="artifact-browser"
+            composition={runtimeComposition}
+            initialContent={content}
+            onEditorReady={onSecondEditor}
+          />
+        </Profiler>
+      </ScaffoldServicesProvider>
+    );
+
+    const mounted = render(root("light"));
+    await waitFor(() => expect(onSecondEditor).toHaveBeenCalledOnce());
+    expect(onFirstEditor).toHaveBeenCalledOnce();
+    const [firstHost, secondHost] = screen.getAllByTestId("scaffold-runtime-host");
+    const firstActivity = requirePresent(
+      runtimeStoreFactories.learnerActivity.mock.results[0],
+    ).value;
+    const secondActivity = requirePresent(
+      runtimeStoreFactories.learnerActivity.mock.results[1],
+    ).value;
+    const firstAssessment = requirePresent(runtimeStoreFactories.assessment.mock.results[0]).value;
+
+    const [choice] = screen.getAllByRole("radio", { name: "B" });
+    await userEvent.setup().click(requirePresent(choice));
+    const assessmentProgress = firstAssessment.getState().durable;
+    expect(Object.values(assessmentProgress.quizzes)).toEqual([
+      expect.objectContaining({ attemptId: "attempt-appearance" }),
+    ]);
+    const blockId = "block0000001";
+    expect(
+      firstActivity.getState().ensureActivity({
+        blockId,
+        activityKind: "checklist",
+        initial: { data: { checked: { item: false } }, completed: false },
+      }),
+    ).toBe(true);
+    expect(firstActivity.getState().setData(blockId, { checked: { item: true } })).toBe(true);
+    await waitFor(() => expect(firstActivity.getState().saves[blockId]?.status).toBe("idle"));
+    expect(learnerActivity.save).toHaveBeenCalledTimes(2);
+    const activityProgress = firstActivity.getState().activities[blockId];
+
+    const listenerCount = () => attach.mock.calls.length - detach.mock.calls.length;
+    onCommit.mockClear();
+    const fixedListeners = listenerCount();
+    setDark(true);
+    const fixedCommits = onCommit.mock.calls.map(([id]) => id);
+    expect(firstHost).toHaveAttribute("data-scaffold-color-mode", "light");
+    expect(secondHost).toHaveAttribute("data-scaffold-color-mode", "dark");
+
+    mounted.rerender(root(undefined, "Renamed course"));
+    const releasedListeners = listenerCount();
+    expect(firstHost).toHaveAttribute("data-scaffold-color-mode", "dark");
+    onCommit.mockClear();
+    setDark(false);
+    const releasedCommits = onCommit.mock.calls.map(([id]) => id);
+    expect(firstHost).toHaveAttribute("data-scaffold-color-mode", "light");
+    expect(secondHost).toHaveAttribute("data-scaffold-color-mode", "light");
+
+    mounted.rerender(root("dark", "Renamed course"));
+    const reattachedListeners = listenerCount();
+    expect(firstHost).toHaveAttribute("data-scaffold-color-mode", "dark");
+
+    expect(load.mock.calls).toHaveLength(2);
+    expect(runtimeStoreFactories.learnerActivity).toHaveBeenCalledTimes(2);
+    expect(runtimeStoreFactories.assessment).toHaveBeenCalledTimes(2);
+    expect(onFirstEditor).toHaveBeenCalledOnce();
+    expect(onSecondEditor).toHaveBeenCalledOnce();
+    expect(firstActivity.getState().activities[blockId]).toBe(activityProgress);
+    expect(secondActivity.getState().activities).toEqual({});
+    expect(firstAssessment.getState().durable).toBe(assessmentProgress);
+    expect(choice).toBeChecked();
+    mounted.unmount();
+    expect(listenerCount()).toBe(0);
+    expect(fixedListeners).toBe(1);
+    expect(releasedListeners).toBe(2);
+    expect(reattachedListeners).toBe(1);
+    expect(new Set(fixedCommits)).toEqual(new Set(["browser"]));
+    expect(new Set(releasedCommits)).toEqual(new Set(["overridden", "browser"]));
+  });
+
+  it("gates replacement ports and artifacts while ignoring obsolete hydration", async () => {
+    const first = deferred<LearnerActivitySnapshot | null>();
+    const second = deferred<LearnerActivitySnapshot | null>();
+    const third = deferred<LearnerActivitySnapshot | null>();
+    const firstPort = { load: vi.fn(() => first.promise), save: vi.fn() };
+    const nextPort = {
+      load: vi.fn(({ artifactId }: { artifactId: string }) =>
+        artifactId === "artifact-one" ? second.promise : third.promise,
+      ),
+      save: vi.fn(),
+    };
+    const content = runtimeDocumentContent();
+    const onEditorReady = vi.fn();
+    const root = (artifactId: string, learnerActivity: typeof nextPort) => (
+      <ScaffoldServicesProvider ports={{ learnerActivity }}>
+        <ContentRuntimeHost
+          artifactId={artifactId}
+          composition={runtimeComposition}
+          initialContent={content}
+          onEditorReady={onEditorReady}
+        />
+      </ScaffoldServicesProvider>
+    );
+
+    const mounted = render(root("artifact-one", firstPort));
+    expect(firstPort.load).toHaveBeenCalledExactlyOnceWith({ artifactId: "artifact-one" });
+    mounted.rerender(root("artifact-one", nextPort));
+    expect(nextPort.load).toHaveBeenNthCalledWith(1, { artifactId: "artifact-one" });
+    mounted.rerender(root("artifact-two", nextPort));
+    expect(nextPort.load).toHaveBeenNthCalledWith(2, { artifactId: "artifact-two" });
+    expect(screen.getByTestId("learner-activity-runtime-loading")).toBeInTheDocument();
+    expect(onEditorReady).not.toHaveBeenCalled();
+    const [oldStore, oldArtifactStore, currentStore] =
+      runtimeStoreFactories.learnerActivity.mock.results.map(({ value }) => value);
+    expect(new Set([oldStore, oldArtifactStore, currentStore]).size).toBe(3);
+
+    const activities = {
+      block0000001: {
+        activityKind: "checklist",
+        data: { checked: { restored: true } },
+        completed: true,
+        updatedAt: "2026-12-28T12:00:00Z",
+      },
+    } as const;
+    await act(async () => {
+      third.resolve({ snapshotVersion: 1, artifactId: "artifact-two", activities });
+    });
+    await waitFor(() => expect(onEditorReady).toHaveBeenCalledOnce());
+    expect(screen.queryByTestId("learner-activity-runtime-loading")).toBeNull();
+    expect(currentStore?.getState().activities).toEqual(activities);
+
+    await act(async () => {
+      second.reject(new Error("obsolete load failed"));
+      first.resolve({ snapshotVersion: 1, artifactId: "artifact-one", activities });
+    });
+    for (const store of [oldStore, oldArtifactStore]) {
+      expect(store?.getState()).toMatchObject({ activities: {}, hydration: { status: "loading" } });
+    }
+    expect(currentStore?.getState()).toMatchObject({ activities, hydration: { status: "ready" } });
+    expect(screen.queryByTestId("learner-activity-runtime-error")).toBeNull();
+    expect(onEditorReady).toHaveBeenCalledOnce();
+    expect(nextPort.load).toHaveBeenCalledTimes(2);
   });
 
   it("gates runtime players while learner activity loads", async () => {
@@ -3156,7 +3454,7 @@ function learnerInteractionPreviewProgramSource(): SlideshowSurfaceRuntimeProgra
             JSON.stringify([LEARNER_TABS_ID, LEARNER_PRACTICE_ID, "selected"]),
             [
               {
-                id: "rule00000001" as LearnerInteractionRuleId,
+                id: EmbeddedDataIdSchema.parse("rule00000001"),
                 when: {
                   ownerId: LEARNER_TABS_ID,
                   targetId: LEARNER_PRACTICE_ID,

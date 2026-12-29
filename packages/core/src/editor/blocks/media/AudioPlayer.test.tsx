@@ -3,6 +3,8 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 
+import { UiLocaleProvider } from "@/host/providers/UiLocaleProvider";
+
 import { AudioPlayer } from "./AudioPlayer";
 import { createAudioRuntimeController } from "./audio-runtime-controller";
 
@@ -128,4 +130,32 @@ it("does not expose a seek thumb before media metadata is available", () => {
   const seek = container.querySelector(".sc-course-audio-player__progress");
   expect(seek).not.toBeNull();
   expect(seek?.querySelector('[role="slider"]')).toBeNull();
+});
+
+it("updates clock, seek, speed and volume formatting without replacing the media", () => {
+  vi.spyOn(HTMLMediaElement.prototype, "duration", "get").mockReturnValue(65);
+  const player = (uiLocale: string) => (
+    <UiLocaleProvider uiLocale={uiLocale}>
+      <AudioPlayer src="https://example.com/audio.mp3" />
+    </UiLocaleProvider>
+  );
+  const { container, rerender } = render(player("de-DE"));
+  const audio = container.querySelector("audio");
+  if (!audio) throw new Error("Missing audio engine");
+  fireEvent.click(screen.getByRole("button", { name: "Playback speed, 1x" }));
+  fireEvent.rateChange(audio);
+  expect(screen.getByRole("button", { name: "Playback speed, 1,5x" })).toHaveTextContent("1,5x");
+  expect(screen.getByRole("slider", { name: "Volume" })).toHaveAttribute(
+    "aria-valuetext",
+    "100\u00a0%",
+  );
+  rerender(player("ar-EG-u-nu-arab"));
+  expect(container.querySelector("audio")).toBe(audio);
+  expect(audio.playbackRate).toBe(1.5);
+  expect(container.querySelector(".sc-course-audio-player__time")).toHaveTextContent("٠:٠٠ / ١:٠٥");
+  expect(screen.getByRole("slider", { name: "Seek" })).toHaveAttribute(
+    "aria-valuetext",
+    "٠ seconds of ١ minute ٥ seconds",
+  );
+  expect(screen.getByRole("slider", { name: "Seek" })).toHaveAttribute("aria-valuemax", "65");
 });

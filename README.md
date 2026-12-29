@@ -35,7 +35,7 @@ assessment grading, and thin LMS adapters in one open-source workspace.
 
 ## Why Scaffold
 
-- **One portable course artifact.** Pages and slideshows share the same
+- **One portable course artifact.** Flow, Slides and Activity share the same
   provider-neutral document model.
 - **Authoring and delivery are separate.** Authors get editing controls;
   learners receive a runtime projection without answer keys or editor chrome.
@@ -49,17 +49,29 @@ assessment grading, and thin LMS adapters in one open-source workspace.
 - **Adapters stay thin.** The same core is integrated through an Open edX
   XBlock and a native Moodle activity module.
 
-## Pages and slides, one document model
+## Choosing Flow, Slides or Activity
 
-Scaffold supports long-form course pages with embedded interactive blocks and
-structured layouts.
+**Flow** is a scrollable lesson. Start with an Editorial lead, then pair text
+with an image in Illustrated explanation. For a diagram that needs several
+steps, choose Sticky illustration. Its highlights follow the reader on wide
+screens. Narrow screens and reduced motion keep the explanations in reading
+order. Use Appearance to opt into Fade or Stagger.
 
 ![A long-form Scaffold page containing a timeline and flashcards](./.github/readme/page-authoring.png)
 
-The same document can contain responsive slide surfaces for presentation-led
-learning experiences.
+**Slides** (beta) gives learners a sequence of structured slides. Use the
+timeline to reveal content with narration. Authors can enter timed transcript
+cues and learners can turn on captions or seek from the transcript.
 
 ![A Scaffold slideshow with a large cover composition](./.github/readme/slideshow-authoring.png)
+
+**Activity** starts with Flashcards or Multiple choice on a compact page.
+Copy an activity into a Flow lesson or a compatible slide region to make an
+independent copy. Hosts opt into Activity creation. See the
+[LMS placement guide](./documentation/authoring/lms-activity-embedding.md)
+for supported Moodle and Open edX placements.
+
+Before publishing, [review the lesson for accessibility](./documentation/authoring/accessible-content.md).
 
 ## Included today
 
@@ -80,8 +92,8 @@ image-hotspot, and grouped quiz assessments.
 
 ## Quick start
 
-You need Git and a Node.js version accepted by the root `package.json`. Scaffold
-uses the [Vite+ toolchain](https://viteplus.dev/guide/).
+You need Git and Node.js 24.15.0 or later in the Node 24 LTS line. CI and release
+use Node.js 24.24.0. Scaffold uses the [Vite+ toolchain](https://viteplus.dev/guide/).
 
 Install `vp` on macOS or Linux:
 
@@ -98,9 +110,12 @@ vp install
 vp run dev:playground
 ```
 
-Open `http://localhost:5848`. The playground stores one working document in
-browser IndexedDB. It is an evaluation and development sandbox, not hosted
-storage, authentication, sharing, or a production deployment path.
+Open `http://localhost:5848` for your main document or
+`http://localhost:5848/?fixture=activity` for a separate example with
+Flashcards and Multiple choice. The playground saves changes locally in
+IndexedDB. Reset deletes the open document’s draft and publication. Other
+documents and shared uploads remain available. Reloading a reset example
+creates a fresh copy.
 
 ## Architecture at a glance
 

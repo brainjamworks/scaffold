@@ -31,6 +31,8 @@ class json_schema_validator {
     private const SEMANTIC_MANIFEST_KEYWORD = 'x-scaffold-semantics';
     /** Required extension marker for full canonical Score validation. */
     private const SCORE_SEMANTIC_KEYWORD = 'x-scaffold-semantic';
+    /** Bundle declaration for installed learner activity contracts. */
+    private const LEARNER_ACTIVITIES_METADATA_KEYWORD = 'x-scaffold-learner-activities';
     /** Supported canonical Score semantic version. */
     private const SCORE_SEMANTIC_VERSION = 'score-v1';
     /** Supported spatial-placement graph semantic version. */
@@ -55,11 +57,16 @@ class json_schema_validator {
         'default',
         'definitions',
         'enum',
+        'exclusiveMaximum',
         'exclusiveMinimum',
         'format',
         'items',
+        'maxItems',
+        'maxLength',
+        'maxProperties',
         'maximum',
         'minItems',
+        'minLength',
         'minimum',
         'oneOf',
         'pattern',
@@ -69,6 +76,7 @@ class json_schema_validator {
         'title',
         'type',
         'uniqueItems',
+        'x-scaffold-learner-activities',
         'x-scaffold-semantic',
         'x-scaffold-semantics',
     ];
@@ -109,6 +117,7 @@ class json_schema_validator {
 
         $this->schema = $schema;
         $this->declaredsemantics = $this->read_semantic_manifest();
+        $this->audit_learner_activities_metadata();
         $this->audit_schema($schema, '#');
         foreach ($this->declaredsemantics as $semantic => $_unused) {
             if (!isset($this->observedsemantics[$semantic])) {
@@ -257,11 +266,17 @@ class json_schema_validator {
                 }
             }
         }
-        if (in_array($keyword, ['minimum', 'maximum', 'exclusiveMinimum'], true) && !$this->is_json_number($constraint)) {
+        if (
+            in_array($keyword, ['minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum'], true)
+            && !$this->is_json_number($constraint)
+        ) {
             throw new \invalid_parameter_exception($path . '.' . $keyword . ' must be a finite number');
         }
-        if ($keyword === 'minItems' && (!is_int($constraint) || $constraint < 0)) {
-            throw new \invalid_parameter_exception($path . '.minItems must be a non-negative integer');
+        if (
+            in_array($keyword, ['minItems', 'maxItems', 'minLength', 'maxLength', 'maxProperties'], true)
+            && (!is_int($constraint) || $constraint < 0)
+        ) {
+            throw new \invalid_parameter_exception($path . '.' . $keyword . ' must be a non-negative integer');
         }
         if ($keyword === 'uniqueItems' && !is_bool($constraint)) {
             throw new \invalid_parameter_exception($path . '.uniqueItems must be a boolean');
@@ -276,6 +291,9 @@ class json_schema_validator {
         }
         if ($keyword === self::SEMANTIC_MANIFEST_KEYWORD && $path !== '#') {
             throw new \invalid_parameter_exception('JSON schema semantic manifest must be declared at the bundle root');
+        }
+        if ($keyword === self::LEARNER_ACTIVITIES_METADATA_KEYWORD && $path !== '#') {
+            throw new \invalid_parameter_exception('JSON schema learner activity metadata must be declared at the bundle root');
         }
         if ($keyword === self::SCORE_SEMANTIC_KEYWORD) {
             if ($path === '#') {
@@ -418,6 +436,9 @@ class json_schema_validator {
      * @param int $depth Depth.
      */
     private function validate_object(array $properties, \stdClass $schema, string $path, int $depth): void {
+        if (property_exists($schema, 'maxProperties') && count($properties) > $schema->maxProperties) {
+            throw new \invalid_parameter_exception($path . ' has too many properties');
+        }
         $defined = property_exists($schema, 'properties') ? get_object_vars($schema->properties) : [];
         if (property_exists($schema, 'required')) {
             foreach ($schema->required as $name) {
@@ -458,6 +479,9 @@ class json_schema_validator {
         if (property_exists($schema, 'minItems') && count($value) < $schema->minItems) {
             throw new \invalid_parameter_exception($path . ' has too few items');
         }
+        if (property_exists($schema, 'maxItems') && count($value) > $schema->maxItems) {
+            throw new \invalid_parameter_exception($path . ' has too many items');
+        }
         if (($schema->uniqueItems ?? false) === true) {
             foreach ($value as $leftindex => $left) {
                 for ($rightindex = $leftindex + 1; $rightindex < count($value); $rightindex++) {
@@ -491,6 +515,9 @@ class json_schema_validator {
         if (property_exists($schema, 'exclusiveMinimum') && $value <= $schema->exclusiveMinimum) {
             throw new \invalid_parameter_exception($path . ' must be greater than the exclusive minimum');
         }
+        if (property_exists($schema, 'exclusiveMaximum') && $value >= $schema->exclusiveMaximum) {
+            throw new \invalid_parameter_exception($path . ' must be less than the exclusive maximum');
+        }
     }
 
     /**
@@ -501,6 +528,12 @@ class json_schema_validator {
      * @param string $path Path.
      */
     private function validate_string(string $value, \stdClass $schema, string $path): void {
+        if (property_exists($schema, 'minLength') && self::utf8_length($value) < $schema->minLength) {
+            throw new \invalid_parameter_exception($path . ' is shorter than minLength');
+        }
+        if (property_exists($schema, 'maxLength') && self::utf8_length($value) > $schema->maxLength) {
+            throw new \invalid_parameter_exception($path . ' exceeds maxLength');
+        }
         if (property_exists($schema, 'pattern') && preg_match($this->pattern_expression($schema->pattern), $value) !== 1) {
             throw new \invalid_parameter_exception($path . ' does not match the required pattern');
         }
@@ -510,10 +543,24 @@ class json_schema_validator {
     }
 
     /**
-     * Resolves reference.
+     * Returns Unicode code-point length for Draft-07 minLength/maxLength parity.
      *
-     * @param string $reference Reference.
-     * @return \stdClass
+     * @param string $value String value.
+     * @return int
+     */
+    private static function utf8_length(string $value): int {
+        if (function_exists('mb_strlen')) {
+            return mb_strlen($value, 'UTF-8');
+        }
+        $count = @preg_match_all('/./us', $value);
+        return is_int($count) ? $count : strlen($value);
+    }
+
+    /**
+     * Validate a canonical assessment score.
+     *
+     * @param mixed $value Candidate score.
+     * @param string $path Field path for validation errors.
      */
     private function validate_score_contract(mixed $value, string $path): void {
         $properties = $this->object_properties($value);
@@ -648,6 +695,88 @@ class json_schema_validator {
     }
 
     /**
+     * Returns audited installed learner activity metadata from the bundle root.
+     *
+     * @return array<string, array{nodeType: string, dataDefinition: string, recordDefinition: string}>
+     */
+    public function installed_learner_activities(): array {
+        return $this->audit_learner_activities_metadata();
+    }
+
+    /**
+     * Audits the optional root-level installed learner activity metadata.
+     *
+     * @return array<string, array{nodeType: string, dataDefinition: string, recordDefinition: string}>
+     */
+    private function audit_learner_activities_metadata(): array {
+        if (!property_exists($this->schema, self::LEARNER_ACTIVITIES_METADATA_KEYWORD)) {
+            return [];
+        }
+
+        $metadata = $this->schema->{self::LEARNER_ACTIVITIES_METADATA_KEYWORD};
+        if (!($metadata instanceof \stdClass)) {
+            throw new \invalid_parameter_exception('JSON schema learner activity metadata must be an object');
+        }
+        $entries = get_object_vars($metadata);
+        if ($entries === []) {
+            throw new \invalid_parameter_exception('JSON schema learner activity metadata must be non-empty');
+        }
+
+        $definitions = $this->schema->definitions ?? null;
+        if (!($definitions instanceof \stdClass)) {
+            throw new \invalid_parameter_exception('JSON schema definitions must be an object');
+        }
+        $kindschema = $definitions->LearnerActivityKind ?? null;
+        if ($kindschema instanceof \stdClass && is_array($kindschema->enum ?? null)) {
+            $enumkinds = $kindschema->enum;
+            $metadatakinds = array_keys($entries);
+            sort($enumkinds);
+            sort($metadatakinds);
+            if ($enumkinds !== $metadatakinds) {
+                throw new \invalid_parameter_exception(
+                    'JSON schema learner activity metadata does not match LearnerActivityKind',
+                );
+            }
+        }
+
+        $audited = [];
+        $seennodetypes = [];
+        foreach ($entries as $kind => $entry) {
+            if (!is_string($kind) || trim($kind) === '' || !($entry instanceof \stdClass)) {
+                throw new \invalid_parameter_exception('JSON schema learner activity metadata entry is invalid');
+            }
+            $fields = get_object_vars($entry);
+            $fieldnames = array_keys($fields);
+            sort($fieldnames);
+            if ($fieldnames !== ['dataDefinition', 'nodeType', 'recordDefinition']) {
+                throw new \invalid_parameter_exception('JSON schema learner activity metadata entry is invalid: ' . $kind);
+            }
+            $nodetype = $fields['nodeType'];
+            $datadef = $fields['dataDefinition'];
+            $recorddef = $fields['recordDefinition'];
+            if (
+                !is_string($nodetype)
+                || trim($nodetype) === ''
+                || isset($seennodetypes[$nodetype])
+                || !is_string($datadef)
+                || !property_exists($definitions, $datadef)
+                || !is_string($recorddef)
+                || !property_exists($definitions, $recorddef)
+            ) {
+                throw new \invalid_parameter_exception('JSON schema learner activity metadata entry is invalid: ' . $kind);
+            }
+            $seennodetypes[$nodetype] = true;
+            $audited[$kind] = [
+                'nodeType' => $nodetype,
+                'dataDefinition' => $datadef,
+                'recordDefinition' => $recorddef,
+            ];
+        }
+
+        return $audited;
+    }
+
+    /**
      * Loads the optional bundle-level semantic manifest.
      *
      * @return array<string, true>
@@ -694,6 +823,12 @@ class json_schema_validator {
             && $value <= self::MAX_SAFE_INTEGER;
     }
 
+    /**
+     * Resolves reference.
+     *
+     * @param string $reference Reference.
+     * @return \stdClass
+     */
     private function resolve_reference(string $reference): \stdClass {
         if (!str_starts_with($reference, '#/')) {
             throw new \invalid_parameter_exception('Only local JSON schema references are supported');

@@ -4,13 +4,17 @@ import type { ContentIdentityRewrite } from "@/document/model/identity/clone-wit
 
 type JsonRecord = Record<string, unknown>;
 
+function isRecord(value: unknown): value is JsonRecord {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
 function asRecord(value: unknown): JsonRecord | null {
-  return value && typeof value === "object" && !Array.isArray(value) ? (value as JsonRecord) : null;
+  return isRecord(value) ? value : null;
 }
 
 function rewriteColumnReferences(
   value: unknown,
-  columnIdChanges: ReadonlyMap<EmbeddedDataId, EmbeddedDataId>,
+  columnIdChanges: ReadonlyMap<string, EmbeddedDataId>,
 ): unknown {
   if (Array.isArray(value)) {
     return value.map((entry) => rewriteColumnReferences(entry, columnIdChanges));
@@ -23,7 +27,7 @@ function rewriteColumnReferences(
     Object.entries(record).map(([key, entry]) => [
       key,
       key === "columnId" && typeof entry === "string"
-        ? (columnIdChanges.get(entry as EmbeddedDataId) ?? entry)
+        ? (columnIdChanges.get(entry) ?? entry)
         : rewriteColumnReferences(entry, columnIdChanges),
     ]),
   );
@@ -39,14 +43,14 @@ export const rewriteChartCopiedContent: ContentIdentityRewrite = ({ content, gen
     return content;
   }
 
-  const columnIdChanges = new Map<EmbeddedDataId, EmbeddedDataId>();
+  const columnIdChanges = new Map<string, EmbeddedDataId>();
   const nextColumns = columns.map((column) => {
     const record = asRecord(column);
     const previousId = record?.["id"];
     if (!record || typeof previousId !== "string") return column;
 
     const nextId = generators.createDataId();
-    columnIdChanges.set(previousId as EmbeddedDataId, nextId);
+    columnIdChanges.set(previousId, nextId);
     return { ...record, id: nextId };
   });
   const nextRows = rows.map((row) => {
@@ -63,7 +67,7 @@ export const rewriteChartCopiedContent: ContentIdentityRewrite = ({ content, gen
         ? {
             cells: Object.fromEntries(
               Object.entries(cells).map(([columnId, value]) => [
-                columnIdChanges.get(columnId as EmbeddedDataId) ?? columnId,
+                columnIdChanges.get(columnId) ?? columnId,
                 value,
               ]),
             ),

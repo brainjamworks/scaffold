@@ -2,7 +2,7 @@ import type { EmbeddedNodeId } from "@scaffold/contracts";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 
 import type { LayerOwnerSlot } from "./layer-owner-slot";
-import type { LayoutRegistry } from "@/editor/arrangements/layout/model/layout-registry";
+import type { LayerLayoutDefinitionLookup } from "./layer-layout-definition-lookup";
 
 export interface LayerBlockDefinitionLookup {
   readonly getByNodeType: (nodeType: string) => { readonly boundedPlacement?: "fill" } | undefined;
@@ -19,7 +19,7 @@ export type LayerCompositionPolicyViolation = {
 export function isLayerCompositionFillOccupant(
   node: ProseMirrorNode,
   blockDefinitions: LayerBlockDefinitionLookup,
-  layoutDefinitions: Pick<LayoutRegistry, "getForNode">,
+  layoutDefinitions: LayerLayoutDefinitionLookup,
 ): boolean {
   if (node.type.name === "grid") return true;
   if (node.type.name === "layout") {
@@ -78,7 +78,7 @@ export function validateCompleteLayerComposition(input: {
   readonly layerId: EmbeddedNodeId;
   readonly layer: ProseMirrorNode;
   readonly blockDefinitions: LayerBlockDefinitionLookup;
-  readonly layoutDefinitions: Pick<LayoutRegistry, "getForNode">;
+  readonly layoutDefinitions: LayerLayoutDefinitionLookup;
 }): LayerCompositionPolicyViolation | null {
   let fillOccupants = 0;
   let forbiddenGrid = false;

@@ -1,3 +1,5 @@
+import { isSettingsRecord } from "../../is-settings-record";
+
 export type DataGridColumnType = "number" | "text";
 
 export interface DataGridValue {
@@ -14,13 +16,12 @@ export const DEFAULT_DATA_GRID_VALUE: DataGridValue = {
 };
 
 export function normalizeDataGridValue(value: unknown): DataGridValue {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
+  if (!isSettingsRecord(value)) {
     return DEFAULT_DATA_GRID_VALUE;
   }
 
-  const record = value as Record<string, unknown>;
-  const headers = readStringArray(record["headers"]);
-  const rawRows = Array.isArray(record["rows"]) ? record["rows"] : [];
+  const headers = readStringArray(value["headers"]);
+  const rawRows = Array.isArray(value["rows"]) ? value["rows"] : [];
   const width = Math.max(
     headers.length,
     ...rawRows.map((row) => (Array.isArray(row) ? row.length : 0)),
@@ -37,15 +38,15 @@ export function normalizeDataGridValue(value: unknown): DataGridValue {
     );
 
   return {
-    ...(readStringArray(record["columnIds"]).length > 0
-      ? { columnIds: readStringArray(record["columnIds"]).slice(0, width) }
+    ...(readStringArray(value["columnIds"]).length > 0
+      ? { columnIds: readStringArray(value["columnIds"]).slice(0, width) }
       : {}),
-    ...(readColumnTypes(record["columnTypes"]).length > 0
-      ? { columnTypes: readColumnTypes(record["columnTypes"]).slice(0, width) }
+    ...(readColumnTypes(value["columnTypes"]).length > 0
+      ? { columnTypes: readColumnTypes(value["columnTypes"]).slice(0, width) }
       : {}),
     headers: normalizedHeaders,
-    ...(readStringArray(record["rowIds"]).length > 0
-      ? { rowIds: readStringArray(record["rowIds"]).slice(0, rows.length) }
+    ...(readStringArray(value["rowIds"]).length > 0
+      ? { rowIds: readStringArray(value["rowIds"]).slice(0, rows.length) }
       : {}),
     rows: rows.length > 0 ? rows : [normalizedHeaders.map(() => "")],
   };

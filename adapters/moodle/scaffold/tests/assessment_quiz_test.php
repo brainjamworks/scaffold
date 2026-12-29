@@ -161,7 +161,7 @@ final class assessment_quiz_test extends \basic_testcase {
             'attempt-1',
             'quiz-1',
             'question-1',
-            ['kind' => 'single-select', 'optionId' => 'option-a'],
+            ['kind' => 'single-select', 'optionId' => 'option-a-001'],
             0,
         );
         $this->assertSame('question-1', $wrong->currentTargetId);
@@ -175,7 +175,7 @@ final class assessment_quiz_test extends \basic_testcase {
             'attempt-1',
             'quiz-1',
             'question-1',
-            ['kind' => 'single-select', 'optionId' => 'option-b'],
+            ['kind' => 'single-select', 'optionId' => 'option-b-001'],
             0,
         );
         $this->assertSame(
@@ -193,7 +193,7 @@ final class assessment_quiz_test extends \basic_testcase {
                 'attempt-1',
                 'quiz-1',
                 'question-1',
-                ['kind' => 'single-select', 'optionId' => 'option-b'],
+                ['kind' => 'single-select', 'optionId' => 'option-b-001'],
                 2,
             );
             $this->fail('Future question sequence was accepted');
@@ -209,7 +209,7 @@ final class assessment_quiz_test extends \basic_testcase {
             'attempt-1',
             'quiz-1',
             'question-1',
-            ['kind' => 'single-select', 'optionId' => 'option-b'],
+            ['kind' => 'single-select', 'optionId' => 'option-b-001'],
             1,
         );
         $this->assertSame('question-2', $correct->currentTargetId);
@@ -222,7 +222,7 @@ final class assessment_quiz_test extends \basic_testcase {
             'attempt-1',
             'quiz-1',
             'question-2',
-            ['kind' => 'single-select', 'optionId' => 'option-b'],
+            ['kind' => 'single-select', 'optionId' => 'option-b-001'],
             0,
         );
         $this->assertSame('completed', $completed->status);
@@ -296,9 +296,9 @@ final class assessment_quiz_test extends \basic_testcase {
      */
     public static function terminal_success_provider(): array {
         return [
-            'equal threshold passes' => [0.5, 'option-b', 'option-a', 1.0, 'passed'],
-            'below threshold fails' => [0.75, 'option-b', 'option-a', 1.0, 'failed'],
-            'no threshold has no status' => [null, 'option-b', 'option-b', 2.0, null],
+            'equal threshold passes' => [0.5, 'option-b-001', 'option-a-001', 1.0, 'passed'],
+            'below threshold fails' => [0.75, 'option-b-001', 'option-a-001', 1.0, 'failed'],
+            'no threshold has no status' => [null, 'option-b-001', 'option-b-001', 2.0, null],
         ];
     }
 
@@ -334,7 +334,7 @@ final class assessment_quiz_test extends \basic_testcase {
             $started->attemptId,
             'quiz-1',
             'question-1',
-            ['kind' => 'single-select', 'optionId' => 'option-b'],
+            ['kind' => 'single-select', 'optionId' => 'option-b-001'],
             0,
         );
 
@@ -345,7 +345,7 @@ final class assessment_quiz_test extends \basic_testcase {
             $started->attemptId,
             'quiz-1',
             'question-2',
-            ['kind' => 'single-select', 'optionId' => 'option-a'],
+            ['kind' => 'single-select', 'optionId' => 'option-a-001'],
             0,
         );
 
@@ -390,7 +390,7 @@ final class assessment_quiz_test extends \basic_testcase {
             $groups,
             'attempt-expired',
             'quiz-1',
-            ['question-1' => ['kind' => 'single-select', 'optionId' => 'option-b']],
+            ['question-1' => ['kind' => 'single-select', 'optionId' => 'option-b-001']],
         );
         $this->assertSame('expired', $expired->status);
         $this->assertEquals((object) ['scaled' => 0.0, 'raw' => 0, 'min' => 0, 'max' => 2], $expired->score);
@@ -469,7 +469,7 @@ final class assessment_quiz_test extends \basic_testcase {
             $attempt->attemptId,
             'quiz-1',
             'question-1',
-            ['kind' => 'single-select', 'optionId' => 'option-a'],
+            ['kind' => 'single-select', 'optionId' => 'option-a-001'],
             0,
         );
         $this->assertSame($authorized, $reviewed->answerReviewAuthorized);
@@ -551,12 +551,21 @@ final class assessment_quiz_test extends \basic_testcase {
             $this->assert_no_answer_material($publicjson);
             $this->assert_no_answer_material($problemjson);
         } else if ($reviewdetail === 'result_only') {
-            foreach (get_object_vars($reviewed->resultsByTargetId) as $result) {
-                $this->assert_no_item_outcomes($result);
-            }
-            foreach (get_object_vars($publicproblems) as $problem) {
-                if ($problem->submissionResult instanceof \stdClass) {
-                    $this->assert_no_item_outcomes($problem->submissionResult);
+            $expectedrawscores = ['question-1' => 1, 'question-2' => 0];
+            $targetids = array_keys($expectedrawscores);
+            $this->assertEqualsCanonicalizing($targetids, array_keys(get_object_vars($reviewed->resultsByTargetId)));
+            $this->assertEqualsCanonicalizing($targetids, array_keys(get_object_vars($publicproblems)));
+
+            foreach ($expectedrawscores as $targetid => $rawscore) {
+                $problem = $publicproblems->{$targetid};
+                $this->assertTrue($problem->submitted, $targetid);
+                $expectedscore = (object) ['scaled' => $rawscore, 'raw' => $rawscore, 'min' => 0, 'max' => 1];
+                foreach ([$reviewed->resultsByTargetId->{$targetid}, $problem->submissionResult] as $result) {
+                    $this->assertInstanceOf(\stdClass::class, $result, $targetid);
+                    $this->assertSame($rawscore === 1, $result->isCorrect, $targetid);
+                    $this->assertEquals($expectedscore, $result->score, $targetid);
+                    $this->assertNull($result->feedback, $targetid);
+                    $this->assert_no_item_outcomes($result);
                 }
             }
             $this->assert_no_answer_material($publicjson);
@@ -728,8 +737,8 @@ final class assessment_quiz_test extends \basic_testcase {
             $attempt->attemptId,
             'quiz-1',
             [
-                'question-1' => ['kind' => 'single-select', 'optionId' => 'option-b'],
-                'question-2' => ['kind' => 'single-select', 'optionId' => 'option-a'],
+                'question-1' => ['kind' => 'single-select', 'optionId' => 'option-b-001'],
+                'question-2' => ['kind' => 'single-select', 'optionId' => 'option-a-001'],
             ],
         );
         return [$quiz, $snapshot, $groups, $attempt];
@@ -823,13 +832,13 @@ final class assessment_quiz_test extends \basic_testcase {
             'blockType' => 'mcq',
             'interaction' => [
                 'kind' => 'single-select',
-                'options' => [['id' => 'option-a'], ['id' => 'option-b']],
+                'options' => [['id' => 'option-a-001'], ['id' => 'option-b-001']],
             ],
             'assessment' => [
                 'kind' => 'single-select',
-                'correctOptionId' => 'option-b',
+                'correctOptionId' => 'option-b-001',
                 'feedbackByOptionId' => [
-                    'option-a' => $this->feedback('Quiz item feedback sentinel'),
+                    'option-a-001' => $this->feedback('Quiz item feedback sentinel'),
                 ],
                 'summaryFeedback' => $this->feedback('Quiz summary feedback sentinel'),
             ],

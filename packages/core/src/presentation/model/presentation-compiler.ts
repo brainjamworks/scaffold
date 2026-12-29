@@ -1,11 +1,12 @@
 import { Result, type Result as ResultType } from "better-result";
-import type {
-  EmbeddedDataId,
-  EmbeddedNodeId,
-  PresentationConfigurationV1,
-  SurfacePresentationTimelineV1,
-  TimelineActionV1,
-  TimelineAnimateActionV1,
+import {
+  isPresentationNarrationTranscriptStale,
+  type EmbeddedDataId,
+  type EmbeddedNodeId,
+  type PresentationConfigurationV1,
+  type SurfacePresentationTimelineV1,
+  type TimelineActionV1,
+  type TimelineAnimateActionV1,
 } from "@scaffold/contracts";
 
 import type { ControlCapabilityCatalogue } from "@/document/control-binding";
@@ -102,8 +103,11 @@ export function compilePresentation({
   const outcomes: PresentationCompilationReport["surfaces"][number][] = [];
   const diagnostics: PresentationCompilationDiagnostic[] = [];
   for (const surfaceId of courseStructure.surfaceIds) {
+    const source = sourceBySurfaceId.get(surfaceId);
+    if (source === undefined)
+      throw new Error(`Missing validated presentation surface "${surfaceId}".`);
     const compiled = compileSurface(
-      sourceBySurfaceId.get(surfaceId)!,
+      source,
       semanticSnapshot,
       controlCapabilities,
       new Set(courseStructure.surfaceIds),
@@ -188,6 +192,21 @@ function compileSurface(
   compiledLayers.diagnostics.forEach((diagnostic, sourceOrder) =>
     report(diagnostic, -compiledLayers.diagnostics.length + sourceOrder),
   );
+  const narration = source.narration;
+  if (narration && isPresentationNarrationTranscriptStale(narration)) {
+    const transcript = narration.transcript;
+    if (transcript === undefined)
+      throw new Error("Stale presentation narration is missing its transcript.");
+    report(
+      Object.freeze({
+        reason: "narration-transcript-stale" as const,
+        surfaceId: source.surfaceId,
+        narrationSource: Object.freeze({ ...narration.source }),
+        transcriptSource: Object.freeze({ ...transcript.source }),
+      }),
+      -compiledLayers.diagnostics.length - 1,
+    );
+  }
 
   for (const { value: action, sourceOrder } of enabled) {
     switch (action.kind) {
@@ -521,7 +540,10 @@ function resolveVisualTarget(
     actionId: action.id,
   });
   if (target.isErr()) return Result.err(target.error);
-  if (!target.value.presentation.actionIds.includes(action.visual.kind)) {
+  if (
+    target.value.presentation.disabledReason !== null ||
+    !target.value.presentation.actionIds.includes(action.visual.kind)
+  ) {
     return Result.err(
       Object.freeze({
         reason: "visual-capability-unavailable" as const,
@@ -611,9 +633,14 @@ function findUnavailableRequiredLayer(
       if (track) {
         const selectedLayerId = selectedLayerAtBoundary(track, action.atMs, action.boundary);
         if (selectedLayerId !== item.id) {
+          const surfaceId = snapshot.locationById.get(action.requirement.targetId)?.surfaceId;
+          if (surfaceId == null)
+            throw new Error(
+              `Missing surface for presentation target "${action.requirement.targetId}".`,
+            );
           return Object.freeze({
             reason: "required-event-layer-unavailable",
-            surfaceId: snapshot.locationById.get(action.requirement.targetId)!.surfaceId!,
+            surfaceId,
             waitId: action.id,
             targetId: action.requirement.targetId,
             ownerId,
@@ -674,9 +701,13 @@ function compareScheduled(
   left: Scheduled<{ readonly atMs?: number; readonly startMs?: number }>,
   right: Scheduled<{ readonly atMs?: number; readonly startMs?: number }>,
 ): number {
-  const leftTime = left.value.atMs ?? left.value.startMs!;
-  const rightTime = right.value.atMs ?? right.value.startMs!;
-  return leftTime - rightTime || left.sourceOrder - right.sourceOrder;
+  const leftTime = left.value.atMs ?? left.value.startMs;
+  const rightTime = right.value.atMs ?? right.value.startMs;
+  // Missing timings fall back to source order, like tied timings.
+  const timeDifference =
+    (leftTime === undefined ? Number.NaN : leftTime) -
+    (rightTime === undefined ? Number.NaN : rightTime);
+  return timeDifference || left.sourceOrder - right.sourceOrder;
 }
 
 function assertSafeTime(value: number, label: string): void {

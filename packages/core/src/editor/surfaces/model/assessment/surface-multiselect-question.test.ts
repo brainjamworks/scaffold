@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 
+import { requireSurfaceFixtureValue } from "../../testing/surface-fixture-values";
+
 import {
   EmbeddedNodeIdSchema,
   MultiselectPrivateAssessmentSchema,
@@ -96,16 +98,22 @@ describe("surface Multi-select question", () => {
     try {
       const choices = choicePositions(editor);
       expect(choices).toHaveLength(4);
-      const thirdChoiceId = choiceId(editor, choices[2]!);
-      expect(toggleChoiceCorrect(editor, choices[2]!)).toBe(false);
-      expect(choiceCorrectnessUnavailableReason(editor, choices[2]!)).toBe(
-        "Increase max selections or unmark another correct answer.",
-      );
-      expect(readPrivateChoiceState(editor, choices[2]!, thirdChoiceId).isCorrect).toBe(false);
+      const thirdChoiceId = choiceId(editor, requireSurfaceFixtureValue(choices[2]));
+      expect(toggleChoiceCorrect(editor, requireSurfaceFixtureValue(choices[2]))).toBe(false);
+      expect(
+        choiceCorrectnessUnavailableReason(editor, requireSurfaceFixtureValue(choices[2])),
+      ).toBe("Increase max selections or unmark another correct answer.");
+      expect(
+        readPrivateChoiceState(editor, requireSurfaceFixtureValue(choices[2]), thirdChoiceId)
+          .isCorrect,
+      ).toBe(false);
 
-      expect(toggleChoiceCorrect(editor, choices[0]!)).toBe(true);
-      expect(toggleChoiceCorrect(editor, choices[2]!)).toBe(true);
-      expect(readPrivateChoiceState(editor, choices[2]!, thirdChoiceId).isCorrect).toBe(true);
+      expect(toggleChoiceCorrect(editor, requireSurfaceFixtureValue(choices[0]))).toBe(true);
+      expect(toggleChoiceCorrect(editor, requireSurfaceFixtureValue(choices[2]))).toBe(true);
+      expect(
+        readPrivateChoiceState(editor, requireSurfaceFixtureValue(choices[2]), thirdChoiceId)
+          .isCorrect,
+      ).toBe(true);
     } finally {
       editor.destroy();
     }
@@ -116,7 +124,7 @@ describe("surface Multi-select question", () => {
 
     try {
       const choices = choicePositions(editor);
-      expect(deleteAssessmentChoice(editor, choices[1]!)).toBe(true);
+      expect(deleteAssessmentChoice(editor, requireSurfaceFixtureValue(choices[1]))).toBe(true);
       const question = findQuestion(editor);
       const assessment = MultiselectPrivateAssessmentSchema.parse(question.attrs["assessment"]);
       expect(assessment.correctOptionIds).toEqual(["choice_00001"]);

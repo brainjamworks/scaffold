@@ -1,4 +1,4 @@
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-slide-image-band-surface-view {
+:where(.sc-course.sc-course-theme-scaffold-flow-v1) .sc-slide-image-band-surface-view {
   --sc-slide-image-band-media-row: 44%;
   --sc-slide-image-band-content-gap: calc(var(--space-3) * var(--sc-course-author-density));
   --sc-slide-image-band-content-inset-block-start: calc(
@@ -14,22 +14,22 @@
   color: var(--gray-12);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course.sc-course-theme-scaffold-flow-v1)
   .sc-slide-image-band-surface-view
   [data-slot="slide-image-band-image"] {
   border-bottom: var(--sc-course-author-stroke-width) solid var(--gray-a6);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-slide-image-band-image__media,
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-slide-image-band-image__missing {
+:where(.sc-course.sc-course-theme-scaffold-flow-v1) .sc-slide-image-band-image__media,
+:where(.sc-course.sc-course-theme-scaffold-flow-v1) .sc-slide-image-band-image__missing {
   background: var(--gray-a2);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-slide-image-band-image__missing {
+:where(.sc-course.sc-course-theme-scaffold-flow-v1) .sc-slide-image-band-image__missing {
   border: var(--sc-course-author-stroke-width) solid var(--gray-a6);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-slide-image-band-surface-view h1 {
+:where(.sc-course.sc-course-theme-scaffold-flow-v1) .sc-slide-image-band-surface-view h1 {
   color: var(--gray-12);
   font-family: var(--heading-font-family);
   font-size: calc(var(--font-size-9) * 0.866667 * var(--sc-course-author-text-scale));
@@ -40,14 +40,14 @@
   text-wrap: balance;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course.sc-course-theme-scaffold-flow-v1)
   .sc-slide-image-band-surface-authoring-view
   h1.is-empty::before {
   color: var(--gray-11);
   opacity: 0.5;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course.sc-course-theme-scaffold-flow-v1)
   .sc-slide-image-band-surface-view
   [data-slot="slide-cover-subtitle"] {
   --sc-field-content-flow-gap: calc(var(--space-1) * 1.5 * var(--sc-course-author-density));
@@ -60,7 +60,7 @@
   text-wrap: pretty;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course.sc-course-theme-scaffold-flow-v1)
   .sc-slide-image-band-surface-view
   [data-slot="slide-cover-subtitle"]
   > :where(*) {

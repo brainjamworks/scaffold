@@ -38,8 +38,7 @@ describe("Arrangement cascade layering", () => {
     course.className = "sc-course sc-course-theme-scaffold-flow-v1";
     course.style.setProperty("--space-3", "12px");
     course.style.setProperty("--space-4", "16px");
-    course.style.setProperty("--space-5", "24px");
-    course.style.setProperty("--space-7", "40px");
+    course.style.setProperty("--line-height-3", "24px");
 
     const accordion = document.createElement("div");
     accordion.className = "sc-course-accordion sc-course-accordion--authoring";
@@ -47,6 +46,7 @@ describe("Arrangement cascade layering", () => {
     frame.className = "sc-course-accordion__section-frame";
     const move = document.createElement("button");
     move.className = "sc-app-accordion-handle";
+    move.style.width = move.style.height = "44px";
     const row = document.createElement("div");
     row.className = "sc-course-accordion__title-row";
     row.dataset.editable = "true";
@@ -61,9 +61,12 @@ describe("Arrangement cascade layering", () => {
     course.append(accordion);
     document.body.append(course);
 
-    expect(getComputedStyle(move).top).toBe("34px");
-    expect(getComputedStyle(title).alignSelf).toBe("center");
-    expect(getComputedStyle(row).paddingInlineStart).toBe("64px");
+    const handleRect = move.getBoundingClientRect();
+    const titleRect = title.getBoundingClientRect();
+    expect(handleRect.top + handleRect.height / 2).toBeCloseTo(
+      titleRect.top + titleRect.height / 2,
+    );
+    expect(titleRect.left - handleRect.right).toBeGreaterThanOrEqual(16);
   });
 });
 

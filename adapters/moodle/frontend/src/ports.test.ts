@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { createMoodleMediaPort } from "./media-port";
 import { createMoodleRuntimePorts } from "./ports";
 
 const OPTION_A_ID = "option000001";
@@ -46,8 +47,7 @@ describe("createMoodleRuntimePorts assessment port", () => {
       gradePublicationJson: "null",
     }));
     window.ScaffoldMoodleAjax = {
-      call: async <T>(methodName: string, args: Record<string, unknown>) =>
-        (await call(methodName, args)) as T,
+      call,
     };
 
     const ports = createMoodleRuntimePorts(42);
@@ -80,11 +80,10 @@ describe("createMoodleRuntimePorts assessment port", () => {
       feedbackByOptionId: {},
     };
     window.ScaffoldMoodleAjax = {
-      call: async <T>() =>
-        ({
-          success: true,
-          answerJson: JSON.stringify({ answerKey }),
-        }) as T,
+      call: async () => ({
+        success: true,
+        answerJson: JSON.stringify({ answerKey }),
+      }),
     };
 
     const assessment = createMoodleRuntimePorts(42).assessment;
@@ -106,8 +105,7 @@ describe("createMoodleRuntimePorts assessment port", () => {
       gradePublicationJson: "null",
     }));
     window.ScaffoldMoodleAjax = {
-      call: async <T>(methodName: string, args: Record<string, unknown>) =>
-        (await call(methodName, args)) as T,
+      call,
     };
 
     const revealHint = createMoodleRuntimePorts(42).assessment?.revealHint;
@@ -151,8 +149,7 @@ describe("createMoodleRuntimePorts assessment port", () => {
       gradePublicationJson: "null",
     }));
     window.ScaffoldMoodleAjax = {
-      call: async <T>(methodName: string, args: Record<string, unknown>) =>
-        (await call(methodName, args)) as T,
+      call,
     };
 
     const quiz = createMoodleRuntimePorts(42).assessment?.quiz;
@@ -228,12 +225,11 @@ describe("createMoodleRuntimePorts assessment port", () => {
       answerReviewAuthorized: false,
     };
     window.ScaffoldMoodleAjax = {
-      call: async <T>() =>
-        ({
-          success: true,
-          outcomeJson: JSON.stringify({ quizAttempt: attempt, problemsByTargetId: {} }),
-          gradePublicationJson: "null",
-        }) as T,
+      call: async () => ({
+        success: true,
+        outcomeJson: JSON.stringify({ quizAttempt: attempt, problemsByTargetId: {} }),
+        gradePublicationJson: "null",
+      }),
     };
 
     const quiz = createMoodleRuntimePorts(42).assessment?.quiz;
@@ -316,8 +312,7 @@ describe("createMoodleRuntimePorts learner activity port", () => {
       throw new Error(`Unexpected Moodle call: ${methodName}`);
     });
     window.ScaffoldMoodleAjax = {
-      call: async <T>(methodName: string, args: Record<string, unknown>) =>
-        (await call(methodName, args)) as T,
+      call,
     };
     const ports = createMoodleRuntimePorts(42);
     if (!ports.learnerActivity || !ports.assessment) {
@@ -369,8 +364,7 @@ describe("createMoodleRuntimePorts learner activity port", () => {
       throw new Error(`Unexpected Moodle call: ${methodName}`);
     });
     window.ScaffoldMoodleAjax = {
-      call: async <T>(methodName: string, args: Record<string, unknown>) =>
-        (await call(methodName, args)) as T,
+      call,
     };
     const ports = createMoodleRuntimePorts(42);
     if (!ports.learnerActivity || !ports.assessment) {
@@ -405,5 +399,45 @@ describe("createMoodleRuntimePorts learning event port", () => {
       rootActivityId: "https://moodle.example/mod/scaffold/view.php?id=42",
       accept: expect.any(Function),
     });
+  });
+});
+
+describe("Moodle media service response", () => {
+  it("preserves valid rows and skips malformed rows and unknown media types", async () => {
+    const image = { id: "image-id", url: "/image.png", mediaType: "image" };
+    const document = {
+      id: "document-id",
+      url: "/document.bin",
+      mediaType: "other",
+      fileName: "document.bin",
+      mimeType: "application/octet-stream",
+      size: 42,
+      createdAt: "2026-12-28T10:00:00Z",
+    };
+    const call = vi.fn().mockResolvedValue({
+      success: true,
+      items: [null, image, { ...image, id: "unsupported", mediaType: "future" }, document],
+    });
+    window.ScaffoldMoodleAjax = { call };
+
+    const { list } = createMoodleMediaPort(42);
+    if (!list) throw new Error("Expected Moodle media listing.");
+    await expect(list()).resolves.toEqual([
+      { ...image, fileName: "", mimeType: "", size: 0 },
+      document,
+    ]);
+    expect(call).toHaveBeenCalledWith("mod_scaffold_list_media", {
+      cmid: 42,
+      kind: "",
+      mediatype: "",
+    });
+  });
+
+  it("keeps a malformed AJAX body observable as a response error", async () => {
+    window.ScaffoldMoodleAjax = { call: vi.fn().mockResolvedValue(null) };
+
+    await expect(createMoodleMediaPort(42).resolve("image-id")).rejects.toThrow(
+      "Invalid Moodle service response: mod_scaffold_resolve_media",
+    );
   });
 });

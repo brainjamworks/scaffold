@@ -1,8 +1,13 @@
-export function createAriaElementId(role: string, ...parts: readonly unknown[]): string {
+export function createAriaElementId(
+  role: string,
+  ...parts: readonly (string | number | bigint | boolean | symbol | null | undefined)[]
+): string {
   return `sc-${role}-${hashParts(parts)}`;
 }
 
-function hashParts(parts: readonly unknown[]): string {
+function hashParts(
+  parts: readonly (string | number | bigint | boolean | symbol | null | undefined)[],
+): string {
   let hash = 0x811c9dc5;
   const input = parts.map((part) => String(part ?? "")).join("|");
 

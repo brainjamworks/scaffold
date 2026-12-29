@@ -13,7 +13,7 @@ PACKAGE_ROOT = ADAPTER_ROOT / "scaffold_xblock"
 
 EXISTING_RECORD = {
     "activityKind": "flashcard",
-    "data": {"side": "back"},
+    "data": {"flipped": {"card-1": True}},
     "completed": True,
     "updatedAt": "2026-07-16T08:00:00+00:00",
 }
@@ -24,12 +24,18 @@ SNAPSHOT = {
     "activities": {"block_000001": EXISTING_RECORD},
 }
 
+AUTHORIZED_ACTIVITIES = {
+    "block_000001": "flashcard",
+    "block_000002": "checklist",
+    "block_000003": "reveal_reflect",
+}
+
 SAVE_REQUEST = {
     "artifactId": "artifact-1",
     "blockId": "block_000002",
     "record": {
         "activityKind": "checklist",
-        "data": {"checkedItemIds": ["item-1"]},
+        "data": {"checked": {"item-1": True}, "total": 1},
         "completed": False,
     },
 }
@@ -152,7 +158,7 @@ class LearnerActivitySaveOperationTest(unittest.TestCase):
             SNAPSHOT,
             SAVE_REQUEST,
             "artifact-1",
-            {"block_000001", "block_000002"},
+            AUTHORIZED_ACTIVITIES,
             clock=lambda: now,
         )
 
@@ -184,15 +190,15 @@ class LearnerActivitySaveOperationTest(unittest.TestCase):
         for request in cases:
             with self.subTest(request=request):
                 original = deepcopy(SNAPSHOT)
-                authorized_block_ids = {"block_000001", "block_000002"}
+                authorized_activities = dict(AUTHORIZED_ACTIVITIES)
                 if request["blockId"].startswith("artifact:"):
-                    authorized_block_ids.add(request["blockId"])
+                    authorized_activities[request["blockId"]] = "checklist"
                 with self.assertRaises(activity.LearnerActivityOperationValidationError):
                     activity.save_learner_activity_snapshot(
                         SNAPSHOT,
                         request,
                         "artifact-1",
-                        authorized_block_ids,
+                        authorized_activities,
                     )
                 self.assertEqual(SNAPSHOT, original)
 
@@ -211,7 +217,7 @@ class LearnerActivitySaveOperationTest(unittest.TestCase):
                         SNAPSHOT,
                         request,
                         "artifact-1",
-                        {"block_000001", "block_000002"},
+                        AUTHORIZED_ACTIVITIES,
                     )
                 self.assertEqual(SNAPSHOT, original)
 
@@ -236,7 +242,7 @@ class LearnerActivitySaveOperationTest(unittest.TestCase):
                 **deepcopy(SAVE_REQUEST),
                 "record": {
                     **deepcopy(SAVE_REQUEST["record"]),
-                    "data": {"value": float("nan")},
+                    "data": {"checked": {"item-1": True}, "total": float("nan")},
                 },
             },
         ]
@@ -249,7 +255,7 @@ class LearnerActivitySaveOperationTest(unittest.TestCase):
                         SNAPSHOT,
                         request,
                         "artifact-1",
-                        {"block_000001", "block_000002"},
+                        AUTHORIZED_ACTIVITIES,
                     )
                 self.assertEqual(SNAPSHOT, original)
 
@@ -269,9 +275,202 @@ class LearnerActivitySaveOperationTest(unittest.TestCase):
                         snapshot,
                         SAVE_REQUEST,
                         "artifact-1",
-                        {"block_000001", "block_000002"},
+                        AUTHORIZED_ACTIVITIES,
                     )
                 self.assertEqual(snapshot, original)
+
+    def test_save_and_load_reveal_reflect_and_filter_orphans_without_mutation(self):
+        activity = load_scaffold_module("activity")
+        now = datetime(2026, 12, 27, 14, 0, 0, tzinfo=timezone.utc)
+        published_content = {
+            "type": "doc",
+            "content": [
+                {
+                    "type": "courseDocument",
+                    "attrs": {"mode": "slideshow", "schemaVersion": 6},
+                    "content": [
+                        {
+                            "type": "surface",
+                            "attrs": {"id": "surf00000001"},
+                            "content": [
+                                {
+                                    "type": "layer",
+                                    "attrs": {"id": "layr00000001"},
+                                    "content": [
+                                        {"type": "flashcard", "attrs": {"id": "block_000001"}},
+                                        {"type": "reveal_reflect", "attrs": {"id": "block_000003"}},
+                                    ],
+                                }
+                            ],
+                        }
+                    ],
+                }
+            ],
+        }
+
+        authorized = activity.extract_authorized_learner_activities(published_content)
+        self.assertEqual(
+            authorized,
+            {"block_000001": "flashcard", "block_000003": "reveal_reflect"},
+        )
+
+        record, updated_snapshot = activity.save_learner_activity_snapshot(
+            SNAPSHOT,
+            {
+                "artifactId": "artifact-1",
+                "blockId": "block_000003",
+                "record": {
+                    "activityKind": "reveal_reflect",
+                    "data": {
+                        "reflection": "Retrieval practice beats passive rereading.",
+                        "revealed": True,
+                    },
+                    "completed": True,
+                },
+            },
+            "artifact-1",
+            authorized,
+            clock=lambda: now,
+        )
+        self.assertEqual(record["activityKind"], "reveal_reflect")
+        self.assertEqual(record["data"]["revealed"], True)
+        self.assertTrue(record["completed"])
+
+        # Removing block_000001 or changing block_000003's kind omits stale records on load without mutating storage.
+        reduced_authorized = {"block_000003": "reveal_reflect"}
+        loaded = activity.load_learner_activity_snapshot(
+            updated_snapshot,
+            {"artifactId": "artifact-1"},
+            "artifact-1",
+            reduced_authorized,
+        )
+        self.assertEqual(list(loaded["activities"]), ["block_000003"])
+        self.assertIn("block_000001", updated_snapshot["activities"])
+
+        retyped_authorized = {"block_000001": "flashcard", "block_000003": "checklist"}
+        loaded_retyped = activity.load_learner_activity_snapshot(
+            updated_snapshot,
+            {"artifactId": "artifact-1"},
+            "artifact-1",
+            retyped_authorized,
+        )
+        self.assertEqual(list(loaded_retyped["activities"]), ["block_000001"])
+        self.assertIn("block_000003", updated_snapshot["activities"])
+
+        # 4000-code-point astral reflections save cleanly; 4001-code-point reflections are rejected.
+        for valid_reflection in ("a" * 3999 + "😀", "😀" * 4000):
+            saved_unicode, _ = activity.save_learner_activity_snapshot(
+                SNAPSHOT,
+                {
+                    "artifactId": "artifact-1",
+                    "blockId": "block_000003",
+                    "record": {
+                        "activityKind": "reveal_reflect",
+                        "data": {"reflection": valid_reflection, "revealed": True},
+                        "completed": True,
+                    },
+                },
+                "artifact-1",
+                authorized,
+                clock=lambda: now,
+            )
+            self.assertEqual(saved_unicode["data"]["reflection"], valid_reflection)
+
+        for over_reflection in ("a" * 4000 + "😀", "😀" * 4001):
+            with self.assertRaises(activity.LearnerActivityOperationValidationError) as ctx:
+                activity.save_learner_activity_snapshot(
+                    SNAPSHOT,
+                    {
+                        "artifactId": "artifact-1",
+                        "blockId": "block_000003",
+                        "record": {
+                            "activityKind": "reveal_reflect",
+                            "data": {"reflection": over_reflection, "revealed": True},
+                            "completed": True,
+                        },
+                    },
+                    "artifact-1",
+                    authorized,
+                    clock=lambda: now,
+                )
+            self.assertEqual(ctx.exception.code, activity.LEARNER_ACTIVITY_ERROR_MALFORMED_STATE)
+
+    def test_distinct_error_codes_for_stale_unknown_wrong_block_and_malformed_state(self):
+        activity = load_scaffold_module("activity")
+        cases = [
+            (
+                "stale_artifact",
+                {**deepcopy(SAVE_REQUEST), "artifactId": "artifact-stale"},
+                activity.LEARNER_ACTIVITY_ERROR_STALE_ARTIFACT,
+            ),
+            (
+                "unknown_kind",
+                {
+                    **deepcopy(SAVE_REQUEST),
+                    "record": {
+                        "activityKind": "custom_quiz",
+                        "data": {},
+                        "completed": False,
+                    },
+                },
+                activity.LEARNER_ACTIVITY_ERROR_UNKNOWN_KIND,
+            ),
+            (
+                "wrong_block_missing",
+                {**deepcopy(SAVE_REQUEST), "blockId": "block_999999"},
+                activity.LEARNER_ACTIVITY_ERROR_WRONG_BLOCK,
+            ),
+            (
+                "wrong_block_kind_mismatch",
+                {
+                    "artifactId": "artifact-1",
+                    "blockId": "block_000003",
+                    "record": {
+                        "activityKind": "checklist",
+                        "data": {"checked": {"item-1": True}},
+                        "completed": False,
+                    },
+                },
+                activity.LEARNER_ACTIVITY_ERROR_WRONG_BLOCK,
+            ),
+            (
+                "malformed_score_inside_data",
+                {
+                    "artifactId": "artifact-1",
+                    "blockId": "block_000003",
+                    "record": {
+                        "activityKind": "reveal_reflect",
+                        "data": {"reflection": "ok", "revealed": True, "score": 1},
+                        "completed": True,
+                    },
+                },
+                activity.LEARNER_ACTIVITY_ERROR_MALFORMED_STATE,
+            ),
+            (
+                "malformed_overlong_reflection",
+                {
+                    "artifactId": "artifact-1",
+                    "blockId": "block_000003",
+                    "record": {
+                        "activityKind": "reveal_reflect",
+                        "data": {"reflection": "x" * 4001, "revealed": False},
+                        "completed": False,
+                    },
+                },
+                activity.LEARNER_ACTIVITY_ERROR_MALFORMED_STATE,
+            ),
+        ]
+
+        for label, request, expected_code in cases:
+            with self.subTest(case=label):
+                with self.assertRaises(activity.LearnerActivityOperationValidationError) as ctx:
+                    activity.save_learner_activity_snapshot(
+                        SNAPSHOT,
+                        request,
+                        "artifact-1",
+                        AUTHORIZED_ACTIVITIES,
+                    )
+                self.assertEqual(ctx.exception.code, expected_code)
 
 
 if __name__ == "__main__":

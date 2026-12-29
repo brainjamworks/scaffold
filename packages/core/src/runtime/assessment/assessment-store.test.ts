@@ -16,7 +16,11 @@ import {
   QuizAttemptStateSchema,
   SingleSelectResponseSchema,
 } from "@scaffold/contracts";
+import { imageHotspotResponseCodec } from "@/editor/assessment/image-hotspot/assessment";
+import { multiselectResponseCodec } from "@/editor/assessment/multiselect/assessment";
+import { sequencingResponseCodec } from "@/editor/assessment/sequencing/assessment";
 import type { AssessmentPort, AssessmentQuizCommandOutcome } from "../../host/ports/assessment";
+import { QuizQuestionNotDispatchedError } from "../../host/ports/assessment";
 import type {
   AssessmentLearningEventDefinition,
   CoreLearningEventInput,
@@ -499,65 +503,66 @@ describe("createAssessmentStore", () => {
     expect(commits).toEqual([{ operation: "quiz-finished", groupId }]);
   });
 
-  it("publishes expiry finish once against the final expired authority after a terminal answer commit", async () => {
-    const groupId = scopeAssessmentGroupId("artifact-one", "quiz__000001");
-    const result = assessmentResult();
-    const submittedAttempt = createQuizAttempt(groupId, {
-      status: "completed",
-      currentTargetId: null,
-      submittedTargetIds: ["target_00001"],
-      finishedAt: "2026-07-16T12:04:59.000Z",
-      score: { scaled: 1 },
-      resultsByTargetId: { target_00001: result },
-    });
-    const expiredAttempt = createQuizAttempt(groupId, {
-      status: "expired",
-      currentTargetId: null,
-      submittedTargetIds: ["target_00001"],
-      finishedAt: "2026-07-16T12:05:00.000Z",
-      score: { scaled: 0 },
-      resultsByTargetId: { target_00001: result },
-    });
-    const store = createAssessmentStore({
-      artifactId: "artifact-one",
-      assessmentPort: createAssessmentPort({
-        quiz: {
-          startAttempt: vi.fn(),
-          submitQuestion: vi.fn().mockResolvedValue({
-            quizAttempt: submittedAttempt,
-            problemsByTargetId: {
-              target_00001: {
-                ...createProblemSnapshot(),
-                attemptNumber: 1,
-                submitted: true,
-                submissionResult: result,
+  it.each(["completed", "expired"])(
+    "publishes expiry finish once when a completed submission is finalized as %s",
+    async (status) => {
+      const groupId = scopeAssessmentGroupId("artifact-one", "quiz__000001");
+      const result = assessmentResult();
+      const submittedAttempt = createQuizAttempt(groupId, {
+        status: "completed",
+        currentTargetId: null,
+        submittedTargetIds: ["target_00001"],
+        finishedAt: "2026-07-16T12:04:59.000Z",
+        score: { scaled: 1 },
+        resultsByTargetId: { target_00001: result },
+      });
+      const expiredAttempt = createQuizAttempt(groupId, {
+        status: "expired",
+        currentTargetId: null,
+        submittedTargetIds: ["target_00001"],
+        finishedAt: "2026-07-16T12:05:00.000Z",
+        score: { scaled: 0 },
+        resultsByTargetId: { target_00001: result },
+      });
+      const store = createAssessmentStore({
+        artifactId: "artifact-one",
+        assessmentPort: createAssessmentPort({
+          quiz: {
+            startAttempt: vi.fn(),
+            submitQuestion: vi.fn().mockResolvedValue({
+              quizAttempt: submittedAttempt,
+              problemsByTargetId: {
+                target_00001: {
+                  ...createProblemSnapshot(),
+                  attemptNumber: 1,
+                  submitted: true,
+                  submissionResult: result,
+                },
               },
-            },
-          }),
-          finishAttempt: vi.fn().mockResolvedValue({
-            quizAttempt: expiredAttempt,
-            problemsByTargetId: {},
-          }),
-        },
-      }),
-    });
-    const commits: unknown[] = [];
-    store.subscribeToCommittedOperations((commit) => {
-      commits.push({ commit, status: store.getState().durable.quizzes[groupId]?.status });
-    });
-    store.getState().register(createRegistration());
-    store.getState().registerQuiz(createQuizRegistration({ targetIds: ["target_00001"] }));
-    store.setState({
-      durable: { problems: {}, quizzes: { [groupId]: createQuizAttempt(groupId) } },
-    });
-    store.getState().setLocalResponse(registrationIdentity(), { choice: "option_00001" });
+            }),
+            finishAttempt: vi.fn().mockResolvedValue({
+              quizAttempt: status === "completed" ? submittedAttempt : expiredAttempt,
+              problemsByTargetId: {},
+            }),
+          },
+        }),
+      });
+      const commits: unknown[] = [];
+      store.subscribeToCommittedOperations((commit) => {
+        commits.push({ commit, status: store.getState().durable.quizzes[groupId]?.status });
+      });
+      store.getState().register(createRegistration());
+      store.getState().registerQuiz(createQuizRegistration({ targetIds: ["target_00001"] }));
+      store.setState({
+        durable: { problems: {}, quizzes: { [groupId]: createQuizAttempt(groupId) } },
+      });
+      store.getState().setLocalResponse(registrationIdentity(), { choice: "option_00001" });
 
-    await store.getState().expireQuizAttempt({ groupId: "quiz__000001" });
+      await store.getState().expireQuizAttempt({ groupId: "quiz__000001" });
 
-    expect(commits).toEqual([
-      { commit: { operation: "quiz-finished", groupId }, status: "expired" },
-    ]);
-  });
+      expect(commits).toEqual([{ commit: { operation: "quiz-finished", groupId }, status }]);
+    },
+  );
 
   it("keeps hydration, rejected Quiz operations, and duplicate terminal writes out of lifecycle commits", async () => {
     const groupId = scopeAssessmentGroupId("artifact-one", "quiz__000001");
@@ -1620,10 +1625,12 @@ describe("createAssessmentStore", () => {
         rootActivityId: "not-an-absolute-iri",
         record,
       });
+      const accessorError = new Error("session unavailable");
+      using report = vi.spyOn(console, "error").mockImplementation(() => {});
       const getLearningEventSession: () => LearningEventSession | null =
         failureMode === "throwing accessor"
           ? () => {
-              throw new Error("session unavailable");
+              throw accessorError;
             }
           : () => invalidSession;
       const store = createAssessmentStore({
@@ -1663,6 +1670,14 @@ describe("createAssessmentStore", () => {
       expect(store.getState().durable.quizzes[groupId]).toEqual(terminalAttempt);
       expect(store.getState().requests[groupId]).toBeUndefined();
       expect(record).toHaveBeenCalledTimes(failureMode === "invalid builder root" ? 2 : 0);
+      if (failureMode === "throwing accessor") {
+        expect(report).toHaveBeenCalledExactlyOnceWith(
+          "Could not access the Learning Event session for assessment.",
+          accessorError,
+        );
+      } else {
+        expect(report).not.toHaveBeenCalled();
+      }
     },
   );
 
@@ -1889,6 +1904,101 @@ describe("createAssessmentStore", () => {
       status: "error",
       error: "timeout persistence failed",
     });
+    expect(getLearningEventSession).not.toHaveBeenCalled();
+  });
+
+  it("freezes the timed response and rejects stale expiry retries", async () => {
+    const groupId = scopeAssessmentGroupId("artifact-one", "quiz__000001");
+    const finishAttempt = vi.fn().mockRejectedValue(new Error("timeout persistence failed"));
+    const submitQuestion = vi.fn();
+    const getLearningEventSession = vi.fn();
+    const store = createAssessmentStore({
+      artifactId: "artifact-one",
+      assessmentPort: createAssessmentPort({
+        quiz: { startAttempt: vi.fn(), submitQuestion, finishAttempt },
+      }),
+      getLearningEventSession: getLearningEventSession,
+    });
+
+    store.getState().register(createRegistration());
+    store.getState().registerQuiz(
+      createQuizRegistration({
+        targetIds: ["target_00001"],
+        settings: { ...quizSettings, reviewTiming: "after_quiz" },
+      }),
+    );
+    store.setState({
+      durable: { problems: {}, quizzes: { [groupId]: createQuizAttempt(groupId) } },
+    });
+    store.getState().setLocalResponse(registrationIdentity(), { choice: "option_00001" });
+
+    await expect(
+      store.getState().expireQuizAttempt({ groupId: "quiz__000001" }),
+    ).resolves.toBeNull();
+    expect(store.getState().durable.quizzes[groupId]?.status).toBe("in_progress");
+    expect(store.getState().requests[groupId]).toMatchObject({
+      operation: "quiz-expire",
+      status: "error",
+      error: "timeout persistence failed",
+    });
+    const failure = store.getState().requests[groupId];
+    if (!failure) throw new Error("Expected failed expiry request");
+    const identity = { groupId: "quiz__000001" };
+    const retry = { attemptId: "attempt-one", requestId: failure.requestId };
+
+    expect(
+      store.getState().setLocalResponse(registrationIdentity(), { choice: "option_00002" }),
+    ).toBe(false);
+    await expect(
+      store.getState().submitQuizQuestion(identity, registrationIdentity()),
+    ).resolves.toBeNull();
+    await expect(store.getState().finishQuizAttempt(identity)).resolves.toBeNull();
+    store.getState().unregisterQuiz(identity);
+    await expect(store.getState().expireQuizAttempt(identity, retry)).resolves.toBeNull();
+    store.getState().registerQuiz(
+      createQuizRegistration({
+        targetIds: ["target_00001"],
+        settings: { ...quizSettings, reviewTiming: "after_quiz" },
+      }),
+    );
+    await expect(store.getState().expireQuizAttempt(identity)).resolves.toBeNull();
+    expect(finishAttempt).toHaveBeenCalledOnce();
+
+    await expect(store.getState().expireQuizAttempt(identity, retry)).resolves.toBeNull();
+    expect(finishAttempt).toHaveBeenCalledTimes(2);
+    expect(finishAttempt.mock.calls).toEqual(
+      Array.from({ length: 2 }, () => [
+        {
+          groupId,
+          attemptId: "attempt-one",
+          responsesByTargetId: {
+            target_00001: { kind: "single-select", optionId: "option_00001" },
+          },
+        },
+      ]),
+    );
+    await expect(store.getState().expireQuizAttempt(identity, retry)).resolves.toBeNull();
+    expect(finishAttempt).toHaveBeenCalledTimes(2);
+
+    const latestFailure = store.getState().requests[groupId];
+    if (!latestFailure) throw new Error("Expected latest failed expiry request");
+    store.setState((state) => ({
+      durable: {
+        ...state.durable,
+        quizzes: { [groupId]: createQuizAttempt(groupId, { attemptId: "next-attempt" }) },
+      },
+    }));
+    await expect(
+      store.getState().expireQuizAttempt(identity, {
+        attemptId: "attempt-one",
+        requestId: latestFailure.requestId,
+      }),
+    ).resolves.toBeNull();
+    expect(
+      store.getState().setLocalResponse(registrationIdentity(), { choice: "option_00002" }),
+    ).toBe(true);
+    expect(finishAttempt).toHaveBeenCalledTimes(2);
+    expect(submitQuestion).not.toHaveBeenCalled();
     expect(getLearningEventSession).not.toHaveBeenCalled();
   });
 
@@ -2132,7 +2242,11 @@ describe("createAssessmentStore", () => {
     store.getState().registerQuiz(
       createQuizRegistration({
         targetIds: ["target_00001"],
-        settings: { ...quizSettings, passingScore: 0.5 },
+        settings: {
+          ...quizSettings,
+          passingScore: 0.5,
+          timer: { ...quizSettings.timer, enabled: false },
+        },
       }),
     );
     store.setState({
@@ -2346,7 +2460,11 @@ describe("createAssessmentStore", () => {
     );
 
     expect(submitQuestion).toHaveBeenCalledOnce();
-    expect(finishAttempt).toHaveBeenCalledOnce();
+    expect(finishAttempt).toHaveBeenCalledExactlyOnceWith({
+      groupId,
+      attemptId: "attempt-one",
+      responsesByTargetId: {},
+    });
     expect(getLearningEventSession).toHaveBeenCalledTimes(2);
     expect(sessionDouble.record.mock.calls.map(([draft]) => draft)).toEqual([
       answeredInput({
@@ -2367,6 +2485,685 @@ describe("createAssessmentStore", () => {
       }),
     ]);
   });
+
+  it.each(["in_progress", "completed"] as const)(
+    "retries expiry finalization after a %s locked answer without resubmission",
+    async (status) => {
+      const groupId = scopeAssessmentGroupId("artifact-one", "quiz__000001");
+      const result = assessmentResult();
+      const problem = {
+        ...createProblemSnapshot(),
+        attemptNumber: 1,
+        submitted: true,
+        submissionResult: result,
+      };
+      const submittedAttempt = createQuizAttempt(groupId, {
+        ...(status === "completed"
+          ? {
+              status,
+              currentTargetId: null,
+              finishedAt: "2026-07-16T12:04:59.000Z",
+              score: { scaled: 1 },
+            }
+          : { status, currentTargetId: "target_00001" }),
+        submittedTargetIds: ["target_00001"],
+        resultsByTargetId: { target_00001: result },
+      });
+      const terminalAttempt =
+        status === "completed"
+          ? submittedAttempt
+          : createQuizAttempt(groupId, {
+              status: "expired",
+              currentTargetId: null,
+              submittedTargetIds: ["target_00001"],
+              finishedAt: "2026-07-16T12:05:00.000Z",
+              score: { scaled: 1 },
+              resultsByTargetId: { target_00001: result },
+            });
+      const submitQuestion = vi.fn().mockResolvedValue({
+        quizAttempt: submittedAttempt,
+        problemsByTargetId: { target_00001: problem },
+      });
+      const finishAttempt = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("Unavailable"))
+        .mockResolvedValue({
+          quizAttempt: terminalAttempt,
+          problemsByTargetId: { target_00001: problem },
+        });
+      const sessionDouble = createSessionDouble();
+      const getLearningEventSession = vi.fn(() => sessionDouble.session);
+      const store = createAssessmentStore({
+        artifactId: "artifact-one",
+        assessmentPort: createAssessmentPort({
+          quiz: { startAttempt: vi.fn(), submitQuestion, finishAttempt },
+        }),
+        getLearningEventSession: getLearningEventSession,
+      });
+
+      store.getState().register(createRegistration());
+      store.getState().registerQuiz(
+        createQuizRegistration({
+          targetIds: ["target_00001"],
+        }),
+      );
+      store.setState({
+        durable: {
+          problems: {},
+          quizzes: { [groupId]: createQuizAttempt(groupId) },
+        },
+      });
+      store.getState().setLocalResponse(registrationIdentity(), { choice: "option_00001" });
+
+      const lifecycle = vi.fn();
+      store.subscribeToCommittedOperations(lifecycle);
+      const identity = { groupId: "quiz__000001" };
+      const ending = store.getState().expireQuizAttempt(identity);
+      store.getState().unregisterQuiz(identity);
+      store.getState().unregister(registrationIdentity());
+      await expect(ending).resolves.toBeNull();
+      const failedRequest = store.getState().requests[groupId];
+      expect(failedRequest).toMatchObject({ status: "error", operation: "quiz-expire" });
+      if (!failedRequest) throw new Error("Expected failed expiry request");
+
+      expect(lifecycle).not.toHaveBeenCalled();
+      const retry = { attemptId: "attempt-one", requestId: failedRequest.requestId };
+      expect(store.getState().registrations).toEqual({});
+      expect(store.getState().quizRegistrations).toEqual({});
+      store.getState().registerQuiz(createQuizRegistration({ targetIds: ["target_00001"] }));
+      const retried = store.getState().expireQuizAttempt(identity, retry);
+      await expect(store.getState().expireQuizAttempt(identity, retry)).resolves.toBeNull();
+      await expect(retried).resolves.toEqual(terminalAttempt);
+
+      expect(lifecycle).toHaveBeenCalledExactlyOnceWith({ operation: "quiz-finished", groupId });
+      expect(submitQuestion).toHaveBeenCalledOnce();
+      expect(finishAttempt).toHaveBeenCalledTimes(2);
+      expect(finishAttempt.mock.calls).toEqual(
+        Array.from({ length: 2 }, () => [
+          {
+            groupId,
+            attemptId: "attempt-one",
+            responsesByTargetId: {},
+          },
+        ]),
+      );
+      expect(getLearningEventSession).toHaveBeenCalledTimes(status === "completed" ? 1 : 2);
+      expect(sessionDouble.record.mock.calls.map(([draft]) => draft)).toEqual([
+        answeredInput({
+          rootActivityId: ROOT_ACTIVITY_ID,
+          targetId: "target_00001",
+          definition: assessmentLearningEventDefinition(),
+          response: { kind: "single-select", optionId: "option_00001" },
+          result,
+          attemptNumber: 1,
+          quiz: { quizId: "quiz__000001", attemptId: "attempt-one" },
+        }),
+        quizCompletedInput({
+          rootActivityId: ROOT_ACTIVITY_ID,
+          quizId: "quiz__000001",
+          attemptId: "attempt-one",
+          startedAt: "2026-07-16T12:00:00.000Z",
+          finishedAt:
+            status === "completed" ? "2026-07-16T12:04:59.000Z" : "2026-07-16T12:05:00.000Z",
+        }),
+      ]);
+    },
+  );
+
+  it("discards a timed answer reply after the attempt was replaced while unmounted", async () => {
+    const groupId = scopeAssessmentGroupId("artifact-one", "quiz__000001");
+    const identity = { groupId: "quiz__000001" };
+    const pending = deferred<AssessmentQuizCommandOutcome>();
+    const submitQuestion = vi.fn().mockReturnValue(pending.promise);
+    const finishAttempt = vi.fn();
+    const getLearningEventSession = vi.fn();
+    const store = createAssessmentStore({
+      artifactId: "artifact-one",
+      assessmentPort: createAssessmentPort({
+        quiz: { startAttempt: vi.fn(), submitQuestion, finishAttempt },
+      }),
+      getLearningEventSession,
+    });
+    const lifecycle = vi.fn();
+    store.subscribeToCommittedOperations(lifecycle);
+    store.getState().register(createRegistration());
+    store.getState().registerQuiz(createQuizRegistration({ targetIds: ["target_00001"] }));
+    store.setState({
+      durable: { problems: {}, quizzes: { [groupId]: createQuizAttempt(groupId) } },
+    });
+    store.getState().setLocalResponse(registrationIdentity(), { choice: "option_00001" });
+
+    const ending = store.getState().expireQuizAttempt(identity);
+    expect(submitQuestion).toHaveBeenCalledOnce();
+    store.getState().unregisterQuiz(identity);
+    store.getState().unregister(registrationIdentity());
+    const replacement = createQuizAttempt(groupId, { attemptId: "next-attempt" });
+    store.setState((state) => ({
+      durable: { ...state.durable, quizzes: { [groupId]: replacement } },
+    }));
+    store.getState().register(createRegistration());
+    store.getState().registerQuiz(createQuizRegistration({ targetIds: ["target_00001"] }));
+
+    const result = assessmentResult();
+    pending.resolve({
+      quizAttempt: createQuizAttempt(groupId, {
+        status: "completed",
+        currentTargetId: null,
+        submittedTargetIds: ["target_00001"],
+        finishedAt: "2026-07-16T12:04:59.000Z",
+        score: { scaled: 1 },
+        resultsByTargetId: { target_00001: result },
+      }),
+      problemsByTargetId: {
+        target_00001: {
+          ...createProblemSnapshot(),
+          attemptNumber: 1,
+          submitted: true,
+          submissionResult: result,
+        },
+      },
+    });
+
+    await expect(ending).resolves.toBeNull();
+    expect(store.getState().durable.quizzes[groupId]).toEqual(replacement);
+    expect(store.getState().requests[groupId]).toBeUndefined();
+    expect(finishAttempt).not.toHaveBeenCalled();
+    expect(getLearningEventSession).not.toHaveBeenCalled();
+    expect(lifecycle).not.toHaveBeenCalled();
+    expect(
+      store.getState().setLocalResponse(registrationIdentity(), { choice: "option_00002" }),
+    ).toBe(true);
+  });
+
+  it("accepts host expiry after a timed answer becomes uncertain without replaying it", async () => {
+    const groupId = scopeAssessmentGroupId("artifact-one", "quiz__000001");
+    const submitQuestion = vi.fn().mockRejectedValue(new Error("Connection lost after dispatch"));
+    const finishAttempt = vi.fn();
+    const terminalAttempt = createQuizAttempt(groupId, {
+      status: "expired",
+      currentTargetId: null,
+      finishedAt: "2026-07-16T12:05:00.000Z",
+      score: { scaled: 0 },
+    });
+    const readAttempt = vi.fn().mockResolvedValue({
+      quizAttempt: terminalAttempt,
+      problemsByTargetId: {},
+    });
+    const store = createAssessmentStore({
+      artifactId: "artifact-one",
+      assessmentPort: createAssessmentPort({
+        quiz: { startAttempt: vi.fn(), submitQuestion, finishAttempt, readAttempt },
+      }),
+    });
+    const lifecycle = vi.fn();
+    store.subscribeToCommittedOperations(lifecycle);
+    const identity = { groupId: "quiz__000001" };
+    store.getState().register(createRegistration());
+    store.getState().registerQuiz(createQuizRegistration({ targetIds: ["target_00001"] }));
+    store.setState({
+      durable: { problems: {}, quizzes: { [groupId]: createQuizAttempt(groupId) } },
+    });
+    store.getState().setLocalResponse(registrationIdentity(), { choice: "option_00001" });
+
+    await expect(store.getState().expireQuizAttempt(identity)).resolves.toBeNull();
+    const failure = store.getState().requests[groupId];
+    if (!failure) throw new Error("Expected failed expiry request");
+    expect(failure).toMatchObject({ status: "error", answerDeliveryUnconfirmed: true });
+    await expect(
+      store.getState().expireQuizAttempt(identity, {
+        attemptId: "attempt-one",
+        requestId: failure.requestId,
+      }),
+    ).resolves.toBeNull();
+    expect(store.getState().durable.quizzes[groupId]?.status).toBe("in_progress");
+    await expect(store.getState().readQuizAttempt(identity)).resolves.toEqual(terminalAttempt);
+    await expect(store.getState().readQuizAttempt(identity)).resolves.toBeNull();
+    expect(readAttempt).toHaveBeenCalledExactlyOnceWith({ groupId, attemptId: "attempt-one" });
+    expect(submitQuestion).toHaveBeenCalledOnce();
+    expect(finishAttempt).not.toHaveBeenCalled();
+    expect(lifecycle).toHaveBeenCalledExactlyOnceWith({ operation: "quiz-finished", groupId });
+  });
+
+  it.each([
+    "matching",
+    "conflicting",
+    "direct",
+    "pre-dispatch",
+    "redacted history",
+    "full remount",
+    "partial remount",
+    "unready remount",
+  ])("maintains quiz answer integrity through %s", async (status) => {
+    const identity = { groupId: "quiz__000001" };
+    const groupId = scopeAssessmentGroupId("artifact-one", identity.groupId);
+    const first = registrationIdentity();
+    const second = registrationIdentity({
+      authoredBlockId: "block_000002",
+      targetId: "target_00002",
+    });
+    const third = registrationIdentity({
+      authoredBlockId: "block_000003",
+      targetId: "target_00003",
+    });
+    const targets = [first.targetId, second.targetId, third.targetId];
+    const firstProblemId = scopeAssessmentProblemId("artifact-one", first.authoredBlockId);
+    const answer = { kind: "single-select" as const, optionId: "option_00001" };
+    const otherAnswer = { ...answer, optionId: "option_00002" };
+    const result = assessmentResult();
+    const redacted = status === "redacted history";
+    const graded: AssessmentProblemSnapshot = {
+      ...createProblemSnapshot(),
+      response: answer,
+      attemptNumber: 1,
+      ...(redacted
+        ? { submitted: false, submissionResult: null }
+        : { submitted: true, submissionResult: result }),
+    };
+    const start = createQuizAttempt(groupId, { expiresAt: "2099-07-16T12:05:00.000Z" });
+    const firstSaved = {
+      ...start,
+      currentTargetId: second.targetId,
+      submittedTargetIds: [first.targetId],
+      resultsByTargetId: redacted ? {} : { [first.targetId]: result },
+    };
+    const secondSaved = {
+      ...firstSaved,
+      currentTargetId: third.targetId,
+      submittedTargetIds: [first.targetId, second.targetId],
+      resultsByTargetId: redacted
+        ? {}
+        : { ...firstSaved.resultsByTargetId, [second.targetId]: result },
+    };
+    const terminal = {
+      ...secondSaved,
+      status: "expired" as const,
+      currentTargetId: null,
+      submittedTargetIds: redacted ? targets : secondSaved.submittedTargetIds,
+      finishedAt: start.expiresAt,
+      score: { scaled: 2 / 3 },
+    };
+    const problems = { [first.targetId]: graded, [second.targetId]: graded };
+    const submitQuestion = vi
+      .fn()
+      .mockResolvedValueOnce({
+        quizAttempt: firstSaved,
+        problemsByTargetId: { [first.targetId]: graded },
+      })
+      .mockRejectedValueOnce(new Error("Reply lost"));
+    const readAttempt = vi.fn();
+    if (status === "conflicting") {
+      readAttempt.mockResolvedValueOnce({
+        quizAttempt: secondSaved,
+        problemsByTargetId: {
+          ...problems,
+          [first.targetId]: { ...graded, response: otherAnswer },
+        },
+      });
+    }
+    readAttempt.mockResolvedValueOnce({
+      quizAttempt: secondSaved,
+      problemsByTargetId: {
+        ...problems,
+        [third.targetId]: { ...createProblemSnapshot(), response: null },
+      },
+    });
+    if (redacted) {
+      const thirdSaved = {
+        ...secondSaved,
+        currentTargetId: third.targetId,
+      };
+      const thirdProblem = { ...graded, response: otherAnswer };
+      const retriedThird = { ...graded, attemptNumber: 2 };
+      readAttempt
+        .mockResolvedValueOnce({
+          quizAttempt: thirdSaved,
+          problemsByTargetId: {
+            ...problems,
+            [first.targetId]: { ...graded, response: otherAnswer },
+            [third.targetId]: thirdProblem,
+          },
+        })
+        .mockResolvedValueOnce({
+          quizAttempt: thirdSaved,
+          problemsByTargetId: { ...problems, [third.targetId]: thirdProblem },
+        })
+        .mockResolvedValueOnce({
+          quizAttempt: { ...thirdSaved, currentTargetId: null, submittedTargetIds: targets },
+          problemsByTargetId: { ...problems, [third.targetId]: retriedThird },
+        });
+      submitQuestion
+        .mockRejectedValueOnce(new Error("Reply lost"))
+        .mockRejectedValueOnce(new Error("Reply lost"));
+    }
+    if (status === "direct" || status === "pre-dispatch") {
+      submitQuestion.mockReset().mockResolvedValueOnce({
+        quizAttempt: firstSaved,
+        problemsByTargetId: { [first.targetId]: graded },
+      });
+      if (status === "pre-dispatch") {
+        submitQuestion.mockRejectedValueOnce(
+          new QuizQuestionNotDispatchedError("Unavailable before dispatch"),
+        );
+      }
+      submitQuestion.mockResolvedValueOnce({
+        quizAttempt: secondSaved,
+        problemsByTargetId: problems,
+      });
+    }
+    const finishAttempt = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Finish unavailable"))
+      .mockResolvedValueOnce({
+        quizAttempt: terminal,
+        problemsByTargetId: {
+          ...problems,
+          [third.targetId]: redacted
+            ? { ...graded, attemptNumber: 2 }
+            : { ...createProblemSnapshot(), response: null },
+        },
+      });
+    const session = createSessionDouble();
+    const store = createAssessmentStore({
+      artifactId: "artifact-one",
+      assessmentPort: createAssessmentPort({
+        quiz: { startAttempt: vi.fn(), submitQuestion, finishAttempt, readAttempt },
+      }),
+      getLearningEventSession: () => session.session,
+    });
+    const state = store.getState();
+    const lifecycle = vi.fn();
+    store.subscribeToCommittedOperations(lifecycle);
+    for (const question of [first, second, third]) state.register(createRegistration(question));
+    state.registerQuiz(
+      createQuizRegistration({
+        targetIds: targets,
+        settings: { ...quizSettings, reviewDetail: redacted ? "none" : "result_only" },
+      }),
+    );
+    store.setState({ durable: { problems: {}, quizzes: { [groupId]: start } } });
+    expect(state.setLocalResponse(first, { choice: answer.optionId })).toBe(true);
+    await expect(state.submitQuizQuestion(identity, first)).resolves.toEqual(firstSaved);
+    expect(state.setLocalResponse(second, { choice: answer.optionId })).toBe(true);
+    expect(state.setLocalResponse(third, { choice: otherAnswer.optionId })).toBe(true);
+    if (redacted) {
+      await expect(state.submitQuizQuestion(identity, second)).resolves.toBeNull();
+      await expect(state.readQuizAttempt(identity)).resolves.toEqual(secondSaved);
+      expect(state.setLocalResponse(third, { choice: otherAnswer.optionId })).toBe(true);
+      await expect(state.submitQuizQuestion(identity, third)).resolves.toBeNull();
+      const durable = store.getState().durable;
+      await expect(state.readQuizAttempt(identity)).resolves.toBeNull();
+      expect(store.getState().durable).toBe(durable);
+      expect(store.getState().requests[groupId]).toMatchObject({
+        answerDeliveryUnconfirmed: true,
+      });
+      await expect(state.readQuizAttempt(identity)).resolves.toMatchObject({
+        currentTargetId: third.targetId,
+        submittedTargetIds: secondSaved.submittedTargetIds,
+      });
+      const thirdProblemId = scopeAssessmentProblemId("artifact-one", third.authoredBlockId);
+      expect(store.getState().durable.problems[thirdProblemId]?.response).toEqual(otherAnswer);
+      expect(state.setLocalResponse(third, { choice: answer.optionId })).toBe(true);
+      await expect(state.expireQuizAttempt(identity)).resolves.toBeNull();
+      expect(submitQuestion).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          targetId: third.targetId,
+          expectedAttemptNumber: 1,
+          response: answer,
+        }),
+      );
+      await expect(state.readQuizAttempt(identity)).resolves.toBeNull();
+      expect(store.getState().durable.quizzes[groupId]?.submittedTargetIds).toEqual(targets);
+      const failedFinish = store.getState().requests[groupId];
+      if (failedFinish?.status !== "error") throw new Error("Expected failed finalization");
+      expect(failedFinish.operation).toBe("quiz-expire");
+      await expect(
+        state.expireQuizAttempt(identity, {
+          attemptId: start.attemptId,
+          requestId: failedFinish.requestId,
+        }),
+      ).resolves.toEqual(terminal);
+      expect(store.getState().durable.problems[thirdProblemId]).toMatchObject({
+        attemptNumber: 2,
+        response: answer,
+      });
+      expect(store.getState().durable.problems[firstProblemId]).toEqual(graded);
+      expect(session.record.mock.calls.map(([event]) => event.type)).toEqual(["quiz.completed"]);
+      expect(lifecycle).toHaveBeenCalledExactlyOnceWith({ operation: "quiz-finished", groupId });
+      expect(finishAttempt.mock.calls).toEqual(
+        Array.from({ length: 2 }, () => [
+          {
+            groupId,
+            attemptId: start.attemptId,
+            responsesByTargetId: {},
+          },
+        ]),
+      );
+      return;
+    }
+    const remount =
+      status === "full remount" || status === "partial remount" || status === "unready remount";
+    if (remount) {
+      const confirmation = deferred<AssessmentQuizCommandOutcome>();
+      readAttempt.mockReset().mockReturnValueOnce(confirmation.promise);
+      await expect(state.submitQuizQuestion(identity, second)).resolves.toBeNull();
+      const pending = state.readQuizAttempt(identity);
+      state.unregister(third);
+      if (status === "unready remount") {
+        const registration = createRegistration(third);
+        state.register({
+          ...registration,
+          response: { ...registration.response, hasResponse: () => false },
+        });
+        state.unregister(third);
+      }
+      if (status === "full remount") {
+        state.unregisterQuiz(identity);
+        state.unregister(first);
+        state.unregister(second);
+      }
+      const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse(start.expiresAt ?? ""));
+      try {
+        confirmation.resolve({
+          quizAttempt: secondSaved,
+          problemsByTargetId: {
+            ...problems,
+            [third.targetId]: { ...createProblemSnapshot(), response: null },
+          },
+        });
+        await expect(pending).resolves.toBeNull();
+        if (status === "full remount") {
+          expect(finishAttempt).not.toHaveBeenCalled();
+          state.registerQuiz(createQuizRegistration({ targetIds: targets }));
+          await expect(state.expireQuizAttempt(identity)).resolves.toBeNull();
+          state.register(createRegistration(second));
+          state.register(createRegistration(first));
+        }
+        state.register(createRegistration(third));
+      } finally {
+        clock.mockRestore();
+      }
+    } else {
+      await expect(state.expireQuizAttempt(identity)).resolves.toBeNull();
+    }
+
+    if (status === "conflicting") {
+      const durable = store.getState().durable;
+      await expect(state.readQuizAttempt(identity)).resolves.toBeNull();
+      expect(store.getState().durable).toBe(durable);
+      expect(store.getState().requests[groupId]).toMatchObject({
+        answerDeliveryUnconfirmed: true,
+      });
+      expect(state.setLocalResponse(second, { choice: otherAnswer.optionId })).toBe(false);
+      expect(finishAttempt).not.toHaveBeenCalled();
+      expect(session.record).toHaveBeenCalledOnce();
+      expect(lifecycle).not.toHaveBeenCalled();
+    }
+
+    if (status === "pre-dispatch") {
+      const failedDispatch = store.getState().requests[groupId];
+      if (failedDispatch?.status !== "error") throw new Error("Expected failed dispatch");
+      expect(failedDispatch.answerDeliveryUnconfirmed).toBeUndefined();
+      expect(finishAttempt).not.toHaveBeenCalled();
+      await expect(
+        state.expireQuizAttempt(identity, {
+          attemptId: start.attemptId,
+          requestId: failedDispatch.requestId,
+        }),
+      ).resolves.toBeNull();
+    }
+    if (status === "matching" || status === "conflicting") {
+      await expect(state.readQuizAttempt(identity)).resolves.toBeNull();
+    } else if (!remount) {
+      expect(readAttempt).not.toHaveBeenCalled();
+    }
+    expect(store.getState().durable.problems[firstProblemId]).toEqual(graded);
+    const thirdProblemId = scopeAssessmentProblemId("artifact-one", third.authoredBlockId);
+    expect(store.getState().durable.problems[thirdProblemId]?.response).toEqual(otherAnswer);
+    const failedFinish = store.getState().requests[groupId];
+    if (!failedFinish) throw new Error("Expected failed finalization");
+    expect(failedFinish).toMatchObject({ status: "error", operation: "quiz-expire" });
+    await expect(
+      state.expireQuizAttempt(identity, {
+        attemptId: start.attemptId,
+        requestId: failedFinish.requestId,
+      }),
+    ).resolves.toEqual(terminal);
+    expect(store.getState().durable.problems[thirdProblemId]?.response).toEqual(otherAnswer);
+    expect(submitQuestion).toHaveBeenCalledTimes(status === "pre-dispatch" ? 3 : 2);
+    expect(finishAttempt.mock.calls).toEqual(
+      Array.from({ length: 2 }, () => [
+        {
+          groupId,
+          attemptId: start.attemptId,
+          responsesByTargetId:
+            status === "unready remount" ? {} : { [third.targetId]: otherAnswer },
+        },
+      ]),
+    );
+    expect(session.record.mock.calls.map(([event]) => event.type)).toEqual([
+      "assessment.answered",
+      "assessment.answered",
+      "quiz.completed",
+    ]);
+    expect(lifecycle).toHaveBeenCalledExactlyOnceWith({ operation: "quiz-finished", groupId });
+  });
+
+  it.each(["same attempt", "attempt replaced"])(
+    "reconciles a timed answer only with matching attempt progress (%s)",
+    async (scenario) => {
+      const groupId = scopeAssessmentGroupId("artifact-one", "quiz__000001");
+      const identity = { groupId: "quiz__000001" };
+      const question = registrationIdentity();
+      const problemId = scopeAssessmentProblemId("artifact-one", question.authoredBlockId);
+      const attempt = createQuizAttempt(groupId, { expiresAt: "2099-07-16T12:05:00.000Z" });
+      const response = { kind: "single-select" as const, optionId: "option_00001" };
+      const result = assessmentResult({ isCorrect: false, score: { scaled: 0 } });
+      const previousAnswer = {
+        ...createProblemSnapshot(),
+        attemptNumber: 1,
+        response: { ...response, optionId: "option_00002" },
+        checkResult: result,
+      };
+      const graded: AssessmentProblemSnapshot = {
+        ...previousAnswer,
+        response,
+        checkResult: null,
+        attemptNumber: 2,
+        submitted: true,
+        submissionResult: result,
+      };
+      const outcome = { quizAttempt: attempt, problemsByTargetId: { target_00001: graded } };
+      const confirmation = deferred<AssessmentQuizCommandOutcome>();
+      const readAttempt = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("Status unavailable"))
+        .mockResolvedValueOnce({
+          ...outcome,
+          quizAttempt: { ...attempt, attemptId: "wrong-attempt" },
+        })
+        .mockResolvedValueOnce({ ...outcome, problemsByTargetId: {} })
+        .mockResolvedValueOnce({ ...outcome, problemsByTargetId: { target_00001: previousAnswer } })
+        .mockResolvedValueOnce({
+          ...outcome,
+          problemsByTargetId: {
+            target_00001: { ...graded, response: { ...response, optionId: "option_00002" } },
+          },
+        })
+        .mockReturnValueOnce(confirmation.promise);
+      const submitQuestion = vi.fn().mockRejectedValue(new Error("Reply lost"));
+      const finishAttempt = vi.fn();
+      const sessionDouble = createSessionDouble();
+      const store = createAssessmentStore({
+        artifactId: "artifact-one",
+        assessmentPort: createAssessmentPort({
+          quiz: { startAttempt: vi.fn(), submitQuestion, finishAttempt, readAttempt },
+        }),
+        getLearningEventSession: () => sessionDouble.session,
+      });
+      const state = store.getState();
+      state.register(createRegistration());
+      state.registerQuiz(createQuizRegistration({ targetIds: ["target_00001"] }));
+      store.setState({
+        durable: { problems: { [problemId]: previousAnswer }, quizzes: { [groupId]: attempt } },
+      });
+      state.setLocalResponse(question, { choice: response.optionId });
+      const submitted = state.submitQuizQuestion(identity, question);
+      await expect(state.submitQuizQuestion(identity, question)).resolves.toBeNull();
+      await expect(submitted).resolves.toBeNull();
+      expect(store.getState().requests[groupId]).toMatchObject({
+        status: "error",
+        answerDeliveryUnconfirmed: true,
+      });
+      expect(state.setLocalResponse(question, { choice: "option_00002" })).toBe(false);
+      await expect(state.submitQuizQuestion(identity, question)).resolves.toBeNull();
+      await expect(state.expireQuizAttempt(identity)).resolves.toBeNull();
+      await expect(state.finishQuizAttempt(identity)).resolves.toBeNull();
+
+      for (let index = 0; index < 5; index++) {
+        await expect(state.readQuizAttempt(identity)).resolves.toBeNull();
+        expect(store.getState().requests[groupId]).toMatchObject({
+          status: "error",
+          answerDeliveryUnconfirmed: true,
+        });
+        expect(store.getState().durable.problems[problemId]?.attemptNumber).toBe(1);
+      }
+      expect(sessionDouble.record).not.toHaveBeenCalled();
+
+      const checking = state.readQuizAttempt(identity);
+      state.unregisterQuiz(identity);
+      state.unregister(question);
+      state.register(createRegistration());
+      state.registerQuiz(createQuizRegistration({ targetIds: ["target_00001"] }));
+      await expect(state.readQuizAttempt(identity)).resolves.toBeNull();
+      if (scenario === "attempt replaced") {
+        const replacement = { ...attempt, attemptId: "replacement" };
+        store.setState((current) => ({
+          durable: { ...current.durable, quizzes: { [groupId]: replacement } },
+        }));
+        confirmation.resolve(outcome);
+        await expect(checking).resolves.toBeNull();
+        expect(store.getState().durable.quizzes[groupId]).toEqual(replacement);
+        expect(store.getState().requests[groupId]).toBeUndefined();
+        expect(sessionDouble.record).not.toHaveBeenCalled();
+        return;
+      }
+      confirmation.resolve(outcome);
+      await expect(checking).resolves.toEqual(attempt);
+      await expect(state.readQuizAttempt(identity)).resolves.toBeNull();
+      expect(store.getState().durable.problems[problemId]).toEqual(graded);
+      expect(store.getState().requests[groupId]).toBeUndefined();
+      expect(readAttempt).toHaveBeenCalledTimes(6);
+      expect(readAttempt).toHaveBeenLastCalledWith({ groupId, attemptId: attempt.attemptId });
+      expect(submitQuestion).toHaveBeenCalledOnce();
+      expect(finishAttempt).not.toHaveBeenCalled();
+      expect(sessionDouble.record).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          type: "assessment.answered",
+          attemptNumber: 2,
+        }),
+      );
+    },
+  );
 
   it("preserves a completed Quiz when answer reveal rejects", async () => {
     const groupId = scopeAssessmentGroupId("artifact-one", "quiz__000001");
@@ -3353,6 +4150,7 @@ describe("createAssessmentStore", () => {
       operation: "submit",
       status: "error",
       error: "host unavailable",
+      failure: { kind: "unavailable" },
     };
 
     first.setState({
@@ -3446,7 +4244,7 @@ describe("createAssessmentStore", () => {
     expect(store.getState().transient.responseReady).toEqual({});
   });
 
-  it("rejects a hydrated response that the registered capability cannot decode", () => {
+  it("preserves a hydrated-response codec defect by identity", () => {
     const store = createAssessmentStore({
       artifactId: "artifact-one",
       assessmentPort: createAssessmentPort(),
@@ -3456,18 +4254,21 @@ describe("createAssessmentStore", () => {
       durable: { problems: { [canonicalProblemId]: createProblemSnapshot() }, quizzes: {} },
     });
 
-    expect(() =>
+    const defect = new Error("unsupported canonical option");
+    const register = vi.fn(() =>
       store.getState().register(
         createRegistration({
           response: {
             ...createRegistration().response,
             fromContractResponse: () => {
-              throw new Error("unsupported canonical option");
+              throw defect;
             },
           },
         }),
       ),
-    ).toThrow(/capability/);
+    );
+    expect(register).toThrow();
+    expect(register.mock.results[0]?.value).toBe(defect);
 
     expect(store.getState().durable.problems[canonicalProblemId]).toEqual(createProblemSnapshot());
     expect(store.getState().registrations).toEqual({});
@@ -3597,7 +4398,8 @@ describe("createAssessmentStore", () => {
     const problem = createProblemSnapshot();
     const quiz = createQuizAttempt(groupId);
 
-    store.getState().register(createRegistration());
+    const registration = createRegistration();
+    store.getState().register(registration);
     store.setState({
       durable: {
         problems: { [problemId]: problem },
@@ -3624,7 +4426,9 @@ describe("createAssessmentStore", () => {
     });
     expect(store.getState().durable).not.toHaveProperty("registrations");
     expect(store.getState().durable).not.toHaveProperty("requests");
-    expect(store.getState().registrations[problemId]?.response).toBeDefined();
+    expect(store.getState().registrations[problemId]?.response).toStrictEqual(
+      registration.response,
+    );
   });
 
   it("keeps store factories isolated without runtime lifecycle fields", () => {
@@ -3674,6 +4478,7 @@ describe("createAssessmentStore", () => {
       "expireQuizAttempt",
       "finishQuizAttempt",
       "quizRegistrations",
+      "readQuizAttempt",
       "register",
       "registerQuiz",
       "registrations",
@@ -3701,5 +4506,204 @@ describe("createAssessmentStore", () => {
       createQuizAttempt(secondGroupId),
     );
     expect(second.getState().registrations[secondProblemId]).toBeDefined();
+  });
+});
+
+describe("assessment failure boundaries", () => {
+  it("preserves local schema refusal and lets a thrown codec defect escape by identity", () => {
+    const defect = new TypeError("codec defect");
+    const store = createAssessmentStore({ artifactId: "artifact-one", assessmentPort: null });
+    const registration = createRegistration();
+    store.getState().register({
+      ...registration,
+      response: {
+        ...registration.response,
+        toContractResponse: () => {
+          throw defect;
+        },
+      },
+    });
+    const identity = registrationIdentity();
+    expect(store.getState().setLocalResponse(identity, {})).toBe(false);
+    const setResponse = vi.fn(() =>
+      store.getState().setLocalResponse(identity, { choice: "option_00001" }),
+    );
+    expect(setResponse).toThrow();
+    expect(setResponse.mock.results[0]?.value).toBe(defect);
+  });
+
+  it.each([
+    {
+      interactionKind: "sequence",
+      codec: sequencingResponseCodec,
+      invalid: { order: ["item00000001", "item00000001"] },
+      valid: { order: ["item00000001", "item00000002"] },
+    },
+    {
+      interactionKind: "multi-select",
+      codec: multiselectResponseCodec,
+      invalid: { choices: ["item00000001", "item00000001"] },
+      valid: { choices: ["item00000001", "item00000002"] },
+    },
+    {
+      interactionKind: "spatial-hotspot",
+      codec: imageHotspotResponseCodec,
+      invalid: {
+        clicks: [
+          { id: "click_000001", hotspotId: null, x: 20, y: 30 },
+          { id: "click_000002", hotspotId: null, x: 20, y: 30 },
+        ],
+      },
+      valid: {
+        clicks: [
+          { id: "click_000001", hotspotId: null, x: 20, y: 30 },
+          { id: "click_000002", hotspotId: null, x: 21, y: 30 },
+        ],
+      },
+    },
+  ] as const)(
+    "refuses duplicate $interactionKind input before encoding and accepts a valid retry",
+    ({ interactionKind, codec, invalid, valid }) => {
+      const store = createAssessmentStore({ artifactId: "artifact-one", assessmentPort: null });
+      const toContractResponse = vi.fn(codec.toContractResponse);
+      store.getState().register(
+        createRegistration({
+          interactionKind,
+          response: { ...codec, toContractResponse },
+        }),
+      );
+      const identity = registrationIdentity({ interactionKind });
+      const previous = store.getState();
+
+      expect(previous.setLocalResponse(identity, invalid)).toBe(false);
+      expect(toContractResponse).not.toHaveBeenCalled();
+      expect(store.getState()).toBe(previous);
+
+      expect(previous.setLocalResponse(identity, valid)).toBe(true);
+      expect(toContractResponse).toHaveBeenCalledExactlyOnceWith(valid);
+    },
+  );
+
+  it("lets a subscriber defect escape after recording a local response", () => {
+    const defect = new TypeError("subscriber defect");
+    const store = createAssessmentStore({ artifactId: "artifact-one", assessmentPort: null });
+    store.getState().register(createRegistration());
+    store.subscribe(() => {
+      throw defect;
+    });
+    const setResponse = vi.fn(() =>
+      store.getState().setLocalResponse(registrationIdentity(), { choice: "option_00001" }),
+    );
+    expect(setResponse).toThrow();
+    expect(setResponse.mock.results[0]?.value).toBe(defect);
+  });
+
+  it.each([
+    { label: "Error", offline: new Error("offline"), message: "offline" },
+    {
+      label: "opaque object",
+      offline: Object.create(null) as unknown,
+      message: "Assessment request failed",
+    },
+  ])(
+    "distinguishes standalone transport ($label) and response errors from commit defects",
+    async ({ offline, message }) => {
+      const defect = new TypeError("subscriber defect");
+      const submit = vi
+        .fn<AssessmentPort["submit"]>()
+        .mockRejectedValueOnce(offline)
+        .mockResolvedValueOnce({
+          problem: {
+            ...createProblemSnapshot(),
+            submitted: true,
+            submissionResult: assessmentResult(),
+          },
+        })
+        .mockResolvedValueOnce({ problem: createProblemSnapshot() });
+      const store = createAssessmentStore({
+        artifactId: "artifact-one",
+        assessmentPort: createAssessmentPort({ submit }),
+      });
+      const identity = registrationIdentity();
+      const problemId = scopeAssessmentProblemId("artifact-one", "block_000001");
+      store.getState().register(createRegistration());
+      store.getState().setLocalResponse(identity, { choice: "option_00001" });
+
+      await expect(store.getState().submit(identity)).resolves.toBeNull();
+      expect(store.getState().requests[problemId]).toMatchObject({
+        status: "error",
+        error: message,
+        failure: { kind: "transport" },
+      });
+
+      const failed = store.getState().requests[problemId];
+      const failure = failed?.status === "error" ? failed.failure : undefined;
+      expect(failure?.kind === "transport" && failure.cause).toBe(offline);
+
+      await expect(store.getState().submit(identity)).resolves.toBeNull();
+      expect(store.getState().requests[problemId]).toMatchObject({
+        status: "error",
+        error: "Submitted assessment host response attemptNumber must be positive",
+        failure: { kind: "invalid-response" },
+      });
+
+      const unsubscribe = store.subscribe((state, previous) => {
+        if (state.durable !== previous.durable) throw defect;
+      });
+      await expect(store.getState().submit(identity)).rejects.toBe(defect);
+      expect(store.getState().requests[problemId]).toBeUndefined();
+      unsubscribe();
+    },
+  );
+
+  it("ignores a superseded standalone response before reading its payload", async () => {
+    const pending = deferred<{ problem: AssessmentProblemSnapshot }>();
+    const readProblem = vi.fn(() => {
+      throw new TypeError("superseded payload was read");
+    });
+    const store = createAssessmentStore({
+      artifactId: "artifact-one",
+      assessmentPort: createAssessmentPort({ submit: vi.fn(() => pending.promise) }),
+    });
+    const identity = registrationIdentity();
+    store.getState().register(createRegistration());
+    store.getState().setLocalResponse(identity, { choice: "option_00001" });
+
+    const submission = store.getState().submit(identity);
+    store.getState().setLocalResponse(identity, { choice: "option_00002" });
+    const edited = store.getState();
+    pending.resolve({
+      get problem() {
+        return readProblem();
+      },
+    });
+
+    await expect(submission).resolves.toBeNull();
+    expect(readProblem).not.toHaveBeenCalled();
+    expect(store.getState()).toBe(edited);
+  });
+
+  it("lets a Quiz commit subscriber defect escape by identity", async () => {
+    const defect = new TypeError("Quiz subscriber defect");
+    const groupId = scopeAssessmentGroupId("artifact-one", "quiz__000001");
+    const quizAttempt = createQuizAttempt(groupId);
+    const store = createAssessmentStore({
+      artifactId: "artifact-one",
+      assessmentPort: createAssessmentPort({
+        quiz: {
+          startAttempt: vi.fn().mockResolvedValue({ quizAttempt, problemsByTargetId: {} }),
+          submitQuestion: vi.fn(),
+          finishAttempt: vi.fn(),
+        },
+      }),
+    });
+    store.getState().registerQuiz(createQuizRegistration());
+    store.subscribe((state, previous) => {
+      if (state.durable !== previous.durable) throw defect;
+    });
+    await expect(store.getState().startQuizAttempt({ groupId: "quiz__000001" })).rejects.toBe(
+      defect,
+    );
+    expect(store.getState().requests[groupId]).toBeUndefined();
   });
 });

@@ -26,7 +26,7 @@ export type ScaffoldXBlockArtifactAccess =
       readonly artifact: ScaffoldXBlockArtifactMetadata;
     }
   | {
-      readonly status: "requires-scaffold-plus" | "invalid";
+      readonly status: "invalid";
       readonly artifact: ScaffoldXBlockArtifactMetadata;
     }
   | {
@@ -45,11 +45,12 @@ export interface ScaffoldXBlockData {
   assessmentSnapshot?: AssessmentLearnerSnapshot;
   learnerActivitySnapshot?: LearnerActivitySnapshot;
   learnerPublication?: ScaffoldLearnerPublication;
-  publicationStatus?: LearnerPublicationStatus;
+  publicationStatus?: LearnerPublicationStatus | null;
 }
 
 export interface ScaffoldXBlockOuterData extends ScaffoldXBlockData {
   innerUrl: string;
+  uiLocale?: string;
 }
 
 export interface ScaffoldXBlockLearnerInitialState extends ScaffoldLearnerInitialState {
@@ -58,6 +59,7 @@ export interface ScaffoldXBlockLearnerInitialState extends ScaffoldLearnerInitia
 }
 
 export interface ScaffoldXBlockInnerInitPayload {
+  uiLocale?: string;
   view: ScaffoldXBlockView;
   artifactAccess: ScaffoldXBlockArtifactAccess;
   artifact: ScaffoldArtifact | null;

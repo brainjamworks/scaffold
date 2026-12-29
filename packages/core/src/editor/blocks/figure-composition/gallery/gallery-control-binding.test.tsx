@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { EmbeddedNodeId } from "@scaffold/contracts";
+import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
@@ -41,9 +41,9 @@ vi.mock("@/runtime/learning-events/LearningEventRuntimeProvider", async (importO
 
 const application = createScaffoldApplication();
 const editors: Editor[] = [];
-const OWNER_ID = "gallery_0001" as EmbeddedNodeId;
-const FIRST_ITEM_ID = "galleryimg01" as EmbeddedNodeId;
-const SECOND_ITEM_ID = "galleryimg02" as EmbeddedNodeId;
+const OWNER_ID = EmbeddedNodeIdSchema.parse("gallery_0001");
+const FIRST_ITEM_ID = EmbeddedNodeIdSchema.parse("galleryimg01");
+const SECOND_ITEM_ID = EmbeddedNodeIdSchema.parse("galleryimg02");
 
 afterEach(() => {
   cleanup();
@@ -87,14 +87,14 @@ describe("Gallery Control Binding", () => {
     expect(binding.stateReader?.read({ targetId: FIRST_ITEM_ID, key: "selected" })).toBe(true);
     expect(binding.stateReader?.read({ targetId: SECOND_ITEM_ID, key: "selected" })).toBe(false);
 
-    await user.click(screen.getByRole("button", { name: "Show image 2" }));
+    await user.click(screen.getByRole("button", { name: "Show image 2: Second image" }));
     await waitFor(() => {
       expect(binding.stateReader?.read({ targetId: SECOND_ITEM_ID, key: "selected" })).toBe(true);
       expect(events).toEqual([{ targetId: SECOND_ITEM_ID, type: "selected" }]);
     });
     expect(stateAtEvent).toEqual([true]);
 
-    await user.click(screen.getByRole("button", { name: "Show image 2" }));
+    await user.click(screen.getByRole("button", { name: "Show image 2: Second image" }));
     expect(events).toHaveLength(1);
 
     const selectedFirst = await binding.commandExecutor?.execute({
@@ -166,10 +166,10 @@ describe("Gallery Control Binding", () => {
 
     expect(() =>
       binding.stateReader?.read({
-        targetId: "foreignGalleryItem" as EmbeddedNodeId,
+        targetId: EmbeddedNodeIdSchema.parse("foreignImg01"),
         key: "selected",
       }),
-    ).toThrow(`Control target "foreignGalleryItem" does not belong to owner "${OWNER_ID}".`);
+    ).toThrow(`Control target "foreignImg01" does not belong to owner "${OWNER_ID}".`);
 
     rendered.unmount();
     await waitFor(() =>
@@ -249,7 +249,7 @@ describe("Gallery Control Binding", () => {
 
     const authoring = createAuthoringEditor();
     renderAuthoringEditor(authoring);
-    await screen.findByRole("button", { name: "Show image 1" });
+    await screen.findByRole("button", { name: "Show image 1: First image" });
     expect(getControlBindingRegistryForEditor(authoring).get(OWNER_ID)).toBeUndefined();
   });
 });

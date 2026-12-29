@@ -45,8 +45,13 @@ export function createInteractionTargetActivationTransaction(
   const tr = state.tr;
 
   if (mode === "object") {
-    if (target.kind !== InteractionTargetKind.Block || !Number.isInteger(target.pos)) return null;
-    if (!setObjectSelectionInTransaction(tr, target.pos as number)) return null;
+    if (
+      target.kind !== InteractionTargetKind.Block ||
+      typeof target.pos !== "number" ||
+      !Number.isInteger(target.pos)
+    )
+      return null;
+    if (!setObjectSelectionInTransaction(tr, target.pos)) return null;
     return setInteractionOwnerCommandMeta(tr, {
       kind: InteractionOwnerCommandKind.SelectObjectTarget,
       target,
@@ -196,9 +201,9 @@ function resolveLiveTargetRange(
   tr: Transaction,
   target: InteractionTargetRef,
 ): { from: number; to: number } | null {
-  if (!Number.isInteger(target.pos)) return null;
+  if (typeof target.pos !== "number" || !Number.isInteger(target.pos)) return null;
 
-  const pos = target.pos as number;
+  const pos = target.pos;
   const node = tr.doc.nodeAt(pos);
   if (!node) return null;
   if (target.id && node.attrs["id"] !== target.id) return null;

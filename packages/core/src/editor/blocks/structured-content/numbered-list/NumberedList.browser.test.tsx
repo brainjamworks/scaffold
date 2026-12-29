@@ -1,3 +1,4 @@
+import { requirePresent } from "../require-present.test-helper";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser/context";
@@ -166,8 +167,12 @@ describe("Numbered List presentation", () => {
     const contents = host.querySelectorAll<HTMLElement>(".sc-course-numbered-list__item-content");
     const deletes = host.querySelectorAll<HTMLElement>(".sc-app-numbered-list-delete");
 
-    expect(getComputedStyle(contents[0]!).color).not.toBe(getComputedStyle(contents[4]!).color);
-    expect(getComputedStyle(deletes[0]!).color).toBe(getComputedStyle(deletes[1]!).color);
+    expect(getComputedStyle(requirePresent(contents[0], "contents[0]")).color).not.toBe(
+      getComputedStyle(requirePresent(contents[4], "contents[4]")).color,
+    );
+    expect(getComputedStyle(requirePresent(deletes[0], "deletes[0]")).color).toBe(
+      getComputedStyle(requirePresent(deletes[1], "deletes[1]")).color,
+    );
   });
 
   it("gives Pocket Atlas numbered lists an intentional title, spacing, and state hierarchy", async () => {

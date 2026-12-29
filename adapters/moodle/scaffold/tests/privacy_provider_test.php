@@ -535,7 +535,7 @@ final class privacy_provider_test extends \core_privacy\tests\provider_testcase 
             'activities' => (object) [
                 $blockid => (object) [
                     'activityKind' => 'checklist',
-                    'data' => (object) ['position' => 1],
+                    'data' => (object) ['checked' => (object) ['item-1' => true], 'total' => 1],
                     'completed' => true,
                     'updatedAt' => '2026-07-18T12:00:00.000000Z',
                 ],

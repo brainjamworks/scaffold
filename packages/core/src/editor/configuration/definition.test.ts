@@ -4,8 +4,11 @@ import { z } from "zod";
 import {
   defineConfiguration,
   getConfigurationControlDescriptorId,
+  type ConfigurationDefinition,
+  type ConfigurationDirectChildCollectionDescriptor,
   type ConfigurationControlDescriptor,
 } from "./definition";
+import { defineConfigurationWithNestedCollection } from "./configuration-boundary-cases.mjs";
 
 describe("block configuration descriptors", () => {
   it("accepts an edit-schema quick control with owner-relative read and checked apply", () => {
@@ -351,29 +354,32 @@ describe("block configuration descriptors", () => {
   });
 
   it("rejects invalid initial values, placed fields, and nested collections", () => {
-    const defineFixture = (fields: ConfigurationControlDescriptor[]) =>
-      defineConfiguration({
-        attr: "data",
-        schema: z.object({}),
-        sheet: {
-          title: "Fixture settings",
-          sections: [{ id: "items", title: "Items" }],
+    const createFixture = (
+      fields: ConfigurationControlDescriptor[],
+    ): ConfigurationDefinition & {
+      collections: readonly [ConfigurationDirectChildCollectionDescriptor];
+    } => ({
+      attr: "data",
+      schema: z.object({}),
+      sheet: {
+        title: "Fixture settings",
+        sections: [{ id: "items", title: "Items" }],
+      },
+      controls: [],
+      collections: [
+        {
+          id: "items",
+          childNodeType: "fixture_item",
+          attr: "data",
+          schema: z.object({ title: z.string() }),
+          initialValue: { title: "" },
+          itemLabel: "Item",
+          addLabel: "Add item",
+          placement: { sheet: { section: "items" } },
+          fields,
         },
-        controls: [],
-        collections: [
-          {
-            id: "items",
-            childNodeType: "fixture_item",
-            attr: "data",
-            schema: z.object({ title: z.string() }),
-            initialValue: { title: "" },
-            itemLabel: "Item",
-            addLabel: "Add item",
-            placement: { sheet: { section: "items" } },
-            fields,
-          },
-        ],
-      });
+      ],
+    });
 
     expect(() =>
       defineConfiguration({
@@ -401,24 +407,20 @@ describe("block configuration descriptors", () => {
     ).toThrow('Configuration collection "items" has an invalid initial value.');
 
     expect(() =>
-      defineFixture([
-        {
-          kind: "text",
-          name: "title",
-          label: "Title",
-          placement: { sheet: { section: "items" } },
-        },
-      ]),
+      defineConfiguration(
+        createFixture([
+          {
+            kind: "text",
+            name: "title",
+            label: "Title",
+            placement: { sheet: { section: "items" } },
+          },
+        ]),
+      ),
     ).toThrow('Configuration collection "items" field "name:title" cannot declare placement.');
 
-    expect(() =>
-      defineFixture([
-        {
-          kind: "collection",
-          name: "children",
-          label: "Children",
-        } as unknown as ConfigurationControlDescriptor,
-      ]),
-    ).toThrow('Configuration collection "items" cannot contain nested collections.');
+    expect(() => defineConfigurationWithNestedCollection(createFixture([]))).toThrow(
+      'Configuration collection "items" cannot contain nested collections.',
+    );
   });
 });

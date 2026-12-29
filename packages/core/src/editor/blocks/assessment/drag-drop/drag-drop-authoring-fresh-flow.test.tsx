@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { requirePresent } from "./require-present.test-helper";
 // Regression coverage for the RIZ-290/RIZ-301 fresh-authoring races: fresh block and
 // surface inserts must mount without throwing, then survive image + marker + dialog.
 
@@ -8,7 +9,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { EditorContent } from "@tiptap/react";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { createEmbeddedDataId, createEmbeddedNodeId } from "@/document/model/identity/stable-ids";
 import { builtInBlockRegistry } from "@/editor/blocks/built-in-block-definitions";
@@ -25,6 +26,7 @@ import { createRuntimeBlockFrameAttributesExtension } from "@/editor/frame/model
 import { createScaffoldInteractionOwnerExtension } from "@/editor/interactions/targets/prosemirror/interaction-owner-extension";
 import { createAuthoringMovementTestRoot } from "@/editor/movement/tests/authoring-movement-test-root";
 import { ExtendedParagraph } from "@/editor/rich-text/model/paragraph";
+import type { MediaPort } from "@/host/ports/media";
 import { ScaffoldServicesProvider } from "@/host/providers/ScaffoldServicesProvider";
 import { createAuthoringNodeTarget } from "@/editor/prosemirror/authoring-target/authoring-node-target";
 import { builtInSurfaceVariantRegistry } from "@/editor/surfaces/model/built-in-surface-variant-definitions";
@@ -54,9 +56,19 @@ function mediaStub() {
   };
 }
 
-function mountEditor(editor: Editor) {
+function pendingMediaFailure() {
+  let reject: (error: Error) => void = () => {
+    throw new Error("Media lookup was not initialized.");
+  };
+  const promise = new Promise<string>((_resolve, fail) => {
+    reject = fail;
+  });
+  return { promise, reject };
+}
+
+function mountEditor(editor: Editor, media: MediaPort = mediaStub()) {
   render(
-    <ScaffoldServicesProvider ports={{ media: mediaStub() }}>
+    <ScaffoldServicesProvider ports={{ media }}>
       {createAuthoringMovementTestRoot(editor, <EditorContent editor={editor} />)}
     </ScaffoldServicesProvider>,
   );
@@ -110,7 +122,9 @@ function findNodeId(editor: Editor, nodeType: string): string {
   let found: string | null = null;
   editor.state.doc.descendants((node) => {
     if (node.type.name === nodeType) {
-      found = node.attrs["id"] as string;
+      const id: unknown = node.attrs["id"];
+      if (typeof id !== "string") throw new Error("Expected a node id.");
+      found = id;
       return false;
     }
     return true;
@@ -120,6 +134,60 @@ function findNodeId(editor: Editor, nodeType: string): string {
 }
 
 describe("drag-drop authoring fresh flow", () => {
+  it("ignores a replaced background lookup and retries the current image", async () => {
+    const editor = createBlockEditor();
+    const user = userEvent.setup();
+    const stale = pendingMediaFailure();
+    const current = pendingMediaFailure();
+    const resolve = vi
+      .fn<(mediaId: string) => Promise<string>>()
+      .mockReturnValueOnce(stale.promise)
+      .mockReturnValueOnce(current.promise)
+      .mockResolvedValueOnce(TEST_IMAGE_SRC);
+
+    mountEditor(editor, { ...mediaStub(), resolve });
+    await act(async () => {
+      editor.commands.insertContent(
+        requirePresent(dragDropBlockDefinition.insert).content() as JSONContent,
+      );
+    });
+    const target = createAuthoringNodeTarget(editor, {
+      id: findNodeId(editor, dragDropBlockDefinition.nodeType),
+      nodeType: dragDropBlockDefinition.nodeType,
+    });
+    const replace = (mediaId: string) =>
+      act(async () => {
+        const result = target.transact((tr, resolved) =>
+          setDragDropBackgroundChecked({
+            tr,
+            target: resolved,
+            resolution: {
+              kind: "resolved",
+              image: { mode: "managed", mediaId, alt: "Map" },
+              width: 800,
+              height: 400,
+            },
+          }),
+        );
+        expect(result.ok).toBe(true);
+      });
+
+    await replace("old-map");
+    await waitFor(() => expect(resolve).toHaveBeenCalledWith("old-map"));
+    await replace("current-map");
+    await waitFor(() => expect(resolve).toHaveBeenCalledWith("current-map"));
+
+    await act(async () => stale.reject(new Error("Old storage failure")));
+    expect(screen.queryByText("The background image is unavailable")).toBeNull();
+
+    await act(async () => current.reject(new Error("Current storage failure")));
+    expect(screen.getByText("The background image is unavailable")).toBeTruthy();
+    expect(screen.queryByText("Current storage failure")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Change background image" }));
+    expect(await screen.findByRole("img", { name: "Map" })).toHaveAttribute("src", TEST_IMAGE_SRC);
+    expect(resolve.mock.calls).toEqual([["old-map"], ["current-map"], ["current-map"]]);
+  });
+
   for (let run = 0; run < 2; run += 1) {
     it(`fresh block insert -> image -> marker -> workspace dialog (run ${run})`, async () => {
       const user = userEvent.setup();
@@ -129,7 +197,7 @@ describe("drag-drop authoring fresh flow", () => {
       let inserted = false;
       await act(async () => {
         inserted = editor.commands.insertContent(
-          dragDropBlockDefinition.insert!.content() as JSONContent,
+          requirePresent(dragDropBlockDefinition.insert).content() as JSONContent,
         );
       });
       expect(inserted).toBe(true);

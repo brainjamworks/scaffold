@@ -1,9 +1,12 @@
 // @vitest-environment happy-dom
+import { EmbeddedDataIdSchema } from "@scaffold/contracts";
+import { requirePresent } from "./require-present.test-helper";
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useMemo, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { page } from "vite-plus/test/browser/context";
 import type { AssessmentPort } from "@/host/ports";
 import { RuntimeAssessmentControls } from "@/editor/blocks/assessment/shared/chrome/AssessmentControls";
 import type { AssessmentRuntimeController } from "@/editor/assessment/shared/runtime/use-assessment-runtime";
@@ -19,12 +22,29 @@ import {
 } from "@/runtime/assessment/test-utils";
 import type { AssessmentStoreApi } from "@/runtime/assessment/types";
 
-import { dragDropResponseCodec } from "@/editor/assessment/drag-drop/drag-drop-response-codec";
+import {
+  dragDropResponseCodec,
+  readDragDropResponse,
+} from "@/editor/assessment/drag-drop/drag-drop-response-codec";
 import type { DragDropCourseContent } from "@/editor/assessment/drag-drop/drag-drop-course-content";
 import {
   DragDropCourseInteraction,
   DragDropInlineCourseWorkspace,
 } from "@/editor/assessment/drag-drop/drag-drop-course-interaction";
+
+function deferredMedia() {
+  let resolve: (url: string) => void = () => {
+    throw new Error("Media promise was not initialized.");
+  };
+  let reject: (error: Error) => void = () => {
+    throw new Error("Media promise was not initialized.");
+  };
+  const promise = new Promise<string>((fulfill, fail) => {
+    resolve = fulfill;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
 
 const assessmentTargetId = "target000001";
 const problemId = `artifact:artifact-1/block:${assessmentTargetId}`;
@@ -36,8 +56,16 @@ const content: DragDropCourseContent = {
   imageAspectRatio: 2,
   defaultMarkerVisual: { kind: "preset", preset: "dot" },
   markers: [
-    { id: "marker000001" as never, label: "London", visual: { kind: "preset", preset: "pin" } },
-    { id: "marker000002" as never, label: "Paris", visual: { kind: "preset", preset: "flag" } },
+    {
+      id: EmbeddedDataIdSchema.parse("marker000001"),
+      label: "London",
+      visual: { kind: "preset", preset: "pin" },
+    },
+    {
+      id: EmbeddedDataIdSchema.parse("marker000002"),
+      label: "Paris",
+      visual: { kind: "preset", preset: "flag" },
+    },
   ],
   accessibleLegend: "Place each city on the map.",
 };
@@ -235,10 +263,12 @@ describe("DragDropCourseInteraction", () => {
 
   it("returns a placed marker by dragging it onto the marker bar", async () => {
     let assessmentStore: AssessmentStoreApi | null = null;
-    let runtime: AssessmentRuntimeController<"spatial-placement"> | null = null;
+    const captured: { runtime: AssessmentRuntimeController<"spatial-placement"> | null } = {
+      runtime: null,
+    };
     renderCourse({
       onRuntime: (value) => {
-        runtime = value;
+        captured.runtime = value;
       },
       onStore: (store) => {
         assessmentStore = store;
@@ -246,8 +276,8 @@ describe("DragDropCourseInteraction", () => {
     });
     const surface = await readySurface();
     surface.getBoundingClientRect = imageRect;
-    await waitFor(() => expect(runtime).not.toBeNull());
-    const currentRuntime = () => runtime as AssessmentRuntimeController<"spatial-placement"> | null;
+    await waitFor(() => expect(captured.runtime).not.toBeNull());
+    const currentRuntime = () => captured.runtime;
     await act(async () => {
       expect(currentRuntime()?.interaction.setPlacement("marker000001", { x: 25, y: 75 })).toEqual({
         status: "updated",
@@ -285,18 +315,20 @@ describe("DragDropCourseInteraction", () => {
   it("returns a placed marker from the keyboard without painting redundant removal controls", async () => {
     const user = userEvent.setup();
     let assessmentStore: AssessmentStoreApi | null = null;
-    let runtime: AssessmentRuntimeController<"spatial-placement"> | null = null;
+    const captured: { runtime: AssessmentRuntimeController<"spatial-placement"> | null } = {
+      runtime: null,
+    };
     renderCourse({
       onRuntime: (value) => {
-        runtime = value;
+        captured.runtime = value;
       },
       onStore: (store) => {
         assessmentStore = store;
       },
     });
     await readySurface();
-    await waitFor(() => expect(runtime).not.toBeNull());
-    const currentRuntime = () => runtime as AssessmentRuntimeController<"spatial-placement"> | null;
+    await waitFor(() => expect(captured.runtime).not.toBeNull());
+    const currentRuntime = () => captured.runtime;
     await act(async () => {
       expect(currentRuntime()?.interaction.setPlacement("marker000001", { x: 25, y: 75 })).toEqual({
         status: "updated",
@@ -328,10 +360,12 @@ describe("DragDropCourseInteraction", () => {
     "retains the prior point when repositioning ends with $terminal",
     async ({ pointerId, terminal }) => {
       let assessmentStore: AssessmentStoreApi | null = null;
-      let runtime: AssessmentRuntimeController<"spatial-placement"> | null = null;
+      const captured: { runtime: AssessmentRuntimeController<"spatial-placement"> | null } = {
+        runtime: null,
+      };
       renderCourse({
         onRuntime: (value) => {
-          runtime = value;
+          captured.runtime = value;
         },
         onStore: (store) => {
           assessmentStore = store;
@@ -339,9 +373,8 @@ describe("DragDropCourseInteraction", () => {
       });
       const surface = await readySurface();
       surface.getBoundingClientRect = imageRect;
-      await waitFor(() => expect(runtime).not.toBeNull());
-      const currentRuntime = () =>
-        runtime as AssessmentRuntimeController<"spatial-placement"> | null;
+      await waitFor(() => expect(captured.runtime).not.toBeNull());
+      const currentRuntime = () => captured.runtime;
       await act(async () => {
         expect(
           currentRuntime()?.interaction.setPlacement("marker000001", { x: 25, y: 75 }),
@@ -384,7 +417,9 @@ describe("DragDropCourseInteraction", () => {
 
   it("cancels an active reposition when submission locks the attempt", async () => {
     let assessmentStore: AssessmentStoreApi | null = null;
-    let runtime: AssessmentRuntimeController<"spatial-placement"> | null = null;
+    const captured: { runtime: AssessmentRuntimeController<"spatial-placement"> | null } = {
+      runtime: null,
+    };
     const assessment: AssessmentPort = {
       type: "runtime",
       submit: async (request) =>
@@ -396,7 +431,7 @@ describe("DragDropCourseInteraction", () => {
     renderCourse({
       assessment,
       onRuntime: (value) => {
-        runtime = value;
+        captured.runtime = value;
       },
       onStore: (store) => {
         assessmentStore = store;
@@ -404,8 +439,8 @@ describe("DragDropCourseInteraction", () => {
     });
     const surface = await readySurface();
     surface.getBoundingClientRect = imageRect;
-    await waitFor(() => expect(runtime).not.toBeNull());
-    const currentRuntime = () => runtime as AssessmentRuntimeController<"spatial-placement"> | null;
+    await waitFor(() => expect(captured.runtime).not.toBeNull());
+    const currentRuntime = () => captured.runtime;
     await act(async () => {
       currentRuntime()?.response.setValue({
         placements: {
@@ -438,7 +473,9 @@ describe("DragDropCourseInteraction", () => {
 
   it("cancels keyboard repositioning once when submission locks the attempt", async () => {
     let assessmentStore: AssessmentStoreApi | null = null;
-    let runtime: AssessmentRuntimeController<"spatial-placement"> | null = null;
+    const captured: { runtime: AssessmentRuntimeController<"spatial-placement"> | null } = {
+      runtime: null,
+    };
     const assessment: AssessmentPort = {
       type: "runtime",
       submit: async (request) =>
@@ -450,15 +487,15 @@ describe("DragDropCourseInteraction", () => {
     renderCourse({
       assessment,
       onRuntime: (value) => {
-        runtime = value;
+        captured.runtime = value;
       },
       onStore: (store) => {
         assessmentStore = store;
       },
     });
     await readySurface();
-    await waitFor(() => expect(runtime).not.toBeNull());
-    const currentRuntime = () => runtime as AssessmentRuntimeController<"spatial-placement"> | null;
+    await waitFor(() => expect(captured.runtime).not.toBeNull());
+    const currentRuntime = () => captured.runtime;
     await act(async () => {
       currentRuntime()?.response.setValue({
         placements: {
@@ -475,7 +512,7 @@ describe("DragDropCourseInteraction", () => {
     const cursor = await waitFor(() => {
       const element = document.querySelector<HTMLElement>("[data-drag-drop-keyboard-cursor]");
       expect(element).not.toBeNull();
-      return element!;
+      return requirePresent(element);
     });
     fireEvent.keyDown(cursor, { code: "ArrowRight", key: "ArrowRight" });
     const before = localAssessmentResponse(assessmentStore, problemId);
@@ -500,7 +537,7 @@ describe("DragDropCourseInteraction", () => {
     const denseContent: DragDropCourseContent = {
       ...content,
       markers: Array.from({ length: 12 }, (_, index) => ({
-        id: `marker${String(index + 1).padStart(6, "0")}` as never,
+        id: EmbeddedDataIdSchema.parse(`marker${String(index + 1).padStart(6, "0")}`),
         label:
           index < 2
             ? "Station"
@@ -511,12 +548,14 @@ describe("DragDropCourseInteraction", () => {
       })),
     };
     let assessmentStore: AssessmentStoreApi | null = null;
-    let runtime: AssessmentRuntimeController<"spatial-placement"> | null = null;
+    const captured: { runtime: AssessmentRuntimeController<"spatial-placement"> | null } = {
+      runtime: null,
+    };
     const user = userEvent.setup();
     renderCourse({
       courseContent: denseContent,
       onRuntime: (value) => {
-        runtime = value;
+        captured.runtime = value;
       },
       onStore: (store) => {
         assessmentStore = store;
@@ -524,8 +563,8 @@ describe("DragDropCourseInteraction", () => {
     });
     const surface = await readySurface();
     surface.getBoundingClientRect = imageRect;
-    await waitFor(() => expect(runtime).not.toBeNull());
-    const currentRuntime = () => runtime as AssessmentRuntimeController<"spatial-placement"> | null;
+    await waitFor(() => expect(captured.runtime).not.toBeNull());
+    const currentRuntime = () => captured.runtime;
     await act(async () => {
       currentRuntime()?.response.setValue({
         placements: Object.fromEntries(
@@ -577,7 +616,7 @@ describe("DragDropCourseInteraction", () => {
       '.sc-course-drag-drop-marker__visual[data-marker-preset="dot"]',
     );
     expect(markerThreeVisual).not.toBeNull();
-    expect(getComputedStyle(markerThreeVisual!).width).toBe("12px");
+    expect(getComputedStyle(requirePresent(markerThreeVisual)).width).toBe("12px");
 
     const edgeMarker = screen.getByRole("button", {
       name: /Placed A very long marker label.*12 of 12\. Drag to reposition/,
@@ -614,70 +653,125 @@ describe("DragDropCourseInteraction", () => {
     expect(stage).not.toBeNull();
     expect(image).not.toBeNull();
 
-    stage!.setAttribute("data-drag-active", "");
+    requirePresent(stage).setAttribute("data-drag-active", "");
     expect(getComputedStyle(surface).outlineStyle).toBe("none");
     expect(getComputedStyle(surface).userSelect).toBe("none");
-    expect(getComputedStyle(image!).pointerEvents).toBe("none");
+    expect(getComputedStyle(requirePresent(image)).pointerEvents).toBe("none");
   });
 
-  it("keeps tray actions reachable while a dense tray scrolls in inline and expanded layouts", async () => {
+  it("keeps tray actions reachable while a dense tray scrolls in inline and expanded layouts", async ({
+    onTestFinished,
+  }) => {
+    const { innerWidth, innerHeight } = window;
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
+    // The narrow layout caps the inline tray height independently of the image.
+    await page.viewport(560, 480);
+
     const denseContent: DragDropCourseContent = {
       ...content,
       markers: Array.from({ length: 12 }, (_, index) => ({
-        id: `marker${String(index + 1).padStart(6, "0")}` as never,
+        id: EmbeddedDataIdSchema.parse(`marker${String(index + 1).padStart(6, "0")}`),
         label: `Marker ${index + 1}`,
         visual: { kind: "preset" as const, preset: "dot" as const },
       })),
     };
     const user = userEvent.setup();
     renderCourse({ courseContent: denseContent });
-    await readySurface();
+    const surface = await readySurface();
 
     const trays = screen.getAllByLabelText("Markers");
     expect(trays).toHaveLength(1);
-    const tray = trays[0]!;
+    const tray = requirePresent(trays[0]);
     // Actions stay in normal flow after the independently scrollable marker
     // list so Reset/Expand remain reachable with a dense rail.
     const actions = tray.querySelector<HTMLElement>(".sc-course-drag-drop-tray__actions");
     expect(actions).not.toBeNull();
-    expect(getComputedStyle(actions!).position).not.toBe("sticky");
-    expect(getComputedStyle(actions!).justifyContent).toBe("flex-end");
+    expect(getComputedStyle(requirePresent(actions)).position).not.toBe("sticky");
+    const endAlignedFlexbox = document.createElement("div");
+    endAlignedFlexbox.style.display = "flex";
+    endAlignedFlexbox.style.justifyContent = "flex-end";
+    tray.append(endAlignedFlexbox);
+    try {
+      expect(getComputedStyle(requirePresent(actions)).justifyContent).toBe(
+        getComputedStyle(endAlignedFlexbox).justifyContent,
+      );
+    } finally {
+      endAlignedFlexbox.remove();
+    }
     expect(tray.lastElementChild).toBe(actions);
+    expectResetAtTrayEnd(tray, requirePresent(actions));
     const header = tray.querySelector<HTMLElement>(".sc-course-drag-drop-tray__header");
     expect(header).not.toBeNull();
-    expect(within(header!).getByText("0 / 12")).toBeVisible();
+    expect(within(requirePresent(header)).getByText("0 / 12")).toBeVisible();
 
     const inlineLayout = document.querySelector<HTMLElement>(
       '[data-drag-drop-presentation="inline"] .sc-course-drag-drop-interaction__layout',
     );
     expect(inlineLayout).not.toBeNull();
-    expect(getComputedStyle(inlineLayout!).display).toBe("grid");
-    expect(getComputedStyle(inlineLayout!).gridTemplateAreas).toContain("markers");
-    expect(getComputedStyle(inlineLayout!).gridTemplateAreas).toContain("canvas");
-    expect(getComputedStyle(inlineLayout!).columnGap).toBe("0px");
+    expect(getComputedStyle(requirePresent(inlineLayout)).display).toBe("grid");
+    expect(getComputedStyle(requirePresent(inlineLayout)).gridTemplateAreas).toContain("markers");
+    expect(getComputedStyle(requirePresent(inlineLayout)).gridTemplateAreas).toContain("canvas");
+    expect(getComputedStyle(requirePresent(inlineLayout)).columnGap).toBe("0px");
     const inlineUnplaced = tray.querySelector<HTMLElement>(".sc-course-drag-drop-tray__unplaced");
     expect(inlineUnplaced).not.toBeNull();
-    expect(getComputedStyle(inlineUnplaced!).flexDirection).toBe("column");
-    expect(getComputedStyle(inlineUnplaced!).overflowY).toBe("auto");
+    expect(getComputedStyle(requirePresent(inlineUnplaced)).flexDirection).toBe("column");
+    expect(getComputedStyle(requirePresent(inlineUnplaced)).overflowY).toBe("auto");
 
-    await user.click(screen.getByRole("button", { name: "Answer in expanded workspace" }));
+    await user.click(within(tray).getByRole("button", { name: "Select Marker 1 for placement" }));
+    const image = surface.getBoundingClientRect();
+    fireEvent.click(surface, {
+      clientX: image.x + image.width / 2,
+      clientY: image.y + image.height / 2,
+    });
+    await waitFor(() => expect(within(requirePresent(header)).getByText("1 / 12")).toBeVisible());
+
+    const inlineReset = within(requirePresent(actions)).getByRole("button", { name: "Reset" });
+    const expand = screen.getByRole("button", { name: "Answer in expanded workspace" });
+    await scrollMarkerList(tray, requirePresent(inlineUnplaced), [inlineReset, expand]);
+    await page.getByRole("button", { name: "Answer in expanded workspace" }).click();
     const expandedTray = await waitFor(() => {
       const element = document.querySelector<HTMLElement>(
         '[data-drag-drop-presentation="expanded"] .sc-course-drag-drop-tray',
       );
       expect(element).not.toBeNull();
-      return element!;
+      return requirePresent(element);
     });
     const expandedActions = expandedTray.querySelector<HTMLElement>(
       ".sc-course-drag-drop-tray__actions",
     );
     expect(expandedActions).not.toBeNull();
-    expect(within(expandedActions!).getByRole("button", { name: "Reset" })).toBeVisible();
+    expect(
+      within(requirePresent(expandedActions)).getByRole("button", { name: "Reset" }),
+    ).toBeVisible();
+    expectResetAtTrayEnd(expandedTray, requirePresent(expandedActions));
+
+    const expanded = requirePresent(
+      expandedTray.closest<HTMLElement>('[data-drag-drop-presentation="expanded"]'),
+    );
+    await readySurface(expanded);
+    const expandedList = requirePresent(
+      expandedTray.querySelector<HTMLElement>(".sc-course-drag-drop-tray__unplaced"),
+    );
+    const reset = within(requirePresent(expandedActions)).getByRole("button", { name: "Reset" });
+    await waitFor(() => expect(reset).toBeEnabled());
+    expect(within(expandedTray).getByText("1 / 12")).toBeVisible();
+    expect(within(expanded).getByRole("button", { name: /^Placed Marker 1,/ })).toBeVisible();
+    await scrollMarkerList(expandedTray, expandedList, [reset]);
+    await page.elementLocator(reset).click();
+    await waitFor(() => {
+      expect(within(expandedTray).getByText("0 / 12")).toBeVisible();
+      expect(
+        within(expandedTray).getByRole("button", { name: "Select Marker 1 for placement" }),
+      ).toBeEnabled();
+      expect(within(expanded).queryByRole("button", { name: /^Placed Marker 1,/ })).toBeNull();
+    });
   });
 
   it("uses shared submission, retry retention, feedback, exhausted and mutually exclusive answer views", async () => {
     const user = userEvent.setup();
-    let runtime: AssessmentRuntimeController<"spatial-placement"> | null = null;
+    const captured: { runtime: AssessmentRuntimeController<"spatial-placement"> | null } = {
+      runtime: null,
+    };
     const assessment: AssessmentPort = {
       type: "runtime",
       submit: async (request) =>
@@ -716,12 +810,12 @@ describe("DragDropCourseInteraction", () => {
       assessment,
       maxAttempts: 2,
       onRuntime: (value) => {
-        runtime = value;
+        captured.runtime = value;
       },
     });
     await readySurface();
-    await waitFor(() => expect(runtime).not.toBeNull());
-    const currentRuntime = () => runtime as AssessmentRuntimeController<"spatial-placement"> | null;
+    await waitFor(() => expect(captured.runtime).not.toBeNull());
+    const currentRuntime = () => captured.runtime;
     expect(currentRuntime()?.response.hasValue).toBe(false);
     await act(async () => {
       currentRuntime()?.response.setValue({
@@ -795,9 +889,10 @@ describe("DragDropCourseInteraction", () => {
     // with the answer positions instead of overlaying tolerances, origins or
     // connectors from the submitted response.
     expect(document.querySelector(".sc-course-drag-drop-reveal")).toBeNull();
-    expect(getComputedStyle(correctLondon!.querySelector("button")!).borderStyle).not.toBe(
-      "double",
-    );
+    expect(
+      getComputedStyle(requirePresent(requirePresent(correctLondon).querySelector("button")))
+        .borderStyle,
+    ).not.toBe("double");
 
     await act(async () => {
       await currentRuntime()?.problem?.toggleAnswerView();
@@ -815,7 +910,9 @@ describe("DragDropCourseInteraction", () => {
   });
 
   it("checks immediate feedback once the whole marker response is complete", async () => {
-    let runtime: AssessmentRuntimeController<"spatial-placement"> | null = null;
+    const captured: { runtime: AssessmentRuntimeController<"spatial-placement"> | null } = {
+      runtime: null,
+    };
     const result = {
       isCorrect: false,
       score: { scaled: 0.5, raw: 1, min: 0, max: 2 },
@@ -842,12 +939,12 @@ describe("DragDropCourseInteraction", () => {
       },
       feedbackMode: "immediate",
       onRuntime: (value) => {
-        runtime = value;
+        captured.runtime = value;
       },
     });
     await readySurface();
-    await waitFor(() => expect(runtime).not.toBeNull());
-    const currentRuntime = () => runtime as AssessmentRuntimeController<"spatial-placement"> | null;
+    await waitFor(() => expect(captured.runtime).not.toBeNull());
+    const currentRuntime = () => captured.runtime;
 
     expect(currentRuntime()?.interaction.setPlacement("marker000001", { x: 25, y: 30 })).toEqual({
       status: "updated",
@@ -918,7 +1015,7 @@ describe("DragDropCourseInteraction", () => {
           marker000002: { x: 75, y: 25 },
         },
       });
-      expect(Object.keys(response?.["placements"] as object)).toEqual([
+      expect(Object.keys(readDragDropResponse(response).placements)).toEqual([
         "marker000001",
         "marker000002",
       ]);
@@ -951,7 +1048,7 @@ describe("DragDropCourseInteraction", () => {
     const cursor = await waitFor(() => {
       const element = document.querySelector<HTMLElement>("[data-drag-drop-keyboard-cursor]");
       expect(element).not.toBeNull();
-      return element!;
+      return requirePresent(element);
     });
     expect(cursor).toHaveFocus();
     expect(cursor.style.getPropertyValue("--sc-drag-drop-keyboard-cursor-x")).toBe("50%");
@@ -985,7 +1082,7 @@ describe("DragDropCourseInteraction", () => {
     const repositionCursor = await waitFor(() => {
       const element = document.querySelector<HTMLElement>("[data-drag-drop-keyboard-cursor]");
       expect(element).not.toBeNull();
-      return element!;
+      return requirePresent(element);
     });
     expect(repositionCursor.style.getPropertyValue("--sc-drag-drop-keyboard-cursor-x")).toBe("54%");
     fireEvent.keyDown(repositionCursor, { code: "ArrowUp", key: "ArrowUp", shiftKey: true });
@@ -1014,7 +1111,7 @@ describe("DragDropCourseInteraction", () => {
     const replacementCursor = await waitFor(() => {
       const element = document.querySelector<HTMLElement>("[data-drag-drop-keyboard-cursor]");
       expect(element).not.toBeNull();
-      return element!;
+      return requirePresent(element);
     });
     fireEvent.keyDown(replacementCursor, { code: "Enter", key: "Enter" });
     const reset = await screen.findByRole("button", { name: "Reset" });
@@ -1039,7 +1136,7 @@ describe("DragDropCourseInteraction", () => {
     const cursor = await waitFor(() => {
       const element = document.querySelector<HTMLElement>("[data-drag-drop-keyboard-cursor]");
       expect(element).not.toBeNull();
-      return element!;
+      return requirePresent(element);
     });
     cursor.style.transition = "none";
     for (let index = 0; index < 5; index += 1) {
@@ -1065,7 +1162,9 @@ describe("DragDropCourseInteraction", () => {
 
   it("completes and submits through the shared assessment control using only the keyboard", async () => {
     const user = userEvent.setup();
-    let runtime: AssessmentRuntimeController<"spatial-placement"> | null = null;
+    const captured: { runtime: AssessmentRuntimeController<"spatial-placement"> | null } = {
+      runtime: null,
+    };
     const assessment: AssessmentPort = {
       type: "runtime",
       submit: vi.fn(async (request) =>
@@ -1077,14 +1176,14 @@ describe("DragDropCourseInteraction", () => {
     };
     renderCourse({
       assessment,
-      courseContent: { ...content, markers: [content.markers[0]!] },
+      courseContent: { ...content, markers: [requirePresent(content.markers[0])] },
       onRuntime: (value) => {
-        runtime = value;
+        captured.runtime = value;
       },
       submissionControls: true,
     });
     await readySurface();
-    await waitFor(() => expect(runtime).not.toBeNull());
+    await waitFor(() => expect(captured.runtime).not.toBeNull());
 
     const london = screen.getByRole("button", { name: "Select London for placement" });
     london.focus();
@@ -1103,7 +1202,7 @@ describe("DragDropCourseInteraction", () => {
     submit.focus();
     await user.keyboard("{Enter}");
 
-    await waitFor(() => expect(runtime?.problem?.state.submitted).toBe(true));
+    await waitFor(() => expect(captured.runtime?.problem?.state.submitted).toBe(true));
     expect(assessment.submit).toHaveBeenCalledTimes(1);
     expect(document.querySelector("[data-drag-drop-keyboard-cursor]")).toBeNull();
   });
@@ -1131,7 +1230,9 @@ describe("DragDropCourseInteraction", () => {
   it("hydrates after presenter remount, retains locks and exposes no private answer data", async () => {
     const user = userEvent.setup();
     let assessmentStore: AssessmentStoreApi | null = null;
-    let runtime: AssessmentRuntimeController<"spatial-placement"> | null = null;
+    const captured: { runtime: AssessmentRuntimeController<"spatial-placement"> | null } = {
+      runtime: null,
+    };
     const assessment: AssessmentPort = {
       type: "runtime",
       submit: async (request) =>
@@ -1143,14 +1244,14 @@ describe("DragDropCourseInteraction", () => {
     renderCourse({
       assessment,
       onRuntime: (value) => {
-        runtime = value;
+        captured.runtime = value;
       },
       onStore: (store) => {
         assessmentStore = store;
       },
       remountable: true,
     });
-    const currentRuntime = () => runtime as AssessmentRuntimeController<"spatial-placement"> | null;
+    const currentRuntime = () => captured.runtime;
     await waitFor(() => expect(currentRuntime()).not.toBeNull());
     const surface = await readySurface();
     surface.getBoundingClientRect = imageRect;
@@ -1210,18 +1311,145 @@ describe("DragDropCourseInteraction", () => {
     expect(resolveMedia).toHaveBeenCalledTimes(2);
   });
 
+  it("ignores superseded image and icon resolutions and cancels a drag across a port switch", async () => {
+    const oldImage = deferredMedia();
+    const oldIcon = deferredMedia();
+    const nextImage = deferredMedia();
+    const nextIcon = deferredMedia();
+    const lastImage = deferredMedia();
+    const customContent: DragDropCourseContent = {
+      ...content,
+      markers: [
+        {
+          ...requirePresent(content.markers[0]),
+          visual: { kind: "custom", source: { mode: "managed", mediaId: "city-icon" } },
+        },
+        requirePresent(content.markers[1]),
+      ],
+    };
+    const firstPort = vi.fn<(mediaId: string) => Promise<string>>((id) =>
+      id === "city-icon" ? oldIcon.promise : oldImage.promise,
+    );
+    const nextPort = vi.fn<(mediaId: string) => Promise<string>>((id) =>
+      id === "city-icon" ? nextIcon.promise : nextImage.promise,
+    );
+    let store: AssessmentStoreApi | null = null;
+    const { rerenderCourse } = renderCourse({
+      courseContent: customContent,
+      resolveMedia: firstPort,
+      onStore: (value) => {
+        store = value;
+      },
+    });
+    expect(firstPort).toHaveBeenCalledWith("map-image");
+    expect(firstPort).toHaveBeenCalledWith("city-icon");
+
+    rerenderCourse(customContent, nextPort);
+    expect(nextPort).toHaveBeenCalledWith("map-image");
+    expect(nextPort).toHaveBeenCalledWith("city-icon");
+    await act(async () => {
+      oldImage.reject(new Error("Superseded image"));
+      oldIcon.resolve(TEST_IMAGE_SRC);
+    });
+    expect(screen.getByText("Loading image…")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "Select London for placement" })).toBeDisabled();
+    expect(document.querySelector("[data-custom-icon-fallback]")).not.toBeNull();
+
+    await act(async () => {
+      nextImage.resolve(TEST_IMAGE_SRC);
+      nextIcon.resolve(TEST_IMAGE_SRC);
+    });
+    const firstSurface = await readySurface();
+    firstSurface.getBoundingClientRect = imageRect;
+    const marker = screen.getByRole("button", { name: "Select London for placement" });
+    expect(marker.querySelector("img")).toHaveAttribute("src", TEST_IMAGE_SRC);
+    await startPointerDrag(marker, "mouse");
+    const before = localAssessmentResponse(store, problemId);
+
+    rerenderCourse(customContent, (id) =>
+      id === "city-icon" ? nextIcon.promise : lastImage.promise,
+    );
+    expect(screen.getByText("Loading image…")).toBeInTheDocument();
+    await act(async () => lastImage.resolve(TEST_IMAGE_SRC));
+    const lastSurface = await readySurface();
+    lastSurface.getBoundingClientRect = imageRect;
+    finishPointerDrag({ x: 100, y: 100 }, "mouse");
+    expect(localAssessmentResponse(store, problemId)).toEqual(before);
+
+    const paris = screen.getByRole("button", { name: "Select Paris for placement" });
+    await startPointerDrag(paris, "mouse");
+    await movePointer({ x: 100, y: 100 }, "mouse");
+    finishPointerDrag({ x: 100, y: 100 }, "mouse");
+    await waitFor(() =>
+      expect(localAssessmentResponse(store, problemId)).toEqual({
+        placements: { marker000002: { x: 25, y: 50 } },
+      }),
+    );
+  });
+
+  it.each(["media ID", "media port"] as const)(
+    "loads a replacement custom icon for the same marker after a %s change",
+    async (replacement) => {
+      const withIcon = (mediaId: string): DragDropCourseContent => ({
+        ...content,
+        markers: [
+          {
+            ...requirePresent(content.markers[0]),
+            visual: { kind: "custom", source: { mode: "managed", mediaId } },
+          },
+          requirePresent(content.markers[1]),
+        ],
+      });
+      const initialContent = withIcon("city-icon");
+      const firstIcon = `${TEST_IMAGE_SRC}#original-icon`;
+      const firstResolve = async (mediaId: string) =>
+        mediaId === "city-icon" ? firstIcon : TEST_IMAGE_SRC;
+      const { rerenderCourse, unmount } = renderCourse({
+        courseContent: initialContent,
+        resolveMedia: firstResolve,
+      });
+      const marker = () => screen.getByRole("button", { name: "Select London for placement" });
+      const fallback = () => marker().querySelector("[data-custom-icon-fallback]");
+      await readySurface();
+      const originalMarker = marker();
+      await waitFor(() =>
+        expect(originalMarker.querySelector("img")).toHaveAttribute("src", firstIcon),
+      );
+      fireEvent.error(requirePresent(originalMarker.querySelector("img")));
+      expect(fallback()).not.toBeNull();
+
+      if (replacement === "media ID") {
+        rerenderCourse(withIcon("replacement-icon"), firstResolve);
+      } else {
+        rerenderCourse(initialContent, async () => TEST_IMAGE_SRC);
+      }
+      await waitFor(() =>
+        expect(marker().querySelector("img")).toHaveAttribute("src", TEST_IMAGE_SRC),
+      );
+      expect(marker()).toBe(originalMarker);
+      expect(fallback()).toBeNull();
+      fireEvent.error(requirePresent(marker().querySelector("img")));
+      expect(fallback()).not.toBeNull();
+
+      unmount();
+      renderCourse({ courseContent: initialContent, resolveMedia: firstResolve });
+      await waitFor(() => expect(marker().querySelector("img")).toHaveAttribute("src", firstIcon));
+    },
+  );
+
   it("falls back per custom icon without blocking its labelled marker", async () => {
     const customContent: DragDropCourseContent = {
       ...content,
       markers: [
         {
-          ...content.markers[0]!,
+          ...requirePresent(content.markers[0]),
           visual: {
             kind: "custom",
             source: { mode: "managed", mediaId: "missing-icon" },
           },
         },
-        content.markers[1]!,
+        requirePresent(content.markers[1]),
       ],
     };
     renderCourse({
@@ -1270,12 +1498,12 @@ describe("DragDropCourseInteraction", () => {
         "[data-drag-drop-presentation='expanded']",
       );
       expect(element).not.toBeNull();
-      return element!;
+      return requirePresent(element);
     });
     const workspace = expanded.closest(".sc-course-drag-drop-workspace");
     expect(workspace).not.toBeNull();
-    expect(workspace!.children).toHaveLength(2);
-    expect(workspace!.lastElementChild).toBe(expanded);
+    expect(requirePresent(workspace).children).toHaveLength(2);
+    expect(requirePresent(workspace).lastElementChild).toBe(expanded);
     expect(within(expanded).queryByRole("button", { name: "Submit" })).toBeNull();
     expect(document.querySelectorAll('[data-assessment-submission-action="submit"]')).toHaveLength(
       1,
@@ -1306,7 +1534,7 @@ describe("DragDropCourseInteraction", () => {
     const expandedCursor = await waitFor(() => {
       const element = expanded.querySelector<HTMLElement>("[data-drag-drop-keyboard-cursor]");
       expect(element).not.toBeNull();
-      return element!;
+      return requirePresent(element);
     });
     await waitFor(() => expect(expandedCursor).toHaveFocus());
     for (let index = 0; index < 5; index += 1) {
@@ -1413,7 +1641,7 @@ function renderCourse({
 }) {
   const dragRoot = elementWithRect({ left: 0, top: 0, width: 800, height: 600 });
   const overlayHost = elementWithRect({ left: 0, top: 0, width: 800, height: 600 });
-  return render(
+  const tree = (currentContent: DragDropCourseContent, currentResolve: typeof resolveMedia) => (
     <TestInteractionDragEnvironment
       collisionBoundary={dragRoot}
       coordinateKind="viewport"
@@ -1423,7 +1651,7 @@ function renderCourse({
       {createAssessmentRuntimeTestRoot({
         assessment,
         media: {
-          resolve: resolveMedia,
+          resolve: currentResolve,
           upload: async () => {
             throw new Error("Upload is not used in Course.");
           },
@@ -1432,26 +1660,31 @@ function renderCourse({
         children: (
           <>
             <DragDropTargetRegistration
-              courseContent={courseContent}
+              courseContent={currentContent}
               feedbackMode={feedbackMode}
               maxAttempts={maxAttempts}
             />
             <RuntimeCapture {...(onRuntime ? { onRuntime } : {})} />
             {submissionControls ? <SubmissionControls /> : null}
             {remountable ? (
-              <RemountableInteraction courseContent={courseContent} />
+              <RemountableInteraction courseContent={currentContent} />
             ) : (
               <DragDropInlineCourseWorkspace
                 assessmentTargetId={assessmentTargetId}
-                content={courseContent}
+                content={currentContent}
               />
             )}
           </>
         ),
       })}
-    </TestInteractionDragEnvironment>,
-    { container: dragRoot },
+    </TestInteractionDragEnvironment>
   );
+  const result = render(tree(courseContent, resolveMedia), { container: dragRoot });
+  return {
+    ...result,
+    rerenderCourse: (nextContent: DragDropCourseContent, nextResolve = resolveMedia) =>
+      result.rerender(tree(nextContent, nextResolve)),
+  };
 }
 
 async function startPointerDrag(
@@ -1530,14 +1763,69 @@ function rect(input: { left: number; top: number; width: number; height: number 
   } as DOMRect;
 }
 
-async function readySurface() {
+function expectResetAtTrayEnd(tray: HTMLElement, actions: HTMLElement) {
+  const reset = within(actions).getByRole("button", { name: "Reset" });
+  const trayStyle = getComputedStyle(tray);
+  const contentEnd =
+    tray.getBoundingClientRect().right -
+    Number.parseFloat(trayStyle.borderRightWidth) -
+    Number.parseFloat(trayStyle.paddingRight);
+  const button = reset.getBoundingClientRect();
+  expect(button.width).toBeGreaterThan(0);
+  expect(Math.abs(button.right - contentEnd)).toBeLessThanOrEqual(1);
+}
+
+async function scrollMarkerList(tray: HTMLElement, list: HTMLElement, buttons: HTMLElement[]) {
+  const diagnostics = () =>
+    JSON.stringify({
+      browser: navigator.userAgent,
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      tray: tray.getBoundingClientRect().toJSON(),
+      list: {
+        rect: list.getBoundingClientRect().toJSON(),
+        clientHeight: list.clientHeight,
+        scrollHeight: list.scrollHeight,
+        scrollTop: list.scrollTop,
+      },
+      buttons: buttons.map((button) => ({
+        label: button.getAttribute("aria-label") ?? button.textContent,
+        rect: button.getBoundingClientRect().toJSON(),
+      })),
+    });
+  expect(list.clientHeight, diagnostics()).toBeGreaterThan(0);
+  expect(list.scrollHeight, diagnostics()).toBeGreaterThan(list.clientHeight);
+  const initialScrollTop = list.scrollTop;
+  list.scrollTop = list.scrollHeight;
+  await waitFor(() => expect(list.scrollTop, diagnostics()).toBeGreaterThan(initialScrollTop));
+
+  for (const button of buttons) {
+    const { left, right, top, bottom, width, height } = button.getBoundingClientRect();
+    const details = diagnostics();
+    if (tray.contains(button)) {
+      const trayRect = tray.getBoundingClientRect();
+      expect(top, details).toBeGreaterThanOrEqual(trayRect.top);
+      expect(bottom, details).toBeLessThanOrEqual(trayRect.bottom);
+      expect(top, details).toBeGreaterThanOrEqual(list.getBoundingClientRect().bottom);
+    }
+    expect(width, details).toBeGreaterThan(0);
+    expect(height, details).toBeGreaterThan(0);
+    expect(left, details).toBeGreaterThanOrEqual(0);
+    expect(right, details).toBeLessThanOrEqual(window.innerWidth);
+    expect(top, details).toBeGreaterThanOrEqual(0);
+    expect(bottom, details).toBeLessThanOrEqual(window.innerHeight);
+    const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+    expect(button.contains(hit), details).toBe(true);
+  }
+}
+
+async function readySurface(scope: ParentNode = document) {
   await waitFor(() => {
-    expect(document.querySelector("[data-spatial-image-surface]")).toHaveAttribute(
+    expect(scope.querySelector("[data-spatial-image-surface]")).toHaveAttribute(
       "data-spatial-image-surface-state",
       "ready",
     );
   });
-  const surface = document.querySelector<HTMLElement>("[data-spatial-image-surface]");
+  const surface = scope.querySelector<HTMLElement>("[data-spatial-image-surface]");
   if (!surface) throw new Error("Expected a ready spatial image surface.");
   return surface;
 }

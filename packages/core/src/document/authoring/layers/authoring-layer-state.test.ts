@@ -1,6 +1,6 @@
 import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import { Schema, type Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { EditorState, TextSelection } from "@tiptap/pm/state";
+import { EditorState, Plugin, TextSelection } from "@tiptap/pm/state";
 import { describe, expect, it } from "vite-plus/test";
 
 import type {
@@ -11,9 +11,18 @@ import type {
 } from "@/document/model/document-tree";
 import { createSemanticActivationRegistry } from "@/document/semantic-target-interaction";
 import { createDocumentAuthoringLifecycle } from "@/document/authoring/document-authoring-lifecycle";
+import { documentAuthoringPluginKey } from "@/document/authoring/document-authoring-storage";
 import { EditorNavigationCoordinator } from "@/document/authoring/editor-navigation/editor-navigation";
+import { accordionLayoutDefinition } from "@/editor/arrangements/layout/accordion/accordion-definition";
+import type { LayoutDefinition } from "@/editor/arrangements/layout/model/layout-definition";
+import { createLayoutRegistry } from "@/editor/arrangements/layout/model/layout-registry";
 
-import { AuthoringLayerState } from "./authoring-layer-state";
+import { authoringLayerNodeViewProjection } from "./authoring-layer-node-view-projection";
+import {
+  AuthoringLayerState,
+  findFirstOpenLayerSelectableNodePos,
+  findFirstOpenLayerTextPos,
+} from "./authoring-layer-state";
 
 const IDS = {
   surface: id("surface00001"),
@@ -429,6 +438,368 @@ describe("AuthoringLayerState", () => {
     expect(focusCount).toBe(0);
     navigation.dispose();
     lifecycle.dispose();
+  });
+
+  it("preserves real orphan Layer errors in authoringLayerNodeViewProjection while allowing teardown of removed Layers", () => {
+    const docWithTwoLayers = candidateDocument(true);
+    let editorState = EditorState.create({ doc: docWithTwoLayers });
+    const lifecycle = createDocumentAuthoringLifecycle(editorState, candidateDefinitions);
+    const plugin = new Plugin({
+      key: documentAuthoringPluginKey,
+      state: {
+        init: () => lifecycle,
+        apply: (_tr, value) => value,
+      },
+    });
+    editorState = EditorState.create({ doc: docWithTwoLayers, plugins: [plugin] });
+    const editorWithLifecycle = {
+      get state() {
+        return editorState;
+      },
+      isDestroyed: false,
+    };
+
+    // Valid owned Layer resolves cleanly.
+    expect(
+      authoringLayerNodeViewProjection.resolveOwner(editorWithLifecycle, IDS.regionLayer2, {
+        previouslyOwned: false,
+      }),
+    ).toEqual({ status: "owned", ownerId: IDS.region });
+
+    // Never-owned / missing Layer on initial mount MUST throw orphan error.
+    expect(() =>
+      authoringLayerNodeViewProjection.resolveOwner(editorWithLifecycle, IDS.missing, {
+        previouslyOwned: false,
+      }),
+    ).toThrow(`Authoring Layer "${IDS.missing}" has no logical owner.`);
+
+    // Previously-owned Layer still present in editor.state.doc outside reconcile MUST throw.
+    const docWithoutSecond = candidateDocument(false);
+    lifecycle.documentTree.updateDocument(docWithoutSecond);
+    expect(() =>
+      authoringLayerNodeViewProjection.resolveOwner(editorWithLifecycle, IDS.regionLayer2, {
+        previouslyOwned: true,
+      }),
+    ).toThrow(`Authoring Layer "${IDS.regionLayer2}" has no logical owner.`);
+
+    // During AuthoringLayerState.reconcile (before view.updateState swaps editor.state.doc),
+    // a previously-owned removed Layer resolves as removed instead of crashing.
+    let midReconcileResolution: unknown = null;
+    lifecycle.editorNavigation.authoringLayers.openAncestorsForTarget(
+      createSnapshot([
+        treeItem("surface", IDS.surface, [
+          treeItem("region", IDS.region, [
+            treeItem("layer", IDS.regionLayer1),
+            treeItem("layer", IDS.regionLayer2),
+          ]),
+        ]),
+      ]),
+      IDS.regionLayer2,
+    );
+    const unsubscribe = lifecycle.editorNavigation.authoringLayers.subscribe(() => {
+      midReconcileResolution = authoringLayerNodeViewProjection.resolveOwner(
+        editorWithLifecycle,
+        IDS.regionLayer2,
+        { previouslyOwned: true },
+      );
+    });
+    lifecycle.editorNavigation.authoringLayers.reconcile(lifecycle.documentTree.getSnapshot());
+    unsubscribe();
+    expect(midReconcileResolution).toEqual({ status: "removed" });
+
+    // Once editor.state.doc is updated to the document without regionLayer2, previously-owned
+    // NodeViews awaiting ProseMirror destroy() resolve as removed.
+    editorState = EditorState.create({ doc: docWithoutSecond, plugins: [plugin] });
+    expect(
+      authoringLayerNodeViewProjection.resolveOwner(editorWithLifecycle, IDS.regionLayer2, {
+        previouslyOwned: true,
+      }),
+    ).toEqual({ status: "removed" });
+
+    // Even after removal, an initial mount (previouslyOwned: false) for a missing Layer throws.
+    expect(() =>
+      authoringLayerNodeViewProjection.resolveOwner(editorWithLifecycle, IDS.regionLayer2, {
+        previouslyOwned: false,
+      }),
+    ).toThrow(`Authoring Layer "${IDS.regionLayer2}" has no logical owner.`);
+
+    // Direct ownerId() lookup remains strictly throwing for missing Layers.
+    expect(() =>
+      authoringLayerNodeViewProjection.ownerId(editorWithLifecycle, IDS.regionLayer2),
+    ).toThrow(`Authoring Layer "${IDS.regionLayer2}" has no logical owner.`);
+
+    // An orphan Layer still present in DocumentTree.itemById with null parent ALWAYS throws,
+    // even if previouslyOwned is true.
+    const orphanTree = createSnapshot([treeItem("layer", IDS.regionLayer1)]);
+    const orphanEditor = {
+      state: EditorState.create({
+        doc: docWithoutSecond,
+        plugins: [
+          new Plugin({
+            key: documentAuthoringPluginKey,
+            state: {
+              init: () => ({
+                ...lifecycle,
+                documentTree: { getSnapshot: () => orphanTree },
+              }),
+              apply: (_tr, value) => value,
+            },
+          }),
+        ],
+      }),
+      isDestroyed: false,
+    };
+    expect(() =>
+      authoringLayerNodeViewProjection.resolveOwner(orphanEditor, IDS.regionLayer1, {
+        previouslyOwned: true,
+      }),
+    ).toThrow(`Authoring Layer "${IDS.regionLayer1}" has no logical owner.`);
+
+    lifecycle.dispose();
+  });
+
+  it("finds first open Layer text position across direct owners and child-slot Sections", () => {
+    const childSlotSchema = new Schema({
+      nodes: {
+        doc: { content: "layout+" },
+        text: { group: "inline" },
+        paragraph: { attrs: { id: { default: null } }, content: "text*" },
+        layer: { attrs: { id: { default: null } }, content: "paragraph+" },
+        test_panel: { attrs: { id: { default: null } }, content: "layer+" },
+        section: { attrs: { id: { default: null } }, content: "test_panel" },
+        layout: {
+          attrs: { id: { default: null }, variant: { default: "test-child-slot" } },
+          content: "section+",
+        },
+      },
+    });
+    const layoutDef = {
+      id: "test-child-slot",
+      title: "Test Child Slot",
+      description: "Test",
+      icon: accordionLayoutDefinition.icon,
+      section: {
+        label: "Section",
+        addLabel: "Add",
+        compositionSlot: { kind: "child", nodeType: "test_panel" },
+        structure: { kind: "ordered-children", nodeTypes: ["test_panel"] },
+        create: () => ({ type: "section" }),
+      },
+      createContent: () => ({ type: "layout", attrs: { variant: "test-child-slot" } }),
+    } satisfies LayoutDefinition;
+    const layoutRegistry = createLayoutRegistry([layoutDef]);
+    const layoutId = id("cslayout0001");
+    const sectionId = id("cssect000001");
+    const panelId = id("cspanel00001");
+    const layer1Id = id("cslayer00001");
+    const layer2Id = id("cslayer00002");
+    const para1Id = id("cspara000001");
+    const para2Id = id("cspara000002");
+
+    const doc = childSlotSchema.node("doc", null, [
+      childSlotSchema.node("layout", { id: layoutId, variant: "test-child-slot" }, [
+        childSlotSchema.node("section", { id: sectionId }, [
+          childSlotSchema.node("test_panel", { id: panelId }, [
+            childSlotSchema.node("layer", { id: layer1Id }, [
+              childSlotSchema.node("paragraph", { id: para1Id }, [childSlotSchema.text("Hidden")]),
+            ]),
+            childSlotSchema.node("layer", { id: layer2Id }, [
+              childSlotSchema.node("paragraph", { id: para2Id }, [childSlotSchema.text("Open")]),
+            ]),
+          ]),
+        ]),
+      ]),
+    ]);
+
+    const openLayerByOwnerId = new Map<EmbeddedNodeId, EmbeddedNodeId>([[sectionId, layer2Id]]);
+    const sectionMatch = findNode(doc, sectionId);
+    const panelMatch = findNode(doc, panelId);
+    const para2Match = findNode(doc, para2Id);
+
+    expect(
+      findFirstOpenLayerTextPos({
+        doc,
+        node: sectionMatch.node,
+        pos: sectionMatch.pos,
+        openLayerByOwnerId,
+        layoutDefinitions: layoutRegistry,
+      }),
+    ).toBe(para2Match.pos + 1);
+
+    // Also resolves logical Section owner when starting directly at the physical child slot node.
+    expect(
+      findFirstOpenLayerTextPos({
+        doc,
+        node: panelMatch.node,
+        pos: panelMatch.pos,
+        openLayerByOwnerId,
+        layoutDefinitions: layoutRegistry,
+      }),
+    ).toBe(para2Match.pos + 1);
+  });
+
+  it("stages final Layer snapshot, coalesces multiple stages, preserves reentrancy, cleanup and throwing listener isolation", () => {
+    const registry = createSemanticActivationRegistry();
+    const initialTree = ownerSnapshot();
+    const state = new AuthoringLayerState({
+      documentTree: initialTree,
+      activationRegistry: registry,
+    });
+    // Move open Layer to regionLayer2 via direct immediate call.
+    const directObserved: Array<EmbeddedNodeId | null> = [];
+    const unsubDirect = state.subscribe(() => {
+      directObserved.push(state.getOpenLayerId(IDS.region));
+    });
+    state.openAncestorsForTarget(initialTree, IDS.regionLayer2);
+    expect(directObserved).toEqual([IDS.regionLayer2]);
+    directObserved.length = 0;
+
+    // 1. Staged reconcile removing active L2 + openTargetId L3 stages final L3 immediately,
+    // defers listeners until flush, and publishes ONCE with L3 (never transient L1).
+    const treeWithoutLayer2 = ownerSnapshot({
+      regionLayers: [IDS.regionLayer1, IDS.regionLayer3],
+    });
+    const flush1 = state.stageUpdate({
+      documentTree: treeWithoutLayer2,
+      reconcile: true,
+      openTargetId: IDS.regionLayer3,
+    });
+    expect(state.getOpenLayerId(IDS.region)).toBe(IDS.regionLayer3);
+    expect(directObserved).toEqual([]);
+    flush1?.();
+    expect(directObserved).toEqual([IDS.regionLayer3]);
+    // Repeated flush is a no-op.
+    flush1?.();
+    expect(directObserved).toEqual([IDS.regionLayer3]);
+
+    // 2. Two staged updates that cancel out (L3 -> L1 -> L3) before flush coalesce to 0 listener calls.
+    directObserved.length = 0;
+    const flushA = state.stageUpdate({
+      documentTree: treeWithoutLayer2,
+      reconcile: false,
+      openTargetId: IDS.regionLayer1,
+    });
+    const flushB = state.stageUpdate({
+      documentTree: treeWithoutLayer2,
+      reconcile: false,
+      openTargetId: IDS.regionLayer3,
+    });
+    expect(state.getOpenLayerId(IDS.region)).toBe(IDS.regionLayer3);
+    flushA?.();
+    flushB?.();
+    expect(directObserved).toEqual([]);
+
+    // 3. Throwing listener still lets sibling listeners observe final state and propagates error.
+    const siblingObserved: Array<EmbeddedNodeId | null> = [];
+    const unsubBroken = state.subscribe(() => {
+      throw new Error("boom in layer listener");
+    });
+    const unsubSibling = state.subscribe(() => {
+      siblingObserved.push(state.getOpenLayerId(IDS.region));
+    });
+    const flushC = state.stageUpdate({
+      documentTree: treeWithoutLayer2,
+      reconcile: false,
+      openTargetId: IDS.regionLayer1,
+    });
+    expect(() => flushC?.()).toThrow("boom in layer listener");
+    expect(siblingObserved).toEqual([IDS.regionLayer1]);
+    unsubBroken();
+
+    // 4. Reentrancy: listener unsubscribing a later sibling prevents the sibling from firing,
+    // and listener calling openAncestorsForTarget reentrantly commits cleanly.
+    unsubSibling();
+    directObserved.length = 0;
+    const laterSiblingObserved: Array<EmbeddedNodeId | null> = [];
+    let unsubToRemove: (() => void) | null = null;
+    const unsubReentrant = state.subscribe(() => {
+      unsubToRemove?.();
+      if (state.getOpenLayerId(IDS.region) === IDS.regionLayer3) {
+        state.openAncestorsForTarget(treeWithoutLayer2, IDS.regionLayer1);
+      }
+    });
+    const unsubLaterSibling = state.subscribe(() => {
+      laterSiblingObserved.push(state.getOpenLayerId(IDS.region));
+    });
+    unsubToRemove = unsubLaterSibling;
+    state.openAncestorsForTarget(treeWithoutLayer2, IDS.regionLayer3);
+    expect(state.getOpenLayerId(IDS.region)).toBe(IDS.regionLayer1);
+    expect(laterSiblingObserved).toEqual([]);
+    unsubReentrant();
+    unsubLaterSibling();
+
+    // 5. Cleanup: flush returned before dispose() is a no-op after dispose().
+    directObserved.length = 0;
+    const pendingFlush = state.stageUpdate({
+      documentTree: treeWithoutLayer2,
+      reconcile: false,
+      openTargetId: IDS.regionLayer3,
+    });
+    state.dispose();
+    pendingFlush?.();
+    expect(directObserved).toEqual([]);
+    unsubDirect();
+  });
+
+  it("finds first open Layer selectable node across non-selectable containers while skipping hidden sibling Layers", () => {
+    const atomSchema = new Schema({
+      nodes: {
+        doc: { content: "region" },
+        text: { group: "inline" },
+        paragraph: { attrs: { id: { default: null } }, content: "text*" },
+        atom_block: { attrs: { id: { default: null } }, atom: true, selectable: true },
+        layer: {
+          attrs: { id: { default: null } },
+          content: "(paragraph | grid | atom_block)+",
+          selectable: false,
+        },
+        grid: { attrs: { id: { default: null } }, content: "cell+", selectable: false },
+        cell: { attrs: { id: { default: null } }, content: "layer+", selectable: false },
+        region: { attrs: { id: { default: null } }, content: "layer+", selectable: false },
+      },
+    });
+    const atomId = id("atomblk00001");
+    const doc = atomSchema.node("doc", null, [
+      atomSchema.node("region", { id: IDS.region }, [
+        atomSchema.node("layer", { id: IDS.outerLayer }, [
+          atomSchema.node("grid", { id: IDS.grid }, [
+            atomSchema.node("cell", { id: IDS.cell }, [
+              atomSchema.node("layer", { id: IDS.cellLayer1 }, [
+                atomSchema.node("paragraph", { id: IDS.paragraph1 }, [atomSchema.text("Hidden")]),
+              ]),
+              atomSchema.node("layer", { id: IDS.cellLayer2 }, [
+                atomSchema.node("atom_block", { id: atomId }),
+              ]),
+            ]),
+          ]),
+        ]),
+      ]),
+    ]);
+    const openMap = new Map<EmbeddedNodeId, EmbeddedNodeId>([
+      [IDS.region, IDS.outerLayer],
+      [IDS.cell, IDS.cellLayer2],
+    ]);
+    const outerMatch = findNode(doc, IDS.outerLayer);
+    const atomMatch = findNode(doc, atomId);
+
+    expect(
+      findFirstOpenLayerTextPos({
+        doc,
+        node: outerMatch.node,
+        pos: outerMatch.pos,
+        openLayerByOwnerId: openMap,
+        layoutDefinitions: null,
+      }),
+    ).toBeNull();
+    expect(
+      findFirstOpenLayerSelectableNodePos({
+        doc,
+        node: outerMatch.node,
+        pos: outerMatch.pos,
+        openLayerByOwnerId: openMap,
+        layoutDefinitions: null,
+      }),
+    ).toBe(atomMatch.pos);
   });
 });
 

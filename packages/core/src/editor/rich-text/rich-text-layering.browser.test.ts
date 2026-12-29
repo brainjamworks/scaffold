@@ -53,6 +53,9 @@ describe("Rich-text cascade layering", () => {
     const icon = document.createElement("span");
     icon.className = "sc-inline-icon";
     icon.dataset.iconSize = "sm";
+    const glyph = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    glyph.classList.add("sc-inline-icon__glyph");
+    icon.append(glyph);
     line.append(icon, " after");
     document.body.append(line);
 

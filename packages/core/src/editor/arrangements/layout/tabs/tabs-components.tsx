@@ -1,6 +1,9 @@
-import type { KeyboardEvent, ReactNode } from "react";
+import type { FocusEvent, KeyboardEvent, ReactNode } from "react";
 
 import { createAriaElementId } from "@/ui/accessibility/aria-element-id";
+
+import { isLayoutOptionsRecord } from "../shared/model/is-layout-options-record";
+import { focusLayoutButton } from "../shared/view/focus-layout-button";
 
 export type TabsVariant = "default" | "pills" | "underline";
 export type RenderedTabsVariant = TabsVariant;
@@ -84,8 +87,10 @@ export function nextTabForKey({
   key,
   sectionId,
   sections,
+  source,
 }: {
   key: string;
+  source?: HTMLButtonElement;
   sectionId: string;
   sections: readonly TabsSectionSummary[];
 }): TabsSectionSummary | null {
@@ -93,8 +98,12 @@ export function nextTabForKey({
   if (currentIndex < 0) return null;
 
   const nextIndexForKey = (() => {
-    if (key === "ArrowRight") return currentIndex + 1;
-    if (key === "ArrowLeft") return currentIndex - 1;
+    if (key === "ArrowRight" || key === "ArrowLeft") {
+      const row = source?.closest("[data-course-tabs-list]");
+      const rtl = row && row.ownerDocument.defaultView?.getComputedStyle(row).direction === "rtl";
+      const step = key === "ArrowRight" ? 1 : -1;
+      return currentIndex + (rtl ? -step : step);
+    }
     if (key === "Home") return 0;
     if (key === "End") return sections.length - 1;
     return null;
@@ -104,11 +113,12 @@ export function nextTabForKey({
   return sections[wrapIndex(nextIndexForKey, sections.length)] ?? null;
 }
 
-export function focusTabTrigger(layoutId: string, sectionId: string): void {
-  window.requestAnimationFrame(() => {
-    const next = document.getElementById(tabTriggerId(layoutId, sectionId));
-    if (next instanceof HTMLButtonElement) next.focus();
-  });
+export function focusTabTrigger(
+  source: HTMLButtonElement,
+  layoutId: string,
+  sectionId: string,
+): void {
+  focusLayoutButton(source, "[data-course-tabs-list]", tabTriggerId(layoutId, sectionId));
 }
 
 export function tabsPanelAttributes({
@@ -130,6 +140,12 @@ export function tabsPanelAttributes({
     "data-state": isActive ? "active" : "inactive",
     ...(focusable ? { tabIndex: isActive ? 0 : -1 } : {}),
   } as const;
+}
+
+function revealFocusedTabControl(event: FocusEvent<HTMLDivElement>) {
+  if (event.target.matches("[data-course-tabs-trigger], [data-layout-add-ghost]")) {
+    event.target.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }
 }
 
 export function TabsList({
@@ -160,6 +176,7 @@ export function TabsList({
           data-course-tabs-list=""
           data-variant={variant}
           className="sc-course-tabs__list"
+          onFocus={revealFocusedTabControl}
         >
           {children}
         </div>
@@ -176,6 +193,7 @@ export function TabsList({
       data-course-tabs-list=""
       data-variant={variant}
       className="sc-course-tabs__list"
+      onFocus={revealFocusedTabControl}
     >
       {children}
     </div>
@@ -221,15 +239,13 @@ export function TabsTrigger({
       onKeyDown={onKeyDown}
       className="sc-course-tabs__trigger"
     >
-      <span className="sc-course-tabs__trigger-label">{section.label}</span>
+      <bdi className="sc-course-tabs__trigger-label">{section.label}</bdi>
     </button>
   );
 }
 
 function readObject(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
+  return isLayoutOptionsRecord(value) ? value : {};
 }
 
 function parseText(value: unknown): string | null {

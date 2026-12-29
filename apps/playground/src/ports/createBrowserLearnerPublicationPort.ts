@@ -1,3 +1,4 @@
+import { readCourseDocumentAttrs } from "@scaffold/core/format";
 import type {
   LearnerPublicationStatusFailure,
   LearnerPublicationPayload,
@@ -47,7 +48,10 @@ export function createBrowserLearnerPublicationPort(
         ]);
         await transaction.done;
         return learnerPublicationStatusSucceeded(
-          statusFromRecords(draft?.artifactRevision, publication ?? null),
+          statusFromRecords(
+            draft?.artifactRevision,
+            publication && isValidStoredPublication(publication, artifactId) ? publication : null,
+          ),
         );
       } catch (cause) {
         const failure = classifyBrowserPublicationStatusFailure(cause, artifactId);
@@ -57,11 +61,11 @@ export function createBrowserLearnerPublicationPort(
     },
 
     async publish(payload: LearnerPublicationPayload) {
-      if (payload.artifact.id !== artifactId) {
+      if (!isValidPublicationPayload(payload, artifactId)) {
         return learnerPublishFailed({
           reason: "invalid-payload",
           artifactId,
-          cause: new Error("Publication artifact id does not match host"),
+          cause: new Error("Publication payload metadata or document format is invalid"),
         });
       }
       try {
@@ -103,9 +107,58 @@ export function createBrowserLearnerPublicationPort(
     async loadPublication(): Promise<StoredLearnerPublication | null> {
       const db = await getBrowserStorageDb();
       if (!db) return null;
-      return (await db.get(PUBLICATION_STORE, artifactId)) ?? null;
+      const stored = (await db.get(PUBLICATION_STORE, artifactId)) ?? null;
+      return stored && isValidStoredPublication(stored, artifactId) ? stored : null;
     },
   };
+}
+
+const ALLOWED_PUBLICATION_ARTIFACT_KEYS = new Set(["id", "title", "mode"]);
+const SUPPORTED_MODES = new Set(["page", "slideshow", "branching"]);
+
+function isValidPublicationPayload(
+  payload: LearnerPublicationPayload,
+  expectedArtifactId: string,
+): boolean {
+  const artifact = payload.artifact as Record<string, unknown> | null | undefined;
+  if (!artifact || typeof artifact !== "object" || Array.isArray(artifact)) return false;
+  const keys = Object.keys(artifact);
+  if (
+    keys.length !== ALLOWED_PUBLICATION_ARTIFACT_KEYS.size ||
+    keys.some((key) => !ALLOWED_PUBLICATION_ARTIFACT_KEYS.has(key))
+  ) {
+    return false;
+  }
+  if (
+    artifact["id"] !== expectedArtifactId ||
+    typeof artifact["title"] !== "string" ||
+    artifact["title"].trim().length === 0 ||
+    typeof artifact["mode"] !== "string" ||
+    !SUPPORTED_MODES.has(artifact["mode"])
+  ) {
+    return false;
+  }
+  const content = payload.learnerContent;
+  if (!content || typeof content !== "object" || Array.isArray(content)) return false;
+  const rootChild = Array.isArray(content.content) ? content.content[0] : undefined;
+  if (rootChild && typeof rootChild === "object" && rootChild.type === "courseDocument") {
+    const attrs = readCourseDocumentAttrs(content);
+    if (!attrs || attrs.mode !== artifact["mode"]) return false;
+  }
+  return true;
+}
+
+function isValidStoredPublication(
+  stored: StoredLearnerPublication,
+  expectedArtifactId: string,
+): boolean {
+  return Boolean(
+    stored &&
+    typeof stored === "object" &&
+    typeof stored.publishedAt === "string" &&
+    stored.payload &&
+    isValidPublicationPayload(stored.payload, expectedArtifactId),
+  );
 }
 
 function statusFromRecords(

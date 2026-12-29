@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import type { EmbeddedNodeId, LearnerActivitySnapshot } from "@scaffold/contracts";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
@@ -40,9 +41,9 @@ import { flashcardBlockDefinition } from "./flashcard-definition";
 
 const application = createScaffoldApplication();
 const editors: Editor[] = [];
-const OWNER_ID = "flashdeckCtl" as EmbeddedNodeId;
-const FIRST_CARD_ID = "flashcardC01" as EmbeddedNodeId;
-const SECOND_CARD_ID = "flashcardC02" as EmbeddedNodeId;
+const OWNER_ID = EmbeddedNodeIdSchema.parse("flashdeckCtl");
+const FIRST_CARD_ID = EmbeddedNodeIdSchema.parse("flashcardC01");
+const SECOND_CARD_ID = EmbeddedNodeIdSchema.parse("flashcardC02");
 
 afterEach(() => {
   cleanup();
@@ -263,7 +264,10 @@ describe("Flashcard Control Binding", () => {
     expect(events.at(-1)).toEqual({ targetId: SECOND_CARD_ID, type: "selected" });
 
     expect(() =>
-      binding.stateReader?.read({ targetId: "foreignCard1" as EmbeddedNodeId, key: "selected" }),
+      binding.stateReader?.read({
+        targetId: EmbeddedNodeIdSchema.parse("foreignCard1"),
+        key: "selected",
+      }),
     ).toThrow(`Control target "foreignCard1" does not belong to owner "${OWNER_ID}".`);
     await expect(
       binding.commandExecutor?.execute({
@@ -322,7 +326,7 @@ describe("Flashcard Control Binding", () => {
     const secondPosition = requireNodePosition(editor, SECOND_CARD_ID);
     const secondCard = editor.state.doc.nodeAt(secondPosition);
     if (!secondCard) throw new Error("Expected the second Flashcard card node.");
-    const replacementId = "flashcardC03" as EmbeddedNodeId;
+    const replacementId = EmbeddedNodeIdSchema.parse("flashcardC03");
     editor.view.dispatch(
       editor.state.tr
         .setNodeMarkup(secondPosition, undefined, { ...secondCard.attrs, id: replacementId })

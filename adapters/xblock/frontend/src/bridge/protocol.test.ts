@@ -28,6 +28,7 @@ describe("XBlock iframe bridge protocol", () => {
       "assessment.previewSubmit",
       "assessment.revealHint",
       "assessment.revealAnswer",
+      "assessment.quiz.readAttempt",
       "assessment.quiz.startAttempt",
       "assessment.quiz.submitQuestion",
       "assessment.quiz.finishAttempt",

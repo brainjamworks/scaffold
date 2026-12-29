@@ -3,10 +3,15 @@
 import {
   EmbeddedDataIdSchema,
   EmbeddedNodeIdSchema,
+  MediaSourceSchema,
+  PresentationConfigurationV1Schema,
+  isPresentationNarrationTranscriptStale,
   type MediaSource,
   type PresentationConfigurationV1,
+  type SurfacePresentationNarrationV1,
   type TimelineActionV1,
 } from "@scaffold/contracts";
+import { requirePresent } from "@/document/authoring/testing/require-present";
 import { Editor } from "@tiptap/core";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -58,6 +63,40 @@ describe("attachPresentationSurfaceNarration", () => {
     });
     expect(readSurfaceTimeline(editor)?.["durationMs"]).toBe(4_000);
     expect(changedTransactions).toBe(2);
+  });
+
+  it("loads the original percent URL and settles the attachment once", async () => {
+    const editor = createPresentationEditor(null);
+    const src = "https://example.test/100%.mp3?download=1";
+    const source = MediaSourceSchema.parse({ mode: "external", src });
+    const audio = new MetadataAudio(4, false);
+    const addListener = vi.spyOn(audio, "addEventListener");
+    const removeListener = vi.spyOn(audio, "removeEventListener");
+    const onDurationSettled = vi.fn<(result: PresentationNarrationDurationResult) => void>();
+
+    const result = attachPresentationSurfaceNarration({
+      editor,
+      surfaceId: SURFACE_ID,
+      source,
+      mediaPort: null,
+      createAudioElement: () => audio,
+      onDurationSettled,
+    });
+    if (result.isErr()) throw new Error("Expected narration attachment to succeed.");
+
+    await vi.waitFor(() => expect(audio.src).toBe(src));
+    audio.dispatchEvent(new Event("loadedmetadata"));
+    audio.dispatchEvent(new Event("error"));
+    result.value();
+
+    expect(onDurationSettled).toHaveBeenCalledWith(
+      expect.objectContaining({ value: expect.objectContaining({ durationMs: 4_000 }) }),
+    );
+    expect(readSurfaceTimeline(editor)?.narration?.source).toEqual(source);
+    expect(onDurationSettled).toHaveBeenCalledTimes(1);
+    expect(addListener.mock.calls.map(([event]) => event)).toEqual(["loadedmetadata", "error"]);
+    expect(removeListener.mock.calls).toEqual(addListener.mock.calls);
+    expect(audio.src).toBe("");
   });
 
   it("retains a longer authored silent tail and its actions when narration is shorter", async () => {
@@ -144,7 +183,7 @@ describe("attachPresentationSurfaceNarration", () => {
   it("returns the checked command refusal without starting duration resolution", () => {
     const editor = createPresentationEditor(null);
     const onDurationSettled = vi.fn();
-    const createAudioElement = vi.fn(() => new MetadataAudio(1) as unknown as HTMLAudioElement);
+    const createAudioElement = vi.fn(() => new MetadataAudio(1));
 
     const result = attachPresentationSurfaceNarration({
       editor,
@@ -169,7 +208,7 @@ describe("attachPresentationSurfaceNarration", () => {
       surfaceId: SURFACE_ID,
       source: EXTERNAL,
       mediaPort: null,
-      createAudioElement: () => slow as unknown as HTMLAudioElement,
+      createAudioElement: () => slow,
       onDurationSettled,
     });
     if (result.isErr()) throw new Error("Expected narration attachment to succeed.");
@@ -180,6 +219,38 @@ describe("attachPresentationSurfaceNarration", () => {
 
     expect(onDurationSettled).not.toHaveBeenCalled();
     expect(readSurfaceTimeline(editor)?.["durationMs"]).toBe(0);
+  });
+
+  it("preserves existing transcript cues as stale when narration asset is replaced", async () => {
+    const existingTranscript = {
+      source: EXTERNAL,
+      language: "en",
+      cues: [
+        {
+          id: EmbeddedDataIdSchema.parse("cue000000001"),
+          startMs: 0,
+          endMs: 2_500,
+          text: "Original narration transcript cue.",
+        },
+      ],
+    };
+    const editor = createPresentationEditor(
+      configurationWith({
+        durationMs: 5_000,
+        narration: { source: EXTERNAL, transcript: existingTranscript },
+        actions: [],
+      }),
+    );
+
+    const { settled } = attach(editor, MANAGED, narrationMediaPort(), 6);
+    expect(await settled).toMatchObject({ value: { kind: "surface-expanded", durationMs: 6_000 } });
+
+    const nextNarration = readSurfaceTimeline(editor)?.narration;
+    expect(nextNarration).toEqual({
+      source: MANAGED,
+      transcript: existingTranscript,
+    });
+    expect(isPresentationNarrationTranscriptStale(requirePresent(nextNarration))).toBe(true);
   });
 });
 
@@ -199,7 +270,7 @@ function attach(
     surfaceId: SURFACE_ID,
     source,
     mediaPort,
-    createAudioElement: () => createAudioElement() as unknown as HTMLAudioElement,
+    createAudioElement: () => createAudioElement(),
     onDurationSettled: resolveSettled,
   });
   if (result.isErr()) throw new Error(`Narration attachment failed: ${result.error.reason}`);
@@ -218,6 +289,7 @@ function manualWait(): TimelineActionV1 {
 
 function configurationWith(surface: {
   readonly durationMs: number;
+  readonly narration?: SurfacePresentationNarrationV1;
   readonly actions: TimelineActionV1[];
 }): PresentationConfigurationV1 {
   return {
@@ -259,17 +331,15 @@ function createPresentationEditor(presentation: PresentationConfigurationV1 | nu
 }
 
 function readSurfaceTimeline(editor: Editor) {
-  const presentation = editor.getJSON().content?.[0]?.attrs?.["presentation"] as
-    | { surfaces?: Array<Record<string, unknown>> }
-    | null
-    | undefined;
+  const value: unknown = editor.getJSON().content?.[0]?.attrs?.["presentation"];
+  const presentation = value == null ? null : PresentationConfigurationV1Schema.parse(value);
   return presentation?.surfaces?.find((surface) => surface["surfaceId"] === SURFACE_ID);
 }
 
 class MetadataAudio extends EventTarget {
   duration: number;
   paused = true;
-  preload = "";
+  preload: HTMLAudioElement["preload"] = "";
   src = "";
 
   constructor(

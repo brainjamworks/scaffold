@@ -1,3 +1,4 @@
+import { parseXBlockPublicationStatus } from "../publication-status";
 import type {
   LearnerPublishFailure,
   LearnerPublicationPayload,
@@ -10,12 +11,8 @@ import {
   learnerPublishSucceeded,
 } from "@scaffold/core/ports";
 
-import type { BridgeHandlerResponse } from "./handler-response";
+import { readXBlockHandlerResponse } from "./handler-response";
 import type { XBlockInnerBridge } from "./xblock-inner-bridge";
-
-interface PublishContentResponse extends BridgeHandlerResponse {
-  publicationStatus?: unknown;
-}
 
 export function createXBlockLearnerPublicationPort(
   bridge: XBlockInnerBridge,
@@ -28,36 +25,27 @@ export function createXBlockLearnerPublicationPort(
     },
 
     async publish(payload: LearnerPublicationPayload) {
-      const response = await bridge.request<PublishContentResponse>("publication.publish", payload);
+      const response = readXBlockHandlerResponse(
+        await bridge.request("publication.publish", payload),
+      );
       if (response.success === false) {
         return learnerPublishFailed(publicationHandlerFailure(response.error, payload));
       }
-      authoritativeStatus = parseXBlockPublicationStatus(response.publicationStatus);
+      if (response.success !== true) {
+        throw new Error("XBlock Publish response did not confirm success");
+      }
+      const publishedStatus = parseXBlockPublicationStatus(response.publicationStatus);
+      if (
+        publishedStatus.publishedArtifactRevision === null ||
+        publishedStatus.publishedArtifactRevision !== payload.sourceArtifactRevision
+      ) {
+        throw new Error(
+          "XBlock Publish response did not confirm publication of the source revision",
+        );
+      }
+      authoritativeStatus = publishedStatus;
       return learnerPublishSucceeded(authoritativeStatus);
     },
-  };
-}
-
-export function parseXBlockPublicationStatus(value: unknown): LearnerPublicationStatus {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new Error("XBlock publication status must be an object");
-  }
-  const status = value as Record<string, unknown>;
-  const publishedRevision = status["publishedArtifactRevision"];
-  const publishedAt = status["publishedAt"];
-  if (
-    typeof status["currentArtifactRevision"] !== "string" ||
-    !status["currentArtifactRevision"] ||
-    (publishedRevision !== null && typeof publishedRevision !== "string") ||
-    (publishedAt !== null && typeof publishedAt !== "string") ||
-    (publishedRevision === null) !== (publishedAt === null)
-  ) {
-    throw new Error("XBlock publication status is invalid");
-  }
-  return {
-    currentArtifactRevision: status["currentArtifactRevision"],
-    publishedArtifactRevision: publishedRevision,
-    publishedAt,
   };
 }
 

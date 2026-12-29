@@ -9,6 +9,13 @@ import { builtInSurfaceVariantDefinitions } from "@/editor/surfaces/model/built-
 import { builtInSurfaceVariantRegistry } from "@/editor/surfaces/model/built-in-surface-variant-definitions";
 import * as surfaceVariantRegistry from "@/editor/surfaces/model/surface-variant-registry";
 import { cloneJsonWithNewStableIds } from "@/document/model/identity/clone-with-new-ids";
+import {
+  EXAMPLE_HOST_EDITORIAL_COLOUR_SYSTEM_V1,
+  EXAMPLE_HOST_EDITORIAL_DESIGN_V1,
+  createExampleHostThemeExtension,
+  createSecondHostThemeExtension,
+} from "@/theme/course/fixtures/host-course-theme-fixture";
+import { SCAFFOLD_FLOW_DESIGN_V1 } from "@/theme/course/designs/scaffold-flow/v1/definition";
 
 import type { BlockCapability } from "./block-capability";
 import {
@@ -525,6 +532,62 @@ describe("createScaffoldApplication", () => {
     expect(Object.isFrozen(application.authoring.surfaces.chrome)).toBe(true);
     expect(Object.isFrozen(application.runtime.surfaces)).toBe(true);
     expect(Object.isFrozen(application.runtime.surfaces.views)).toBe(true);
+  });
+
+  it("isolates opt-in host Course themes per application and shares one immutable registry pair across lanes", () => {
+    const hostA = createScaffoldApplication({
+      courseThemes: createExampleHostThemeExtension(),
+    });
+    const hostB = createScaffoldApplication({
+      courseThemes: createSecondHostThemeExtension(),
+    });
+    const coreApp = createScaffoldApplication();
+
+    expect(Object.isFrozen(hostA.courseThemes)).toBe(true);
+    expect(hostA.authoring.courseThemes).toBe(hostA.courseThemes);
+    expect(hostA.runtime.courseThemes).toBe(hostA.courseThemes);
+    expect(hostA.courseThemes.designs.get({ id: "acme-editorial", revision: "1" })).toEqual(
+      EXAMPLE_HOST_EDITORIAL_DESIGN_V1,
+    );
+    expect(hostA.courseThemes.colourSystems.get({ id: "acme-forest", revision: "1" })).toEqual(
+      EXAMPLE_HOST_EDITORIAL_COLOUR_SYSTEM_V1,
+    );
+    expect(hostA.courseThemes.designs.get({ id: "beacon-studio", revision: "1" })).toBeUndefined();
+
+    expect(hostB.authoring.courseThemes).toBe(hostB.courseThemes);
+    expect(hostB.runtime.courseThemes).toBe(hostB.courseThemes);
+    expect(hostB.courseThemes.designs.get({ id: "beacon-studio", revision: "1" })).toBeDefined();
+    expect(hostB.courseThemes.designs.get({ id: "acme-editorial", revision: "1" })).toBeUndefined();
+
+    expect(
+      coreApp.courseThemes.designs.get({ id: "acme-editorial", revision: "1" }),
+    ).toBeUndefined();
+    expect(
+      coreApp.courseThemes.designs.get({ id: "beacon-studio", revision: "1" }),
+    ).toBeUndefined();
+    expect(coreApp.courseThemes.designs.get({ id: "scaffold-flow", revision: "1" })).toBeDefined();
+  });
+
+  it("rejects duplicate Course theme revisions deterministically during application creation", () => {
+    expect(() =>
+      createScaffoldApplication({
+        courseThemes: {
+          designs: [structuredClone(SCAFFOLD_FLOW_DESIGN_V1)],
+        },
+      }),
+    ).toThrow("Duplicate Course design revision: scaffold-flow@1");
+
+    expect(() =>
+      createScaffoldApplication({
+        courseThemes: {
+          designs: [
+            structuredClone(EXAMPLE_HOST_EDITORIAL_DESIGN_V1),
+            structuredClone(EXAMPLE_HOST_EDITORIAL_DESIGN_V1),
+          ],
+          colourSystems: [structuredClone(EXAMPLE_HOST_EDITORIAL_COLOUR_SYSTEM_V1)],
+        },
+      }),
+    ).toThrow("Duplicate Course design revision: acme-editorial@1");
   });
 });
 

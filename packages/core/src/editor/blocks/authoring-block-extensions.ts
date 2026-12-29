@@ -21,6 +21,7 @@ import { CalloutAuthoringExtension } from "./presentation/callout/callout-author
 import { ChapterEpigraphAuthoringExtension } from "./presentation/chapter-epigraph/chapter-epigraph-authoring-extension";
 import { ComparisonAuthoringExtension } from "./structured-content/comparison/comparison-authoring-extension";
 import { FlashcardAuthoringExtension } from "./presentation/flashcard/flashcard-authoring-extension";
+import { RevealReflectAuthoringExtension } from "./presentation/reveal-reflect/reveal-reflect-authoring-extension";
 import { MarginaliaAuthoringExtension } from "./presentation/marginalia/marginalia-authoring-extension";
 import { PullQuoteAuthoringExtension } from "./presentation/pull-quote/pull-quote-authoring-extension";
 import { ProcessFlowAuthoringExtension } from "./presentation/process-flow/process-flow-authoring-extension";
@@ -48,6 +49,7 @@ export const builtInBlockAuthoringBindings: readonly BlockAuthoringBinding[] = O
     { nodeType: "callout", extension: CalloutAuthoringExtension },
     { nodeType: "comparison", extension: ComparisonAuthoringExtension },
     { nodeType: "flashcard", extension: FlashcardAuthoringExtension },
+    { nodeType: "reveal_reflect", extension: RevealReflectAuthoringExtension },
     { nodeType: "categorise", extension: CategoriseAuthoringExtension },
     { nodeType: "dropdown", extension: DropdownAuthoringExtension },
     { nodeType: "drag_drop", extension: DragDropAuthoringExtension },

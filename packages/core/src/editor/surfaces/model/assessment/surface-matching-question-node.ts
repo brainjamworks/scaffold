@@ -6,9 +6,7 @@ import {
   type MatchingSettings,
 } from "@scaffold/contracts";
 
-import {
-  ASSESSMENT_QUESTION_CONTENT,
-} from "@/document/model/content-model/content-groups";
+import { ASSESSMENT_QUESTION_CONTENT } from "@/document/model/content-model/content-groups";
 
 import { fullSlideQuestionStageAttributes } from "./full-slide-question-stage";
 
@@ -84,7 +82,9 @@ export function createSurfaceMatchingQuestionNode(
     ...(options.addNodeView
       ? {
           addNodeView() {
-            return options.addNodeView!();
+            const addNodeView = options.addNodeView;
+            if (!addNodeView) throw new Error("Expected a Surface node view factory");
+            return addNodeView.call(options);
           },
         }
       : {}),

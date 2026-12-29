@@ -3,7 +3,7 @@ import type { FieldPath, FieldValues } from "react-hook-form";
 import type { ZodTypeAny } from "zod";
 
 import type { ConfigurationRead } from "./configuration-access";
-import type { SettingsSheetApply } from "./settings-sheet";
+import type { SettingsSheetApply, SettingsSheetVisibleWhen } from "./settings-sheet";
 
 export type QuickMenuAttrSurface = "data" | "settings" | "options";
 
@@ -21,6 +21,7 @@ export type QuickControlDescriptor =
       label: string;
       icon?: Icon;
       presentation?: "icon-toggle";
+      visibleWhen?: SettingsSheetVisibleWhen;
     }
   | {
       kind: "select";
@@ -28,6 +29,7 @@ export type QuickControlDescriptor =
       label: string;
       options?: readonly QuickMenuSelectOption[];
       presentation?: "menu" | "segmented";
+      visibleWhen?: SettingsSheetVisibleWhen;
     }
   | {
       kind: "number";
@@ -36,6 +38,7 @@ export type QuickControlDescriptor =
       min?: number;
       max?: number;
       step?: number;
+      visibleWhen?: SettingsSheetVisibleWhen;
     }
   | {
       kind: "color";
@@ -46,6 +49,7 @@ export type QuickControlDescriptor =
       resetLabel?: string;
       resetAriaLabel?: string;
       customHint?: string;
+      visibleWhen?: SettingsSheetVisibleWhen;
     };
 
 export interface QuickMenuDefinition {

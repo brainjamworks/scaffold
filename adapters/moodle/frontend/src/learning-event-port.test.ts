@@ -15,8 +15,7 @@ describe("createMoodleLearningEventPort", () => {
       success: true,
     }));
     window.ScaffoldMoodleAjax = {
-      call: async <T>(methodName: string, args: Record<string, unknown>) =>
-        (await call(methodName, args)) as T,
+      call,
     };
     const event: LearningEvent = {
       id: "00000000-0000-4000-8000-000000000001",
@@ -46,8 +45,7 @@ describe("createMoodleLearningEventPort", () => {
       throw new Error("Moodle call failed");
     });
     window.ScaffoldMoodleAjax = {
-      call: async <T>(methodName: string, args: Record<string, unknown>) =>
-        (await call(methodName, args)) as T,
+      call,
     };
 
     await expect(

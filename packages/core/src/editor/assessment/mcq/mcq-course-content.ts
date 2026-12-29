@@ -2,7 +2,7 @@ import {
   selectableChoiceCourseContentFromProseMirror,
   type SelectableChoiceCourseChoice,
   type SelectableChoiceCourseContent,
-} from "@/editor/blocks/assessment/shared/runtime/selectable-choice-course-content";
+} from "@/editor/assessment/shared/runtime/selectable-choice-course-content";
 
 export type McqCourseChoice = SelectableChoiceCourseChoice;
 export type McqCourseContent = SelectableChoiceCourseContent;

@@ -353,15 +353,15 @@ function handleTabsKeyDown({
     return;
   }
 
-  const next = nextTabForKey({ key: event.key, sectionId, sections });
+  const next = nextTabForKey({ key: event.key, sectionId, sections, source: event.currentTarget });
   if (!next) return;
   event.preventDefault();
+  focusTabTrigger(event.currentTarget, layoutId, next.id);
   activateTab(
     next.id,
     sections.findIndex((section) => section.id === next.id),
   );
   activateLayout();
-  focusTabTrigger(layoutId, next.id);
 }
 
 function focusTabSectionContent({

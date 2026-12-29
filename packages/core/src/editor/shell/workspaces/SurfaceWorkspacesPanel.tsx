@@ -1,5 +1,13 @@
 import type { Editor as TiptapEditor, JSONContent } from "@tiptap/core";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   LearnerInteractionConfigurationV1Schema,
   PresentationConfigurationV1Schema,
@@ -23,6 +31,7 @@ import {
   PresentationTimeline,
   PresentationTimelineController,
   projectPresentationTimeline,
+  type PresentationTimelineEditorNavigation,
 } from "@/editor/presentation/timeline";
 import {
   projectLearnerInteractionAuthoring,
@@ -71,19 +80,21 @@ export function SurfaceWorkspacesPanel({
   heightStorageKey,
 }: SurfaceWorkspacesPanelProps) {
   const documentTree = getDocumentTreeForEditor(editor);
+  const editorNavigation = getEditorNavigationForEditor(editor);
   const treeSnapshot = useDocumentTreeSnapshot(editor);
-  const documentRevision = treeSnapshot.revision;
-  const document = useMemo(() => {
-    void documentRevision;
-    return ScaffoldDocumentContentSchema.parse(editor.getJSON());
-  }, [documentRevision, editor]);
-  const courseStructure = projectCourseStructure(document);
-  if (!courseStructure || courseStructure.kind !== "slideshow") {
-    throw new Error("Learner Interaction authoring requires a valid Slideshow Course Document.");
-  }
+  const { document, courseStructure } = useMemo(() => {
+    const document = ScaffoldDocumentContentSchema.parse(editor.getJSON());
+    const courseStructure = projectCourseStructure(document);
+    if (!courseStructure || courseStructure.kind !== "slideshow") {
+      throw new Error("Learner Interaction authoring requires a valid Slideshow Course Document.", {
+        cause: { revision: treeSnapshot.revision },
+      });
+    }
+    return { document, courseStructure };
+  }, [editor, treeSnapshot.revision]);
   const [initialSurfaceId] = useState<EmbeddedNodeId | null>(() => {
     const editorSelectedSurfaceId = resolvePresentationSurfaceId(
-      getEditorNavigationForEditor(editor).getSelectionSnapshot(),
+      editorNavigation.getSelectionSnapshot(),
       treeSnapshot,
       courseStructure,
     );
@@ -96,6 +107,7 @@ export function SurfaceWorkspacesPanel({
   return (
     <ResolvedSurfaceWorkspacesPanel
       editor={editor}
+      editorNavigation={editorNavigation}
       previewTransport={previewTransport}
       previewReports={previewReports}
       previewActive={previewActive}
@@ -115,6 +127,7 @@ export function SurfaceWorkspacesPanel({
 
 function ResolvedSurfaceWorkspacesPanel({
   editor,
+  editorNavigation,
   previewTransport,
   previewReports,
   previewActive,
@@ -129,6 +142,7 @@ function ResolvedSurfaceWorkspacesPanel({
   courseStructure,
   initialSurfaceId,
 }: Omit<SurfaceWorkspacesPanelProps, "previewActive" | "onPreviewRequired" | "onSurfaceChanged"> & {
+  readonly editorNavigation: PresentationTimelineEditorNavigation;
   readonly previewActive: boolean;
   readonly onPreviewRequired: () => void;
   readonly onSurfaceChanged: (surfaceId: EmbeddedNodeId) => void;
@@ -138,16 +152,11 @@ function ResolvedSurfaceWorkspacesPanel({
   readonly courseStructure: ProjectedSlideshowCourseStructure;
   readonly initialSurfaceId: EmbeddedNodeId;
 }) {
-  const surfaceIdForSaveRef = useRef(initialSurfaceId);
   const appliedRequestNonceRef = useRef<number | null>(null);
   const courseStructureRef = useRef(courseStructure);
   const treeSnapshotRef = useRef(treeSnapshot);
   const onCloseRef = useRef(onClose);
   const onSurfaceChangedRef = useRef(onSurfaceChanged);
-  courseStructureRef.current = courseStructure;
-  treeSnapshotRef.current = treeSnapshot;
-  onCloseRef.current = onClose;
-  onSurfaceChangedRef.current = onSurfaceChanged;
   const [initialSnapshot] = useState<SurfaceWorkspacesSnapshot>(() => ({
     workspace: request.workspace,
     surfaceId: initialSurfaceId,
@@ -163,10 +172,13 @@ function ResolvedSurfaceWorkspacesPanel({
       ? null
       : PresentationConfigurationV1Schema.parse(presentationValue);
   const presentationConfigurationRef = useRef(presentationConfiguration);
-  presentationConfigurationRef.current = presentationConfiguration;
-  const initialTimelineProjectionRef = useRef(
-    projectPresentationTimeline(initialSnapshot.surfaceId, treeSnapshot, presentationConfiguration),
-  );
+  useLayoutEffect(() => {
+    courseStructureRef.current = courseStructure;
+    treeSnapshotRef.current = treeSnapshot;
+    onCloseRef.current = onClose;
+    onSurfaceChangedRef.current = onSurfaceChanged;
+    presentationConfigurationRef.current = presentationConfiguration;
+  }, [courseStructure, treeSnapshot, onClose, onSurfaceChanged, presentationConfiguration]);
   const [controllers, setControllers] = useState<{
     interaction: LearnerInteractionWorkspaceController;
     surface: SurfaceWorkspacesController;
@@ -175,19 +187,25 @@ function ResolvedSurfaceWorkspacesPanel({
   useEffect(() => {
     // Create and dispose all workspace owners in the same open-session lifetime,
     // including StrictMode replay. Tab visibility and Preview are view concerns.
+    let surfaceIdForSave = initialSnapshot.surfaceId;
     const interaction = new LearnerInteractionWorkspaceController({
       saveDraft: (draft) =>
         saveLearnerInteractionRule({
           editor,
-          surfaceId: surfaceIdForSaveRef.current,
+          surfaceId: surfaceIdForSave,
           draft,
         }),
     });
+    const initialProjection = projectPresentationTimeline(
+      initialSnapshot.surfaceId,
+      treeSnapshotRef.current,
+      presentationConfigurationRef.current,
+    );
     const timeline = new PresentationTimelineController({
-      initialProjection: initialTimelineProjectionRef.current,
+      initialProjection,
       initialSelectedTargetId: initialSnapshot.surfaceId,
       initialViewport: {
-        durationMs: initialTimelineProjectionRef.current.durationMs ?? 0,
+        durationMs: initialProjection.durationMs ?? 0,
         viewportWidthPx: 600,
       },
       zoomBounds: { minPixelsPerSecond: 20, maxPixelsPerSecond: 400 },
@@ -197,7 +215,7 @@ function ResolvedSurfaceWorkspacesPanel({
         interactionController: interaction,
         courseStructure: () => courseStructureRef.current,
         onSurfaceChanged: (surfaceId) => {
-          surfaceIdForSaveRef.current = surfaceId;
+          surfaceIdForSave = surfaceId;
           timeline.setSurface(
             projectPresentationTimeline(
               surfaceId,
@@ -235,7 +253,6 @@ function ResolvedSurfaceWorkspacesPanel({
   );
   const workspace = workspacesSnapshot.workspace;
   const currentSurfaceId = workspacesSnapshot.surfaceId;
-  surfaceIdForSaveRef.current = currentSurfaceId;
   const firstValidSurfaceId = courseStructure.surfaceIds.find((surfaceId) =>
     treeSnapshot.itemById.has(surfaceId),
   );
@@ -314,9 +331,11 @@ function ResolvedSurfaceWorkspacesPanel({
           <select
             aria-label="Workspace slide"
             value={projectedSurfaceId}
-            onChange={(event) =>
-              selectWorkspaceSurface(event.currentTarget.value as EmbeddedNodeId)
-            }
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              const surface = courseStructure.surfaces.find(({ id }) => id === value);
+              if (surface) selectWorkspaceSurface(surface.id);
+            }}
           >
             {courseStructure.surfaces.map((surface) => (
               <option key={surface.id} value={surface.id}>
@@ -339,6 +358,7 @@ function ResolvedSurfaceWorkspacesPanel({
             <SurfaceWorkspaceErrorBoundary key="timeline" tabLabel="Timeline">
               <PresentationTimelineAuthoringWorkspace
                 editor={editor}
+                editorNavigation={editorNavigation}
                 previewTransport={previewTransport}
                 controller={timelineController}
                 surfaceId={projectedSurfaceId}
@@ -395,6 +415,7 @@ function ResolvedSurfaceWorkspacesPanel({
 
 function PresentationTimelineAuthoringWorkspace({
   editor,
+  editorNavigation,
   previewTransport,
   controller,
   surfaceId,
@@ -403,6 +424,7 @@ function PresentationTimelineAuthoringWorkspace({
   onPreviewRequired,
 }: {
   readonly editor: TiptapEditor;
+  readonly editorNavigation: PresentationTimelineEditorNavigation;
   readonly previewTransport: AuthorPreviewTransport;
   readonly controller: PresentationTimelineController;
   readonly surfaceId: EmbeddedNodeId;
@@ -414,6 +436,7 @@ function PresentationTimelineAuthoringWorkspace({
     <PresentationTimeline
       controller={controller}
       editor={editor}
+      {...(previewActive ? {} : { navigation: editorNavigation })}
       preview={{
         transport: previewTransport,
         surfaceId,

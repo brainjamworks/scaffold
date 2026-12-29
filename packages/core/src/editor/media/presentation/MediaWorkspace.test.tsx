@@ -43,7 +43,8 @@ describe("MediaWorkspace", () => {
     expect(within(sidebar).getByText("Select a pin or row to edit its caption.")).toBeVisible();
     const count = sidebar.querySelector(".sc-media-workspace__sidebar-count");
     expect(count).not.toHaveAttribute("aria-label");
-    expect(within(count as HTMLElement).getByText("2 total annotations")).toHaveClass("sc-sr-only");
+    if (!(count instanceof HTMLElement)) throw new Error("Expected the annotation count.");
+    expect(within(count).getByText("2 total annotations")).toHaveClass("sc-sr-only");
     expect(within(list).getAllByRole("listitem")).toHaveLength(1);
     expect(
       within(list).getByRole("button", { name: "Select annotation 1 caption" }),

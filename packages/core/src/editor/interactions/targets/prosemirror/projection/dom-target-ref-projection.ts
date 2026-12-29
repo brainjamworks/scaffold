@@ -132,18 +132,14 @@ function resolveDelegatingOwnerBlockContext(
   return null;
 }
 
-const STRUCTURAL_FRAME_KINDS = new Set<string>([
-  AuthoringFrameKind.Cell,
-  AuthoringFrameKind.Grid,
-  AuthoringFrameKind.Layout,
-  AuthoringFrameKind.Region,
-  AuthoringFrameKind.Section,
-  AuthoringFrameKind.Surface,
-]);
-
 function structuralKindForFrameKind(frameKind: string): StructuralInteractionTargetKind | null {
-  return STRUCTURAL_FRAME_KINDS.has(frameKind)
-    ? (frameKind as StructuralInteractionTargetKind)
+  return frameKind === AuthoringFrameKind.Cell ||
+    frameKind === AuthoringFrameKind.Grid ||
+    frameKind === AuthoringFrameKind.Layout ||
+    frameKind === AuthoringFrameKind.Region ||
+    frameKind === AuthoringFrameKind.Section ||
+    frameKind === AuthoringFrameKind.Surface
+    ? frameKind
     : null;
 }
 

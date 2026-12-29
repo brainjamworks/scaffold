@@ -1,8 +1,8 @@
+@layer sc-reset, sc-base, sc-components, sc-overlays, sc-adapters;
+
 @import "./slide-layout/foundation.css" layer(sc-components);
 @import "./slide-layout/content-flow.css" layer(sc-components);
 @import "./slide-layout/asymmetric-content.css" layer(sc-components);
 @import "./slide-layout/image-content.css" layer(sc-components);
 @import "./slide-layout/image-overlay.css" layer(sc-components);
 @import "./slide-layout/image-gallery.css" layer(sc-components);
-
-@layer sc-reset, sc-base, sc-components, sc-overlays, sc-adapters;

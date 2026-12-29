@@ -30,6 +30,7 @@ export function ResourceLinkSurface({
   frameAttributes,
   controls,
   onOpen,
+  title,
 }: {
   children: ReactNode;
   data: ResourceLinkData;
@@ -37,6 +38,7 @@ export function ResourceLinkSurface({
   frameAttributes?: Record<string, string>;
   controls?: ReactNode;
   onOpen?: () => void;
+  title?: string;
 }) {
   const host = readResourceHost(data.url);
   const kindLabel = RESOURCE_LINK_KIND_LABELS[data.kind];
@@ -44,23 +46,32 @@ export function ResourceLinkSurface({
 
   const safeUrl = isHttpOrHttpsUrl(data.url) ? data.url : "";
   const interactive = !editable && safeUrl.length > 0;
-  const Surface = interactive ? "a" : "div";
-  const surfaceProps = interactive
-    ? {
-        href: safeUrl,
-        target: "_blank" as const,
-        rel: "noopener noreferrer",
-        onClick: onOpen,
-      }
-    : {};
+  const launchName = title?.trim() || host || kindLabel;
 
   return (
-    <Surface
-      {...surfaceProps}
+    <div
       {...frameAttributes}
       className={`sc-course-resource-link${interactive ? " sc-course-resource-link--interactive" : ""}`}
       data-show-description={data.showDescription ? "true" : "false"}
     >
+      {interactive ? (
+        <a
+          className="sc-course-resource-link__launch"
+          href={safeUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`${launchName} (Opens in new tab)`}
+          contentEditable={false}
+          onClick={onOpen}
+        >
+          <span
+            aria-hidden
+            className="sc-course-resource-link__open-icon sc-course-resource-link__open-icon--interactive"
+          >
+            <ArrowUpRight size={16} weight="bold" />
+          </span>
+        </a>
+      ) : null}
       <span contentEditable={false} aria-hidden className="sc-course-resource-link__kind-icon">
         <KindIcon size={20} weight="regular" />
       </span>
@@ -79,18 +90,11 @@ export function ResourceLinkSurface({
         {controls}
       </div>
 
-      {safeUrl ? (
-        <span
-          aria-hidden
-          contentEditable={false}
-          className={`sc-course-resource-link__open-icon${interactive ? " sc-course-resource-link__open-icon--interactive" : ""}`}
-        >
+      {safeUrl && !interactive ? (
+        <span aria-hidden contentEditable={false} className="sc-course-resource-link__open-icon">
           <ArrowUpRight size={16} weight="bold" />
         </span>
       ) : null}
-      {interactive ? (
-        <span className="sc-course-resource-link__external-hint">Opens in new tab</span>
-      ) : null}
-    </Surface>
+    </div>
   );
 }

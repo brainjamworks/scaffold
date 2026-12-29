@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 
+import { requireSurfaceFixtureValue } from "../../testing/surface-fixture-values";
+
 import {
   DropdownPrivateAssessmentSchema,
   DropdownSettingsSchema,
@@ -49,7 +51,7 @@ describe("surface Dropdown question", () => {
 
     try {
       const positions = dropdownChoicePositions(editor);
-      expect(deleteAssessmentChoice(editor, positions[0]!)).toBe(true);
+      expect(deleteAssessmentChoice(editor, requireSurfaceFixtureValue(positions[0]))).toBe(true);
       const assessment = DropdownPrivateAssessmentSchema.parse(
         findQuestion(editor).attrs["assessment"],
       );
@@ -100,7 +102,9 @@ function createAuthoringEditor() {
                     assessment: DropdownPrivateAssessmentSchema.parse({
                       correctOptionId: choiceIds[0],
                       feedbackByOptionId: {
-                        [choiceIds[0]!]: richFeedback("This is the correct option."),
+                        [requireSurfaceFixtureValue(choiceIds[0])]: richFeedback(
+                          "This is the correct option.",
+                        ),
                       },
                     }),
                   },

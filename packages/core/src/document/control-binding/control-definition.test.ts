@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { normalizeControlDefinition, type ControlDefinition } from "./control-definition";
+import {
+  normalizeControlDefinition,
+  type ControlDefinition,
+  type ControlRuntimeBoundedNumberDefinition,
+} from "./control-definition";
+
+import { normalizeMalformedControlDefinition } from "./malformed-control-definition.mjs";
 
 describe("normalizeControlDefinition", () => {
   it("leaves passive definitions absent", () => {
@@ -128,9 +134,9 @@ describe("normalizeControlDefinition", () => {
           },
         ],
       },
-    };
+    } satisfies ControlDefinition;
 
-    const normalized = normalizeControlDefinition(control as never);
+    const normalized = normalizeControlDefinition(control);
 
     expect(normalized).toEqual(control);
     expect(Object.isFrozen(normalized?.owner?.commands?.[0]?.input)).toBe(true);
@@ -152,9 +158,9 @@ describe("normalizeControlDefinition", () => {
           },
         ],
       },
-    };
+    } satisfies ControlDefinition;
 
-    const normalized = normalizeControlDefinition(control as never);
+    const normalized = normalizeControlDefinition(control);
 
     expect(normalized).toEqual(control);
     expect(Object.isFrozen(normalized?.owner?.states?.[0]?.valueType)).toBe(true);
@@ -173,17 +179,25 @@ describe("normalizeControlDefinition", () => {
       valueType: { kind: "runtime-bounded-number", min: 1, unitLabel: "page", step: 0 },
       message: "step must be finite and positive",
     },
-  ])("rejects an invalid runtime-bounded numeric state", ({ valueType, message }) => {
-    expect(() =>
-      normalizeControlDefinition({
-        owner: {
-          states: [{ key: "page-number", label: "Page number", valueType }],
-        },
-      } as never),
-    ).toThrow(message);
-  });
+  ] satisfies { valueType: ControlRuntimeBoundedNumberDefinition; message: string }[])(
+    "rejects an invalid runtime-bounded numeric state",
+    ({ valueType, message }) => {
+      expect(() =>
+        normalizeControlDefinition({
+          owner: {
+            states: [{ key: "page-number", label: "Page number", valueType }],
+          },
+        }),
+      ).toThrow(message);
+    },
+  );
 
   it.each([
+    {
+      name: "a sparse event declaration",
+      control: { owner: { events: new Array<unknown>(1) } },
+      message: 'Control capability set "owner" has an invalid event definition.',
+    },
     {
       name: "an empty definition",
       control: {},
@@ -223,7 +237,7 @@ describe("normalizeControlDefinition", () => {
       message: 'Control capability set "owner" commands must be non-empty.',
     },
   ])("rejects $name", ({ control, message }) => {
-    expect(() => normalizeControlDefinition(control as never)).toThrow(message);
+    expect(() => normalizeMalformedControlDefinition(control)).toThrow(message);
   });
 
   it.each([
@@ -266,9 +280,12 @@ describe("normalizeControlDefinition", () => {
       },
       message: 'Control capability set "owner" contains duplicate command type "select".',
     },
-  ])("rejects duplicate $name per target", ({ control, message }) => {
-    expect(() => normalizeControlDefinition(control as never)).toThrow(message);
-  });
+  ] satisfies { name: string; control: ControlDefinition; message: string }[])(
+    "rejects duplicate $name per target",
+    ({ control, message }) => {
+      expect(() => normalizeControlDefinition(control)).toThrow(message);
+    },
+  );
 
   it.each([
     {
@@ -329,11 +346,11 @@ describe("normalizeControlDefinition", () => {
     },
   ])("rejects $name", ({ valueType, message }) => {
     expect(() =>
-      normalizeControlDefinition({
+      normalizeMalformedControlDefinition({
         owner: {
           states: [{ key: "value", label: "Value", valueType }],
         },
-      } as never),
+      }),
     ).toThrow(message);
   });
 });

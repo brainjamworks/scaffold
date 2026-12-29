@@ -36,7 +36,10 @@ import { SelectableChoiceRuntimeNode } from "@/editor/blocks/assessment/shared/n
 import { multiselectBlockDefinition } from "./multiselect-definition";
 import { MultiselectAuthoringExtension } from "./multiselect-authoring-extension";
 import { MultiselectRuntimeExtension } from "./multiselect-runtime-extension";
-import { hasMultiselectResponse, projectMultiselectInteraction } from "@/editor/assessment/multiselect/assessment";
+import {
+  hasMultiselectResponse,
+  projectMultiselectInteraction,
+} from "@/editor/assessment/multiselect/assessment";
 
 const testCapabilities = createScaffoldApplication().capabilities;
 
@@ -308,8 +311,8 @@ describe("composite multiselect node", () => {
       "assessment_summary_feedback",
     ]);
     const choices = children?.[3]?.content as JSONContent[] | undefined;
-    expect(choices?.[1]?.attrs).toEqual({ id: "choice_00002" });
-    expect(choices?.[2]?.attrs).toEqual({ id: "choice_00003" });
+    expect(choices?.[1]?.attrs).toEqual({ id: "choice_00002", media: null });
+    expect(choices?.[2]?.attrs).toEqual({ id: "choice_00003", media: null });
     editor.destroy();
   });
 

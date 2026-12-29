@@ -18,7 +18,10 @@ export function findCourseDocument(
   if (!isJSONContent(content) || content.type !== "doc") return null;
   const children = Array.isArray(content.content) ? content.content : [];
   const index = children.findIndex((child) => child.type === "courseDocument");
-  return index === -1 ? null : { node: children[index]!, index };
+  if (index === -1) return null;
+  const node = children[index];
+  if (!node) throw new Error("The matched Course Document is missing.");
+  return { node, index };
 }
 
 export function readCourseDocumentFormatVersion(content: unknown): number | null {
@@ -32,9 +35,11 @@ export function readCourseDocumentFormatVersion(content: unknown): number | null
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
+  return isRecord(value) ? value : null;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 function isJSONContent(value: unknown): value is JSONContent {

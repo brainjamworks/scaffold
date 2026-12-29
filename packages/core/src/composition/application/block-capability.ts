@@ -72,7 +72,9 @@ function validateIdentityRewriteRegistration(
   registration: ContentIdentityRewriteRegistration,
 ): void {
   if (typeof registration.nodeType !== "string" || registration.nodeType.length === 0) {
-    throw new Error(`${capabilityKind} capability "${capabilityId}" identity rewrite needs a node type.`);
+    throw new Error(
+      `${capabilityKind} capability "${capabilityId}" identity rewrite needs a node type.`,
+    );
   }
   if (typeof registration.rewrite !== "function") {
     throw new Error(

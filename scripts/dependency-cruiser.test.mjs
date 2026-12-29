@@ -425,9 +425,9 @@ test("allows runtime-safe selection facts and the exact dynamic Preview edge", a
     "packages/core/src/editor/selection/course-selection-projection.ts":
       "export const courseSelection = true;\n",
     "packages/core/src/entrypoints/authoring.ts": [
-      'export { previewValue } from "../editor/shell/authoring/ScaffoldAuthoringApp";',
+      'export { previewValue } from "../editor/shell/authoring/AuthorPreviewStage";',
     ].join("\n"),
-    "packages/core/src/editor/shell/authoring/ScaffoldAuthoringApp.tsx": [
+    "packages/core/src/editor/shell/authoring/AuthorPreviewStage.tsx": [
       'export const previewValue = import("../../../runtime/app/ScaffoldAuthorPreviewApp");',
     ].join("\n"),
     "packages/core/src/runtime/app/ScaffoldAuthorPreviewApp.tsx":
@@ -456,6 +456,10 @@ test("reports transitive and type-only runtime leaks with native dependency path
       'import type { AuthoringType } from "../../document/authoring/authoring-type";',
       "export type { AuthoringType };",
     ].join("\n"),
+    "packages/core/src/editor/assessment/shared/runtime/choice.ts":
+      'import "../../../../document/authoring/authoring-type";\n',
+    "packages/core/src/editor/assessment/shared/chrome/FeedbackRuntimePopover.tsx":
+      'import "../../../../document/authoring/authoring-type";\n',
     "packages/core/src/document/authoring/authoring-type.ts":
       "export interface AuthoringType { id: string }\n",
     "packages/core/src/editor/selection/selection-commands.ts":
@@ -469,6 +473,8 @@ test("reports transitive and type-only runtime leaks with native dependency path
 
   assert.notEqual(result.status, 0, output);
   assert.match(output, /runtime-does-not-reach-authoring/);
+  assert.match(output, /shared\/runtime\/choice\.ts/);
+  assert.match(output, /shared\/chrome\/FeedbackRuntimePopover\.tsx/);
   assert.match(
     output,
     /runtime\/app\/root\.ts[\s\S]*runtime\/app\/intermediate\.ts[\s\S]*document\/authoring\/authoring-type\.ts/,
@@ -823,12 +829,12 @@ for (const violation of isolatedDragBoundaryViolations) {
 
 test("permits only the exact lazy Preview source and target", async (t) => {
   const fixtureRoot = await createFixture(t, {
-    "packages/core/src/editor/shell/authoring/ScaffoldAuthoringApp.tsx": [
+    "packages/core/src/editor/shell/authoring/AuthorPreviewStage.tsx": [
       'import { authorPreviewApp } from "../../../runtime/app/ScaffoldAuthorPreviewApp";',
       'void import("../../../runtime/app/OtherRuntimeApp");',
       "export { authorPreviewApp };",
     ].join("\n"),
-    "packages/core/src/editor/shell/authoring/AlternatePreview.tsx": [
+    "packages/core/src/editor/shell/authoring/ScaffoldAuthoringApp.tsx": [
       'void import("../../../runtime/app/ScaffoldAuthorPreviewApp");',
       "export const alternatePreview = true;",
     ].join("\n"),
@@ -1330,7 +1336,13 @@ test("allows named neutral adaptation and downward lane composition", async (t) 
       'import type { DocumentComposition } from "../model/create-document-composition";',
       "export type RuntimeComposition = DocumentComposition;",
     ].join("\n"),
+    "packages/core/src/composition/authoring/scaffold-authoring-composition.ts":
+      "export const authoringLane = true;\n",
+    "packages/core/src/composition/runtime/scaffold-runtime-composition.ts":
+      "export const runtimeLane = true;\n",
     "packages/core/src/composition/application/create-scaffold-application.ts": [
+      'export { authoringLane } from "../authoring/scaffold-authoring-composition";',
+      'export { runtimeLane } from "../runtime/scaffold-runtime-composition";',
       'import type { AuthoringComposition } from "../authoring/create-authoring-composition";',
       'import type { RuntimeComposition } from "../runtime/create-runtime-composition";',
       "export type ScaffoldApplication = AuthoringComposition | RuntimeComposition;",
@@ -1433,7 +1445,13 @@ test("allows application and authoring composition to derive Core creation inven
       "export const builtInSurfaceVariantDefinitions = [];\n",
     "packages/core/src/editor/insertion/core-structural-insert-actions.ts":
       "export const coreStructuralInsertActions = [];\n",
+    "packages/core/src/composition/authoring/scaffold-authoring-composition.ts":
+      "export const authoringLane = true;\n",
+    "packages/core/src/composition/runtime/scaffold-runtime-composition.ts":
+      "export const runtimeLane = true;\n",
     "packages/core/src/composition/application/create-scaffold-application.ts": [
+      'export { authoringLane } from "../authoring/scaffold-authoring-composition";',
+      'export { runtimeLane } from "../runtime/scaffold-runtime-composition";',
       'import { builtInBlockDefinitions } from "../../editor/blocks/built-in-block-definitions";',
       'import { builtInLayoutDefinitions } from "../../editor/arrangements/layout/model/built-in-layout-definitions";',
       'import { builtInSurfaceVariantDefinitions } from "../../editor/surfaces/model/built-in-surface-variant-definitions";',
@@ -1827,6 +1845,121 @@ test("protects shared Presentation and Learner Interaction models below both lan
   assert.ok(typeOnlyBackEdge?.dependencyTypes.includes("type-only"));
 });
 
+test("protects neutral Scene model below both authoring and runtime lanes", async (t) => {
+  const fixtureRoot = await createFixture(t, {
+    "node_modules/react/package.json": JSON.stringify({
+      name: "react",
+      type: "module",
+      exports: "./index.js",
+    }),
+    "node_modules/react/index.js": "export interface ReactFixtureType { id: string }\n",
+    "packages/contracts/src/index.ts": "export interface PortableSceneV1 { id: string }\n",
+    "packages/core/src/presentation/model/presentation-playback-position.ts":
+      "export interface PresentationPlaybackPosition { timeMs: number }\n",
+    "packages/core/src/document/model/identity/stable-ids.ts":
+      'export const createEmbeddedDataId = () => "id0000000001";\n',
+    "packages/core/src/scene/model/index.ts": [
+      'import type { PortableSceneV1 } from "@scaffold/contracts";',
+      'import type { PresentationPlaybackPosition } from "../../presentation/model/presentation-playback-position";',
+      'import { createEmbeddedDataId } from "../../document/model/identity/stable-ids";',
+      "export const sceneModelId = createEmbeddedDataId;",
+      "export type SceneProgram = PortableSceneV1 & PresentationPlaybackPosition;",
+    ].join("\n"),
+    "packages/core/src/editor/scene/authoring-commands.ts": [
+      'import type { SceneProgram } from "../../scene/model/index";',
+      "export type AuthoringSceneProgram = SceneProgram;",
+    ].join("\n"),
+    "packages/core/src/runtime/scene/consumer.ts": [
+      'import type { SceneProgram } from "../../scene/model/index";',
+      "export type RuntimeSceneProgram = SceneProgram;",
+    ].join("\n"),
+  });
+
+  const allowed = cruise(fixtureRoot, "json", ["packages/contracts/src", "packages/core/src"]);
+  assert.equal(allowed.status, 0, allowed.stderr || allowed.stdout);
+  const allowedGraph = JSON.parse(allowed.stdout);
+  assert.deepEqual(allowedGraph.summary.violations, []);
+
+  await writeFile(
+    path.join(fixtureRoot, "packages/core/src/scene/model/scene.css"),
+    ".scene-model-leak { display: block; }\n",
+    "utf8",
+  );
+  await writeFile(
+    path.join(fixtureRoot, "packages/core/src/scene/model/index.ts"),
+    [
+      'import type { ReactFixtureType } from "react";',
+      'import "./scene.css";',
+      'import type { AuthoringSceneProgram } from "../../editor/scene/authoring-commands";',
+      'import type { RuntimeSceneProgram } from "../../runtime/scene/consumer";',
+      "export type SceneProgram = ReactFixtureType | AuthoringSceneProgram | RuntimeSceneProgram;",
+    ].join("\n"),
+    "utf8",
+  );
+  await writeFile(
+    path.join(fixtureRoot, "packages/core/src/editor/scene/authoring-commands.ts"),
+    [
+      'import type { SceneProgram } from "../../scene/model/index";',
+      "export type AuthoringSceneProgram = SceneProgram;",
+      'export { runtimeScene } from "../../runtime/scene/implementation";',
+    ].join("\n"),
+    "utf8",
+  );
+  await writeFile(
+    path.join(fixtureRoot, "packages/core/src/runtime/scene/implementation.ts"),
+    "export const runtimeScene = true;\n",
+    "utf8",
+  );
+
+  const rejected = cruise(fixtureRoot, "json", ["packages/contracts/src", "packages/core/src"]);
+  assert.equal(rejected.status, 0, rejected.stderr || rejected.stdout);
+  const rejectedGraph = JSON.parse(rejected.stdout);
+  const violations = rejectedGraph.summary.violations;
+  const expectedViolations = [
+    {
+      ruleName: "classified-neutral-owners-do-not-import-react-or-css",
+      from: "packages/core/src/scene/model/index.ts",
+      to: "node_modules/react/index.js",
+    },
+    {
+      ruleName: "classified-neutral-owners-do-not-import-react-or-css",
+      from: "packages/core/src/scene/model/index.ts",
+      to: "packages/core/src/scene/model/scene.css",
+    },
+    {
+      ruleName: "scene-model-does-not-reach-higher-owners",
+      from: "packages/core/src/scene/model/index.ts",
+      to: "packages/core/src/editor/scene/authoring-commands.ts",
+    },
+    {
+      ruleName: "scene-model-does-not-reach-higher-owners",
+      from: "packages/core/src/scene/model/index.ts",
+      to: "packages/core/src/runtime/scene/consumer.ts",
+    },
+    {
+      ruleName: "authoring-does-not-import-runtime-except-preview",
+      from: "packages/core/src/editor/scene/authoring-commands.ts",
+      to: "packages/core/src/runtime/scene/implementation.ts",
+    },
+  ];
+
+  for (const expected of expectedViolations) {
+    assert.ok(
+      violations.some(
+        (violation) =>
+          violation.rule.name === expected.ruleName &&
+          violation.from === expected.from &&
+          violation.to === expected.to,
+      ),
+      `Missing exact dependency violation ${JSON.stringify(expected)}.\nActual violations:\n${JSON.stringify(
+        violations.map(({ rule, from, to }) => ({ ruleName: rule.name, from, to })),
+        null,
+        2,
+      )}`,
+    );
+  }
+});
+
 test("allows target adapters to consume the framework-neutral kernel and vanilla store", async (t) => {
   const fixtureRoot = await createFixture(t, {
     "node_modules/react/package.json": JSON.stringify({
@@ -2147,4 +2280,438 @@ test("uses the native known-violation identity only inside a disposable fixture"
 
   await rm(baselinePath);
   await assert.rejects(access(baselinePath));
+});
+
+test("reports private product, entitlement, billing, and deleted product-access imports in public code", async (t) => {
+  const fixtureRoot = await createFixture(t, {
+    "node_modules/@scaffold/plus/package.json": JSON.stringify({
+      name: "@scaffold/plus",
+      type: "module",
+      exports: "./index.js",
+    }),
+    "node_modules/@scaffold/plus/index.js": "export const plus = true;\n",
+    "node_modules/@scaffold/backend/package.json": JSON.stringify({
+      name: "@scaffold/backend",
+      type: "module",
+      exports: "./index.js",
+    }),
+    "node_modules/@scaffold/backend/index.js": "export const backend = true;\n",
+    "node_modules/@openfga/sdk/package.json": JSON.stringify({
+      name: "@openfga/sdk",
+      type: "module",
+      exports: "./index.js",
+    }),
+    "node_modules/@openfga/sdk/index.js": "export const OpenFgaClient = class {};\n",
+    "node_modules/effect/package.json": JSON.stringify({
+      name: "effect",
+      type: "module",
+      exports: "./index.js",
+    }),
+    "node_modules/effect/index.js": "export const Effect = {};\n",
+    "node_modules/stripe/package.json": JSON.stringify({
+      name: "stripe",
+      type: "module",
+      exports: "./index.js",
+    }),
+    "node_modules/stripe/index.js": "export default class Stripe {}\n",
+    "packages/core/src/host/contracts/product-access.ts":
+      "export interface LegacyAccess { allowed: boolean }\n",
+    "packages/core/src/plus-leak.ts": [
+      'import { plus } from "@scaffold/plus";',
+      'import type { LegacyAccess } from "./host/contracts/product-access";',
+      "export const plusLeak: LegacyAccess | boolean = plus;",
+    ].join("\n"),
+    "packages/contracts/src/entitlement-leak.ts": [
+      'import { OpenFgaClient } from "@openfga/sdk";',
+      'import { Effect } from "effect";',
+      "export const entitlementLeak = [OpenFgaClient, Effect];",
+    ].join("\n"),
+    "apps/playground/src/billing-leak.ts": [
+      'import Stripe from "stripe";',
+      'import { backend } from "@scaffold/backend";',
+      "export const billingLeak = [Stripe, backend];",
+    ].join("\n"),
+  });
+
+  const result = cruise(fixtureRoot, "err-long", [
+    "packages/contracts/src",
+    "packages/core/src",
+    "apps/playground/src",
+  ]);
+  const output = `${result.stdout}\n${result.stderr}`;
+
+  assert.notEqual(result.status, 0, output);
+  assert.match(output, /public-code-does-not-import-private-product-or-backend/);
+  assert.match(output, /packages\/core\/src\/plus-leak\.ts/);
+  assert.match(output, /packages\/core\/src\/host\/contracts\/product-access\.ts/);
+  assert.match(output, /packages\/contracts\/src\/entitlement-leak\.ts/);
+  assert.match(output, /apps\/playground\/src\/billing-leak\.ts/);
+});
+
+test("production imports retain forbidden test targets while tests can use production and fixtures", async (t) => {
+  const fixtureRoot = await createFixture(t, {
+    "packages/core/src/value.ts": "export const value = true;\n",
+    "packages/core/src/tests/consumer.test.ts": [
+      'import { value } from "@/value";',
+      'import { fixture } from "@/fixtures/value";',
+      "export const result = value && fixture;",
+    ].join("\n"),
+    "packages/core/src/fixtures/value.ts": "export const fixture = true;\n",
+    "packages/core/src/value.browser.test.ts": "export interface TestValue { id: string }\n",
+    "packages/core/src/testing/support.ts": [
+      'export { value } from "@/value";',
+      'export { fixture } from "@/fixtures/value";',
+    ].join("\n"),
+  });
+
+  const inputs = ["packages/core/src"];
+  const allowed = cruise(fixtureRoot, "json", inputs);
+  assert.equal(allowed.status, 0, allowed.stderr);
+  assert.deepEqual(JSON.parse(allowed.stdout).summary.violations, []);
+
+  const importer = "packages/core/src/production.ts";
+  await writeFile(
+    path.join(fixtureRoot, importer),
+    [
+      'export { fixture } from "@/fixtures/value";',
+      'export type { TestValue } from "./value.browser.test";',
+      'void import("@/testing/support");',
+    ].join("\n"),
+  );
+
+  const rejected = cruise(fixtureRoot, "json", inputs);
+  assert.equal(rejected.status, 0, rejected.stderr);
+  const { modules, summary } = JSON.parse(rejected.stdout);
+  assert.deepEqual(summary.violations.map(({ rule, from, to }) => [rule.name, from, to]).sort(), [
+    ["production-does-not-import-tests", importer, "packages/core/src/fixtures/value.ts"],
+    ["production-does-not-import-tests", importer, "packages/core/src/testing/support.ts"],
+    ["production-does-not-import-tests", importer, "packages/core/src/value.browser.test.ts"],
+  ]);
+  const { dependencies } = modules.find(({ source }) => source === importer);
+  assert.ok(dependencies.some(({ dependencyTypes }) => dependencyTypes.includes("export")));
+  assert.ok(dependencies.some(({ dependencyTypes }) => dependencyTypes.includes("type-only")));
+  assert.ok(dependencies.some(({ dynamic }) => dynamic));
+});
+
+test("blocks transitive grading and host implementations in Core and private content in learner roots", async (t) => {
+  const privateAssessment = "editor/blocks/assessment/shared/model/private-assessment-attrs";
+  const fixtureRoot = await createFixture(t, {
+    "packages/contracts/src/index.ts": "export interface Contract { id: string }\n",
+    "packages/contracts/src/internal.ts": "export interface Internal { id: string }\n",
+    "packages/grading/src/index.ts": "export const grade = true;\n",
+    "packages/core/src/entrypoints/ports.ts": "export interface LearnerPort { id: string }\n",
+    "packages/core/src/entrypoints/format.ts": 'export type { Draft } from "@/authoring/draft";\n',
+    "packages/core/src/authoring/draft.ts": "export interface Draft { id: string }\n",
+    "packages/core/src/runtime/consumer.ts": 'export type { Key } from "@/neutral-relay";\n',
+    "packages/core/src/neutral-relay.ts": `export type { Key } from "@/${privateAssessment}";\n`,
+    "packages/core/src/editor/blocks/assessment/shared/nodes/feedback-runtime.tsx": `export type { Key } from "@/${privateAssessment}";\n`,
+    [`packages/core/src/${privateAssessment}.ts`]: "export interface Key { id: string }\n",
+    "packages/core/src/forbidden.ts": [
+      'import "./host-relay";',
+      'export type { Internal } from "../../contracts/src/internal";',
+    ].join("\n"),
+    "packages/core/src/host-relay.ts": [
+      'export { grade } from "@scaffold/grading";',
+      'void import("../../../apps/playground/src/host");',
+    ].join("\n"),
+    "apps/playground/src/host.ts": 'export { grade } from "@scaffold/grading";\n',
+    "adapters/xblock/frontend/src/student-entry.ts": 'void import("./student-relay");\n',
+    "adapters/xblock/frontend/src/student-relay.ts":
+      'export { persist } from "./inner/artifact-persistence-port";\n',
+    "adapters/xblock/frontend/src/inner/artifact-persistence-port.ts": [
+      'import type { LearnerPort } from "@scaffold/core/ports";',
+      "export const persist = (port: LearnerPort) => port.id;",
+    ].join("\n"),
+  });
+
+  const allowed = cruise(fixtureRoot, "err-long", [
+    "apps/playground/src",
+    "adapters/xblock/frontend/src/inner/artifact-persistence-port.ts",
+  ]);
+  assert.equal(allowed.status, 0, allowed.stderr || allowed.stdout);
+
+  const rejected = cruise(fixtureRoot, "json", ["packages", "apps", "adapters"]);
+  assert.equal(rejected.status, 0, rejected.stderr);
+  const { summary } = JSON.parse(rejected.stdout);
+  const hasViolation = (name, from, to) =>
+    summary.violations.some(
+      (entry) => entry.rule.name === name && entry.from === from && entry.to === to,
+    );
+  assert.ok(
+    hasViolation(
+      "core-does-not-reach-grading-or-host-implementations",
+      "packages/core/src/forbidden.ts",
+      "packages/grading/src/index.ts",
+    ),
+  );
+  assert.ok(
+    hasViolation(
+      "core-does-not-reach-grading-or-host-implementations",
+      "packages/core/src/forbidden.ts",
+      "apps/playground/src/host.ts",
+    ),
+  );
+  assert.ok(
+    hasViolation(
+      "core-and-grading-use-contracts-public-entrypoint",
+      "packages/core/src/forbidden.ts",
+      "packages/contracts/src/internal.ts",
+    ),
+  );
+  assert.ok(
+    hasViolation(
+      "runtime-does-not-reach-private-assessment-attributes",
+      "packages/core/src/runtime/consumer.ts",
+      `packages/core/src/${privateAssessment}.ts`,
+    ),
+  );
+  assert.ok(
+    hasViolation(
+      "runtime-does-not-reach-private-assessment-attributes",
+      "packages/core/src/editor/blocks/assessment/shared/nodes/feedback-runtime.tsx",
+      `packages/core/src/${privateAssessment}.ts`,
+    ),
+  );
+  assert.ok(
+    hasViolation(
+      "adapter-learner-entrypoints-do-not-reach-private-content",
+      "adapters/xblock/frontend/src/student-entry.ts",
+      "adapters/xblock/frontend/src/inner/artifact-persistence-port.ts",
+    ),
+  );
+  assert.ok(
+    hasViolation(
+      "format-entrypoint-does-not-reach-authoring",
+      "packages/core/src/entrypoints/format.ts",
+      "packages/core/src/authoring/draft.ts",
+    ),
+  );
+});
+
+test("requires independent composition, rendering, assessment, and playback paths", async (t) => {
+  const application = "packages/core/src/composition/application/create-scaffold-application.ts";
+  const host = "packages/core/src/runtime/app/ContentRuntimeHost.tsx";
+  const session = "packages/core/src/runtime/presentation/presentation-playback-session.ts";
+  const requiredPage = 'export { page } from "@/runtime/players/page/PagePlayer";';
+  const requiredAssessment =
+    'export { assessment } from "@/runtime/assessment/AssessmentRuntimeProvider";';
+  const requiredClock = 'void import("./presentation-playback-machine");';
+  const authoringImport = 'import "@/composition/authoring/scaffold-authoring-composition";';
+  const otherHostImports = [
+    'void import("@/runtime/players/slideshow/SlideshowPlayer");',
+    'export { renderer } from "@/runtime/renderer/CourseDocumentRuntimeRenderer";',
+  ].join("\n");
+  const publicRuntime = "packages/core/src/entrypoints/runtime.ts";
+  const extensions = "packages/core/src/entrypoints/extensions.ts";
+  const factory = "packages/core/src/composition/runtime/create-runtime-composition.ts";
+  const assessmentProvider = "packages/core/src/runtime/assessment/AssessmentRuntimeProvider.tsx";
+  const renderer = "packages/core/src/runtime/renderer/CourseDocumentRuntimeRenderer.tsx";
+  const baseExtensions = "packages/core/src/composition/model/create-document-composition.ts";
+  const surfaceExtension =
+    "packages/core/src/editor/surfaces/runtime/nodes/surface-runtime-node.tsx";
+  const moodleOuter = "adapters/moodle/frontend/src/moodle-entry.tsx";
+  const moodleInner = "adapters/moodle/frontend/src/inner/moodle-learner-inner-entry.tsx";
+  const xblockInner = "adapters/xblock/frontend/src/inner/student-inner-entry.tsx";
+  const moodleHtml = "adapters/moodle/moodle-learner-inner.html";
+  const fixtureRoot = await createFixture(t, {
+    "adapters/moodle/vite.config.ts": `
+      import { resolve } from "node:path";
+      export default defineConfig(({ command }) => ({
+        ...(command === "build" ? { define: {} } : {}),
+        build: { rollupOptions: { input: {
+          "moodle-ui": resolve(__dirname, "frontend/src/moodle-entry.tsx"),
+          "moodle-inner": resolve(__dirname, "moodle-inner.html"),
+          "moodle-learner-inner": resolve(__dirname, "moodle-learner-inner.html"),
+        } } },
+      }));
+    `,
+    "adapters/xblock/vite.config.ts": `
+      import { resolve } from "node:path";
+      export default defineConfig({
+        build: { rollupOptions: { input: {
+          "studio-ui": resolve(__dirname, "frontend/src/studio-entry.ts"),
+          "student-ui": resolve(__dirname, "frontend/src/student-entry.ts"),
+          "studio-inner": resolve(__dirname, "studio-inner.html"),
+          "student-inner": resolve(__dirname, "student-inner.html"),
+        } } },
+      });
+    `,
+    [moodleHtml]:
+      '<script type="module" src="/frontend/src/inner/moodle-learner-inner-entry.tsx"></script>',
+    "adapters/xblock/student-inner.html":
+      '<script type="module" src="./frontend/src/inner/student-inner-entry.tsx"></script>',
+    [moodleOuter]: 'import "./outer/create-isolated-scaffold-frame";',
+    [moodleInner]: 'import "@scaffold/core/runtime";',
+    [xblockInner]: 'void import("@scaffold/core/runtime");',
+    "adapters/xblock/frontend/src/student-entry.ts":
+      'import "./outer/create-isolated-scaffold-frame";',
+    "adapters/moodle/frontend/src/outer/create-isolated-scaffold-frame.ts": "export {};",
+    "adapters/xblock/frontend/src/outer/create-isolated-scaffold-frame.ts": "export {};",
+    [extensions]:
+      'export { application } from "@/composition/application/create-scaffold-application";',
+    [publicRuntime]: [
+      'export { learner, type Learner } from "@/runtime/app/ScaffoldLearnerApp";',
+      'import "@/composition/runtime/scaffold-runtime-composition";',
+    ].join("\n"),
+    [application]: [
+      authoringImport,
+      'import "@/composition/runtime/scaffold-runtime-composition";',
+      "export const application = true;",
+    ].join("\n"),
+    "packages/core/src/composition/authoring/scaffold-authoring-composition.ts": "export {};\n",
+    "packages/core/src/composition/runtime/scaffold-runtime-composition.ts":
+      'import "@/editor/blocks/runtime-block-extensions"; export interface Composition {}',
+    "packages/core/src/editor/blocks/runtime-block-extensions.ts": "export {};",
+    "packages/core/src/runtime/app/ScaffoldLearnerApp.tsx":
+      'import "./ScaffoldRuntimeApp"; export const learner = true; export interface Learner {}',
+    "packages/core/src/runtime/app/ScaffoldRuntimeApp.tsx": 'import "./ContentRuntimeHost";\n',
+    [host]: [otherHostImports, requiredPage, requiredAssessment].join("\n"),
+    [assessmentProvider]: 'export { assessment } from "./assessment-store";\n',
+    "packages/core/src/runtime/assessment/assessment-store.ts": "export const assessment = true;\n",
+    "packages/core/src/runtime/players/page/PagePlayer.tsx": "export const page = true;\n",
+    "packages/core/src/runtime/players/slideshow/SlideshowPlayer.tsx":
+      'import "./use-slideshow-surface-runtime";\n',
+    "packages/core/src/runtime/players/slideshow/use-slideshow-surface-runtime.ts": [
+      'import "./slideshow-surface-runtime-composition";',
+      'import "@/runtime/foundation/runtime-semantic-document";',
+    ].join("\n"),
+    "packages/core/src/runtime/players/slideshow/slideshow-surface-runtime-composition.ts":
+      'import "../../presentation/presentation-playback-session";\n',
+    [session]: requiredClock,
+    "packages/core/src/runtime/foundation/runtime-semantic-document.ts":
+      'import "../presentation/presentation-layer-runtime";\n',
+    "packages/core/src/runtime/presentation/presentation-layer-runtime.ts": "export {};\n",
+    "packages/core/src/runtime/presentation/presentation-playback-machine.ts": "export {};\n",
+    [renderer]:
+      'import "@/composition/runtime/create-runtime-composition";\nexport const renderer = true;\n',
+    [factory]: [
+      'export { base } from "./runtime-extension-relay";',
+      'import "@/editor/surfaces/runtime/nodes/surface-runtime-node";',
+      'import "@/runtime/foundation/runtime-semantic-document";',
+    ].join("\n"),
+    "packages/core/src/composition/runtime/runtime-extension-relay.ts":
+      'export { base } from "@/composition/model/create-document-composition";',
+    [baseExtensions]: "export const base = true; export interface Base {}",
+    [surfaceExtension]: "export {};",
+    "packages/core/src/runtime/type-page-relay.ts":
+      'export { page } from "@/runtime/players/page/PagePlayer"; export interface Relay {}',
+  });
+
+  const verify = () =>
+    spawnSync(
+      process.execPath,
+      [
+        path.join(repositoryRoot, "scripts/verify-architecture.mjs"),
+        "packages/core/src",
+        "adapters",
+      ],
+      { cwd: fixtureRoot, encoding: "utf8" },
+    );
+  await assert.rejects(access(path.join(fixtureRoot, "packages/core/dist")), { code: "ENOENT" });
+  const allowed = verify();
+  assert.equal(allowed.status, 0, allowed.stdout + allowed.stderr);
+  assert.match(allowed.stdout, /All required executable paths and learner build entries verified/);
+
+  const driftedConfig = "adapters/xblock/vite.config.ts";
+  const config = await readFile(path.join(fixtureRoot, driftedConfig), "utf8");
+  await Promise.all([
+    writeFile(path.join(fixtureRoot, extensions), "export {};"),
+    writeFile(
+      path.join(fixtureRoot, publicRuntime),
+      [
+        'export { type Learner } from "@/runtime/app/ScaffoldLearnerApp";',
+        'import "@/composition/runtime/scaffold-runtime-composition";',
+      ].join("\n"),
+    ),
+    writeFile(
+      path.join(fixtureRoot, application),
+      [
+        authoringImport,
+        'import type { Composition } from "@/composition/runtime/scaffold-runtime-composition";',
+      ].join("\n"),
+    ),
+    writeFile(
+      path.join(fixtureRoot, host),
+      [otherHostImports, 'export type { Relay } from "@/runtime/type-page-relay";'].join("\n"),
+    ),
+    writeFile(path.join(fixtureRoot, assessmentProvider), "export const assessment = false;"),
+    writeFile(
+      path.join(fixtureRoot, renderer),
+      [
+        "export const renderer = true;",
+        'export type { Secret } from "@/editor/blocks/assessment/mcq/private/new-implementation";',
+      ].join("\n"),
+    ),
+    writeFile(
+      path.join(fixtureRoot, session),
+      'export type Clock = typeof import("./presentation-playback-machine");',
+    ),
+    writeFile(
+      path.join(fixtureRoot, "packages/core/src/composition/runtime/runtime-extension-relay.ts"),
+      'export type { Base } from "@/composition/model/create-document-composition";',
+    ),
+    rm(path.join(fixtureRoot, surfaceExtension)),
+    rm(path.join(fixtureRoot, xblockInner)),
+    writeFile(path.join(fixtureRoot, moodleInner), "export {};"),
+    writeFile(path.join(fixtureRoot, moodleOuter), 'export type { Secret } from "./relay";'),
+    writeFile(
+      path.join(fixtureRoot, "adapters/moodle/frontend/src/relay.ts"),
+      'export type { Secret } from "@/editor/blocks/assessment/mcq/private/new-implementation";',
+    ),
+    mkdir(path.join(fixtureRoot, "packages/core/src/editor/blocks/assessment/mcq/private"), {
+      recursive: true,
+    }).then(() =>
+      writeFile(
+        path.join(
+          fixtureRoot,
+          "packages/core/src/editor/blocks/assessment/mcq/private/new-implementation.ts",
+        ),
+        "export interface Secret {}",
+      ),
+    ),
+    writeFile(
+      path.join(fixtureRoot, driftedConfig),
+      config.replace("student-entry.ts", "another-entry.ts"),
+    ),
+    writeFile(
+      path.join(fixtureRoot, moodleHtml),
+      '<script type="module" src="/frontend/src/inner/other-entry.tsx"></script>',
+    ),
+  ]);
+
+  const disconnected = verify();
+  const output = disconnected.stdout + disconnected.stderr;
+  assert.equal(disconnected.status, 1, output);
+  for (const [rule, reason] of [
+    ["extensions-entrypoint-reaches-application", "no executable path"],
+    ["runtime-entrypoint-reaches-learner-app", "no executable path"],
+    ["application-reaches-runtime-composition", "no executable path"],
+    ["runtime-host-installs-assessment-provider", "no executable path"],
+    ["runtime-host-reaches-page-rendering", "no executable path"],
+    ["assessment-provider-reaches-assessment-lifecycle", "no executable path"],
+    ["document-renderer-reaches-runtime-composition", "no executable path"],
+    ["runtime-does-not-reach-private-assessment-attributes", "packages/core/src/runtime/renderer/"],
+    ["slideshow-session-reaches-playback-clock", "no executable path"],
+    ["renderer-factory-reaches-base-extensions", "no executable path"],
+    ["renderer-factory-reaches-surface-runtime-extension", "missing source module"],
+    ["xblock-learner-inner-reaches-core-runtime", "missing source module"],
+    ["moodle-learner-inner-reaches-core-runtime", "no executable path"],
+    ["moodle-learner-outer-reaches-frame-bootstrap", "no executable path"],
+    [
+      "adapter-learner-entrypoints-do-not-reach-private-content",
+      "adapters/moodle/frontend/src/moodle-entry\\.tsx → adapters/moodle/frontend/src/relay\\.ts → packages/core/src/editor/blocks/assessment/mcq/private/new-implementation\\.ts",
+    ],
+    ["xblock-learner-build-entries", "review inputs"],
+    ["moodle-learner-html-entry", "expected adapters/moodle"],
+  ]) {
+    assert.match(output, new RegExp(`error ${rule}: ${reason}`));
+  }
+
+  await rm(path.join(fixtureRoot, publicRuntime));
+  const missingPublicRoot = verify();
+  assert.equal(missingPublicRoot.status, 1, missingPublicRoot.stderr);
+  assert.match(
+    missingPublicRoot.stderr,
+    /error runtime-entrypoint-reaches-learner-app: missing source module\(s\) packages\/core\/src\/entrypoints\/runtime\.ts/,
+  );
 });

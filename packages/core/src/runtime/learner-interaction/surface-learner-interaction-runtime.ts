@@ -74,7 +74,11 @@ export function createSurfaceLearnerInteractionRuntime({
   const executionGateReason = new Error("Surface Learner Interaction execution was suspended.");
   let phase: RuntimePhase = "active";
   let executionEnabled = initialExecutionEnabled;
-  let draining = false;
+  let drainCompletion:
+    | { promise: Promise<void>; resolve: (drain: Promise<void>) => void }
+    | undefined;
+  let drainPhase: "idle" | "running" | "finishing" = "idle";
+  let receivingEvent = false;
   let nextTurnNumber = 1;
   let currentOperation: AbortController | undefined;
   let activeGate: ActiveGate | undefined;
@@ -82,7 +86,7 @@ export function createSurfaceLearnerInteractionRuntime({
 
   try {
     for (const { ownerId, eventSource } of eventSources) {
-      unsubscribeOwners.push(eventSource.subscribe((event) => receiveEvent(ownerId, event)));
+      unsubscribeOwners.push(subscribeOwner(eventSource, ownerId));
     }
   } catch (error) {
     unsubscribeAllOwners(unsubscribeOwners);
@@ -214,6 +218,10 @@ export function createSurfaceLearnerInteractionRuntime({
       if (enabled) return;
       queuedEvents.length = 0;
       currentOperation?.abort(executionGateReason);
+      if (activeGate?.kind === "event" && activeGate.matchingEvent) {
+        delete activeGate.matchingEvent;
+        publishGateObservation(AWAITING_GATE_OBSERVATION);
+      }
     },
 
     dispose() {
@@ -244,12 +252,64 @@ export function createSurfaceLearnerInteractionRuntime({
 
   return Object.freeze(runtime);
 
+  function subscribeOwner(eventSource: EventSource, ownerId: EmbeddedNodeId): () => void {
+    // Control publishers can ignore the result. Preserve completion for observers
+    // that await the drain, including its rejection if a turn fails unexpectedly.
+    return eventSource.subscribe((event) => receiveEvent(ownerId, event));
+  }
+
   function receiveEvent(ownerId: EmbeddedNodeId, event: ControlEvent): Promise<void> | undefined {
     if (phase !== "active" || !executionEnabled) return;
     const queued: QueuedLearnerEvent = {
       ownerId,
       event: { targetId: event.targetId, type: event.type },
     };
+    // Observers can emit another event or suspend execution synchronously.
+    // Reserve the event's place before notifying them and drain after they return.
+    queuedEvents.push(queued);
+    const wasReceivingEvent = receivingEvent;
+    const observedGate = activeGate;
+    const previousObservation = gateObservation;
+    receivingEvent = true;
+    try {
+      observeEvent(queued);
+      if (drainPhase === "running" || queuedEvents.length === 0) return;
+      if (!drainCompletion) {
+        let resolve!: (drain: Promise<void>) => void;
+        const promise = new Promise<void>((resolvePromise) => {
+          resolve = resolvePromise;
+        });
+        drainCompletion = { promise, resolve };
+      }
+      return drainCompletion.promise;
+    } catch (error) {
+      const index = queuedEvents.indexOf(queued);
+      if (index >= 0) queuedEvents.splice(index, 1);
+      if (activeGate === observedGate && observedGate) {
+        const defects = [error];
+        try {
+          if (observedGate.kind === "event" && observedGate.matchingEvent === queued) {
+            delete observedGate.matchingEvent;
+            publishGateObservation(AWAITING_GATE_OBSERVATION);
+          } else if (observedGate.kind === "state") {
+            publishGateObservation(previousObservation);
+          }
+        } catch (rollbackDefect) {
+          appendDefects(defects, rollbackDefect);
+        }
+        throwCollectedDefects(defects, "Presentation gate observation and rollback failed.");
+      }
+      throw error;
+    } finally {
+      receivingEvent = wasReceivingEvent;
+      if (!receivingEvent && drainPhase === "idle" && drainCompletion) {
+        drainCompletion.resolve(startDrain());
+      }
+    }
+  }
+
+  function observeEvent(queued: QueuedLearnerEvent): void {
+    const { ownerId, event } = queued;
     if (
       activeGate?.kind === "event" &&
       !activeGate.matchingEvent &&
@@ -258,25 +318,24 @@ export function createSurfaceLearnerInteractionRuntime({
       activeGate.requirement.type === event.type
     ) {
       activeGate.matchingEvent = queued;
-      queued.matchingEventGate = activeGate;
       publishGateObservation(SATISFIED_GATE_OBSERVATION);
     } else if (activeGate?.kind === "state" && stateGateIsSatisfied(activeGate)) {
       publishGateObservation(SATISFIED_GATE_OBSERVATION);
     }
-    queuedEvents.push(queued);
-    return startDrain();
   }
 
-  function startDrain(): Promise<void> | undefined {
-    if (draining || phase !== "active") return;
-    draining = true;
+  function startDrain(): Promise<void> {
+    drainPhase = "running";
     return drainQueuedEvents().then(
       () => {
-        draining = false;
-        if (queuedEvents.length > 0) void startDrain();
+        if (queuedEvents.length > 0) return startDrain();
+        drainCompletion = undefined;
+        drainPhase = "idle";
       },
       (error: unknown) => {
-        draining = false;
+        if (error === executionGateReason && queuedEvents.length > 0) return startDrain();
+        drainCompletion = undefined;
+        drainPhase = "idle";
         if (phase === "disposed" && error === disposalReason) return;
         if (error === executionGateReason) return;
         try {
@@ -298,7 +357,7 @@ export function createSurfaceLearnerInteractionRuntime({
   async function drainQueuedEvents(): Promise<void> {
     while (phase === "active") {
       const queued = queuedEvents.shift();
-      if (!queued) return;
+      if (!queued) break;
       const operation = new AbortController();
       currentOperation = operation;
       let report: LearnerInteractionTurnReport;
@@ -329,26 +388,29 @@ export function createSurfaceLearnerInteractionRuntime({
         if (currentOperation === operation) currentOperation = undefined;
       }
       nextTurnNumber += 1;
-      if (phase !== "active") return;
+      if (phase !== "active") break;
 
       for (const listener of [...reportListeners]) {
-        if (phase !== "active") return;
+        if (phase !== "active") break;
         listener(report);
       }
-      if (phase !== "active") return;
+      if (phase !== "active") break;
       if (report.end === "surface-navigation-committed") {
         terminate("navigation-committed");
-        return;
+        break;
       }
-      if (queued.matchingEventGate && activeGate === queued.matchingEventGate) {
-        assertCurrentEventGateBinding(queued.matchingEventGate);
-        satisfyGate(queued.matchingEventGate);
+      if (activeGate?.kind === "event" && activeGate.matchingEvent === queued) {
+        assertCurrentEventGateBinding(activeGate);
+        satisfyGate(activeGate);
       } else if (activeGate?.kind === "state" && stateGateIsSatisfied(activeGate)) {
         satisfyGate(activeGate);
       } else if (activeGate?.kind === "state") {
         publishGateObservation(AWAITING_GATE_OBSERVATION);
       }
     }
+    // A publisher in this microtask gap can await the current batch. During a
+    // turn, publishers may themselves be awaited by commands in that batch.
+    drainPhase = "finishing";
   }
 
   function terminate(nextPhase: Exclude<RuntimePhase, "active" | "disposed">): void {
@@ -402,7 +464,7 @@ export function createSurfaceLearnerInteractionRuntime({
       }
       return undefined;
     }
-    return eventSource.subscribe((event) => receiveEvent(ownerId, event));
+    return subscribeOwner(eventSource, ownerId);
   }
 
   function stateGateIsSatisfied(gate: ActiveStateGate): boolean {
@@ -428,7 +490,7 @@ export function createSurfaceLearnerInteractionRuntime({
     const gate = activeGate;
     if (!gate) return false;
     if (gate.kind === "state") return stateGateIsSatisfied(gate);
-    if (queued.matchingEventGate !== gate) return false;
+    if (gate.matchingEvent !== queued) return false;
     assertCurrentEventGateBinding(gate);
     return true;
   }
@@ -485,7 +547,6 @@ type RuntimePhase = "active" | "disposed" | "navigation-committed" | "faulted";
 interface QueuedLearnerEvent {
   readonly ownerId: EmbeddedNodeId;
   readonly event: ControlEvent;
-  matchingEventGate?: ActiveEventGate;
 }
 
 interface ActiveEventGate {

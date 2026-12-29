@@ -1,18 +1,11 @@
 import { Result, type Result as ResultType } from "better-result";
 
 import type { SurfaceId } from "@/document/model/course-structure";
-import type { SurfaceExitEnvironment, SurfaceExitSnapshot } from "./surface-exit-environment";
-
-type BlockedSurfaceExitSnapshot = Extract<SurfaceExitSnapshot, { status: "blocked" }>;
+import type { SurfaceChangeRefused } from "@/runtime/foundation/surface-exit";
+export type { SurfaceChangeRefused } from "@/runtime/foundation/surface-exit";
+import type { SurfaceExitEnvironment } from "./surface-exit-environment";
 
 export type SurfaceExitPolicy = "enforce" | "observe-only";
-
-export interface SurfaceChangeRefused {
-  readonly reason: "surface-exit-blocked";
-  readonly activeSurfaceId: SurfaceId;
-  readonly targetSurfaceId: SurfaceId;
-  readonly blockers: BlockedSurfaceExitSnapshot["blockers"];
-}
 
 export interface SatisfiedLearnerRuleBranchSurfaceChange {
   readonly kind: "satisfied-learner-rule-branch";
@@ -62,7 +55,8 @@ export function createRequestSurfaceChange({
         context?.kind === "satisfied-learner-rule-branch"
           ? snapshot.blockers.filter((blocker) => blocker.reason !== "presentation-learner-wait")
           : snapshot.blockers;
-      if (blockers.length === 0) {
+      const [firstBlocker, ...remainingBlockers] = blockers;
+      if (firstBlocker === undefined) {
         commitSurfaceChange(targetSurfaceId);
         return successfulSurfaceChange();
       }
@@ -73,7 +67,7 @@ export function createRequestSurfaceChange({
         blockers:
           blockers === snapshot.blockers
             ? snapshot.blockers
-            : (Object.freeze(blockers) as BlockedSurfaceExitSnapshot["blockers"]),
+            : Object.freeze([firstBlocker, ...remainingBlockers] as const),
       });
       const result: SurfaceChangeResult = Result.err(refusal);
       return Object.freeze(result);

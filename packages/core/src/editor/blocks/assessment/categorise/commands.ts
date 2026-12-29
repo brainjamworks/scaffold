@@ -160,13 +160,23 @@ export function canNavigateCategoriseItemMovement(
   current: MovementNodeContext,
   target: MovementNodeContext,
   direction: "down" | "left" | "right" | "up",
+  isCategoryExpanded?: (categoryId: string) => boolean,
 ): boolean {
-  if (direction === "up" || direction === "down") {
-    return target.nodeType.name === "categorise_item" && target.parentPos === current.parentPos;
-  }
   const currentCategory = movementCategory(current);
   const targetCategory = movementCategory(target);
   if (!currentCategory || !targetCategory) return false;
+  const targetsExpandedPopulatedBin =
+    target.nodeType.name === "categorise_bin" &&
+    countCategoriseItems(target.node) > 0 &&
+    isCategoryExpanded?.(stringId(target.node)) === true;
+  if (targetsExpandedPopulatedBin) return false;
+  if (direction === "up" || direction === "down") {
+    if (target.nodeType.name === "categorise_item" && target.parentPos === current.parentPos) {
+      return true;
+    }
+    const destinationIndex = currentCategory.index + (direction === "up" ? -1 : 1);
+    return targetCategory.index === destinationIndex;
+  }
   const destinationIndex = currentCategory.index + (direction === "left" ? -1 : 1);
   return targetCategory.index === destinationIndex;
 }
@@ -194,9 +204,7 @@ export function describeCategoriseItemMovementDestination(
   if (target.targetNode.type.name === "categorise_bin") {
     return `category ${categoryLabel}, at the end`;
   }
-  const targetIndex = target.category.itemsGroup.childBefore(
-    target.targetPos - target.category.itemsGroupPos - 1,
-  ).index;
+  const targetIndex = editor.state.doc.resolve(target.targetPos).index();
   let destinationIndex = targetIndex + (intent instanceof MoveContainedAfterTarget ? 1 : 0);
   if (source.parentPos === target.category.itemsGroupPos && source.index < destinationIndex) {
     destinationIndex -= 1;

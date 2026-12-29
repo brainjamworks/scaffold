@@ -1,9 +1,13 @@
+import { requireFigureFixture } from "../testing/figure-fixture";
 import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import { Schema, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { EditorState, NodeSelection, type Transaction } from "@tiptap/pm/state";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { createDocumentAuthoringLifecycle, type DocumentAuthoringLifecycle } from "@/document/authoring/document-authoring-lifecycle";
+import {
+  createDocumentAuthoringLifecycle,
+  type DocumentAuthoringLifecycle,
+} from "@/document/authoring/document-authoring-lifecycle";
 import type {
   EditorNavigationEditor,
   EditorNavigationEnvironment,
@@ -16,10 +20,12 @@ import {
   buildDocumentTree,
   type DocumentTreeDefinitionLookup,
 } from "@/document/model/document-tree";
+import { DocumentTreeSnapshotBuildError } from "@/document/model/document-tree/document-tree-snapshot-builder";
 import { MAX_SEMANTIC_LABEL_LENGTH } from "@/document/model/document-tree/semantic-labels";
 import { builtInSurfaceVariantRegistry } from "@/editor/surfaces/model/built-in-surface-variant-definitions";
 
 import { annotatedFigureDefinition } from "./annotated-figure-definition";
+import { resolveAnnotatedFigureModel } from "./annotated-figure-document-model";
 import {
   ANNOTATED_FIGURE_ANNOTATION_NODE,
   ANNOTATED_FIGURE_CANVAS_NODE,
@@ -91,7 +97,7 @@ describe("Annotated Figure document semantics", () => {
     const figure = figureNode(figureId, annotations);
     const doc = documentNode(figure);
     const snapshot = project(doc, 4);
-    const annotationIds = annotations.map(({ attrs }) => attrs["id"] as EmbeddedNodeId);
+    const annotationIds = annotations.map(({ attrs }) => EmbeddedNodeIdSchema.parse(attrs["id"]));
 
     expect(snapshot.itemById.get(figureId)?.label).toBe("Architecture diagram");
     expect(snapshot.itemById.get(figureId)?.children.map(({ id }) => id)).toEqual(annotationIds);
@@ -127,8 +133,10 @@ describe("Annotated Figure document semantics", () => {
         activationPath: [{ ownerId: figureId, childId: annotationId, ownerKind: "block" }],
       });
       if (index > 0) {
-        expect(location!.from).toBeGreaterThan(
-          snapshot.locationById.get(annotationIds[index - 1]!)!.from,
+        expect(requireFigureFixture(location).from).toBeGreaterThan(
+          requireFigureFixture(
+            snapshot.locationById.get(requireFigureFixture(annotationIds[index - 1])),
+          ).from,
         );
       }
       expect(Object.isFrozen(location)).toBe(true);
@@ -136,7 +144,7 @@ describe("Annotated Figure document semantics", () => {
     for (const privateId of [
       makeId("cv", 1),
       makeId("le", 1),
-      ...annotations.map((node) => node.child(0).attrs["id"] as EmbeddedNodeId),
+      ...annotations.map((node) => EmbeddedNodeIdSchema.parse(node.child(0).attrs["id"])),
     ]) {
       expect(snapshot.itemById.has(privateId)).toBe(false);
       expect(snapshot.parentById.has(privateId)).toBe(false);
@@ -250,20 +258,27 @@ describe("Annotated Figure document semantics", () => {
       childId: annotationId,
     }));
     lifecycle.targetInteractions.registry.register({ ownerId: figureId, activate });
-    const initialFigureLocation = lifecycle.documentTree.getSnapshot().locationById.get(figureId)!;
+    const initialFigureLocation = requireFigureFixture(
+      lifecycle.documentTree.getSnapshot().locationById.get(figureId),
+    );
     navigationEditor.dispatch(
       state.tr.insert(initialFigureLocation.from, paragraph(makeId("pa", 10), "Before figure")),
     );
-    const currentFigureLocation = lifecycle.documentTree.getSnapshot().locationById.get(figureId)!;
+    const currentFigureLocation = requireFigureFixture(
+      lifecycle.documentTree.getSnapshot().locationById.get(figureId),
+    );
     const activationLookup = vi.spyOn(lifecycle.targetInteractions.registry, "resolve");
 
-    await expect(lifecycle.editorNavigation.showTarget(annotationId, { origin: "document-outline" })).resolves.toEqual({
+    await expect(
+      lifecycle.editorNavigation.showTarget(annotationId, { origin: "document-outline" }),
+    ).resolves.toEqual({
       kind: "reached",
       id: annotationId,
     });
 
     expect(state.selection).toBeInstanceOf(NodeSelection);
-    expect((state.selection as NodeSelection).node.attrs["id"]).toBe(figureId);
+    if (!(state.selection instanceof NodeSelection)) throw new Error("Expected a node selection");
+    expect(state.selection.node.attrs["id"]).toBe(figureId);
     expect(state.selection.from).toBe(currentFigureLocation.from);
     expect(currentFigureLocation.from).toBeGreaterThan(initialFigureLocation.from);
     expect(lifecycle.editorNavigation.getSelectionSnapshot()).toMatchObject({
@@ -321,6 +336,146 @@ describe("Annotated Figure document semantics", () => {
       expect(snapshot.locationById.has(privateId)).toBe(false);
     }
     expect(JSON.stringify(snapshot)).not.toContain("Private");
+  });
+
+  it("throws duplicate-item-id when distinct annotations collide within one figure", () => {
+    const figureId = makeId("fi", 6);
+    const sharedAnnotationId = makeId("an", 12);
+    const first = schema.node(
+      ANNOTATED_FIGURE_ANNOTATION_NODE,
+      { id: sharedAnnotationId, title: "First", x: 20, y: 30 },
+      [paragraph(makeId("pa", 20), "First caption")],
+    );
+    const second = schema.node(
+      ANNOTATED_FIGURE_ANNOTATION_NODE,
+      { id: sharedAnnotationId, title: "Second", x: 70, y: 80 },
+      [paragraph(makeId("pa", 21), "Second caption")],
+    );
+    const figure = figureNode(figureId, [first, second]);
+    const doc = documentNode(figure);
+
+    expect(resolveAnnotatedFigureModel({ node: figure, pos: 0 })).toBeNull();
+    expect(() => project(doc, 10)).toThrowError(DocumentTreeSnapshotBuildError);
+    expect(() => project(doc, 10)).toThrowError(
+      expect.objectContaining({
+        code: "duplicate-item-id",
+        itemId: sharedAnnotationId,
+      }),
+    );
+  });
+
+  it("does not turn legitimately malformed external annotation input into a build error", () => {
+    const figureId = makeId("fi", 7);
+    const sharedAnnotationId = makeId("an", 13);
+    const invalidIdFigure = figureNode(figureId, [
+      schema.node(
+        ANNOTATED_FIGURE_ANNOTATION_NODE,
+        { id: "not-a-valid-id", title: "Malformed", x: 25, y: 50 },
+        [paragraph(makeId("pa", 22), "Private malformed caption")],
+      ),
+    ]);
+    const invalidCoordsFigure = figureNode(makeId("fi", 8), [
+      schema.node(
+        ANNOTATED_FIGURE_ANNOTATION_NODE,
+        { id: makeId("an", 14), title: "Out of bounds", x: 999, y: -10 },
+        [paragraph(makeId("pa", 23), "Private out-of-bounds caption")],
+      ),
+    ]);
+    const malformedCanvasWithDuplicateIds = schema.node(
+      ANNOTATED_FIGURE_NODE,
+      { id: makeId("fi", 9), data: emptyAnnotatedFigureData({ alt: "Malformed canvas" }) },
+      [
+        schema.node(ANNOTATED_FIGURE_CANVAS_NODE, { id: makeId("cv", 4) }, [
+          paragraph(makeId("pa", 24), "Unexpected canvas text"),
+        ]),
+        schema.node(ANNOTATED_FIGURE_LEGEND_NODE, { id: makeId("le", 4) }, [
+          schema.node(
+            ANNOTATED_FIGURE_ANNOTATION_NODE,
+            { id: sharedAnnotationId, title: "One", x: 10, y: 10 },
+            [paragraph(makeId("pa", 25), "Private one")],
+          ),
+          schema.node(
+            ANNOTATED_FIGURE_ANNOTATION_NODE,
+            { id: sharedAnnotationId, title: "Two", x: 20, y: 20 },
+            [paragraph(makeId("pa", 26), "Private two")],
+          ),
+        ]),
+      ],
+    );
+
+    for (const [index, figure] of [
+      invalidIdFigure,
+      invalidCoordsFigure,
+      malformedCanvasWithDuplicateIds,
+    ].entries()) {
+      const id = EmbeddedNodeIdSchema.parse(figure.attrs["id"]);
+      const snapshot = project(documentNode(figure), 11 + index);
+      expect(snapshot.itemById.get(id)?.children).toEqual([]);
+      expect(snapshot.diagnostics).toEqual([]);
+      expect(JSON.stringify(snapshot)).not.toContain("Private");
+    }
+  });
+
+  it("excludes malformed nonempty annotation IDs without definition-callback-failed while publishing valid siblings", () => {
+    const figureId = makeId("fi", 10);
+    const firstValidId = makeId("an", 15);
+    const secondValidId = makeId("an", 16);
+    const figure = figureNode(figureId, [
+      annotation(firstValidId, "Valid first", "First caption"),
+      schema.node(
+        ANNOTATED_FIGURE_ANNOTATION_NODE,
+        { id: "not-a-valid-id", title: "Private malformed title", x: 50, y: 50 },
+        [paragraph(makeId("pa", 27), "Private malformed caption")],
+      ),
+      annotation(secondValidId, "Valid second", "Second caption"),
+    ]);
+
+    const snapshot = project(documentNode(figure), 14);
+
+    expect(snapshot.itemById.get(figureId)?.children.map(({ id }) => id)).toEqual([
+      firstValidId,
+      secondValidId,
+    ]);
+    expect(snapshot.diagnostics).toEqual([]);
+    expect(JSON.stringify(snapshot)).not.toContain("Private malformed");
+  });
+
+  it("preserves strict duplicate-item-id when valid colliding annotations coexist with malformed nonempty IDs", () => {
+    const sharedAnnotationId = makeId("an", 17);
+    const malformedAnnotation = () =>
+      schema.node(
+        ANNOTATED_FIGURE_ANNOTATION_NODE,
+        { id: "not-a-valid-id", title: "Malformed sibling", x: 40, y: 40 },
+        [paragraph(makeId("pa", 28), "Malformed caption")],
+      );
+    const firstDup = () =>
+      schema.node(
+        ANNOTATED_FIGURE_ANNOTATION_NODE,
+        { id: sharedAnnotationId, title: "First dup", x: 20, y: 30 },
+        [paragraph(makeId("pa", 29), "First dup caption")],
+      );
+    const secondDup = () =>
+      schema.node(
+        ANNOTATED_FIGURE_ANNOTATION_NODE,
+        { id: sharedAnnotationId, title: "Second dup", x: 70, y: 80 },
+        [paragraph(makeId("pa", 30), "Second dup caption")],
+      );
+
+    for (const [index, annotations] of [
+      [firstDup(), secondDup(), malformedAnnotation()],
+      [malformedAnnotation(), firstDup(), secondDup()],
+    ].entries()) {
+      const figure = figureNode(makeId("fi", 11 + index), annotations);
+      const doc = documentNode(figure);
+
+      expect(() => project(doc, 15 + index)).toThrowError(DocumentTreeSnapshotBuildError);
+      expect(() => project(doc, 15 + index)).toThrowError(
+        expect.objectContaining({
+          code: "duplicate-item-id",
+          itemId: sharedAnnotationId,
+        }),
+      );
+    }
   });
 });
 
@@ -390,9 +545,7 @@ function definitions(): DocumentTreeDefinitionLookup {
           ? {
               id: definition.id,
               title: definition.title,
-              ...(definition.documentTree
-                ? { documentTree: definition.documentTree }
-                : {}),
+              ...(definition.documentTree ? { documentTree: definition.documentTree } : {}),
             }
           : undefined;
       },

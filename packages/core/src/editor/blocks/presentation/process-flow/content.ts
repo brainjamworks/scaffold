@@ -17,15 +17,11 @@ export interface ProcessFlowStepSeed {
   description?: string;
 }
 
-export function emptyProcessFlowData(
-  overrides: Partial<ProcessFlowData> = {},
-): ProcessFlowData {
+export function emptyProcessFlowData(overrides: Partial<ProcessFlowData> = {}): ProcessFlowData {
   return ProcessFlowDataSchema.parse(overrides);
 }
 
-export function createProcessFlowContent(
-  options: Partial<ProcessFlowData> = {},
-): JSONContent {
+export function createProcessFlowContent(options: Partial<ProcessFlowData> = {}): JSONContent {
   return {
     type: PROCESS_FLOW_NODE,
     attrs: {
@@ -36,10 +32,7 @@ export function createProcessFlowContent(
   };
 }
 
-export function createProcessFlowStep(
-  _index: number,
-  seed?: ProcessFlowStepSeed,
-): JSONContent {
+export function createProcessFlowStep(_index: number, seed?: ProcessFlowStepSeed): JSONContent {
   const title: JSONContent = {
     type: "paragraph",
     ...(seed?.title ? { content: [{ type: "text", text: seed.title }] } : {}),

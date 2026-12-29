@@ -2,6 +2,7 @@ import {
   createXBlockBridgeLifecycleMessage,
   createXBlockBridgeRequest,
   validateXBlockBridgeEvent,
+  type XBlockBridgeErrorPayload,
   type XBlockBridgeEventLike,
   type XBlockBridgeLifecycleMessage,
   type XBlockBridgeMessage,
@@ -15,21 +16,39 @@ import type {
 } from "../outer/xblock-outer-bridge";
 import { createXBlockRequestId } from "../xblock-ids";
 
-export interface XBlockInnerBridgeOptions<TInitPayload = unknown> {
+export class XBlockBridgeRequestError extends Error {
+  readonly code: string;
+
+  constructor(error: XBlockBridgeErrorPayload) {
+    super(error.message);
+    this.code = error.code;
+  }
+}
+
+export class XBlockBridgeNotDispatchedError extends Error {}
+
+export class XBlockBridgeTimeoutError extends Error {}
+
+const QUIZ_REQUEST_TIMEOUT_MS = 15_000;
+
+interface PendingBridgeRequest {
+  resolve: (value: unknown) => void;
+  reject: (reason: unknown) => void;
+  timeout: ReturnType<typeof setTimeout> | undefined;
+}
+
+export interface XBlockInnerBridgeOptions {
   sessionId: string;
   expectedParentOrigin: string;
   parentWindow: XBlockBridgeWindowTarget;
   parentSource: unknown;
   messageHost: XBlockBridgeMessageHost;
-  onInit: (payload: TInitPayload) => void;
+  onInit: (payload: unknown) => void;
 }
 
 export interface XBlockInnerBridge {
   destroy(): void;
-  request<TResult = unknown, TPayload = unknown>(
-    type: XBlockBridgeRequestType,
-    payload: TPayload,
-  ): Promise<TResult>;
+  request(type: XBlockBridgeRequestType, payload: unknown): Promise<unknown>;
   sendReady(payload?: Record<string, unknown>): void;
   reportHeight(height: number): void;
   requestHostScroll(deltaY: number): void;
@@ -37,17 +56,9 @@ export interface XBlockInnerBridge {
   reportFatalError(payload: unknown): void;
 }
 
-export function createXBlockInnerBridge<TInitPayload = unknown>(
-  options: XBlockInnerBridgeOptions<TInitPayload>,
-): XBlockInnerBridge {
+export function createXBlockInnerBridge(options: XBlockInnerBridgeOptions): XBlockInnerBridge {
   let destroyed = false;
-  const pending = new Map<
-    string,
-    {
-      resolve: (value: unknown) => void;
-      reject: (reason: unknown) => void;
-    }
-  >();
+  const pending = new Map<string, PendingBridgeRequest>();
 
   const postToParent = (message: XBlockBridgeMessage) => {
     if (destroyed) return;
@@ -80,17 +91,15 @@ export function createXBlockInnerBridge<TInitPayload = unknown>(
       destroyed = true;
       options.messageHost.removeMessageListener(handleMessage);
       for (const request of pending.values()) {
+        clearTimeout(request.timeout);
         request.reject(new Error("XBlock bridge was destroyed before the request completed."));
       }
       pending.clear();
     },
 
-    request<TResult = unknown, TPayload = unknown>(
-      type: XBlockBridgeRequestType,
-      payload: TPayload,
-    ) {
+    request(type: XBlockBridgeRequestType, payload: unknown) {
       if (destroyed) {
-        return Promise.reject(new Error("XBlock bridge is destroyed."));
+        return Promise.reject(new XBlockBridgeNotDispatchedError("XBlock bridge is destroyed."));
       }
 
       const requestId = createXBlockRequestId();
@@ -101,14 +110,25 @@ export function createXBlockInnerBridge<TInitPayload = unknown>(
         payload,
       });
 
-      return new Promise<TResult>((resolve, reject) => {
-        pending.set(requestId, {
-          resolve(value) {
-            resolve(value as TResult);
-          },
-          reject,
-        });
-        postToParent(message);
+      return new Promise<unknown>((resolve, reject) => {
+        const timeout = type.startsWith("assessment.quiz.")
+          ? setTimeout(() => {
+              pending.delete(requestId);
+              reject(new XBlockBridgeTimeoutError("XBlock Quiz response timed out."));
+            }, QUIZ_REQUEST_TIMEOUT_MS)
+          : undefined;
+        pending.set(requestId, { resolve, reject, timeout });
+        try {
+          postToParent(message);
+        } catch (error) {
+          clearTimeout(timeout);
+          pending.delete(requestId);
+          reject(
+            new XBlockBridgeNotDispatchedError("XBlock bridge could not send the request.", {
+              cause: error,
+            }),
+          );
+        }
       });
     },
 
@@ -166,32 +186,27 @@ export function createXBlockInnerBridge<TInitPayload = unknown>(
   };
 }
 
-function handleLifecycleMessage<TInitPayload>(
+function handleLifecycleMessage(
   message: XBlockBridgeLifecycleMessage,
-  options: XBlockInnerBridgeOptions<TInitPayload>,
+  options: XBlockInnerBridgeOptions,
 ): void {
   if (message.messageType !== "outer.init") return;
-  options.onInit(message.payload as TInitPayload);
+  options.onInit(message.payload);
 }
 
 function handleResponseMessage(
   message: XBlockBridgeResponse,
-  pending: Map<
-    string,
-    {
-      resolve: (value: unknown) => void;
-      reject: (reason: unknown) => void;
-    }
-  >,
+  pending: Map<string, PendingBridgeRequest>,
 ): void {
   const request = pending.get(message.requestId);
   if (!request) return;
 
   pending.delete(message.requestId);
+  clearTimeout(request.timeout);
   if (message.ok) {
     request.resolve(message.result);
     return;
   }
 
-  request.reject(new Error(message.error.message));
+  request.reject(new XBlockBridgeRequestError(message.error));
 }

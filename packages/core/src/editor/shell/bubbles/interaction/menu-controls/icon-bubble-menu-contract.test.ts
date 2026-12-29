@@ -46,6 +46,24 @@ const contracts: IconBubbleMenuContract[] = [
 ];
 
 describe("block and layout icon bubble menu contracts", () => {
+  it("keeps Timeline presentation and alignment segmented and the axis an icon toggle", () => {
+    expect(timelineBlockDefinition.quickMenu?.controls).toMatchObject([
+      {
+        kind: "select",
+        name: "presentation",
+        presentation: "segmented",
+        options: [{ value: "vertical" }, { value: "carousel" }],
+      },
+      {
+        kind: "select",
+        name: "alignment",
+        presentation: "segmented",
+        options: [{ value: "alternate" }, { value: "left" }, { value: "right" }],
+      },
+      { kind: "boolean", name: "showAxis", presentation: "icon-toggle" },
+    ]);
+  });
+
   for (const contract of contracts) {
     it(`${contract.label} uses icons in the bubble and full controls in the sheet`, () => {
       expect(contract.quickMenu).toBeDefined();

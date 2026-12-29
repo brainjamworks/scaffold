@@ -1,3 +1,4 @@
+import type { Transaction } from "@tiptap/pm/state";
 import {
   CaretDownIcon as CaretDown,
   DotsThreeIcon as DotsThree,
@@ -10,7 +11,7 @@ import {
   useEditorState,
   type NodeViewProps,
 } from "@tiptap/react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   CategorisePrivateAssessmentSchema,
   CategoriseSettingsSchema,
@@ -57,7 +58,7 @@ import { iconSm } from "@/ui/tokens/icon-sizes";
 import { Select } from "@/ui/components/Select/Select";
 import * as SelectMenu from "@/ui/components/Select/SelectMenu";
 import { zIndex } from "@/ui/overlays/z-index";
-import "@/editor/blocks/assessment/shared/chrome/assessment-feedback-popover.css";
+import "@/editor/assessment/shared/chrome/assessment-feedback-popover.css";
 
 import {
   createCategoriseBinNode,
@@ -100,7 +101,8 @@ export const CategoriseBinNode = createCategoriseBinNode({
 });
 
 function CategoriseBinNodeView(props: NodeViewProps) {
-  const presentationRef = useRef<HTMLDivElement | null>(null);
+  const [presentationElement, setPresentationElement] = useState<HTMLDivElement | null>(null);
+  const getPresentationElement = useCallback(() => presentationElement, [presentationElement]);
   const reorderProjection = useMemo(
     () =>
       createAuthoringContainedReorderProjection({
@@ -110,9 +112,9 @@ function CategoriseBinNodeView(props: NodeViewProps) {
             sourceElement,
             (element) => element.getAttribute("data-node") === "categorise-bin",
           ),
-        getSourceElement: () => presentationRef.current,
+        getSourceElement: getPresentationElement,
       }),
-    [],
+    [getPresentationElement],
   );
   const isEditable = useCategoriseEditorEditable(props.editor);
   const rawPos = safeGetPos(props.getPos);
@@ -148,7 +150,7 @@ function CategoriseBinNodeView(props: NodeViewProps) {
 
   return (
     <NodeViewWrapper
-      ref={presentationRef}
+      ref={setPresentationElement}
       data-node="categorise-bin"
       data-bin-id={categoryId}
       data-expanded={expanded ? "true" : "false"}
@@ -160,7 +162,7 @@ function CategoriseBinNodeView(props: NodeViewProps) {
       <div className="sc-course-categorise__bin-header">
         {isEditable && (
           <CategoriseAuthoringMovementAction
-            getPresentationElement={() => presentationRef.current}
+            getPresentationElement={getPresentationElement}
             getSourcePos={() => safeGetPos(props.getPos)}
             label={`category ${binPosition.index}, ${categoryLabel}`}
             projection={reorderProjection}
@@ -279,22 +281,31 @@ function CategoriseItemNodeView(props: NodeViewProps) {
 }
 
 function CategoriseEditableItemNodeView(props: NodeViewProps) {
-  const presentationRef = useRef<HTMLDivElement | null>(null);
+  const [presentationElement, setPresentationElement] = useState<HTMLDivElement | null>(null);
+  const getPresentationElement = useCallback(() => presentationElement, [presentationElement]);
   const reorderProjection = useMemo(
-    () => createCategoriseItemAuthoringReorderProjection(() => presentationRef.current),
-    [],
+    () => createCategoriseItemAuthoringReorderProjection(getPresentationElement),
+    [getPresentationElement],
   );
   const movementStrategy = useMemo<AuthoringContainedMovementStrategy>(
     () => ({
       apply: applyCategoriseItemMovement,
       canApply: canApplyCategoriseItemMovement,
-      canNavigateKeyboard: canNavigateCategoriseItemMovement,
+      canNavigateKeyboard: (source, current, target, direction) =>
+        canNavigateCategoriseItemMovement(source, current, target, direction, (categoryId) => {
+          const bins = getPresentationElement()?.closest('[data-slot="categorise-bins-group"]');
+          if (!bins || !categoryId) return false;
+          const bin = Array.from(
+            bins.querySelectorAll<HTMLElement>('[data-node="categorise-bin"]'),
+          ).find((element) => element.getAttribute("data-bin-id") === categoryId);
+          return bin?.getAttribute("data-expanded") === "true";
+        }),
       canTarget: canTargetCategoriseItemMovement,
       describeDestination: (editor, source, intent) =>
         describeCategoriseItemMovementDestination(editor, source, intent),
       keyboardNavigation: "spatial",
     }),
-    [],
+    [getPresentationElement],
   );
   const itemId = String(props.node.attrs["id"] ?? "");
   const pos = safeGetPos(props.getPos);
@@ -377,7 +388,10 @@ function CategoriseEditableItemNodeView(props: NodeViewProps) {
             )
           : null;
       },
-      write: (nextDocument: ScaffoldRichTextDocument) => {
+      write: (
+        nextDocument: ScaffoldRichTextDocument,
+        dispatch: (transaction: Transaction) => void,
+      ) => {
         const latest = latestTargetContext.current;
         const currentPos = currentNodeViewPos(latest.editor, latest.getPos, "categorise_item");
         if (currentPos === null) return;
@@ -386,6 +400,7 @@ function CategoriseEditableItemNodeView(props: NodeViewProps) {
           currentPos,
           itemId,
           richTextDocumentToAssessmentFeedback(nextDocument),
+          dispatch,
         );
       },
     }),
@@ -400,7 +415,7 @@ function CategoriseEditableItemNodeView(props: NodeViewProps) {
 
   return (
     <NodeViewWrapper
-      ref={presentationRef}
+      ref={setPresentationElement}
       data-node="categorise-item"
       data-item-id={itemId}
       role="group"
@@ -410,7 +425,7 @@ function CategoriseEditableItemNodeView(props: NodeViewProps) {
     >
       <div className="sc-course-categorise__item-row">
         <ContainedMovementHandle
-          getPresentationElement={() => presentationRef.current}
+          getPresentationElement={getPresentationElement}
           getSourcePos={() => safeGetPos(props.getPos)}
           label={`item ${itemIndex} in category ${categoryIndex}`}
           projection={reorderProjection}
@@ -778,6 +793,7 @@ function setCategoriseItemFeedback(
   itemPos: number | null,
   itemId: string,
   feedback: AssessmentFeedbackContent | null,
+  dispatch: (transaction: Transaction) => void,
 ) {
   if (!editor.isEditable || itemPos === null || !itemId) return;
   const parent = resolveAssessmentAttrParent(editor, itemPos, [
@@ -786,10 +802,15 @@ function setCategoriseItemFeedback(
   ]);
   if (!parent) return;
   const assessment = CategorisePrivateAssessmentSchema.parse(parent.node.attrs["assessment"] ?? {});
-  setAssessmentAttr(editor, parent, {
-    ...assessment,
-    feedbackByItemId: nextAssessmentFeedbackRecord(assessment.feedbackByItemId, itemId, feedback),
-  });
+  setAssessmentAttr(
+    editor,
+    parent,
+    {
+      ...assessment,
+      feedbackByItemId: nextAssessmentFeedbackRecord(assessment.feedbackByItemId, itemId, feedback),
+    },
+    dispatch,
+  );
 }
 
 function isCategoriseAssessmentOwnerType(typeName: string): boolean {

@@ -1,3 +1,4 @@
+import { requirePresent } from "@/document/authoring/testing/require-present";
 // @vitest-environment happy-dom
 
 import { Editor, Node } from "@tiptap/core";
@@ -263,9 +264,9 @@ describe("moveSiblingNode", () => {
     const editor = makeEditor();
     editor.commands.setContent(docJson());
 
-    expect(moveSiblingNode(editor, itemPositions(editor)["b"]!, "up")).toBe(true);
+    expect(moveSiblingNode(editor, requirePresent(itemPositions(editor)["b"]), "up")).toBe(true);
     expect(itemIds(editor)).toEqual(["b", "a", "c"]);
-    expect(moveSiblingNode(editor, itemPositions(editor)["b"]!, "down")).toBe(true);
+    expect(moveSiblingNode(editor, requirePresent(itemPositions(editor)["b"]), "down")).toBe(true);
     expect(itemIds(editor)).toEqual(["a", "b", "c"]);
 
     editor.destroy();
@@ -275,8 +276,8 @@ describe("moveSiblingNode", () => {
     const editor = makeEditor();
     editor.commands.setContent(docJson());
 
-    expect(moveSiblingNode(editor, itemPositions(editor)["a"]!, "up")).toBe(false);
-    expect(moveSiblingNode(editor, itemPositions(editor)["c"]!, "down")).toBe(false);
+    expect(moveSiblingNode(editor, requirePresent(itemPositions(editor)["a"]), "up")).toBe(false);
+    expect(moveSiblingNode(editor, requirePresent(itemPositions(editor)["c"]), "down")).toBe(false);
     expect(itemIds(editor)).toEqual(["a", "b", "c"]);
 
     editor.destroy();
@@ -287,7 +288,14 @@ describe("moveSiblingNode", () => {
     editor.commands.setContent(choicesDoc());
 
     const positions = nodePositions(editor, "selectable_choice");
-    expect(moveSiblingNodeTo(editor, positions["a"]!, positions["c"]!, "after")).toBe(true);
+    expect(
+      moveSiblingNodeTo(
+        editor,
+        requirePresent(positions["a"]),
+        requirePresent(positions["c"]),
+        "after",
+      ),
+    ).toBe(true);
 
     expect(itemIds(editor, "assessment_choices_group")).toEqual(["b", "c", "a"]);
     expect(
@@ -308,7 +316,14 @@ describe("moveSiblingNode", () => {
     editor.commands.setContent(sequencingDoc());
 
     const positions = nodePositions(editor, "sequencing_item");
-    expect(moveSiblingNodeTo(editor, positions["c"]!, positions["a"]!, "before")).toBe(true);
+    expect(
+      moveSiblingNodeTo(
+        editor,
+        requirePresent(positions["c"]),
+        requirePresent(positions["a"]),
+        "before",
+      ),
+    ).toBe(true);
 
     expect(itemIds(editor, "sequencing_items_group")).toEqual(["c", "a", "b"]);
 
@@ -320,7 +335,14 @@ describe("moveSiblingNode", () => {
     editor.commands.setContent(twoChoiceGroupsDoc());
     const positions = nodePositions(editor, "selectable_choice");
 
-    expect(moveSiblingNodeTo(editor, positions["a"]!, positions["b"]!, "after")).toBe(false);
+    expect(
+      moveSiblingNodeTo(
+        editor,
+        requirePresent(positions["a"]),
+        requirePresent(positions["b"]),
+        "after",
+      ),
+    ).toBe(false);
 
     const groups = (editor.getJSON().content ?? []).filter(
       (node) => node.type === "assessment_choices_group",
@@ -341,7 +363,14 @@ describe("moveSiblingNode", () => {
     const dispatch = vi.spyOn(editor.view, "dispatch");
     const positions = nodePositions(editor, "selectable_choice");
 
-    expect(moveSiblingNodeTo(editor, positions["b"]!, positions["c"]!, "before")).toBe(false);
+    expect(
+      moveSiblingNodeTo(
+        editor,
+        requirePresent(positions["b"]),
+        requirePresent(positions["c"]),
+        "before",
+      ),
+    ).toBe(false);
 
     expect(dispatch).not.toHaveBeenCalled();
     expect(itemIds(editor, "assessment_choices_group")).toEqual(["a", "b", "c"]);
@@ -355,7 +384,14 @@ describe("moveSiblingNode", () => {
     const dispatch = vi.spyOn(editor.view, "dispatch");
     const positions = nodePositions(editor, "sequencing_item");
 
-    expect(moveSiblingNodeTo(editor, positions["a"]!, positions["c"]!, "after")).toBe(true);
+    expect(
+      moveSiblingNodeTo(
+        editor,
+        requirePresent(positions["a"]),
+        requirePresent(positions["c"]),
+        "after",
+      ),
+    ).toBe(true);
     expect(itemIds(editor, "sequencing_items_group")).toEqual(["b", "c", "a"]);
     expect(dispatch).toHaveBeenCalledTimes(1);
 

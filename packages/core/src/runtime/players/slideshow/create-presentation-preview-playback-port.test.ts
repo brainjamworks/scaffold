@@ -1,8 +1,6 @@
-import type { EmbeddedNodeId } from "@scaffold/contracts";
 import { Result } from "better-result";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import type { SurfaceId } from "@/document/model/course-structure";
 import type { PresentationPlaybackSnapshot } from "@/runtime/presentation/presentation-playback-session";
 
 import { createPresentationPreviewPlaybackPort } from "./create-presentation-preview-playback-port";
@@ -10,8 +8,9 @@ import type {
   SlideshowPresentationControls,
   SlideshowPresentationSeekResult,
 } from "./slideshow-surface-runtime-composition";
+import { fixtureNodeId } from "./slideshow-test-fixtures";
 
-const SURFACE_ID = "surface00000" as SurfaceId;
+const SURFACE_ID = fixtureNodeId("surface00000");
 
 describe("createPresentationPreviewPlaybackPort", () => {
   it("returns the same snapshot object while the playback session snapshot is unchanged", () => {
@@ -83,7 +82,7 @@ describe("createPresentationPreviewPlaybackPort", () => {
       seek: async (): Promise<SlideshowPresentationSeekResult> =>
         Result.err({
           reason: "cancelled",
-          surfaceId: SURFACE_ID as unknown as EmbeddedNodeId,
+          surfaceId: SURFACE_ID,
           operation: "seek",
         }),
       surfaceId: SURFACE_ID,
@@ -127,12 +126,12 @@ async function appliedSeek(timeMs: number): Promise<SlideshowPresentationSeekRes
 interface FakeControls extends SlideshowPresentationControls {
   playCalls: number;
   pauseCalls: number;
-  publish(patch: Partial<PresentationPlaybackSnapshot>): void;
+  publish(patch: Partial<Extract<PresentationPlaybackSnapshot, { readonly hold?: never }>>): void;
 }
 
 function createControls(): FakeControls {
   const listeners = new Set<() => void>();
-  let snapshot: PresentationPlaybackSnapshot = Object.freeze({
+  let snapshot: Extract<PresentationPlaybackSnapshot, { readonly hold?: never }> = Object.freeze({
     runNumber: 1,
     surfaceId: SURFACE_ID,
     phase: "awaiting-start",
@@ -146,6 +145,7 @@ function createControls(): FakeControls {
     pauseCalls: 0,
     getSnapshot: () => snapshot,
     getNarrationSnapshot: () => null,
+    getTranscriptState: () => null,
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => {
@@ -171,8 +171,8 @@ function createControls(): FakeControls {
     },
     stop() {},
     continueWithoutNarration() {},
-    publish(patch: Partial<PresentationPlaybackSnapshot>) {
-      snapshot = Object.freeze({ ...snapshot, ...patch }) as PresentationPlaybackSnapshot;
+    publish(patch: Partial<Extract<PresentationPlaybackSnapshot, { readonly hold?: never }>>) {
+      snapshot = Object.freeze({ ...snapshot, ...patch });
       for (const listener of [...listeners]) listener();
     },
   };

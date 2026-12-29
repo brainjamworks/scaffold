@@ -1,5 +1,8 @@
 // @vitest-environment happy-dom
 
+import { serializeDocumentNode } from "@/document/model/commands/serialize-document-node";
+import { singleClientRect } from "@/editor/blocks/assessment/shared/testing/assessment-fixtures";
+import { requirePresent } from "@/document/authoring/testing/require-present";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Editor, getSchema, Node as TiptapNode } from "@tiptap/core";
@@ -230,14 +233,14 @@ function mcqDoc(attrs: Record<string, unknown> = {}): JSONContent {
 }
 
 function mcqActionsGroup(doc: JSONContent): JSONContent {
-  const children = doc.content as JSONContent[];
-  return children[4] as JSONContent;
+  const children = requirePresent(doc.content);
+  return requirePresent(children[4]);
 }
 
 function mcqHintsGroup(doc: JSONContent): JSONContent {
   const actions = mcqActionsGroup(doc);
-  const children = actions.content as JSONContent[];
-  return children[0] as JSONContent;
+  const children = requirePresent(actions.content);
+  return requirePresent(children[0]);
 }
 
 function hint(text: string): JSONContent {
@@ -255,7 +258,7 @@ function hint(text: string): JSONContent {
 function mcqDocWithHints(hints: string[], attrs: Record<string, unknown> = {}): JSONContent {
   const doc = mcqDoc(attrs);
   const actions = mcqActionsGroup(doc);
-  const children = actions.content as JSONContent[];
+  const children = requirePresent(actions.content);
   children[0] = {
     type: "assessment_hints_group",
     content: hints.map((text) => hint(text)),
@@ -315,7 +318,7 @@ async function findHintPopoverEditor(index: number): Promise<HTMLElement> {
   await waitFor(() => {
     expect(dialog.querySelector(`[aria-label="Hint ${index} editor"]`)).toBeInstanceOf(HTMLElement);
   });
-  return dialog.querySelector<HTMLElement>(`[aria-label="Hint ${index} editor"]`)!;
+  return requirePresent(dialog.querySelector<HTMLElement>(`[aria-label="Hint ${index} editor"]`));
 }
 
 async function openPopoverTrigger(name: string) {
@@ -344,31 +347,31 @@ describe("composite mcq node", () => {
         y: 48,
       }),
     );
-    vi.spyOn(Element.prototype, "getClientRects").mockImplementation(
-      function mockClientRects(this: Element) {
-        return [this.getBoundingClientRect()] as unknown as DOMRectList;
-      },
-    );
-    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(
-      function clientWidth(this: HTMLElement) {
-        return this === document.documentElement || this === document.body ? 1024 : 96;
-      },
-    );
-    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(
-      function clientHeight(this: HTMLElement) {
-        return this === document.documentElement || this === document.body ? 768 : 32;
-      },
-    );
-    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(
-      function scrollWidth(this: HTMLElement) {
-        return this.clientWidth;
-      },
-    );
-    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(
-      function scrollHeight(this: HTMLElement) {
-        return this.clientHeight;
-      },
-    );
+    vi.spyOn(Element.prototype, "getClientRects").mockImplementation(function mockClientRects(
+      this: Element,
+    ) {
+      return singleClientRect(this.getBoundingClientRect());
+    });
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function clientWidth(
+      this: HTMLElement,
+    ) {
+      return this === document.documentElement || this === document.body ? 1024 : 96;
+    });
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function clientHeight(
+      this: HTMLElement,
+    ) {
+      return this === document.documentElement || this === document.body ? 768 : 32;
+    });
+    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function scrollWidth(
+      this: HTMLElement,
+    ) {
+      return this.clientWidth;
+    });
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function scrollHeight(
+      this: HTMLElement,
+    ) {
+      return this.clientHeight;
+    });
   });
 
   afterEach(() => {
@@ -824,7 +827,7 @@ describe("composite mcq node", () => {
       ],
     });
     const json = editor.getJSON();
-    const mcq = json.content?.[0] as JSONContent | undefined;
+    const mcq = json.content?.[0];
     expect(mcq?.attrs?.["quick"]).toBeUndefined();
     expect(mcq?.attrs).not.toHaveProperty("data");
     expect(mcq?.attrs?.["settings"]).toMatchObject({
@@ -1010,7 +1013,9 @@ describe("composite mcq node", () => {
     const choiceBodyPos = choicePositions(editor)["choice_00001"];
     expect(choiceBodyPos).toBeTypeOf("number");
     editor.view.dispatch(
-      editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, choiceBodyPos!)),
+      editor.state.tr.setSelection(
+        NodeSelection.create(editor.state.doc, requirePresent(choiceBodyPos)),
+      ),
     );
 
     const selectionOwner = publishInteractionOwnerSnapshot(editor.state, null, {
@@ -1051,8 +1056,10 @@ describe("composite mcq node", () => {
     expect(
       applyContainedMovementIntent(
         editor,
-        positions["choice_00001"]!,
-        new MoveContainedAfterTarget(containedTarget(editor, positions["choice_00002"]!)),
+        requirePresent(positions["choice_00001"]),
+        new MoveContainedAfterTarget(
+          containedTarget(editor, requirePresent(positions["choice_00002"])),
+        ),
       ),
     ).toBe(true);
 
@@ -1212,8 +1219,8 @@ describe("composite mcq node", () => {
         },
       ],
     };
-    const json = schema.nodeFromJSON(doc).toJSON();
-    const mcq = json.content?.[0] as JSONContent | undefined;
+    const json = serializeDocumentNode(schema.nodeFromJSON(doc));
+    const mcq = json.content?.[0];
     expect(mcq?.attrs?.["quick"]).toBeUndefined();
     expect(mcq?.attrs).not.toHaveProperty("data");
     expect(mcq?.attrs?.["settings"]).toMatchObject({
@@ -1239,8 +1246,8 @@ describe("composite mcq node", () => {
     expect(children?.[4]?.content?.[0]?.type).toBe("assessment_hints_group");
     expect(children?.[4]?.content?.[1]?.type).toBe("assessment_summary_feedback");
     const choices = children?.[3]?.content as JSONContent[] | undefined;
-    expect(choices?.[0]?.attrs).toEqual({ id: "choice_00001" });
-    expect(choices?.[1]?.attrs).toEqual({ id: "choice_00002" });
+    expect(choices?.[0]?.attrs).toEqual({ id: "choice_00001", media: null });
+    expect(choices?.[1]?.attrs).toEqual({ id: "choice_00002", media: null });
   });
 
   it("rejects the old direct-child MCQ action tail", () => {

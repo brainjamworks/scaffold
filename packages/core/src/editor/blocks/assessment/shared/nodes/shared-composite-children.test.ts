@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { selectableChoiceBodyContent } from "@/editor/assessment/shared/model/selectable-choice-body";
 import { Editor, Node } from "@tiptap/core";
 import UniqueID from "@tiptap/extension-unique-id";
 import StarterKit from "@tiptap/starter-kit";
@@ -14,7 +15,6 @@ import { ExtendedParagraph } from "@/editor/rich-text/model/paragraph";
 import {
   SelectableChoiceBodyNode,
   SelectableChoiceNode,
-  selectableChoiceBodyContent,
 } from "@/editor/blocks/assessment/shared/nodes/selectable-choice";
 import {
   sanitizeAuthoredStaticRichTextHtml,
@@ -124,8 +124,8 @@ describe("shared composite children", () => {
     expect(container?.type).toBe("test_container");
     expect(container?.content?.length).toBe(4);
     const choices = container?.content as JSONContent[] | undefined;
-    expect(choices?.[1]?.attrs).toEqual({ id: "a" });
-    expect(choices?.[2]?.attrs).toEqual({ id: "b" });
+    expect(choices?.[1]?.attrs).toEqual({ id: "a", media: null });
+    expect(choices?.[2]?.attrs).toEqual({ id: "b", media: null });
     editor.destroy();
   });
 

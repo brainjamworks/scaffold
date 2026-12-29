@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 import { cn } from "@/lib/cn";
 
 import "./Mark.css";
@@ -152,19 +154,18 @@ function MarkMaterial({ size, showPlus, className }: MarkMaterialProps) {
   const showPlusResolved = showPlus ?? size >= 24;
   const tileGap = Math.max(4, Math.round(size * 0.05));
   const tileRadius = Math.max(4, Math.round(size * 0.07));
+  const style: CSSProperties & Record<"--mk-size" | "--mk-gap" | "--mk-radius", string> = {
+    "--mk-size": `${size}px`,
+    "--mk-gap": `${tileGap}px`,
+    "--mk-radius": `${tileRadius}px`,
+  };
 
   return (
     <div
       role="img"
       aria-label="scaffold mark"
       className={cn("sc-app-mark-material", className)}
-      style={
-        {
-          "--mk-size": `${size}px`,
-          "--mk-gap": `${tileGap}px`,
-          "--mk-radius": `${tileRadius}px`,
-        } as React.CSSProperties
-      }
+      style={style}
     >
       <span className="sc-app-mark-tile sc-app-mark-tile--tl" />
       <span className="sc-app-mark-tile sc-app-mark-tile--slot">

@@ -14,7 +14,8 @@ import { useAssessmentRuntimeById } from "@/editor/assessment/shared/runtime/use
 import { isAssessmentQuestionNode } from "./assessment-meta";
 
 import { safeGetPos } from "@/editor/prosemirror/position/node-view-position";
-import { describeMultiSelectLimitState } from "../runtime/assessment-interaction-runtime";
+import { describeMultiSelectLimitState } from "@/editor/assessment/shared/runtime/assessment-interaction-runtime";
+import { resolveChoiceLayout } from "./selectable-choice";
 import "./assessment-choices-group.css";
 
 export const AssessmentChoicesGroupRuntimeNode = Node.create({
@@ -47,6 +48,7 @@ export const AssessmentChoicesGroupRuntimeNode = Node.create({
 
 function AssessmentChoicesGroupRuntimeNodeView(props: NodeViewProps) {
   const pos = safeGetPos(props.getPos);
+  const choiceLayout = pos !== undefined ? resolveChoiceLayout(props.editor, pos) : "list";
   const assessmentTargetId = findAncestorAssessmentBlockId(
     props.editor,
     pos,
@@ -86,6 +88,7 @@ function AssessmentChoicesGroupRuntimeNodeView(props: NodeViewProps) {
   return (
     <NodeViewWrapper
       data-bounded-scroll-frame=""
+      data-choice-layout={choiceLayout}
       data-slot="assessment-choices-group"
       className="sc-course-assessment-choices-group"
     >

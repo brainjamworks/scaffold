@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { requirePresent } from "../../require-present.test-helper";
 import { describe, expect, it } from "vite-plus/test";
 
 import { createClientPoint, createLocalPoint } from "../model/coordinate-space";
@@ -22,12 +23,12 @@ describe("measureElementLocalCoordinateSpace", () => {
 
     expect(snapshot?.scaleX).toBe(0.5);
     expect(snapshot?.scaleY).toBe(2);
-    expect(snapshot?.clientPointToLocal(createClientPoint(90, 130)!)).toEqual({
+    expect(snapshot?.clientPointToLocal(requirePresent(createClientPoint(90, 130)))).toEqual({
       space: "local",
       x: 100,
       y: 50,
     });
-    expect(snapshot?.localPointToClient(createLocalPoint(100, 50)!)).toEqual({
+    expect(snapshot?.localPointToClient(requirePresent(createLocalPoint(100, 50)))).toEqual({
       space: "client",
       x: 90,
       y: 130,
@@ -43,12 +44,12 @@ describe("measureElementLocalCoordinateSpace", () => {
     const snapshot = measureElementLocalCoordinateSpace(svg);
 
     expect(snapshot?.kind).toBe("svg-ctm");
-    expect(snapshot?.clientPointToLocal(createClientPoint(125, 140)!)).toEqual({
+    expect(snapshot?.clientPointToLocal(requirePresent(createClientPoint(125, 140)))).toEqual({
       space: "local",
       x: 200,
       y: 50,
     });
-    expect(snapshot?.localPointToClient(createLocalPoint(200, 50)!)).toEqual({
+    expect(snapshot?.localPointToClient(requirePresent(createLocalPoint(200, 50)))).toEqual({
       space: "client",
       x: 125,
       y: 140,

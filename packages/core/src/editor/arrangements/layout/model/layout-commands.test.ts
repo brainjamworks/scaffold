@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { requireArrangementFixture } from "../../testing/require-arrangement-fixture";
 import { Editor, Node, type JSONContent } from "@tiptap/core";
 import { TabsIcon as Tabs } from "@phosphor-icons/react";
 import UniqueID from "@tiptap/extension-unique-id";
@@ -22,7 +23,7 @@ import { setNodeSelectionInTransaction } from "@/editor/selection/selection-tran
 import { SECTION_ARRANGEMENT_CONTENT } from "@/document/model/content-model/content-groups";
 import { builtInBlockRegistry } from "@/editor/blocks/built-in-block-definitions";
 
-import { LayoutAuthoringNode, SectionAuthoringNode } from "../authoring/layout-nodes";
+import { createBuiltInLayoutAuthoringTestNodes } from "@/editor/arrangements/layout/tests/authoring-fixtures";
 import {
   AccordionSectionPanelNode,
   AccordionSectionTitleNode,
@@ -30,6 +31,7 @@ import {
 import { builtInLayoutDefinitions } from "./built-in-layout-definitions";
 import {
   appendLayoutSectionAt,
+  canReorderLayoutSectionAt,
   canAppendLayoutSectionAt,
   createLayoutTemplate,
   deleteLayoutAt,
@@ -37,6 +39,7 @@ import {
   duplicateLayoutAt,
   duplicateLayoutSectionAt,
   reorderLayoutSectionAt,
+  reorderLayoutSectionInTransaction,
   setLayoutSectionVerticalPositionAt,
   setLayoutSectionVerticalPositionInTransaction,
 } from "./layout-commands";
@@ -44,6 +47,9 @@ import type { LayoutDefinition } from "./layout-definition";
 import { createLayoutRegistry } from "./layout-registry";
 import { RegionNode } from "@/editor/surfaces/model/nodes/region-node";
 import { SurfaceNode } from "@/editor/surfaces/model/nodes/surface-node";
+
+const { layoutNode: LayoutAuthoringNode, sectionNode: SectionAuthoringNode } =
+  createBuiltInLayoutAuthoringTestNodes();
 
 const missingIdsLayoutDefinition = {
   id: "test-missing-layout-ids",
@@ -426,7 +432,7 @@ describe("bounded Section vertical position commands", () => {
             createLayerWithContent([
               {
                 type: "layout",
-                attrs: { id: "layout-tabs", variant: "tabs" },
+                attrs: { id: "layout-tabs1", variant: "tabs" },
                 content: [
                   {
                     type: "section",
@@ -487,11 +493,11 @@ describe("bounded Section vertical position commands", () => {
     const editor = makeCourseEditor([
       {
         type: "layout",
-        attrs: { id: "layout-tabs", variant: "tabs" },
-        content: [section("section-a", [block("block-a")])],
+        attrs: { id: "layout-tabs1", variant: "tabs" },
+        content: [section("section-aaaa", [block("block-a")])],
       },
     ]);
-    const sectionPos = nodePos(editor, "section", "section-a");
+    const sectionPos = nodePos(editor, "section", "section-aaaa");
 
     expect(
       setLayoutSectionVerticalPositionAt(
@@ -515,7 +521,7 @@ describe("bounded Section vertical position commands", () => {
       setLayoutSectionVerticalPositionAt(
         editor,
         sectionPos,
-        "stretch" as never,
+        "stretch",
         builtInBlockRegistry,
         testLayoutRegistry,
       ),
@@ -528,8 +534,8 @@ describe("bounded Section vertical position commands", () => {
         content: [
           {
             type: "layout",
-            attrs: { id: "layout-tabs", variant: "tabs" },
-            content: [section("section-b", [block("block-b")])],
+            attrs: { id: "layout-tabs1", variant: "tabs" },
+            content: [section("section-bbbb", [block("block-b")])],
           },
         ],
       },
@@ -537,7 +543,7 @@ describe("bounded Section vertical position commands", () => {
     expect(
       setLayoutSectionVerticalPositionAt(
         boundedEditor,
-        nodePos(boundedEditor, "section", "section-b"),
+        nodePos(boundedEditor, "section", "section-bbbb"),
         "top",
         builtInBlockRegistry,
         testLayoutRegistry,
@@ -551,13 +557,19 @@ describe("bounded Section vertical position commands", () => {
 
 describe("layout definition registry", () => {
   it("keeps placeholder copy on the owning layout definition", () => {
+    const editor = makeEditor();
+    const { doc } = editor.state;
     expect(
-      testLayoutRegistry.resolvePlaceholder(
-        "test-layout-placeholders",
-        "test_layout_field",
-        {} as never,
-      ),
+      testLayoutRegistry.resolvePlaceholder("test-layout-placeholders", "test_layout_field", {
+        editor,
+        node: doc.firstChild ?? doc,
+        pos: 0,
+        ancestor: doc,
+        depth: 0,
+        $pos: doc.resolve(0),
+      }),
     ).toBe("Owned by the layout");
+    editor.destroy();
   });
 
   it("resolves the built-in layout definitions by id", () => {
@@ -622,13 +634,13 @@ describe("layout section reorder commands", () => {
       {
         type: "layout",
         attrs: {
-          id: "layout-invalid-section-create",
+          id: "invalid-sect",
           variant: "test-missing-layout-ids",
         },
         content: [
           {
             type: "section",
-            attrs: { id: "section-a", role: "test" },
+            attrs: { id: "section-aaaa", role: "test" },
             content: [createBlankLayer()],
           },
         ],
@@ -637,11 +649,7 @@ describe("layout section reorder commands", () => {
     const before = editor.getJSON();
 
     expect(
-      appendLayoutSectionAt(
-        editor,
-        nodePos(editor, "layout", "layout-invalid-section-create"),
-        testLayoutRegistry,
-      ),
+      appendLayoutSectionAt(editor, nodePos(editor, "layout", "invalid-sect"), testLayoutRegistry),
     ).toBe(false);
     expect(editor.getJSON()).toEqual(before);
 
@@ -657,7 +665,7 @@ describe("layout section reorder commands", () => {
           {
             type: "section",
             attrs: {
-              id: "section-a",
+              id: "section-aaaa",
               role: "tab-panel",
               options: { label: "Tab 1" },
             },
@@ -681,7 +689,7 @@ describe("layout section reorder commands", () => {
       {
         type: "layout",
         attrs: {
-          id: "layout-tabs",
+          id: "layout-tabs1",
           variant: "tabs",
           options: { variant: "default" },
         },
@@ -708,7 +716,7 @@ describe("layout section reorder commands", () => {
       },
     ]);
 
-    const layoutPos = nodePos(editor, "layout", "layout-tabs");
+    const layoutPos = nodePos(editor, "layout", "layout-tabs1");
 
     expect(canAppendLayoutSectionAt(editor, layoutPos, testLayoutRegistry)).toBe(true);
     expect(appendLayoutSectionAt(editor, layoutPos, testLayoutRegistry)).toBe(true);
@@ -745,7 +753,7 @@ describe("layout section reorder commands", () => {
         .filter((id): id is string => typeof id === "string"),
     );
     const editor = makeCourseEditor([initial]);
-    const layoutPos = nodePos(editor, "layout", initial.attrs?.["id"] as string);
+    const layoutPos = nodePos(editor, "layout", requireArrangementFixture(readLayoutId(initial)));
 
     expect(appendLayoutSectionAt(editor, layoutPos, testLayoutRegistry)).toBe(true);
 
@@ -776,7 +784,7 @@ describe("layout section reorder commands", () => {
       {
         type: "layout",
         attrs: {
-          id: "layout-tabs",
+          id: "layout-tabs1",
           variant: "tabs",
           options: { variant: "default" },
         },
@@ -793,7 +801,7 @@ describe("layout section reorder commands", () => {
         ],
       },
     ]);
-    const layoutPos = nodePos(editor, "layout", "layout-tabs");
+    const layoutPos = nodePos(editor, "layout", "layout-tabs1");
     const tr = editor.state.tr;
     expect(setNodeSelectionInTransaction(tr, layoutPos)).toBe(true);
     editor.view.dispatch(tr);
@@ -803,7 +811,7 @@ describe("layout section reorder commands", () => {
     const facts = resolveCourseSelectionFacts(editor.state.selection);
     expect(facts.selectionMode).toBe(CourseSelectionMode.TextCaret);
     expect(editor.state.selection.from).toBeGreaterThan(
-      nodePos(editor, "section", sectionIds(layoutAt(editor))[1]!),
+      nodePos(editor, "section", requireArrangementFixture(sectionIds(layoutAt(editor))[1])),
     );
 
     editor.destroy();
@@ -815,7 +823,7 @@ describe("layout section reorder commands", () => {
       {
         type: "layout",
         attrs: {
-          id: "layout-a",
+          id: "layout-alpha",
           variant: "tabs",
           options: { variant: "default" },
         },
@@ -823,7 +831,7 @@ describe("layout section reorder commands", () => {
           {
             type: "section",
             attrs: {
-              id: "section-a",
+              id: "section-aaaa",
               role: "tab-panel",
               options: { label: "Tab 1" },
             },
@@ -834,19 +842,19 @@ describe("layout section reorder commands", () => {
     ]);
 
     expect(
-      duplicateLayoutAt(editor, nodePos(editor, "layout", "layout-a"), EMPTY_IDENTITY_REWRITES),
+      duplicateLayoutAt(editor, nodePos(editor, "layout", "layout-alpha"), EMPTY_IDENTITY_REWRITES),
     ).toBe(true);
 
     const children = surfaceChildren(editor);
     expect(children).toHaveLength(2);
-    expect(children[0]?.attrs?.["id"]).toBe("layout-a");
+    expect(children[0]?.attrs?.["id"]).toBe("layout-alpha");
     expect(children[1]?.type).toBe("layout");
-    expect(children[1]?.attrs?.["id"]).not.toBe("layout-a");
+    expect(children[1]?.attrs?.["id"]).not.toBe("layout-alpha");
     expect(children[1]?.attrs).toMatchObject({
       variant: "tabs",
       options: { variant: "default" },
     });
-    expect(children[1]?.content?.[0]?.attrs?.["id"]).not.toBe("section-a");
+    expect(children[1]?.content?.[0]?.attrs?.["id"]).not.toBe("section-aaaa");
     expect(children[1]?.content?.[0]?.content?.[0]?.attrs?.["id"]).not.toBe(
       sourceLayer.attrs?.["id"],
     );
@@ -857,22 +865,22 @@ describe("layout section reorder commands", () => {
 
   it("duplicates a section with fresh section and child block ids", () => {
     const editor = makeCourseEditor([
-      layout([section("section-a", [block("a")]), section("section-b", [block("b")])]),
+      layout([section("section-aaaa", [block("a")]), section("section-bbbb", [block("b")])]),
     ]);
 
     expect(
       duplicateLayoutSectionAt(
         editor,
-        nodePos(editor, "section", "section-a"),
+        nodePos(editor, "section", "section-aaaa"),
         EMPTY_IDENTITY_REWRITES,
       ),
     ).toBe(true);
 
     const sections = layoutAt(editor).content ?? [];
     expect(sections).toHaveLength(3);
-    expect(sections[0]?.attrs?.["id"]).toBe("section-a");
-    expect(sections[1]?.attrs?.["id"]).not.toBe("section-a");
-    expect(sections[2]?.attrs?.["id"]).toBe("section-b");
+    expect(sections[0]?.attrs?.["id"]).toBe("section-aaaa");
+    expect(sections[1]?.attrs?.["id"]).not.toBe("section-aaaa");
+    expect(sections[2]?.attrs?.["id"]).toBe("section-bbbb");
 
     editor.destroy();
   });
@@ -880,7 +888,7 @@ describe("layout section reorder commands", () => {
   it("duplicates a nested Block through the supplied mounted capability operation once", () => {
     const editor = makeCourseEditor([
       layout([
-        section("section-a", [
+        section("section-aaaa", [
           {
             type: "test_block",
             attrs: { id: "block-a", data: { nodeRef: "block-a" } },
@@ -920,13 +928,13 @@ describe("layout section reorder commands", () => {
   it("duplicates a nested Block through the mounted capability when duplicating one Section", () => {
     const editor = makeCourseEditor([
       layout([
-        section("section-a", [
+        section("section-aaaa", [
           {
             type: "test_block",
             attrs: { id: "block-a", data: { nodeRef: "block-a" } },
           },
         ]),
-        section("section-b", [block("b")]),
+        section("section-bbbb", [block("b")]),
       ]),
     ]);
     const rewrite = vi.fn(({ content, nodeIdChanges }) => ({
@@ -942,7 +950,11 @@ describe("layout section reorder commands", () => {
     });
 
     expect(
-      duplicateLayoutSectionAt(editor, nodePos(editor, "section", "section-a"), identityRewrites),
+      duplicateLayoutSectionAt(
+        editor,
+        nodePos(editor, "section", "section-aaaa"),
+        identityRewrites,
+      ),
     ).toBe(true);
 
     const clonedBlock = layoutAt(editor).content?.[1]?.content?.[0]?.content?.[0];
@@ -954,7 +966,7 @@ describe("layout section reorder commands", () => {
   });
 
   it("exposes an identity rewrite invariant without mutating the editor", () => {
-    const editor = makeCourseEditor([layout([section("section-a", [block("block-a")])])]);
+    const editor = makeCourseEditor([layout([section("section-aaaa", [block("block-a")])])]);
     const before = editor.getJSON();
     const identityRewrites = Object.freeze({
       getByNodeType: (nodeType: string) =>
@@ -976,12 +988,12 @@ describe("layout section reorder commands", () => {
     const editor = makeCourseEditor([
       {
         type: "layout",
-        attrs: { id: "layout-a", variant: "tabs" },
-        content: [section("section-a", [block("a")])],
+        attrs: { id: "layout-alpha", variant: "tabs" },
+        content: [section("section-aaaa", [block("a")])],
       },
     ]);
 
-    expect(deleteLayoutAt(editor, nodePos(editor, "layout", "layout-a"))).toBe(true);
+    expect(deleteLayoutAt(editor, nodePos(editor, "layout", "layout-alpha"))).toBe(true);
     expect(surfaceChildren(editor).map((node) => node.type)).toEqual(["paragraph"]);
 
     editor.destroy();
@@ -989,20 +1001,37 @@ describe("layout section reorder commands", () => {
 
   it("deletes a section and removes the layout when it was the final section", () => {
     const editor = makeCourseEditor([
-      layout([section("section-a", [block("a")]), section("section-b", [block("b")])]),
+      layout([section("section-aaaa", [block("a")]), section("section-bbbb", [block("b")])]),
       {
         type: "layout",
-        attrs: { id: "layout-single", variant: "tabs" },
-        content: [section("section-c", [block("c")])],
+        attrs: { id: "layout-alone", variant: "tabs" },
+        content: [section("section-cccc", [block("c")])],
       },
     ]);
 
-    expect(deleteLayoutSectionAt(editor, nodePos(editor, "section", "section-a"))).toBe(true);
-    expect(sectionIds(layoutAt(editor))).toEqual(["section-b"]);
+    expect(deleteLayoutSectionAt(editor, nodePos(editor, "section", "section-aaaa"))).toBe(true);
+    expect(sectionIds(layoutAt(editor))).toEqual(["section-bbbb"]);
 
-    expect(deleteLayoutSectionAt(editor, nodePos(editor, "section", "section-c"))).toBe(true);
+    expect(deleteLayoutSectionAt(editor, nodePos(editor, "section", "section-cccc"))).toBe(true);
     expect(surfaceChildren(editor).filter((node) => node.type === "layout")).toHaveLength(1);
 
+    editor.destroy();
+  });
+
+  it("refuses a malformed layout ID before reordering or dispatching", () => {
+    const columns = layout([
+      section("section-aaaa", [block("a")]),
+      section("section-bbbb", [block("b")]),
+    ]);
+    const editor = makeCourseEditor([{ ...columns, attrs: { ...columns.attrs, id: "invalid" } }]);
+    const before = editor.state;
+    const dispatch = vi.spyOn(editor.view, "dispatch");
+    const source = nodePos(editor, "section", "section-aaaa");
+    const target = nodePos(editor, "layout", "invalid");
+    expect(reorderLayoutSectionAt(editor, source, target, 1)).toBe(false);
+    expect(canReorderLayoutSectionAt(editor, source, target, 1)).toBe(false);
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(editor.state).toBe(before);
     editor.destroy();
   });
 
@@ -1010,9 +1039,9 @@ describe("layout section reorder commands", () => {
     const editor = makeCourseEditor([
       layout(
         [
-          section("section-a", [block("a")]),
-          section("section-b", [block("b")]),
-          section("section-c", [block("c")]),
+          section("section-aaaa", [block("a")]),
+          section("section-bbbb", [block("b")]),
+          section("section-cccc", [block("c")]),
         ],
         { gap: "wide" },
       ),
@@ -1021,7 +1050,7 @@ describe("layout section reorder commands", () => {
     expect(
       reorderLayoutSectionAt(
         editor,
-        nodePos(editor, "section", "section-a"),
+        nodePos(editor, "section", "section-aaaa"),
         nodePos(editor, "layout"),
         2,
       ),
@@ -1032,7 +1061,7 @@ describe("layout section reorder commands", () => {
       variant: "columns",
       options: { columns: 3, gap: "wide" },
     });
-    expect(sectionIds(reordered)).toEqual(["section-b", "section-c", "section-a"]);
+    expect(sectionIds(reordered)).toEqual(["section-bbbb", "section-cccc", "section-aaaa"]);
     expect((reordered.content ?? []).map(sectionBlockIds)).toEqual([["b"], ["c"], ["a"]]);
 
     editor.destroy();
@@ -1040,11 +1069,11 @@ describe("layout section reorder commands", () => {
 
   it("rejects moving a section outside its owning layout", () => {
     const editor = makeCourseEditor([
-      layout([section("section-a", [block("a")])]),
-      layout([section("section-b", [block("b")])]),
+      layout([section("section-aaaa", [block("a")])]),
+      layout([section("section-bbbb", [block("b")])]),
     ]);
     const before = editor.getJSON();
-    const sourceSectionPos = nodePos(editor, "section", "section-a");
+    const sourceSectionPos = nodePos(editor, "section", "section-aaaa");
     const targetLayoutPos = (() => {
       let count = 0;
       let found: number | null = null;
@@ -1071,21 +1100,118 @@ describe("layout section reorder commands", () => {
 
   it("does not create grid columns while reordering sections", () => {
     const editor = makeCourseEditor([
-      layout([section("section-a", [block("a")]), section("section-b", [block("b")])]),
+      layout([section("section-aaaa", [block("a")]), section("section-bbbb", [block("b")])]),
     ]);
 
     expect(
       reorderLayoutSectionAt(
         editor,
-        nodePos(editor, "section", "section-b"),
+        nodePos(editor, "section", "section-bbbb"),
         nodePos(editor, "layout"),
         0,
       ),
     ).toBe(true);
 
     expect(JSON.stringify(editor.getJSON())).not.toContain("columnWidths");
-    expect(sectionIds(layoutAt(editor))).toEqual(["section-b", "section-a"]);
+    expect(sectionIds(layoutAt(editor))).toEqual(["section-bbbb", "section-aaaa"]);
+
+    editor.destroy();
+  });
+
+  it("enforces generic feature-owned section policy on duplicate, delete, and reorder without layout-id dispatch", () => {
+    const pinnedFirstLayoutDefinition = {
+      id: "test-pinned-first-layout",
+      title: "Pinned first layout",
+      description: "Custom layout with feature-owned section policy",
+      icon: Tabs,
+      createContent: () => ({
+        type: "layout",
+        attrs: { id: "pinnedlayout", variant: "test-pinned-first-layout" },
+        content: [
+          {
+            type: "section",
+            attrs: { id: "pinnedanchor", role: "anchor" },
+            content: [createLayerWithContent([block("anchor-block")])],
+          },
+          {
+            type: "section",
+            attrs: { id: "pinned-item1", role: "item" },
+            content: [createLayerWithContent([block("item-block-1")])],
+          },
+          {
+            type: "section",
+            attrs: { id: "pinned-item2", role: "item" },
+            content: [createLayerWithContent([block("item-block-2")])],
+          },
+        ],
+      }),
+      section: {
+        label: "Item",
+        addLabel: "Add item",
+        policy: {
+          canDuplicate: ({ section: candidate }) => candidate.attrs["role"] !== "anchor",
+          canDelete: ({ section: candidate }) => candidate.attrs["role"] !== "anchor",
+          canMove: ({ section: candidate }) => candidate.attrs["role"] !== "anchor",
+          canReorder: ({ targetIndex }) => targetIndex > 0,
+        },
+        create: () => ({
+          type: "section",
+          attrs: { id: createEmbeddedNodeId(), role: "item" },
+          content: [createBlankLayer()],
+        }),
+      },
+    } satisfies LayoutDefinition;
+
+    const customRegistry = createLayoutRegistry([
+      ...builtInLayoutDefinitions,
+      pinnedFirstLayoutDefinition,
+    ]);
+    const editor = makeCourseEditor([pinnedFirstLayoutDefinition.createContent()]);
+    const layoutPos = nodePos(editor, "layout", "pinnedlayout");
+    const anchorPos = nodePos(editor, "section", "pinnedanchor");
+    const item1Pos = nodePos(editor, "section", "pinned-item1");
+    const item2Pos = nodePos(editor, "section", "pinned-item2");
+    const before = editor.getJSON();
+
+    expect(
+      duplicateLayoutSectionAt(editor, anchorPos, EMPTY_IDENTITY_REWRITES, customRegistry),
+    ).toBe(false);
+    expect(deleteLayoutSectionAt(editor, anchorPos, customRegistry)).toBe(false);
+    expect(reorderLayoutSectionAt(editor, anchorPos, layoutPos, 2, customRegistry)).toBe(false);
+    expect(reorderLayoutSectionAt(editor, item2Pos, layoutPos, 0, customRegistry)).toBe(false);
+    expect(
+      reorderLayoutSectionInTransaction(editor.state.tr, item2Pos, layoutPos, 0, customRegistry),
+    ).toBeNull();
+    expect(editor.getJSON()).toEqual(before);
+
+    expect(
+      reorderLayoutSectionInTransaction(editor.state.tr, item2Pos, layoutPos, 1, customRegistry),
+    ).not.toBeNull();
+    expect(reorderLayoutSectionAt(editor, item2Pos, layoutPos, 1, customRegistry)).toBe(true);
+    expect(sectionIds(layoutAt(editor))).toEqual(["pinnedanchor", "pinned-item2", "pinned-item1"]);
+
+    expect(
+      duplicateLayoutSectionAt(
+        editor,
+        nodePos(editor, "section", "pinned-item1"),
+        EMPTY_IDENTITY_REWRITES,
+        customRegistry,
+      ),
+    ).toBe(true);
+    expect(sectionIds(layoutAt(editor))).toHaveLength(4);
+
+    expect(
+      deleteLayoutSectionAt(editor, nodePos(editor, "section", "pinned-item2"), customRegistry),
+    ).toBe(true);
+    expect(sectionIds(layoutAt(editor))).toHaveLength(3);
+    expect(sectionIds(layoutAt(editor))[0]).toBe("pinnedanchor");
+    expect(item1Pos).toBeGreaterThan(anchorPos);
 
     editor.destroy();
   });
 });
+
+function readLayoutId(node: JSONContent): string | undefined {
+  const id: unknown = node.attrs?.["id"];
+  return typeof id === "string" ? id : undefined;
+}

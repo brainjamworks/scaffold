@@ -2,7 +2,6 @@ import { isEmbeddedId } from "@scaffold/contracts";
 import type { JSONContent } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 
-import { getBlockAttrSchema } from "@/editor/blocks/block-definition";
 import { projectCourseStructure } from "@/document/model/course-structure";
 import {
   layerContextDiagnosticPath,
@@ -15,7 +14,7 @@ import {
 } from "@/document/model/layers/layer-validation";
 import { CourseDocumentAttrsSchema } from "@/schemas/course-document";
 
-import { cloneBoundedJson, inspectBoundedJson } from "./document-bounds";
+import { inspectBoundedJson } from "./document-bounds";
 import type { EstablishAuthoringDocumentInput } from "./document-capability-lookups";
 import type {
   AuthoringDocumentEstablishmentResult,
@@ -35,14 +34,16 @@ const COMPATIBILITY_KINDS = Object.freeze({
   unavailable_surface: "surface",
 } as const);
 
-interface MutableNode extends Record<string, unknown> {
-  type: string;
-  attrs?: Record<string, unknown>;
-  content?: MutableNode[];
-}
+type NodeRoot = Record<string, unknown> & { type: string };
+type NodeVisit = {
+  readonly node: unknown;
+  readonly siblings: unknown[] | null;
+  readonly index: number;
+  readonly path: readonly (string | number)[];
+};
 
 interface ClassifiedUnavailable {
-  readonly replacement: MutableNode;
+  readonly replacement: JSONContent;
   readonly reference: UnavailableContentRef;
 }
 
@@ -50,7 +51,6 @@ export function establishAuthoringDocument({
   canonicalDocument,
   capabilities,
   authoringSchema,
-  productAccess,
 }: EstablishAuthoringDocumentInput): AuthoringDocumentEstablishmentResult {
   const inspection = inspectBoundedJson(canonicalDocument);
   if (!inspection.ok) return { status: "invalid", issues: [inspection.issue] };
@@ -63,7 +63,7 @@ export function establishAuthoringDocument({
   const migratedInspection = inspectBoundedJson(formatResult.canonicalDocument);
   if (!migratedInspection.ok) return { status: "invalid", issues: [migratedInspection.issue] };
 
-  const migratedCanonicalDocument = migratedInspection.ownedValue as JSONContent;
+  const migratedCanonicalDocument = migratedInspection.ownedValue;
   const courseAttrs = CourseDocumentAttrsSchema.safeParse(
     migratedCanonicalDocument.content?.[0]?.attrs,
   );
@@ -78,9 +78,6 @@ export function establishAuthoringDocument({
         ),
       ],
     };
-  }
-  if (courseAttrs.data.requiresScaffoldPlus && !productAccess.scaffoldPlusAuthorized) {
-    return { status: "requires-scaffold-plus" };
   }
 
   assertMountedNodeIdentitySchema(authoringSchema);
@@ -98,18 +95,16 @@ export function establishAuthoringDocument({
     };
   }
 
-  const workingDocument = migratedInspection.ownedValue as MutableNode;
+  let workingDocument = migratedCanonicalDocument;
   const unavailableContent: UnavailableContentRef[] = [];
   const issues: DocumentEstablishmentIssue[] = [];
-  const stack: Array<{
-    node: MutableNode;
-    parent: MutableNode | null;
-    index: number;
-    path: readonly (string | number)[];
-  }> = [{ node: workingDocument, parent: null, index: 0, path: [] }];
+  const stack: NodeVisit[] = [{ node: workingDocument, siblings: null, index: 0, path: [] }];
 
-  while (stack.length > 0 && issues.length === 0) {
-    const current = stack.pop()!;
+  for (
+    let current = stack.pop();
+    current !== undefined && issues.length === 0;
+    current = stack.pop()
+  ) {
     const { node, path } = current;
     if (!isNode(node)) {
       issues.push(
@@ -117,6 +112,9 @@ export function establishAuthoringDocument({
       );
       break;
     }
+
+    const attrs: unknown = node["attrs"];
+    const envelopeNode = { type: node.type, ...(isRecord(attrs) ? { attrs } : {}) };
 
     if (Object.hasOwn(COMPATIBILITY_KINDS, node.type)) {
       issues.push(
@@ -130,13 +128,13 @@ export function establishAuthoringDocument({
     }
 
     const blockDefinition = capabilities.blocks.getByNodeType(node.type);
-    if (blockDefinition) {
+    if (blockDefinition !== undefined) {
       assertCapabilityNodeMounted(
         authoringSchema.nodes[node.type] !== undefined,
         "Block",
         node.type,
       );
-      const semanticIssue = validateBlockAttrs(node, blockDefinition, path);
+      const semanticIssue = validateBlockAttrs(envelopeNode, blockDefinition, path);
       if (semanticIssue) issues.push(semanticIssue);
       else pushChildren(stack, node, path);
       continue;
@@ -144,7 +142,7 @@ export function establishAuthoringDocument({
 
     if (node.type === "layout" || node.type === "surface") {
       const kind = node.type;
-      const envelope = readCapabilityEnvelope(node, kind, path);
+      const envelope = readCapabilityEnvelope(envelopeNode, kind, path);
       if (!envelope.ok) {
         issues.push(envelope.issue);
         continue;
@@ -153,10 +151,10 @@ export function establishAuthoringDocument({
         kind === "layout"
           ? capabilities.layouts.getById(envelope.capabilityId)
           : capabilities.surfaces.get(envelope.capabilityId);
-      if (!definition) {
+      if (definition === undefined) {
         const classified = classifyUnavailable(node, kind, envelope, path);
-        replaceNode(current.parent, current.index, workingDocument, classified.replacement);
-        if (current.parent === null) Object.assign(workingDocument, classified.replacement);
+        if (current.siblings) current.siblings[current.index] = classified.replacement;
+        else if (path.length === 0) workingDocument = classified.replacement;
         unavailableContent.push(classified.reference);
         continue;
       }
@@ -166,7 +164,7 @@ export function establishAuthoringDocument({
         capitalize(kind),
         envelope.capabilityId,
       );
-      const semanticIssue = validateCapabilityAttrs(node, definition, kind, path);
+      const semanticIssue = validateCapabilityAttrs(envelopeNode, definition, kind, path);
       if (semanticIssue) issues.push(semanticIssue);
       else pushChildren(stack, node, path);
       continue;
@@ -177,14 +175,14 @@ export function establishAuthoringDocument({
       continue;
     }
 
-    const envelope = readCapabilityEnvelope(node, "block", path);
+    const envelope = readCapabilityEnvelope(envelopeNode, "block", path);
     if (!envelope.ok) {
       issues.push(envelope.issue);
       continue;
     }
     const classified = classifyUnavailable(node, "block", envelope, path);
-    replaceNode(current.parent, current.index, workingDocument, classified.replacement);
-    if (current.parent === null) Object.assign(workingDocument, classified.replacement);
+    if (current.siblings) current.siblings[current.index] = classified.replacement;
+    else if (path.length === 0) workingDocument = classified.replacement;
     unavailableContent.push(classified.reference);
   }
 
@@ -225,17 +223,15 @@ export function establishAuthoringDocument({
   return unavailableContent.length === 0
     ? {
         status: "supported",
-        workingDocument: workingDocument as JSONContent,
+        workingDocument,
         format: formatResult.format,
         unavailableContent: [],
-        requiresScaffoldPlus: courseAttrs.data.requiresScaffoldPlus,
       }
     : {
         status: "unavailable",
-        workingDocument: workingDocument as JSONContent,
+        workingDocument,
         format: formatResult.format,
         unavailableContent,
-        requiresScaffoldPlus: courseAttrs.data.requiresScaffoldPlus,
       };
 }
 
@@ -270,13 +266,37 @@ function layerIdentityIssue(diagnostic: LayerIdentityDiagnostic): DocumentEstabl
 
 function layerContextIssue(diagnostic: LayerContextDiagnostic): DocumentEstablishmentIssue {
   const path = layerContextDiagnosticPath(diagnostic);
-  return {
-    kind: "layer-context",
-    code: diagnostic.reason,
+  const details = {
+    kind: "layer-context" as const,
     message: `Layer structure at ${formatLayerPath(path)} violates ${diagnostic.reason}.`,
     path: layerNodePathToJsonPath(path),
-    diagnostic,
-  } as DocumentEstablishmentIssue;
+  };
+  switch (diagnostic.reason) {
+    case "layer-parent-missing":
+      return { ...details, code: diagnostic.reason, diagnostic };
+    case "layer-parent-not-composition-slot":
+      return { ...details, code: diagnostic.reason, diagnostic };
+    case "layout-definition-unavailable":
+      return { ...details, code: diagnostic.reason, diagnostic };
+    case "section-structure-invalid":
+      return { ...details, code: diagnostic.reason, diagnostic };
+    case "section-direct-composition-invalid":
+      return { ...details, code: diagnostic.reason, diagnostic };
+    case "section-slot-child-missing":
+      return { ...details, code: diagnostic.reason, diagnostic };
+    case "section-slot-child-wrong-type":
+      return { ...details, code: diagnostic.reason, diagnostic };
+    case "section-slot-child-nested":
+      return { ...details, code: diagnostic.reason, diagnostic };
+    case "section-slot-child-duplicated":
+      return { ...details, code: diagnostic.reason, diagnostic };
+    case "composition-slot-requires-layer":
+      return { ...details, code: diagnostic.reason, diagnostic };
+    case "composition-slot-child-not-layer":
+      return { ...details, code: diagnostic.reason, diagnostic };
+    case "layer-content-incompatible":
+      return { ...details, code: diagnostic.reason, diagnostic };
+  }
 }
 
 function formatLayerPath(path: LayerNodePath): string {
@@ -284,7 +304,7 @@ function formatLayerPath(path: LayerNodePath): string {
 }
 
 function classifyUnavailable(
-  node: MutableNode,
+  node: NodeRoot,
   kind: UnavailableCapabilityKind,
   envelope: { readonly id: string; readonly capabilityId: string },
   path: readonly (string | number)[],
@@ -295,7 +315,7 @@ function classifyUnavailable(
       attrs: {
         id: envelope.id,
         capabilityId: envelope.capabilityId,
-        original: cloneBoundedJson(node),
+        original: node,
       },
     },
     reference: {
@@ -307,8 +327,8 @@ function classifyUnavailable(
   };
 }
 
-function readCapabilityEnvelope(
-  node: MutableNode,
+export function readCapabilityEnvelope(
+  node: Readonly<{ type: string; attrs?: Record<string, unknown> }>,
   kind: UnavailableCapabilityKind,
   path: readonly (string | number)[],
 ):
@@ -341,16 +361,22 @@ function readCapabilityEnvelope(
   return { ok: true, id, capabilityId };
 }
 
-function validateBlockAttrs(
-  node: MutableNode,
-  definition: NonNullable<
-    ReturnType<EstablishAuthoringDocumentInput["capabilities"]["blocks"]["getByNodeType"]>
-  >,
+export function validateBlockAttrs(
+  node: Readonly<{ type: string; attrs?: Record<string, unknown> }>,
+  definition: unknown,
   path: readonly (string | number)[],
 ): DocumentEstablishmentIssue | null {
+  if (!isRecord(definition)) {
+    throw new Error("Registered block capability must be an object.");
+  }
+  const schemas = definition["attrSchemas"];
+  if (schemas === undefined) return null;
+  if (!isRecord(schemas)) {
+    throw new Error("Registered block capability has invalid attribute validators.");
+  }
   for (const attr of ["data", "settings", "options"] as const) {
-    const schema = getBlockAttrSchema(definition, attr);
-    if (schema && !schema.safeParse(node.attrs?.[attr]).success) {
+    const validator = schemas[attr];
+    if (validator !== undefined && !parseCapabilityValue(validator, node.attrs?.[attr])) {
       return issue("invalid_capability_attrs", `Block "${node.type}" has invalid ${attr}.`, [
         ...path,
         "attrs",
@@ -361,17 +387,23 @@ function validateBlockAttrs(
   return null;
 }
 
-function validateCapabilityAttrs(
-  node: MutableNode,
+export function validateCapabilityAttrs(
+  node: Readonly<{ type: string; attrs?: Record<string, unknown> }>,
   definition: unknown,
   kind: "layout" | "surface",
   path: readonly (string | number)[],
 ): DocumentEstablishmentIssue | null {
-  const capability = definition as Record<string, unknown>;
-  const configuration = capability["configuration"] as
-    | { attr: string; schema: { safeParse(value: unknown): { success: boolean } } }
-    | undefined;
-  if (configuration && !configuration.schema.safeParse(node.attrs?.[configuration.attr]).success) {
+  if (!isRecord(definition)) {
+    throw new Error("Registered capability must be an object.");
+  }
+  const configuration = definition["configuration"];
+  if (configuration !== undefined && !isCapabilityConfiguration(configuration)) {
+    throw new Error("Registered capability has an invalid configuration validator.");
+  }
+  if (
+    configuration !== undefined &&
+    !parseCapabilityValue(configuration.schema, node.attrs?.[configuration.attr])
+  ) {
     return issue("invalid_capability_attrs", `${capitalize(kind)} has invalid configuration.`, [
       ...path,
       "attrs",
@@ -379,10 +411,11 @@ function validateCapabilityAttrs(
     ]);
   }
   if (kind === "surface") {
-    const settingsSchema = capability["settingsSchema"] as
-      | { safeParse(value: unknown): { success: boolean } }
-      | undefined;
-    if (settingsSchema && !settingsSchema.safeParse(node.attrs?.["settings"] ?? {}).success) {
+    const settingsSchema = definition["settingsSchema"];
+    if (
+      settingsSchema !== undefined &&
+      !parseCapabilityValue(settingsSchema, node.attrs?.["settings"] ?? {})
+    ) {
       return issue("invalid_capability_attrs", "Surface has invalid settings.", [
         ...path,
         "attrs",
@@ -393,47 +426,56 @@ function validateCapabilityAttrs(
   return null;
 }
 
+function parseCapabilityValue(schema: unknown, value: unknown): boolean {
+  if (!isRecord(schema) || typeof schema["safeParse"] !== "function") {
+    throw new Error("Registered capability has an invalid schema validator.");
+  }
+  const result: unknown = schema["safeParse"](value);
+  if (!isRecord(result) || typeof result["success"] !== "boolean") {
+    throw new Error("Registered capability schema validator returned an invalid result.");
+  }
+  return result["success"];
+}
+
+function isCapabilityConfiguration(value: unknown): value is {
+  readonly attr: string;
+  readonly schema: unknown;
+} {
+  return (
+    isRecord(value) &&
+    typeof value["attr"] === "string" &&
+    value["attr"].trim().length > 0 &&
+    "schema" in value
+  );
+}
+
 function pushChildren(
-  stack: Array<{
-    node: MutableNode;
-    parent: MutableNode | null;
-    index: number;
-    path: readonly (string | number)[];
-  }>,
-  node: MutableNode,
+  stack: NodeVisit[],
+  node: NodeRoot,
   path: readonly (string | number)[],
 ): void {
-  if (node.content === undefined) return;
-  if (!Array.isArray(node.content)) {
-    stack.push({ node: node.content as never, parent: node, index: 0, path: [...path, "content"] });
+  const children = node["content"];
+  if (children === undefined) return;
+  if (!Array.isArray(children)) {
+    stack.push({ node: children, siblings: null, index: 0, path: [...path, "content"] });
     return;
   }
-  for (let index = node.content.length - 1; index >= 0; index -= 1) {
+  for (let index = children.length - 1; index >= 0; index -= 1) {
     stack.push({
-      node: node.content[index]!,
-      parent: node,
+      node: children[index],
+      siblings: children,
       index,
       path: [...path, "content", index],
     });
   }
 }
 
-function replaceNode(
-  parent: MutableNode | null,
-  index: number,
-  root: MutableNode,
-  replacement: MutableNode,
-): void {
-  if (parent?.content) parent.content[index] = replacement;
-  else if (parent === null) {
-    for (const key of Object.keys(root)) delete root[key];
-  }
+function isNode(value: unknown): value is NodeRoot {
+  return isRecord(value) && typeof value["type"] === "string";
 }
 
-function isNode(value: unknown): value is MutableNode {
-  return (
-    value !== null && typeof value === "object" && typeof (value as MutableNode).type === "string"
-  );
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 function assertCapabilityNodeMounted(mounted: boolean, kind: string, identity: string): void {

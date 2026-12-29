@@ -82,12 +82,13 @@ function projectLearnerDropdownSurface(surface: JSONContent): JSONContent {
 
 function resolveDropdownQuestion(surface: JSONContent): JSONContent {
   const result = matchFixedSurfaceChildrenFromJSON(surface, SLIDE_DROPDOWN_QUESTION_FIXED_CHILDREN);
-  if (!result.exact) {
+  const child = result.exact ? result.children[0] : undefined;
+  if (!child) {
     throw new Error(
       `Surface "${SLIDE_DROPDOWN_QUESTION_VARIANT_ID}" must contain exactly one Dropdown question.`,
     );
   }
-  return result.children[0]!;
+  return child;
 }
 
 export const slideDropdownQuestionSurfaceDefinition = {

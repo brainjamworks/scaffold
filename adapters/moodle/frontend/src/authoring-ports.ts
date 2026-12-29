@@ -25,7 +25,6 @@ export function createMoodleAuthoringHostServices(
     artifactCreation: {
       createArtifactMetadata: async () => ({
         ...metadata,
-        requiresScaffoldPlus: false,
       }),
     },
     ...(runtimePorts.media ? { media: runtimePorts.media } : {}),

@@ -8,3 +8,18 @@ export function isValidDocPos(doc: ProseMirrorNode, pos: number | null | undefin
 export function isValidEditorDocPos(editor: Editor, pos: number | null | undefined): pos is number {
   return isValidDocPos(editor.state.doc, pos);
 }
+
+export function findAncestorNode(
+  doc: ProseMirrorNode,
+  childPos: number | null | undefined,
+  matches: (node: ProseMirrorNode) => boolean,
+): { node: ProseMirrorNode; pos: number } | null {
+  if (!isValidDocPos(doc, childPos)) return null;
+
+  const resolved = doc.resolve(childPos);
+  for (let depth = resolved.depth; depth > 0; depth -= 1) {
+    const node = resolved.node(depth);
+    if (matches(node)) return { node, pos: resolved.before(depth) };
+  }
+  return null;
+}

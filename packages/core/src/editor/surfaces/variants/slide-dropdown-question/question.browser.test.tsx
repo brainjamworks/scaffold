@@ -1,3 +1,4 @@
+import { requireSurfaceFixtureValue } from "../../testing/surface-fixture-values";
 import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import type { JSONContent } from "@tiptap/core";
 import { createRoot, type Root } from "react-dom/client";
@@ -23,7 +24,6 @@ import "@/theme/course/designs/scaffold-flow/v1/theme.css";
 
 const mountedRoots: Root[] = [];
 const runtimeComposition = createCoreScaffoldRuntimeComposition();
-const coreProductAccess = { scaffoldPlusAuthorized: false } as const;
 
 afterEach(() => {
   for (const root of mountedRoots.splice(0)) root.unmount();
@@ -148,21 +148,39 @@ describe("full-slide Dropdown runtime geometry", () => {
     expect(emptyPrompt.getBoundingClientRect().height).toBe(0);
   });
 
-  it("keeps forced-colour and reduced-motion rules explicit in both Course themes", () => {
+  it("keeps forced-colour and reduced-motion rules explicit in both Course themes", async () => {
+    await page.viewport(1100, 700);
+    const { host: flowHost } = mountRuntimeSlide({ design: "scaffold-flow", optionCount: 4 });
+    const { host: atlasHost } = mountRuntimeSlide({ design: "pocket-atlas", optionCount: 4 });
+    await waitForCondition(
+      () => flowHost.querySelector(".sc-course-dropdown-select__trigger") !== null,
+    );
+    const flowTrigger = requiredElement<HTMLElement>(
+      flowHost,
+      ".sc-course-dropdown-select__trigger",
+    );
+    await waitForCondition(
+      () => atlasHost.querySelector(".sc-course-dropdown-select__trigger") !== null,
+    );
+    const atlasTrigger = requiredElement<HTMLElement>(
+      atlasHost,
+      ".sc-course-dropdown-select__trigger",
+    );
+
     const flowForced = requiredStyleRule(
-      '.sc-course.sc-course-theme-scaffold-flow-v1 [data-full-slide-question-family="dropdown"] .sc-course-dropdown-select__trigger',
+      ':where(.sc-course).sc-course-theme-scaffold-flow-v1 [data-full-slide-question-family="dropdown"] .sc-course-dropdown-select__trigger',
       "(forced-colors: active)",
     );
     const flowMotion = requiredStyleRule(
-      '.sc-course.sc-course-theme-scaffold-flow-v1 [data-full-slide-question-family="dropdown"] .sc-course-dropdown-select__trigger',
+      ':where(.sc-course).sc-course-theme-scaffold-flow-v1 [data-full-slide-question-family="dropdown"] .sc-course-dropdown-select__trigger',
       "(prefers-reduced-motion: reduce)",
     );
     const atlasForced = requiredStyleRule(
-      '.sc-course.sc-course-theme-pocket-atlas-v1 [data-full-slide-question-family="dropdown"] .sc-course-dropdown-select__trigger',
+      ':where(.sc-course).sc-course-theme-pocket-atlas-v1 [data-full-slide-question-family="dropdown"] .sc-course-dropdown-select__trigger',
       "(forced-colors: active)",
     );
     const atlasMotion = requiredStyleRule(
-      '.sc-course.sc-course-theme-pocket-atlas-v1 [data-full-slide-question-family="dropdown"] .sc-course-dropdown-select__trigger',
+      ':where(.sc-course).sc-course-theme-pocket-atlas-v1 [data-full-slide-question-family="dropdown"] .sc-course-dropdown-select__trigger',
       "(prefers-reduced-motion: reduce)",
     );
 
@@ -170,6 +188,10 @@ describe("full-slide Dropdown runtime geometry", () => {
     expect(flowMotion.style.transition).toBe("none");
     expect(atlasForced.style.boxShadow).toBe("none");
     expect(atlasMotion.style.transform).toBe("none");
+    expect(flowTrigger.matches(flowForced.selectorText)).toBe(true);
+    expect(flowTrigger.matches(flowMotion.selectorText)).toBe(true);
+    expect(atlasTrigger.matches(atlasForced.selectorText)).toBe(true);
+    expect(atlasTrigger.matches(atlasMotion.selectorText)).toBe(true);
   });
 });
 
@@ -204,7 +226,7 @@ function mountRuntimeSlide({
     longPrompt,
     optionCount,
   });
-  const readiness = checkRuntimeDocumentReadiness(content, runtimeComposition, coreProductAccess);
+  const readiness = checkRuntimeDocumentReadiness(content, runtimeComposition);
   if (readiness.status !== "supported") {
     throw new Error(`Expected supported Dropdown fixture: ${JSON.stringify(readiness)}`);
   }
@@ -375,7 +397,7 @@ function normalizeRuntimeFixtureIds(content: JSONContent): void {
   const seen = new Set<string>();
   const stack = [content];
   while (stack.length > 0) {
-    const node = stack.pop()!;
+    const node = requireSurfaceFixtureValue(stack.pop());
     if (node.type !== "doc" && node.type !== "text") {
       const id = node.attrs?.id;
       if (!EmbeddedNodeIdSchema.safeParse(id).success || seen.has(String(id))) {
@@ -405,13 +427,13 @@ function requiredStyleRule(selector: string, media: string): CSSStyleRule {
 
 function findStyleRule(rule: CSSRule, selector: string, media: string): CSSStyleRule | null {
   if (rule instanceof CSSMediaRule) {
-    if (!rule.conditionText.includes(media)) return null;
+    if (rule.conditionText !== media) return null;
     for (const nested of Array.from(rule.cssRules)) {
       if (nested instanceof CSSStyleRule && nested.selectorText === selector) return nested;
     }
   }
-  if ("cssRules" in rule) {
-    for (const nested of Array.from((rule as CSSGroupingRule).cssRules)) {
+  if (rule instanceof CSSGroupingRule) {
+    for (const nested of Array.from(rule.cssRules)) {
       const found = findStyleRule(nested, selector, media);
       if (found) return found;
     }

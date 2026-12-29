@@ -27,20 +27,22 @@ const TRUSTED_DESTINATION_IDS = Object.freeze({
 type ProjectionReasonCode = (typeof PROJECTION_REASON_CODES)[number];
 type TrustedDestinationId = (typeof TRUSTED_DESTINATION_IDS)[keyof typeof TRUSTED_DESTINATION_IDS];
 
-const PROJECTION_REASON_CODE_SET: ReadonlySet<string> = new Set(PROJECTION_REASON_CODES);
-const TRUSTED_DESTINATION_ID_SET: ReadonlySet<string> = new Set(
-  Object.values(TRUSTED_DESTINATION_IDS),
-);
-
 type ProjectionOutcome =
   | { readonly status: "accepted" }
   | { readonly status: "unsupported"; readonly reasonCode: ProjectionReasonCode }
   | { readonly status: "retryable-failure"; readonly reasonCode: ProjectionReasonCode }
   | { readonly status: "permanent-failure"; readonly reasonCode: ProjectionReasonCode };
 
+type ProjectorReport =
+  | ProjectionOutcome
+  | {
+      readonly status: Exclude<ProjectionOutcome["status"], "accepted">;
+      readonly reasonCode: unknown;
+    };
+
 interface TestProjector {
   readonly destinationId: TrustedDestinationId;
-  project(event: LearningEvent): ProjectionOutcome | Promise<ProjectionOutcome>;
+  project(event: LearningEvent): ProjectorReport | Promise<ProjectorReport>;
 }
 
 interface SafeDiagnostic {
@@ -52,7 +54,7 @@ interface SafeDiagnostic {
 interface ProjectionAttempt {
   readonly destinationId: TrustedDestinationId;
   readonly event: LearningEvent;
-  readonly outcome: ProjectionOutcome;
+  readonly outcome: ProjectorReport;
 }
 
 interface TestProjectionHost {
@@ -103,17 +105,26 @@ function canonicalEvent(): LearningEvent {
 }
 
 function safeReasonCode(reasonCode: unknown): ProjectionReasonCode {
-  return typeof reasonCode === "string" && PROJECTION_REASON_CODE_SET.has(reasonCode)
-    ? (reasonCode as ProjectionReasonCode)
-    : "invalid-projector-outcome";
+  return (
+    PROJECTION_REASON_CODES.find((candidate) => candidate === reasonCode) ??
+    "invalid-projector-outcome"
+  );
 }
 
-function createTestProjectionHost(projectors: readonly TestProjector[]): TestProjectionHost {
-  for (const projector of projectors) {
-    if (!TRUSTED_DESTINATION_ID_SET.has(projector.destinationId)) {
+function createTestProjectionHost(
+  configuredProjectors: readonly (Omit<TestProjector, "destinationId"> & {
+    destinationId: string;
+  })[],
+): TestProjectionHost {
+  const projectors = configuredProjectors.map((projector): TestProjector => {
+    const destinationId = Object.values(TRUSTED_DESTINATION_IDS).find(
+      (candidate) => candidate === projector.destinationId,
+    );
+    if (destinationId === undefined) {
       throw new Error("destinationId must be a trusted configured identifier");
     }
-  }
+    return { ...projector, destinationId };
+  });
 
   const attempts: ProjectionAttempt[] = [];
   const diagnostics: SafeDiagnostic[] = [];
@@ -123,7 +134,7 @@ function createTestProjectionHost(projectors: readonly TestProjector[]): TestPro
   >();
 
   async function projectOne(projector: TestProjector, event: LearningEvent): Promise<void> {
-    let outcome: ProjectionOutcome;
+    let outcome: ProjectorReport;
     try {
       outcome = await projector.project(event);
     } catch {
@@ -185,9 +196,9 @@ describe("independent Learning Event projection", () => {
       const first = vi.fn<TestProjector["project"]>((received) => {
         expect(received).toBe(event);
         expectDeeplyFrozen(received);
-        expect(() => {
-          (received.result as { success: boolean }).success = false;
-        }).toThrow();
+        const result = received.result;
+        if (!result) throw new Error("Expected assessment result");
+        expect(() => Object.assign(result, { success: false })).toThrow();
         return { status: "accepted" };
       });
       const second = vi.fn<TestProjector["project"]>((received) => {
@@ -289,7 +300,7 @@ describe("independent Learning Event projection", () => {
       extensions: {
         [LEARNING_EVENT_EXTENSIONS.quizAttemptId]: "PRIVATE_ATTEMPT_CONTEXT",
       },
-    } as unknown as ProjectionOutcome;
+    } satisfies ProjectorReport & Record<string, unknown>;
     const host = createTestProjectionHost([
       {
         destinationId: TRUSTED_DESTINATION_IDS.externalLrs,
@@ -336,7 +347,7 @@ describe("independent Learning Event projection", () => {
     expect(() =>
       createTestProjectionHost([
         {
-          destinationId: destinationId as TrustedDestinationId,
+          destinationId,
           project: () => ({ status: "accepted" }),
         },
       ]),

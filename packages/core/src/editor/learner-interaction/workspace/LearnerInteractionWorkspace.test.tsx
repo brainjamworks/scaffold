@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { requirePresent } from "@/document/authoring/testing/require-present";
 import {
   EmbeddedDataIdSchema,
   EmbeddedNodeIdSchema,
@@ -391,6 +392,35 @@ describe("LearnerInteractionWorkspace", () => {
     expect(harness.preview.load).not.toHaveBeenCalled();
   });
 
+  it("clears reports across port, Surface and Preview changes", () => {
+    const value = projection();
+    const harness = renderWorkspace(value, { previewActive: true });
+    const other = createPreviewHarness();
+    const latest = () => screen.queryByRole("region", { name: "Latest interaction turn" });
+
+    act(() => harness.preview.publish(report(1, IDS.firstRule)));
+    expect(latest()).toHaveTextContent("Turn 1");
+    harness.update(value, other.reports, true);
+    expect(harness.preview.hasListener()).toBe(false);
+    expect(other.hasListener()).toBe(true);
+    expect(latest()).toBeNull();
+
+    act(() => other.publish(report(2, IDS.firstRule)));
+    expect(latest()).toHaveTextContent("Turn 2");
+    harness.update({ ...value, surfaceId: IDS.otherSurface }, other.reports, true);
+    expect(latest()).toBeNull();
+
+    act(() => other.publish(report(3, IDS.firstRule)));
+    expect(latest()).toBeNull();
+    act(() => other.setSurface(IDS.otherSurface));
+    act(() => other.publish(report(4, IDS.firstRule)));
+    expect(latest()).toHaveTextContent("Turn 4");
+    harness.update(value, other.reports, false);
+    act(() => other.publish(report(5, IDS.firstRule)));
+    expect(other.hasListener()).toBe(false);
+    expect(latest()).toBeNull();
+  });
+
   it("keeps only the latest real turn and focuses its exact saved source", async () => {
     const user = userEvent.setup();
     const harness = renderWorkspace(projection(), { previewActive: true });
@@ -409,9 +439,10 @@ describe("LearnerInteractionWorkspace", () => {
     await user.click(screen.getByText("Turn 2 · Turn completed."));
     await user.click(screen.getByRole("button", { name: "Inspect Rule 2 command 1" }));
     expect(screen.getByRole("heading", { name: "Rule 2" })).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "Then command 1" })).toContainElement(
-      document.activeElement as HTMLElement,
-    );
+    const activeElement = document.activeElement;
+    if (!(activeElement instanceof HTMLElement))
+      throw new Error("Expected a focused HTML element.");
+    expect(screen.getByRole("group", { name: "Then command 1" })).toContainElement(activeElement);
   });
 });
 
@@ -460,20 +491,25 @@ function renderWorkspace(
     (_ruleId: LearnerInteractionRuleId): LearnerInteractionAuthoringCommandResult => Result.ok(),
   );
   const preview = createPreviewHarness();
-  render(
+  const workspace = (
+    projection: LearnerInteractionAuthoringProjection,
+    previewReports: AuthorPreviewReports,
+    previewActive: boolean,
+  ) =>
     wrap(
       <LearnerInteractionWorkspace
         controller={controller}
-        projection={value}
-        previewReports={preview.reports}
-        previewActive={options.previewActive ?? false}
+        projection={projection}
+        previewReports={previewReports}
+        previewActive={previewActive}
         onSetRuleEnabled={onSetRuleEnabled}
         onReorderRule={onReorderRule}
         onRemoveRule={onRemoveRule}
       />,
-    ),
-  );
+    );
+  const view = render(workspace(value, preview.reports, options.previewActive ?? false));
   return {
+    update: (...args: Parameters<typeof workspace>) => view.rerender(workspace(...args)),
     controller,
     saveDraft,
     onSetRuleEnabled,
@@ -483,11 +519,16 @@ function renderWorkspace(
   };
 }
 
-function createPreviewHarness() {
+function createPreviewHarness(surfaceId = IDS.surface) {
   let publishReport: ((report: LearnerInteractionTurnReport) => void) | null = null;
+  let snapshot = { status: "ready" as const, surfaceId };
+  const listeners = new Set<() => void>();
   const reports: AuthorPreviewReports = {
-    getSnapshot: () => ({ status: "ready", surfaceId: IDS.surface }),
-    subscribe: () => () => undefined,
+    getSnapshot: () => snapshot,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
     subscribeReports(listener: (report: LearnerInteractionTurnReport) => void) {
       publishReport = listener;
       return () => {
@@ -498,6 +539,11 @@ function createPreviewHarness() {
   const load = vi.fn();
   return {
     reports,
+    hasListener: () => publishReport !== null,
+    setSurface: (next: typeof IDS.surface) => {
+      snapshot = { status: "ready", surfaceId: next };
+      for (const listener of listeners) listener();
+    },
     load,
     publish(reportValue: LearnerInteractionTurnReport) {
       publishReport?.(reportValue);
@@ -642,7 +688,7 @@ const AVAILABLE_EVENT = Object.freeze({
 
 function projectionWithUnavailableValues(): LearnerInteractionAuthoringProjection {
   const value = projection();
-  const source = value.rules[0]!;
+  const source = requirePresent(value.rules[0]);
   const conditionDiagnostic = Object.freeze({
     reason: "state-not-declared" as const,
     source: Object.freeze({
@@ -680,13 +726,15 @@ function projectionWithUnavailableValues(): LearnerInteractionAuthoringProjectio
       },
     ],
   };
+  const [command] = rule.commands;
+  if (command.kind !== "target-command") throw new Error("Expected target command.");
   const projected: ProjectedLearnerInteractionRule = Object.freeze({
     rule,
     diagnostics: Object.freeze([conditionDiagnostic, commandDiagnostic]),
     when: source.when,
     conditions: Object.freeze([
       Object.freeze({
-        predicate: rule.conditions[0]!,
+        predicate: requirePresent(rule.conditions[0]),
         option: Object.freeze({
           availability: "unavailable" as const,
           targetId: IDS.stale,
@@ -701,10 +749,7 @@ function projectionWithUnavailableValues(): LearnerInteractionAuthoringProjectio
     commands: Object.freeze([
       Object.freeze({
         kind: "target-command" as const,
-        command: rule.commands[0] as Extract<
-          (typeof rule.commands)[number],
-          { readonly kind: "target-command" }
-        >,
+        command,
         option: Object.freeze({
           availability: "unavailable" as const,
           targetId: IDS.stale,
@@ -717,7 +762,10 @@ function projectionWithUnavailableValues(): LearnerInteractionAuthoringProjectio
       }),
     ]),
   });
-  return Object.freeze({ ...value, rules: Object.freeze([projected, value.rules[1]!]) });
+  return Object.freeze({
+    ...value,
+    rules: Object.freeze([projected, requirePresent(value.rules[1])]),
+  });
 }
 
 function projectionWithValueDrift(): LearnerInteractionAuthoringProjection {
@@ -726,7 +774,7 @@ function projectionWithValueDrift(): LearnerInteractionAuthoringProjection {
     { readonly kind: "target-command" }
   > & { readonly command: { readonly input: string } };
   const value = projection();
-  const source = value.rules[0]!;
+  const source = requirePresent(value.rules[0]);
   const conditions = [
     {
       targetId: IDS.source,
@@ -870,8 +918,8 @@ function projectionWithValueDrift(): LearnerInteractionAuthoringProjection {
       conditions.map((predicate, index) =>
         Object.freeze({
           predicate,
-          option: conditionStates[index]!,
-          diagnostics: Object.freeze([stateDiagnostics[index]!]),
+          option: requirePresent(conditionStates[index]),
+          diagnostics: Object.freeze([requirePresent(stateDiagnostics[index])]),
         }),
       ),
     ),
@@ -880,15 +928,15 @@ function projectionWithValueDrift(): LearnerInteractionAuthoringProjection {
         Object.freeze({
           kind: "target-command" as const,
           command,
-          option: targetCommands[index]!,
-          diagnostics: Object.freeze([commandDiagnostics[index]!]),
+          option: requirePresent(targetCommands[index]),
+          diagnostics: Object.freeze([requirePresent(commandDiagnostics[index])]),
         }),
       ),
     ),
   });
   return Object.freeze({
     ...value,
-    rules: Object.freeze([projected, value.rules[1]!]),
+    rules: Object.freeze([projected, requirePresent(value.rules[1])]),
     conditionStates,
     targetCommands,
   });

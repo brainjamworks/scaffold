@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 
+import { requirePresent } from "../test-support/require-present";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import {
   createMoodleBridgeFailureResponse,
   createMoodleBridgeLifecycleMessage,
   createMoodleBridgeSuccessResponse,
+  isRecord,
 } from "../bridge/protocol";
 import { MoodleServiceError } from "../api";
 import { createMoodleArtifactPersistence } from "../artifact-persistence-port";
@@ -41,7 +43,7 @@ beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class extends FakeResizeObserver {
-      constructor(callback: ResizeObserverCallback) {
+      constructor(callback: () => void) {
         super(callback);
         resizeObservers.push(this);
       }
@@ -103,8 +105,23 @@ describe("mountMoodleInner", () => {
     dispatchInit(authoringConfig);
 
     expect(mount).toHaveBeenCalledTimes(1);
-    expect(mount).toHaveBeenCalledWith(root, authoringConfig);
+    expect(mount).toHaveBeenCalledWith(root, { ...authoringConfig, uiLocale: "en" });
     expect(document.documentElement.dataset["scaffoldSurface"]).toBe("authoring");
+    lifecycle.destroy();
+  });
+
+  it.each([
+    [authoringConfig, [false, "en_US", "fR-ca", "de"], "fr-CA"],
+    [learnerConfig, ["en_US", " ", "de", "fr"], "de"],
+    [learnerConfig, { invalid: true }, "en"],
+  ])("resolves locale candidates for %o", (config, uiLocaleCandidates, uiLocale) => {
+    const root = createRoot();
+    const mount = vi.fn();
+    const lifecycle = mountMoodleInner({ root, mount });
+
+    dispatchInit({ ...config, uiLocaleCandidates });
+
+    expect(mount).toHaveBeenCalledWith(root, { ...config, uiLocale });
     lifecycle.destroy();
   });
 
@@ -114,7 +131,10 @@ describe("mountMoodleInner", () => {
     const lifecycle = mountMoodleInner({ root, mount });
 
     dispatchInit(authoringConfig, { origin: "https://attacker.example" });
-    dispatchInit(authoringConfig, { source: {} as MessageEventSource });
+    const otherFrame = document.createElement("iframe");
+    document.body.append(otherFrame);
+    dispatchInit(authoringConfig, { source: requirePresent(otherFrame.contentWindow) });
+    otherFrame.remove();
     dispatchInit(authoringConfig, { messageSessionId: "wrong-session" });
 
     expect(mount).not.toHaveBeenCalled();
@@ -128,7 +148,7 @@ describe("mountMoodleInner", () => {
     dispatchInit(learnerConfig);
     postMessage.mockClear();
 
-    const success = window.ScaffoldMoodleAjax!.call("mod_scaffold_get_payload", {
+    const success = requirePresent(window.ScaffoldMoodleAjax).call("mod_scaffold_get_payload", {
       cmid: 42,
       purpose: "learner",
     });
@@ -150,7 +170,9 @@ describe("mountMoodleInner", () => {
     );
     await expect(success).resolves.toEqual({ success: true });
 
-    const failure = window.ScaffoldMoodleAjax!.call("mod_scaffold_save_content", { cmid: 42 });
+    const failure = requirePresent(window.ScaffoldMoodleAjax).call("mod_scaffold_save_content", {
+      cmid: 42,
+    });
     const failedRequest = postMessage.mock.calls[1]?.[0];
     dispatchResponse(
       createMoodleBridgeFailureResponse({
@@ -161,9 +183,9 @@ describe("mountMoodleInner", () => {
     );
     await expect(failure).rejects.toThrow("Permission denied");
 
-    await expect(window.ScaffoldMoodleAjax!.call("core_user_delete", {})).rejects.toThrow(
-      "Unsupported Moodle AJAX method",
-    );
+    await expect(
+      requirePresent(window.ScaffoldMoodleAjax).call("core_user_delete", {}),
+    ).rejects.toThrow("Unsupported Moodle AJAX method");
     expect(postMessage).toHaveBeenCalledTimes(2);
     lifecycle.destroy();
   });
@@ -184,7 +206,6 @@ describe("mountMoodleInner", () => {
         id: "moodle-cm-42",
         title: "Published title",
         mode: "page",
-        requiresScaffoldPlus: false,
       },
       learnerContent: { type: "doc", content: [] },
       assessmentTargets: [],
@@ -256,17 +277,49 @@ describe("mountMoodleInner", () => {
     expect(result.isErr()).toBe(true);
     if (result.isOk()) throw new Error("expected save refusal");
     expect(result.error).toMatchObject({
-      reason: "write-aborted",
+      reason: "invalid-payload",
       artifactId: "moodle-cm-42",
       cause: expect.any(MoodleServiceError),
     });
-    expect((result.error.cause as MoodleServiceError).service).toEqual({
+    if (!(result.error.cause instanceof MoodleServiceError)) {
+      throw new Error("Expected a Moodle service error.");
+    }
+    expect(result.error.cause.service).toEqual({
       errorCode: "invalidparameter",
       debugInfo: "artifactjson is invalid",
       exceptionName: "invalid_parameter_exception",
     });
     lifecycle.destroy();
   });
+
+  it.each([null, { success: false }, { success: true }])(
+    "preserves malformed Moodle save replies through the bridge",
+    async (response) => {
+      const lifecycle = mountMoodleInner({ root: createRoot(), mount: vi.fn() });
+      dispatchInit(authoringConfig);
+      postMessage.mockClear();
+
+      const saving = createMoodleArtifactPersistence(42).saveArtifact({
+        artifact: {
+          id: "moodle-cm-42",
+          title: "Draft",
+          mode: "page",
+          content: { type: "doc", content: [] },
+        },
+      });
+      const request = postMessage.mock.calls[0]?.[0];
+      dispatchResponse(
+        createMoodleBridgeSuccessResponse({
+          sessionId,
+          requestId: request.requestId,
+          result: response,
+        }),
+      );
+
+      await expect(saving).rejects.toMatchObject({ cause: response });
+      lifecycle.destroy();
+    },
+  );
 
   it("keeps an unknown Moodle save service code observable through the bridge", async () => {
     const lifecycle = mountMoodleInner({ root: createRoot(), mount: vi.fn() });
@@ -336,7 +389,7 @@ describe("mountMoodleInner", () => {
     const root = createRoot();
     let rootHeight = 410.2;
     vi.spyOn(root, "getBoundingClientRect").mockImplementation(
-      () => ({ height: rootHeight }) as DOMRect,
+      () => new DOMRect(0, 0, 0, rootHeight),
     );
     const lifecycle = mountMoodleInner({ root, mount: vi.fn() });
 
@@ -353,7 +406,7 @@ describe("mountMoodleInner", () => {
     const overlay = document.createElement("div");
     const overlayRect = vi
       .spyOn(overlay, "getBoundingClientRect")
-      .mockReturnValue({ height: 1200 } as DOMRect);
+      .mockReturnValue(new DOMRect(0, 0, 0, 1200));
     document.body.append(overlay);
     resizeObservers[0]?.trigger();
     expect(lastHeightMessage()).toMatchObject({ payload: { height: 280 } });
@@ -372,7 +425,7 @@ describe("mountMoodleInner", () => {
       get: () => fullscreenElement,
     });
     vi.spyOn(root, "getBoundingClientRect").mockImplementation(
-      () => ({ height: rootHeight }) as DOMRect,
+      () => new DOMRect(0, 0, 0, rootHeight),
     );
     const lifecycle = mountMoodleInner({ root, mount: vi.fn() });
 
@@ -398,18 +451,13 @@ describe("mountMoodleInner", () => {
 
   it("does not observe or report height for authoring", () => {
     const root = createRoot();
-    vi.spyOn(root, "getBoundingClientRect").mockReturnValue({ height: 500 } as DOMRect);
+    vi.spyOn(root, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 0, 500));
     const lifecycle = mountMoodleInner({ root, mount: vi.fn() });
 
     dispatchInit(authoringConfig);
 
     expect(resizeObservers).toHaveLength(0);
-    expect(
-      postMessage.mock.calls.some(
-        (call: unknown[]) =>
-          (call[0] as { messageType?: string } | undefined)?.messageType === "inner.heightChanged",
-      ),
-    ).toBe(false);
+    expect(postMessage.mock.calls.some((call: unknown[]) => isHeightMessage(call[0]))).toBe(false);
     lifecycle.destroy();
   });
 
@@ -418,7 +466,9 @@ describe("mountMoodleInner", () => {
     const unmount = vi.fn();
     const lifecycle = mountMoodleInner({ root, mount: vi.fn(() => unmount) });
     dispatchInit(learnerConfig);
-    const pending = window.ScaffoldMoodleAjax!.call("mod_scaffold_get_payload", { cmid: 42 });
+    const pending = requirePresent(window.ScaffoldMoodleAjax).call("mod_scaffold_get_payload", {
+      cmid: 42,
+    });
 
     lifecycle.destroy();
 
@@ -439,7 +489,7 @@ function createRoot(): HTMLDivElement {
 }
 
 function dispatchInit(
-  config: typeof learnerConfig | typeof authoringConfig,
+  config: (typeof learnerConfig | typeof authoringConfig) & { uiLocaleCandidates?: unknown },
   overrides: {
     origin?: string;
     source?: MessageEventSource | null;
@@ -454,7 +504,7 @@ function dispatchInit(
         payload: { config },
       }),
       origin: overrides.origin ?? parentOrigin,
-      source: overrides.source ?? window.parent,
+      source: overrides.source === undefined ? window.parent : overrides.source,
     }),
   );
 }
@@ -470,19 +520,19 @@ function dispatchResponse(data: unknown): void {
 }
 
 function lastHeightMessage() {
-  let last: { messageType?: string; payload?: unknown } | undefined;
-  for (const call of postMessage.mock.calls as unknown[][]) {
-    const message = call[0] as { messageType?: string; payload?: unknown } | undefined;
-    if (message?.messageType === "inner.heightChanged") last = message;
-  }
-  return last;
+  const calls: unknown[][] = postMessage.mock.calls;
+  return [...calls].reverse().find(([message]) => isHeightMessage(message))?.[0];
+}
+
+function isHeightMessage(message: unknown): boolean {
+  return isRecord(message) && message.messageType === "inner.heightChanged";
 }
 
 class FakeResizeObserver {
   observed: Element | null = null;
   disconnected = false;
 
-  constructor(private readonly callback: ResizeObserverCallback) {}
+  constructor(private readonly callback: () => void) {}
 
   observe(element: Element): void {
     this.observed = element;
@@ -493,6 +543,6 @@ class FakeResizeObserver {
   }
 
   trigger(): void {
-    this.callback([], this as unknown as ResizeObserver);
+    this.callback();
   }
 }

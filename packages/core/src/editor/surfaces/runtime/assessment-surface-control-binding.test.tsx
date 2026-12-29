@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 
-import type { EmbeddedNodeId } from "@scaffold/contracts";
+import { requireSurfaceFixtureValue } from "../testing/surface-fixture-values";
+
+import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import { Editor, Node } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { cleanup, render, waitFor } from "@testing-library/react";
@@ -22,7 +24,7 @@ import type { AssessmentRegistrationInput, AssessmentStoreApi } from "@/runtime/
 
 import { useAssessmentSurfaceControlBinding } from "./assessment-surface-control-binding";
 
-const SURFACE_ID = "surface00001" as EmbeddedNodeId;
+const SURFACE_ID = EmbeddedNodeIdSchema.parse("surface00001");
 const ASSESSMENT_TARGET_ID = "target000001";
 const PROBLEM_ID = scopeAssessmentProblemId("artifact-one", ASSESSMENT_TARGET_ID);
 const editors: Editor[] = [];
@@ -51,20 +53,20 @@ describe("assessment Surface Control Binding", () => {
       }),
     });
     const editor = createEditor();
-    const node = editor.state.doc.firstChild!;
+    const node = requireSurfaceFixtureValue(editor.state.doc.firstChild);
     render(<Harness editor={editor} enabled node={node} store={store} />);
 
     const registry = getControlBindingRegistryForEditor(editor);
     await waitFor(() => expect(registry.get(SURFACE_ID)).toBeDefined());
-    expect(registry.get(ASSESSMENT_TARGET_ID as EmbeddedNodeId)).toBeUndefined();
+    expect(registry.get(EmbeddedNodeIdSchema.parse(ASSESSMENT_TARGET_ID))).toBeUndefined();
 
-    const binding = registry.get(SURFACE_ID)!;
+    const binding = requireSurfaceFixtureValue(registry.get(SURFACE_ID));
     expect(binding.commandExecutor).toBeUndefined();
     expect(binding.stateReader?.read({ targetId: SURFACE_ID, key: "phase" })).toBe("unanswered");
     expect(binding.stateReader?.read({ targetId: SURFACE_ID, key: "result" })).toBe("ungraded");
     expect(() =>
       binding.stateReader?.read({
-        targetId: ASSESSMENT_TARGET_ID as EmbeddedNodeId,
+        targetId: EmbeddedNodeIdSchema.parse(ASSESSMENT_TARGET_ID),
         key: "phase",
       }),
     ).toThrow("foreign target");
@@ -99,17 +101,17 @@ describe("assessment Surface Control Binding", () => {
   it("survives Surface revisions, rejects stale private membership, and unregisters", async () => {
     const store = createStore();
     const editor = createEditor();
-    const node = editor.state.doc.firstChild!;
+    const node = requireSurfaceFixtureValue(editor.state.doc.firstChild);
     const view = render(<Harness editor={editor} enabled={false} node={node} store={store} />);
     const registry = getControlBindingRegistryForEditor(editor);
 
     expect(registry.get(SURFACE_ID)).toBeUndefined();
     view.rerender(<Harness editor={editor} enabled node={node} store={store} />);
     await waitFor(() => expect(registry.get(SURFACE_ID)).toBeDefined());
-    const binding = registry.get(SURFACE_ID)!;
+    const binding = requireSurfaceFixtureValue(registry.get(SURFACE_ID));
 
     editor.commands.updateAttributes("surface", { revision: 1 });
-    const revisedNode = editor.state.doc.firstChild!;
+    const revisedNode = requireSurfaceFixtureValue(editor.state.doc.firstChild);
     view.rerender(<Harness editor={editor} enabled node={revisedNode} store={store} />);
     expect(registry.get(SURFACE_ID)).toBe(binding);
     expect(binding.stateReader?.read({ targetId: SURFACE_ID, key: "phase" })).toBe("unanswered");
@@ -126,7 +128,14 @@ describe("assessment Surface Control Binding", () => {
   it("does not mount without a current matching Store registration", () => {
     const editor = createEditor();
     const store = createAssessmentStore({ artifactId: "artifact-one", assessmentPort: null });
-    render(<Harness editor={editor} enabled node={editor.state.doc.firstChild!} store={store} />);
+    render(
+      <Harness
+        editor={editor}
+        enabled
+        node={requireSurfaceFixtureValue(editor.state.doc.firstChild)}
+        store={store}
+      />,
+    );
 
     expect(getControlBindingRegistryForEditor(editor).get(SURFACE_ID)).toBeUndefined();
   });
@@ -160,7 +169,7 @@ function createEditor(): Editor {
     requireOwnerControlDefinition: () => assessmentControlDefinition,
     requireOwnedTargetCapabilities: (ownerId, targetId) => {
       if (ownerId !== SURFACE_ID || targetId !== SURFACE_ID) throw new Error("foreign target");
-      return assessmentControlDefinition.owner!;
+      return requireSurfaceFixtureValue(assessmentControlDefinition.owner);
     },
   });
   const SurfaceQuestionNode = Node.create({

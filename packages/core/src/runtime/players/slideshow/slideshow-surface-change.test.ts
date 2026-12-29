@@ -1,7 +1,6 @@
 import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import type { PresentationWaitId } from "@/runtime/presentation/compiled-presentation-program";
 import {
   createSurfaceExitEnvironment,
   type SurfaceExitBlocker,
@@ -9,6 +8,7 @@ import {
   type SurfaceExitSnapshot,
 } from "./surface-exit-environment";
 import { createRequestSurfaceChange } from "./slideshow-surface-change";
+import { fixtureDataId } from "./slideshow-test-fixtures";
 
 const SURFACE_ONE = EmbeddedNodeIdSchema.parse("surface00001");
 const SURFACE_TWO = EmbeddedNodeIdSchema.parse("surface00002");
@@ -114,9 +114,7 @@ describe("requestSurfaceChange", () => {
     expect(result.status).toBe("ok");
     expect(commitSurfaceChange).toHaveBeenCalledOnce();
     expect(commitSurfaceChange).toHaveBeenCalledWith(SURFACE_TWO);
-    expect(snapshot.blockers).toEqual([
-      presentationBlocker("presentation-one", "learner-wait"),
-    ]);
+    expect(snapshot.blockers).toEqual([presentationBlocker("presentation-one", "learner-wait")]);
   });
 
   it("retains independent blockers when a satisfying learner-rule branch is refused", () => {
@@ -278,7 +276,10 @@ describe("requestSurfaceChange", () => {
   it("still rejects a stale active snapshot when enforcement is disabled", () => {
     const commitSurfaceChange = vi.fn();
     const requestSurfaceChange = createRequestSurfaceChange({
-      environment: { evaluateSnapshot: () => blockedSnapshot(SURFACE_TWO, [quizBlocker("quiz-two", "in_progress")]) },
+      environment: {
+        evaluateSnapshot: () =>
+          blockedSnapshot(SURFACE_TWO, [quizBlocker("quiz-two", "in_progress")]),
+      },
       getActiveSurfaceId: () => SURFACE_ONE,
       isKnownSurfaceId: isKnownSurfaceId,
       commitSurfaceChange,
@@ -343,7 +344,7 @@ function presentationBlocker(ownerId: string, waitId: string): SurfaceExitBlocke
     reason: "presentation-learner-wait",
     ownerId,
     surfaceId: SURFACE_ONE,
-    waitId: waitId as PresentationWaitId,
+    waitId: fixtureDataId(waitId),
   });
 }
 

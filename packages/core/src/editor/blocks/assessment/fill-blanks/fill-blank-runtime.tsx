@@ -6,7 +6,7 @@ import {
 } from "@tiptap/react";
 import { useId, useMemo } from "react";
 
-import { RichFeedbackRuntimePopover } from "@/editor/blocks/assessment/shared/chrome/RichFeedbackRuntimePopover";
+import { RichFeedbackRuntimePopover } from "@/editor/assessment/shared/chrome/RichFeedbackRuntimePopover";
 import { findAncestorAssessmentBlockId } from "@/editor/assessment/shared/model/assessment-prosemirror";
 import { useAssessmentRuntimeById } from "@/editor/assessment/shared/runtime/use-assessment-runtime";
 import { assessmentResponseName } from "@/editor/assessment/shared/runtime/assessment-response-name";

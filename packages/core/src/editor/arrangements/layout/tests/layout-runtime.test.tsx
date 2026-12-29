@@ -5,7 +5,7 @@ import { Editor, type JSONContent } from "@tiptap/core";
 import { TabsIcon as Tabs } from "@phosphor-icons/react";
 import { EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { render, waitFor } from "@testing-library/react";
+import { fireEvent, render, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -36,7 +36,7 @@ import {
   createLayoutRuntimeNodeView,
   createSectionRuntimeNodeView,
 } from "../runtime/layout-node-views";
-import { LayoutRuntimeNode, SectionRuntimeNode } from "../runtime/layout-nodes";
+import { createBuiltInLayoutRuntimeTestNodes } from "@/editor/arrangements/layout/tests/runtime-fixtures";
 import { RegionNode } from "@/editor/surfaces/model/nodes/region-node";
 import { SurfaceNode } from "@/editor/surfaces/model/nodes/surface-node";
 import { accordionLayoutDefinition } from "../accordion/accordion-definition";
@@ -49,6 +49,9 @@ import { createTestNodeIdentityExtension } from "@/editor/testing";
 import { surfaceAssessmentQuestionSchemaExtensions } from "@/editor/testing/surface-assessment-schema-extensions";
 import { getLayoutInteractionStoreState } from "../shared/model/layout-interaction-store";
 import { createScaffoldDocumentContent } from "@/format/artifact";
+
+const { layoutNode: LayoutRuntimeNode, sectionNode: SectionRuntimeNode } =
+  createBuiltInLayoutRuntimeTestNodes();
 
 const learningEventReporter = vi.hoisted(() => ({ report: vi.fn() }));
 const learningEventReport = learningEventReporter.report;
@@ -112,6 +115,64 @@ const SEMANTIC_RUNTIME_CASES = [
 ] as const satisfies readonly RuntimeSemanticLayoutCase[];
 
 describe("layout runtime nodes", () => {
+  it.each(SEMANTIC_RUNTIME_CASES)(
+    "keeps deferred $variant keyboard focus in its mounted editor",
+    async (testCase) => {
+      const mount = () => {
+        const editor = new Editor({
+          editable: false,
+          extensions: createCourseDocumentRuntimeExtensions({
+            composition: semanticRuntimeComposition,
+          }),
+          content: runtimeSemanticLayoutDocument(testCase),
+        });
+        const view = render(createElement(EditorContent, { editor }));
+        return { editor, view };
+      };
+      const first = mount();
+      const second = mount();
+      const frames: FrameRequestCallback[] = [];
+      const control = (view: typeof first.view, index: 0 | 1) =>
+        view.container.querySelector<HTMLButtonElement>(
+          `#${runtimeControlId(testCase, testCase.sectionIds[index])}`,
+        );
+
+      try {
+        await waitFor(() => expect(control(second.view, 1)).toBeInTheDocument());
+        const frameSpy = vi
+          .spyOn(window, "requestAnimationFrame")
+          .mockImplementation((callback) => {
+            frames.push(callback);
+            return frames.length;
+          });
+        try {
+          const source = control(second.view, 0);
+          if (!source) throw new Error("Missing keyboard navigation source");
+          const key = testCase.variant === "accordion" ? "ArrowDown" : "ArrowRight";
+          source.focus();
+          fireEvent.keyDown(source, { key });
+          for (const callback of frames.splice(0)) callback(0);
+          expect(control(second.view, 1)).toHaveFocus();
+
+          fireEvent.keyDown(source, { key });
+          second.view.unmount();
+          const sentinel = document.createElement("button");
+          first.view.container.append(sentinel);
+          sentinel.focus();
+          for (const callback of frames.splice(0)) callback(0);
+          expect(sentinel).toHaveFocus();
+        } finally {
+          frameSpy.mockRestore();
+        }
+      } finally {
+        second.view.unmount();
+        first.view.unmount();
+        second.editor.destroy();
+        first.editor.destroy();
+      }
+    },
+  );
+
   it.each(SEMANTIC_RUNTIME_CASES)(
     "reveals the exact hidden $variant Section through the runtime coordinator",
     async (testCase) => {

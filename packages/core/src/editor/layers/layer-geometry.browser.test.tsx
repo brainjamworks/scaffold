@@ -1,4 +1,5 @@
-import type { EmbeddedNodeId } from "@scaffold/contracts";
+import { requirePresent } from "@/document/authoring/testing/require-present";
+import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import { getSchema, type Editor, type Extensions, type JSONContent } from "@tiptap/core";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { useEffect, useMemo, useState } from "react";
@@ -45,7 +46,7 @@ const pageSettings = { mode: "page", overflowMode: "grow", surfaceSize: "fluid" 
  * Scaffold Flow light theme, content and authoring/runtime providers used below.
  *
  * Command from the isolated HEAD export's packages/core directory:
- * ../../node_modules/.bin/vp test run --project browser src/editor/layers/head-layer16-alignment-baseline.browser.test.tsx
+ * ../../node_modules/.bin/vp test run --project browser src/editor/layers/layer-geometry.browser.test.tsx
  *
  * The approved task correction intentionally changes only alignment: overflowing
  * Cells become safely top-aligned, and short middle/bottom Tabs start honoring
@@ -289,8 +290,9 @@ describe("Layer composition geometry", () => {
     expect(result.kind).toBe("opened");
     await waitForCondition(
       () =>
-        layerElement(mounted!.authoring.host, fixture.gridLayerId).dataset["layerState"] ===
-        "active",
+        layerElement(requirePresent(mounted).authoring.host, fixture.gridLayerId).dataset[
+          "layerState"
+        ] === "active",
     );
 
     const inactiveFlow = layerElement(mounted.authoring.host, fixture.flowLayerId);
@@ -357,6 +359,120 @@ describe("Layer composition geometry", () => {
 
     expect(heights.long.panel).toBeGreaterThan(heights.short.panel + 500);
     expect(heights.long.surface).toBeGreaterThan(heights.short.surface + 500);
+  });
+
+  it("keeps populated nested Tabs, Accordion, and Paginated inside a bounded Accordion panel Layer intrinsic across authoring and runtime", async () => {
+    const fixture = boundedAccordionNestedLayoutsDocument();
+    mounted = await mountPair(fixture.document, fixture.activeRuntimeLayerIds);
+
+    const summary: Record<Renderer, Record<string, unknown>> = {
+      authoring: {},
+      runtime: {},
+    };
+
+    const nestedCases = [
+      {
+        name: "tabs",
+        sectionId: fixture.tabsSectionId,
+        layoutId: fixture.nestedTabsId,
+        rootSelector: ".sc-course-tabs",
+        innerScrollSelector: '.sc-course-tabs__panel[data-state="active"] [data-bounded-scroll]',
+      },
+      {
+        name: "accordion",
+        sectionId: fixture.accordionSectionId,
+        layoutId: fixture.nestedAccordionId,
+        rootSelector: ".sc-course-accordion",
+        innerScrollSelector: "[data-scaffold-accordion-panel]:not([hidden]) [data-bounded-scroll]",
+      },
+      {
+        name: "paginated",
+        sectionId: fixture.paginatedSectionId,
+        layoutId: fixture.nestedPaginatedId,
+        rootSelector: ".sc-course-paginated",
+        innerScrollSelector:
+          '.sc-course-paginated__panel[data-state="active"] [data-bounded-scroll]',
+      },
+    ] as const;
+
+    for (const renderer of ["authoring", "runtime"] as const) {
+      const host = mounted[renderer].host;
+      const regionScroll = requiredElement(
+        host,
+        ".sc-region > [data-bounded-scroll-frame] > [data-bounded-scroll]",
+      );
+      const regionHeight = regionScroll.getBoundingClientRect().height;
+      const outerAccordion = requiredElement(
+        host,
+        `[data-node="layout"][data-id="${fixture.outerAccordionId}"]`,
+      );
+      expect(outerAccordion.getAttribute("data-bounded-placement")).toBe("fill");
+      expectRectHeight(outerAccordion, regionScroll);
+
+      for (const testCase of nestedCases) {
+        const outerSection = requiredElement(
+          outerAccordion,
+          `[data-node="section"][data-id="${testCase.sectionId}"]`,
+        );
+        const outerPanelScroll = requiredElement(
+          outerSection,
+          '[data-scaffold-accordion-panel] > [data-bounded-scroll-frame] > [data-bounded-scroll="terminal"]',
+        );
+        const nestedFrame = requiredElement(
+          outerPanelScroll,
+          `[data-node="layout"][data-id="${testCase.layoutId}"]`,
+        );
+        const nestedRoot = requiredElement(nestedFrame, testCase.rootSelector);
+        const innerScroll = requiredElement(nestedRoot, testCase.innerScrollSelector);
+
+        const nestedHeight = nestedRoot.getBoundingClientRect().height;
+        summary[renderer][testCase.name] = {
+          boundedPlacement: nestedFrame.getAttribute("data-bounded-placement"),
+          overflowY: getComputedStyle(nestedRoot).overflowY,
+          nestedHeight: Math.round(nestedHeight),
+          outerPanelScrollHeight: outerPanelScroll.scrollHeight,
+          outerPanelClientHeight: outerPanelScroll.clientHeight,
+          innerScrollHeight: innerScroll.scrollHeight,
+          innerClientHeight: innerScroll.clientHeight,
+        };
+
+        expect(nestedFrame.getAttribute("data-bounded-placement")).toBeNull();
+        expect(getComputedStyle(nestedRoot).overflowY).not.toBe("hidden");
+        expect(nestedHeight).toBeGreaterThan(regionHeight + 100);
+        expect(innerScroll.scrollHeight).toBeLessThanOrEqual(innerScroll.clientHeight + 2);
+        expect(getComputedStyle(outerPanelScroll).overflowY).toBe("auto");
+        expect(outerPanelScroll.scrollHeight).toBeGreaterThan(regionHeight + 100);
+        expect(outerPanelScroll.scrollHeight).toBeGreaterThan(outerPanelScroll.clientHeight + 200);
+      }
+    }
+
+    console.info("LAYER_GEOMETRY_AUTHORING_RUNTIME_NESTED_ACCORDION", JSON.stringify(summary));
+  });
+
+  it("preserves declared fill on page-root Tabs while keeping nested page Accordion intrinsic across authoring and runtime", async () => {
+    const fixture = pageTabsNestedAccordionDocument();
+    mounted = await mountPair(fixture.document, fixture.activeRuntimeLayerIds, "page");
+
+    for (const renderer of ["authoring", "runtime"] as const) {
+      const host = mounted[renderer].host;
+      const outerTabs = requiredElement(
+        host,
+        `[data-node="layout"][data-id="${fixture.outerTabsId}"]`,
+      );
+      const innerAccordion = requiredElement(
+        outerTabs,
+        `[data-node="layout"][data-id="${fixture.innerAccordionId}"]`,
+      );
+      const innerPanelScroll = requiredElement(
+        innerAccordion,
+        "[data-scaffold-accordion-panel]:not([hidden]) [data-bounded-scroll]",
+      );
+
+      expect(outerTabs.getAttribute("data-bounded-placement")).toBe("fill");
+      expect(innerAccordion.getAttribute("data-bounded-placement")).toBeNull();
+      expect(innerPanelScroll.scrollHeight).toBeLessThanOrEqual(innerPanelScroll.clientHeight + 2);
+      expect(innerAccordion.getBoundingClientRect().height).toBeGreaterThan(400);
+    }
   });
 });
 
@@ -498,7 +614,7 @@ async function mountPair(
   const runtimeRoot = createRoot(runtimeHost);
   const activeSet = new Set(activeRuntimeLayerIds);
   const productionContent = preservePresentation
-    ? cloneJSON(content)
+    ? structuredClone(content)
     : withInitialLayerChoices(content, activeSet);
   getSchema(productionExtensions("authoring")).nodeFromJSON(productionContent).check();
   getSchema(productionExtensions("runtime")).nodeFromJSON(productionContent).check();
@@ -507,7 +623,7 @@ async function mountPair(
   let runtimeEditor: Editor | null = null;
   authoringRoot.render(
     <CandidateEditor
-      content={cloneJSON(productionContent)}
+      content={structuredClone(productionContent)}
       onReady={(editor) => {
         authoringEditor = editor;
       }}
@@ -517,7 +633,7 @@ async function mountPair(
   );
   runtimeRoot.render(
     <CandidateEditor
-      content={cloneJSON(productionContent)}
+      content={structuredClone(productionContent)}
       onReady={(editor) => {
         runtimeEditor = editor;
       }}
@@ -571,7 +687,7 @@ function withInitialLayerChoices(
   source: JSONContent,
   activeLayerIds: ReadonlySet<EmbeddedNodeId>,
 ): JSONContent {
-  const document = cloneJSON(source);
+  const document = structuredClone(source);
   const courseDocument = document.content?.find((node) => node.type === "courseDocument");
   if (!courseDocument) throw new Error("Layer geometry fixture has no Course Document.");
   const surfaces = (courseDocument.content ?? []).filter((node) => node.type === "surface");
@@ -606,10 +722,11 @@ function collectLayerOwners(
   const visit = (node: JSONContent, owner: (typeof owners)[number] | null) => {
     const nextOwner =
       node.type === "region" || node.type === "cell" || node.type === "section"
-        ? { ownerId: node.attrs?.["id"] as EmbeddedNodeId, layerIds: [] }
+        ? { ownerId: EmbeddedNodeIdSchema.parse(node.attrs?.["id"]), layerIds: [] }
         : owner;
     if (nextOwner && nextOwner !== owner) owners.push(nextOwner);
-    if (node.type === "layer") nextOwner?.layerIds.push(node.attrs?.["id"] as EmbeddedNodeId);
+    if (node.type === "layer")
+      nextOwner?.layerIds.push(EmbeddedNodeIdSchema.parse(node.attrs?.["id"]));
     for (const child of node.content ?? []) visit(child, nextOwner);
   };
   visit(surface, null);
@@ -668,8 +785,12 @@ function measureAlignment(
   const scrollRect = scroll.getBoundingClientRect();
   const ownerStyle = getComputedStyle(ownerElement);
   const scrollStyle = getComputedStyle(scroll);
+  const renderer = host.dataset["layerRenderer"];
+  if (renderer !== "authoring" && renderer !== "runtime") {
+    throw new Error("Expected the Layer geometry host to identify its renderer.");
+  }
   return {
-    renderer: host.dataset["layerRenderer"] as Renderer,
+    renderer,
     position,
     overflowing,
     ownerWidth: ownerRect.width,
@@ -901,6 +1022,203 @@ function accordionPageDocument(paragraphCount: number): {
   };
 }
 
+function boundedAccordionNestedLayoutsDocument() {
+  const regionLayerId = createEmbeddedNodeId();
+  const outerAccordionId = createEmbeddedNodeId();
+  const tabsSectionId = createEmbeddedNodeId();
+  const accordionSectionId = createEmbeddedNodeId();
+  const paginatedSectionId = createEmbeddedNodeId();
+  const tabsPanelLayerId = createEmbeddedNodeId();
+  const accordionPanelLayerId = createEmbeddedNodeId();
+  const paginatedPanelLayerId = createEmbeddedNodeId();
+  const nestedTabsId = createEmbeddedNodeId();
+  const nestedTabsInnerLayerId = createEmbeddedNodeId();
+  const nestedAccordionId = createEmbeddedNodeId();
+  const nestedAccordionInnerLayerId = createEmbeddedNodeId();
+  const nestedPaginatedId = createEmbeddedNodeId();
+  const nestedPaginatedInnerLayerId = createEmbeddedNodeId();
+
+  const accordionPanelSection = (
+    sectionId: EmbeddedNodeId,
+    title: string,
+    panelLayerId: EmbeddedNodeId,
+    content: readonly JSONContent[],
+  ): JSONContent => ({
+    type: "section",
+    attrs: {
+      id: sectionId,
+      role: "accordion-panel",
+      options: { defaultOpen: true },
+    },
+    content: [
+      {
+        type: "accordion_section_title",
+        attrs: { id: createEmbeddedNodeId() },
+        content: [
+          {
+            type: "paragraph",
+            attrs: { id: createEmbeddedNodeId() },
+            content: [{ type: "text", text: title }],
+          },
+        ],
+      },
+      {
+        type: "accordion_section_panel",
+        attrs: { id: createEmbeddedNodeId() },
+        content: [layer(panelLayerId, content)],
+      },
+    ],
+  });
+
+  const nestedTabs: JSONContent = {
+    type: "layout",
+    attrs: {
+      id: nestedTabsId,
+      variant: "tabs",
+      options: { label: "Nested Tabs", variant: "default" },
+    },
+    content: [section("top", nestedTabsInnerLayerId, paragraphs(14, "Authoring/Runtime Tabs"))],
+  };
+
+  const nestedAccordion: JSONContent = {
+    type: "layout",
+    attrs: {
+      id: nestedAccordionId,
+      variant: "accordion",
+      options: { allowMultiple: true, label: "Nested Accordion", variant: "default" },
+    },
+    content: [
+      accordionPanelSection(
+        createEmbeddedNodeId(),
+        "Inner Item",
+        nestedAccordionInnerLayerId,
+        paragraphs(14, "Authoring/Runtime Accordion"),
+      ),
+    ],
+  };
+
+  const nestedPaginated: JSONContent = {
+    type: "layout",
+    attrs: {
+      id: nestedPaginatedId,
+      variant: "paginated",
+    },
+    content: [
+      {
+        type: "section",
+        attrs: {
+          id: createEmbeddedNodeId(),
+          role: "page",
+          verticalPosition: "top",
+          options: { label: "Page 1" },
+        },
+        content: [
+          layer(nestedPaginatedInnerLayerId, paragraphs(14, "Authoring/Runtime Paginated")),
+        ],
+      },
+    ],
+  };
+
+  const outerAccordion: JSONContent = {
+    type: "layout",
+    attrs: {
+      id: outerAccordionId,
+      variant: "accordion",
+      options: { allowMultiple: true, label: "Outer Accordion", variant: "default" },
+    },
+    content: [
+      accordionPanelSection(tabsSectionId, "Tabs Panel", tabsPanelLayerId, [nestedTabs]),
+      accordionPanelSection(accordionSectionId, "Accordion Panel", accordionPanelLayerId, [
+        nestedAccordion,
+      ]),
+      accordionPanelSection(paginatedSectionId, "Paginated Panel", paginatedPanelLayerId, [
+        nestedPaginated,
+      ]),
+    ],
+  };
+
+  return {
+    document: documentWithRegionLayers([layer(regionLayerId, [outerAccordion])]),
+    activeRuntimeLayerIds: [
+      regionLayerId,
+      tabsPanelLayerId,
+      accordionPanelLayerId,
+      paginatedPanelLayerId,
+      nestedTabsInnerLayerId,
+      nestedAccordionInnerLayerId,
+      nestedPaginatedInnerLayerId,
+    ],
+    outerAccordionId,
+    tabsSectionId,
+    accordionSectionId,
+    paginatedSectionId,
+    nestedTabsId,
+    nestedAccordionId,
+    nestedPaginatedId,
+  };
+}
+
+function pageTabsNestedAccordionDocument() {
+  const outerTabsId = createEmbeddedNodeId();
+  const outerTabLayerId = createEmbeddedNodeId();
+  const innerAccordionId = createEmbeddedNodeId();
+  const innerAccordionLayerId = createEmbeddedNodeId();
+
+  const innerAccordion: JSONContent = {
+    type: "layout",
+    attrs: {
+      id: innerAccordionId,
+      variant: "accordion",
+      options: { allowMultiple: false, label: "Page Nested Accordion", variant: "default" },
+    },
+    content: [
+      {
+        type: "section",
+        attrs: {
+          id: createEmbeddedNodeId(),
+          role: "accordion-panel",
+          options: { defaultOpen: true },
+        },
+        content: [
+          {
+            type: "accordion_section_title",
+            attrs: { id: createEmbeddedNodeId() },
+            content: [
+              {
+                type: "paragraph",
+                attrs: { id: createEmbeddedNodeId() },
+                content: [{ type: "text", text: "Page Nested Item" }],
+              },
+            ],
+          },
+          {
+            type: "accordion_section_panel",
+            attrs: { id: createEmbeddedNodeId() },
+            content: [layer(innerAccordionLayerId, paragraphs(14, "Page Nested Accordion Body"))],
+          },
+        ],
+      },
+    ],
+  };
+
+  const outerTabs: JSONContent = {
+    type: "layout",
+    attrs: {
+      id: outerTabsId,
+      variant: "tabs",
+      options: { label: "Page Outer Tabs", variant: "default" },
+    },
+    content: [section("top", outerTabLayerId, [innerAccordion])],
+  };
+
+  return {
+    document: documentWithPageContent([outerTabs]),
+    activeRuntimeLayerIds: [outerTabLayerId, innerAccordionLayerId],
+    outerTabsId,
+    innerAccordionId,
+  };
+}
+
 function documentWithRegionLayers(layers: readonly JSONContent[]): JSONContent {
   const surfaceId = createEmbeddedNodeId();
   const definition = builtInSurfaceVariantRegistry.get("slide-content");
@@ -1030,8 +1348,4 @@ async function waitForCondition(condition: () => boolean, timeoutMs = 5_000): Pr
 async function nextLayoutFrame(): Promise<void> {
   await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
   await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-}
-
-function cloneJSON<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T;
 }

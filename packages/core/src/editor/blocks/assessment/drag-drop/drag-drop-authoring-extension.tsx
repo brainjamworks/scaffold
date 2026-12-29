@@ -1,12 +1,21 @@
 import { ArrowsClockwiseIcon as ArrowsClockwise, PlusIcon as Plus } from "@phosphor-icons/react";
 import { Extension } from "@tiptap/core";
+import { z } from "zod";
 import {
   NodeViewWrapper,
   ReactNodeViewRenderer,
   useEditorState,
   type NodeViewProps,
 } from "@tiptap/react";
-import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Component,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { getScaffoldCapabilitiesForEditor } from "@/composition/extensions/scaffold-capabilities-storage";
 import { resolveActiveBoundedPlacement } from "@/editor/bounded-containers/model/bounded-container-placement";
@@ -22,6 +31,8 @@ import { useMediaPort } from "@/host/providers/ScaffoldServicesProvider";
 import {
   DragDropCanvasDataSchema,
   DragDropPrivateAssessmentSchema,
+  EmbeddedDataIdSchema,
+  EmbeddedNodeIdSchema,
   type DragDropCanvasData,
   type ImageBlockAttrs,
   type MarkerVisual,
@@ -118,19 +129,24 @@ function DragDropCanvasAuthoringView(props: NodeViewProps) {
     () => DragDropPrivateAssessmentSchema.parse(rawAssessment ?? {}),
     [rawAssessment],
   );
-  const [imageSrc, setImageSrc] = useState<string | null>(null);
-  const [mediaError, setMediaError] = useState(false);
+
   const [pickerKind, setPickerKind] = useState<"background" | "custom" | null>(null);
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [reload, setReload] = useState(0);
   const customApply = useRef<((visual: Extract<MarkerVisual, { kind: "custom" }>) => void) | null>(
     null,
   );
-  const [customSources, setCustomSources] = useState<Record<string, string>>({});
-  const [authoringIssue, setAuthoringIssue] = useState<DragDropAuthoringPresentationIssue | null>(
-    null,
-  );
-  const customMediaIds = useMemo(() => managedCustomIconIds(data), [data]);
+
+  const backgroundRequest = useRef<symbol | null>(null);
+  useLayoutEffect(() => {
+    return () => {
+      backgroundRequest.current = null;
+      customApply.current = null;
+    };
+  }, [target, mediaPort]);
+
+  const [authoringIssue, setAuthoringIssue] = useState<DragDropAuthoringFeedback | null>(null);
+  const customMediaKey = useMemo(() => JSON.stringify(managedCustomIconIds(data).sort()), [data]);
   const imageMode = data.image?.mode ?? null;
   const imageReference =
     data.image?.mode === "external"
@@ -139,56 +155,67 @@ function DragDropCanvasAuthoringView(props: NodeViewProps) {
         ? data.image.mediaId
         : null;
 
+  const managedReference = imageMode === "managed" ? imageReference : null;
+  const managedRequest = useMemo(
+    () => ({ reference: managedReference, mediaPort, reload }),
+    [managedReference, mediaPort, reload],
+  );
+  const [resolvedImage, setResolvedImage] = useState<{
+    request: typeof managedRequest;
+    result: DragDropBackgroundSource;
+  } | null>(null);
+  const currentImage = resolvedImage?.request === managedRequest ? resolvedImage.result : null;
+  const imageSrc =
+    imageMode === "external"
+      ? imageReference
+      : currentImage?.kind === "resolved"
+        ? currentImage.src
+        : null;
+  const mediaError = currentImage?.kind === "resolve-failed";
   useEffect(() => {
+    const { reference, mediaPort } = managedRequest;
+    if (!reference || !mediaPort) return;
     let current = true;
-    setMediaError(false);
-    if (imageMode === null || imageReference === null) {
-      setImageSrc(null);
-      return () => {
-        current = false;
-      };
-    }
-    if (imageMode === "external") {
-      setImageSrc(imageReference);
-      return () => {
-        current = false;
-      };
-    }
-    void mediaPort
-      ?.resolve(imageReference)
-      .then((url) => {
-        if (current) setImageSrc(url);
-      })
-      .catch(() => {
-        if (current) setMediaError(true);
-      });
-    return () => {
-      current = false;
-    };
-  }, [imageMode, imageReference, mediaPort, reload]);
-
-  useEffect(() => {
-    let current = true;
-    if (customMediaIds.length === 0) {
-      setCustomSources({});
-      return () => {
-        current = false;
-      };
-    }
-    void resolveDragDropCustomIconSources(customMediaIds, mediaPort).then((sources) => {
-      if (current) setCustomSources(sources);
+    void resolveDragDropBackgroundSource(reference, mediaPort).then((result) => {
+      if (current) setResolvedImage({ request: managedRequest, result });
     });
     return () => {
       current = false;
     };
-  }, [customMediaIds, mediaPort]);
+  }, [managedRequest]);
+
+  const iconRequest = useMemo(
+    () => ({ customMediaIds: z.array(z.string()).parse(JSON.parse(customMediaKey)), mediaPort }),
+    [customMediaKey, mediaPort],
+  );
+  const [resolvedIcons, setResolvedIcons] = useState<{
+    request: typeof iconRequest;
+    result: DragDropIconResolution;
+  } | null>(null);
+  const [pickedIcons, setPickedIcons] = useState<{
+    port: typeof mediaPort;
+    sources: Record<string, string>;
+  } | null>(null);
+  const customSources =
+    resolvedIcons?.request === iconRequest ? resolvedIcons.result.sources : null;
+  useEffect(() => {
+    if (iconRequest.customMediaIds.length === 0) return;
+    let current = true;
+    void resolveDragDropCustomIconSources(iconRequest.customMediaIds, iconRequest.mediaPort).then(
+      (result) => {
+        if (current) setResolvedIcons({ request: iconRequest, result });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [iconRequest]);
 
   const transact = (mutation: Parameters<NonNullable<typeof target>["transact"]>[0]) => {
     if (!target) {
       setAuthoringIssue({
-        code: "drag_drop_authoring_unavailable",
+        issue: { code: "drag_drop_authoring_unavailable", ownerId },
         message: "This Drag and Drop question is no longer available for editing.",
-        ownerId,
       });
       return null;
     }
@@ -215,17 +242,22 @@ function DragDropCanvasAuthoringView(props: NodeViewProps) {
   const applyBackground = async (result: FilePickerResult) => {
     const picked = managedPick(result);
     if (!picked) return;
+    const request = Symbol();
+    backgroundRequest.current = request;
     let dimensions: { width: number; height: number };
     try {
       dimensions = await decodeImage(picked.url);
     } catch (cause) {
+      if (backgroundRequest.current !== request) return;
+      backgroundRequest.current = null;
       setAuthoringIssue({
-        code: "drag_drop_background_decode_failed",
+        issue: { code: "drag_drop_background_decode_failed", cause },
         message: "The selected background image could not be read. Choose another image.",
-        cause,
       });
       return;
     }
+    if (backgroundRequest.current !== request) return;
+    backgroundRequest.current = null;
     transact((tr, resolved) =>
       setDragDropBackgroundChecked({
         tr,
@@ -263,7 +295,7 @@ function DragDropCanvasAuthoringView(props: NodeViewProps) {
           createMarkerId: createEmbeddedDataId,
         }),
       );
-      return result && "markerId" in result ? ((result.markerId ?? null) as never) : null;
+      return result && "markerId" in result ? EmbeddedDataIdSchema.parse(result.markerId) : null;
     },
     onUpdateMarker: (
       markerId: string,
@@ -298,7 +330,10 @@ function DragDropCanvasAuthoringView(props: NodeViewProps) {
       customApply.current = apply;
       setPickerKind("custom");
     },
-    customIconSrc: (mediaId: string) => customSources[mediaId] ?? null,
+    customIconSrc: (mediaId: string) =>
+      customSources?.[mediaId] ??
+      (pickedIcons?.port === mediaPort ? pickedIcons.sources[mediaId] : null) ??
+      null,
   } as const;
 
   const addMarkerFromToolbar = () => {
@@ -311,7 +346,7 @@ function DragDropCanvasAuthoringView(props: NodeViewProps) {
   return (
     <NodeViewWrapper data-node="drag-drop-canvas" contentEditable={false}>
       {authoringIssue ? (
-        <p role="alert" data-drag-drop-authoring-issue={authoringIssue.code}>
+        <p role="alert" data-drag-drop-authoring-issue={authoringIssue.issue.code}>
           {authoringIssue.message}
         </p>
       ) : null}
@@ -377,7 +412,13 @@ function DragDropCanvasAuthoringView(props: NodeViewProps) {
           }
           const picked = managedPick(result);
           if (!picked) return false;
-          setCustomSources((current) => ({ ...current, [picked.image.mediaId]: picked.url }));
+          setPickedIcons((current) => ({
+            port: mediaPort,
+            sources: {
+              ...(current?.port === mediaPort ? current.sources : {}),
+              [picked.image.mediaId]: picked.url,
+            },
+          }));
           customApply.current?.({
             kind: "custom",
             source: { mode: "managed", mediaId: picked.image.mediaId },
@@ -475,28 +516,54 @@ export function decodeImage(src: string): Promise<{ width: number; height: numbe
         resolve({ width: image.naturalWidth, height: image.naturalHeight });
       } else reject(new Error("The selected background has no intrinsic image dimensions."));
     };
-    image.onerror = () => reject(new Error("The selected background image could not be decoded."));
+    image.onerror = (cause) =>
+      reject(new Error("The selected background image could not be decoded.", { cause }));
     image.src = src;
   });
 }
 
-type DragDropAuthoringPresentationIssue =
-  | DragDropAuthoringIssue
-  | Readonly<{
-      code: "missing_authoring_target" | "invalid_authoring_target" | "destroyed_authoring_editor";
-      message: string;
-      field?: string;
-    }>
-  | Readonly<{
-      code: "drag_drop_authoring_unavailable";
-      message: string;
-      ownerId: string | null;
-    }>
-  | Readonly<{
-      code: "drag_drop_background_decode_failed";
-      message: string;
-      cause: unknown;
-    }>;
+type DragDropAuthoringTargetIssue = Readonly<{
+  code:
+    | "missing_authoring_target"
+    | "invalid_authoring_target"
+    | "destroyed_authoring_editor"
+    | "authoring_transaction_refused";
+  message: string;
+}>;
+
+type DragDropCheckedIssue = DragDropAuthoringIssue | DragDropAuthoringTargetIssue;
+
+interface DragDropAuthoringFeedback {
+  readonly message: string;
+  readonly issue:
+    | DragDropCheckedIssue
+    | Readonly<{ code: "drag_drop_authoring_unavailable"; ownerId: string | null }>
+    | Readonly<{ code: "drag_drop_background_decode_failed"; cause: unknown }>;
+}
+
+type DragDropBackgroundSource =
+  | Readonly<{ kind: "resolved"; src: string }>
+  | Readonly<{ kind: "resolve-failed"; mediaId: string; cause: unknown }>;
+
+async function resolveDragDropBackgroundSource(
+  mediaId: string,
+  mediaPort: MediaPort,
+): Promise<DragDropBackgroundSource> {
+  try {
+    return { kind: "resolved", src: await mediaPort.resolve(mediaId) };
+  } catch (cause) {
+    return { kind: "resolve-failed", mediaId, cause };
+  }
+}
+
+type DragDropIconResolutionIssue =
+  | Readonly<{ code: "drag_drop_icon_resolve_failed"; mediaId: string; cause: unknown }>
+  | Readonly<{ code: "drag_drop_icon_port_unavailable"; mediaId: string }>;
+
+interface DragDropIconResolution {
+  readonly sources: Readonly<Record<string, string>>;
+  readonly issues: readonly DragDropIconResolutionIssue[];
+}
 
 export function managedCustomIconIds(data: DragDropCanvasData): string[] {
   const visuals = [
@@ -513,32 +580,69 @@ export function managedCustomIconIds(data: DragDropCanvasData): string[] {
 export async function resolveDragDropCustomIconSources(
   mediaIds: readonly string[],
   mediaPort: MediaPort | null,
-): Promise<Record<string, string>> {
-  if (!mediaPort) return {};
-  const entries = await Promise.all(
-    mediaIds.map(async (mediaId) => {
-      try {
-        return [mediaId, await mediaPort.resolve(mediaId)] as const;
-      } catch {
-        return null;
-      }
-    }),
+): Promise<DragDropIconResolution> {
+  const outcomes = await Promise.all(
+    mediaIds.map(
+      async (mediaId): Promise<{ mediaId: string; src: string } | DragDropIconResolutionIssue> => {
+        if (!mediaPort) return { code: "drag_drop_icon_port_unavailable", mediaId };
+        try {
+          return { mediaId, src: await mediaPort.resolve(mediaId) };
+        } catch (cause) {
+          return { code: "drag_drop_icon_resolve_failed", mediaId, cause };
+        }
+      },
+    ),
   );
-  return Object.fromEntries(entries.filter((entry) => entry !== null));
+  const entries: [string, string][] = [];
+  const issues: DragDropIconResolutionIssue[] = [];
+  for (const outcome of outcomes) {
+    if ("code" in outcome) issues.push(outcome);
+    else entries.push([outcome.mediaId, outcome.src]);
+  }
+  return { sources: Object.fromEntries(entries), issues };
 }
 
-export function expectedAuthoringIssue(
+const checkedIssueCopy = {
+  stale_drag_drop_owner: "This Drag and Drop question is no longer available for editing.",
+  missing_drag_drop_marker: "This marker is no longer available. Choose another marker.",
+  drag_drop_background_cancelled: "Background selection was cancelled.",
+  missing_authoring_target: "This Drag and Drop question is no longer available for editing.",
+  invalid_authoring_target: "This Drag and Drop question is no longer available for editing.",
+  destroyed_authoring_editor: "The editor has closed. Reopen the question to continue editing.",
+  authoring_transaction_refused: "The editor could not apply this change. Try again.",
+} satisfies Record<DragDropCheckedIssue["code"], string>;
+
+export function expectedAuthoringIssue(issue: CheckedMutationIssue): DragDropAuthoringFeedback {
+  if (isExpectedAuthoringIssue(issue)) return { issue, message: checkedIssueCopy[issue.code] };
+  throw new Error(`Unexpected Drag and Drop authoring issue "${issue.code}".`, { cause: issue });
+}
+
+function isExpectedAuthoringIssue(
   issue: CheckedMutationIssue,
-): DragDropAuthoringPresentationIssue {
+): issue is CheckedMutationIssue & DragDropCheckedIssue {
   switch (issue.code) {
     case "stale_drag_drop_owner":
+      return (
+        "ownerId" in issue &&
+        typeof issue.ownerId === "string" &&
+        "ownerPos" in issue &&
+        typeof issue.ownerPos === "number"
+      );
     case "missing_drag_drop_marker":
+      return (
+        "ownerId" in issue &&
+        EmbeddedNodeIdSchema.safeParse(issue.ownerId).success &&
+        "markerId" in issue &&
+        typeof issue.markerId === "string"
+      );
     case "drag_drop_background_cancelled":
+      return "ownerId" in issue && EmbeddedNodeIdSchema.safeParse(issue.ownerId).success;
     case "missing_authoring_target":
     case "invalid_authoring_target":
     case "destroyed_authoring_editor":
-      return issue as DragDropAuthoringPresentationIssue;
+    case "authoring_transaction_refused":
+      return true;
     default:
-      throw new Error(`Unexpected Drag and Drop authoring issue "${issue.code}".`);
+      return false;
   }
 }

@@ -2,10 +2,11 @@
 
 @layer sc-components {
   .sc-editor-shell {
-    --sc-editor-rail-slot-width: 62px;
+    --sc-editor-rail-slot-width: calc(2.75rem + 18px);
     --sc-editor-rail-sticky-top: var(--sc-editor-header-height, 53px);
     --sc-editor-rail-available-height: calc(100dvh - var(--sc-editor-header-height, 53px));
 
+    position: relative;
     display: flex;
     min-height: 100%;
     flex-direction: row;
@@ -34,6 +35,7 @@
       100dvh - var(--sc-editor-header-height, 53px) - var(--sc-editor-bottom-workspace-height, 0px)
     );
 
+    container: sc-editor-centre / inline-size;
     display: flex;
     min-width: 0;
     min-height: 0;
@@ -45,6 +47,31 @@
     display: flex;
     min-height: 0;
     flex: 1 1 auto;
+  }
+
+  @container sc-editor-centre (max-width: 18rem) {
+    .sc-editor-centre-row {
+      --sc-editor-rail-slot-width: calc(var(--spacing-touch-target, 44px) + 14px);
+    }
+
+    .sc-editor-rail .sc-editor-rail-viewport {
+      --sc-editor-rail-viewport-inset: min(0.75rem, 8px);
+    }
+
+    .sc-editor-rail .sc-editor-rail-frame {
+      padding: min(0.25rem, 4px);
+    }
+
+    .sc-editor-rail .sc-editor-rail-button {
+      width: var(--spacing-touch-target, 44px);
+      height: var(--spacing-touch-target, 44px);
+    }
+
+    .sc-editor-rail .sc-editor-rail-scroll-button {
+      width: var(--spacing-touch-target, 44px);
+      height: min(var(--sc-editor-rail-scroll-button-size), var(--spacing-touch-target, 44px));
+      flex-basis: min(var(--sc-editor-rail-scroll-button-size), var(--spacing-touch-target, 44px));
+    }
   }
 
   .sc-editor-bottom-panel-slot {
@@ -80,17 +107,69 @@
   /* Preview mode constrains the stage to the viewport grid, where 100%-height
   runtime chains must keep the full stage height — so no scroll clearance
   inside the stage content box. The workspace marks preview on an ancestor. */
-  .sc-scaffold-authoring-workspace[data-preview-mode]
+  :where(.sc-scaffold-authoring-workspace[data-preview-mode])
     .sc-editor-shell[data-scroll-model="page"]
     .sc-editor-stage {
     padding-bottom: 0;
   }
 
+  .sc-editor-rem-probe {
+    position: absolute;
+    width: 1rem;
+    height: 0;
+    overflow: hidden;
+    pointer-events: none;
+    visibility: hidden;
+  }
 
+  .sc-editor-dock-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 145;
+    background: var(--color-overlay-backdrop);
+  }
 
   .sc-editor-dock-slot {
     min-width: 0;
     flex: 0 0 auto;
+  }
+
+  .sc-editor-dock-slot[data-presentation="overlay"] {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 150;
+    max-width: 100%;
+    outline: none;
+    pointer-events: auto;
+  }
+
+  .sc-editor-dock-slot[data-presentation="overlay"][data-side="left"] {
+    left: 0;
+    width: min(100%, 360px);
+  }
+
+  .sc-editor-dock-slot[data-presentation="overlay"][data-side="right"] {
+    right: 0;
+    width: min(100%, 380px);
+  }
+
+  .sc-editor-dock-slot[data-presentation="overlay"] > * {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-shadow: var(--shadow-overlay);
+  }
+
+  .sc-editor-dock-slot[data-presentation="overlay"]
+    :where(.sc-authoring-outline-dock-header, .sc-authoring-agent-dock-header)
+    .sc-icon-button {
+    min-width: var(--spacing-touch-target, 44px);
+    min-height: var(--spacing-touch-target, 44px);
+  }
+
+  .sc-editor-dock-slot[data-overlay-hidden="true"] {
+    display: none;
   }
 
   .sc-editor-rail {
@@ -100,5 +179,11 @@
     display: flex;
     height: var(--sc-editor-rail-available-height);
     align-items: center;
+  }
+}
+
+@layer sc-overlays {
+  .sc-editor-shell[data-dock-overlay] :where(.sc-editor-centre) .sc-editor-floating-layer {
+    display: none;
   }
 }

@@ -39,7 +39,7 @@ export function measureElementLocalCoordinateSpace(
     return svgMatrix ? createSnapshot("svg-ctm", svgMatrix) : null;
   }
 
-  const OwnerHTMLElement = (ownerWindow as Window & typeof globalThis).HTMLElement;
+  const OwnerHTMLElement = ownerWindow.HTMLElement;
   if (!(element instanceof OwnerHTMLElement)) return null;
   const rect = element.getBoundingClientRect();
   const localWidth = element.offsetWidth;
@@ -92,10 +92,20 @@ function createSnapshot(
     scaleX: matrix.a,
     scaleY: matrix.d,
     clientPointToLocal(point: ClientPoint) {
-      return createLocalPoint((point.x - matrix.e) / matrix.a, (point.y - matrix.f) / matrix.d)!;
+      const result = createLocalPoint(
+        (point.x - matrix.e) / matrix.a,
+        (point.y - matrix.f) / matrix.d,
+      );
+      if (!result) throw new Error("Coordinate transform produced a non-finite point");
+      return result;
     },
     localPointToClient(point: LocalPoint) {
-      return createClientPoint(point.x * matrix.a + matrix.e, point.y * matrix.d + matrix.f)!;
+      const result = createClientPoint(
+        point.x * matrix.a + matrix.e,
+        point.y * matrix.d + matrix.f,
+      );
+      if (!result) throw new Error("Coordinate transform produced a non-finite point");
+      return result;
     },
   });
 }

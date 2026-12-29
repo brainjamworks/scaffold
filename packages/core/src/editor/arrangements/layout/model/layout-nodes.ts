@@ -1,3 +1,4 @@
+import { isLayoutOptionsRecord } from "../shared/model/is-layout-options-record";
 import { mergeAttributes, Node, type NodeViewRenderer } from "@tiptap/core";
 
 import {
@@ -22,6 +23,7 @@ export interface SectionNodeOptions {
 }
 
 export function createLayoutNode(options: LayoutNodeOptions = {}) {
+  const { addNodeView } = options;
   return Node.create({
     name: LAYOUT_NODE_TYPE,
     group: `${ARRANGEMENT_CONTENT} ${CELL_ARRANGEMENT_CONTENT}`,
@@ -71,17 +73,12 @@ export function createLayoutNode(options: LayoutNodeOptions = {}) {
       ];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(addNodeView ? { addNodeView: () => addNodeView.call(options) } : {}),
   });
 }
 
 export function createSectionNode(options: SectionNodeOptions = {}) {
+  const { addNodeView } = options;
   return Node.create({
     name: SECTION_NODE_TYPE,
     content: "layer+ | (accordion_section_title accordion_section_panel)",
@@ -149,13 +146,7 @@ export function createSectionNode(options: SectionNodeOptions = {}) {
       ];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(addNodeView ? { addNodeView: () => addNodeView.call(options) } : {}),
   });
 }
 
@@ -170,9 +161,7 @@ function parseJsonAttr(value: string | null): unknown {
 }
 
 function parseOptions(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
+  return isLayoutOptionsRecord(value) ? value : {};
 }
 
 function renderJsonAttr(name: string, value: unknown) {

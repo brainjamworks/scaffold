@@ -1,0 +1,7 @@
+{
+  "version": "6.5.438",
+  "digests": {
+    "jbig2.wasm": "sha256-Rm9FwqYaaYFS+1QAwn5W/yzrc9y3H94/w2alAjCOqrA=",
+    "openjpeg.wasm": "sha256-fqSysEYTNwrU6cEWLadQzIi0sXbqwNDBZLPK/yP8CkY="
+  }
+}

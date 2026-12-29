@@ -1,7 +1,19 @@
-import { CopyIcon as Copy, GearSixIcon as Gear, TrashIcon as Trash } from "@phosphor-icons/react";
-import type { Editor } from "@tiptap/react";
+import { isLayoutOptionsRecord } from "../shared/model/is-layout-options-record";
+import {
+  CopyIcon as Copy,
+  GearSixIcon as Gear,
+  PlayIcon as Play,
+  TrashIcon as Trash,
+} from "@phosphor-icons/react";
+import { useEditorState, type Editor } from "@tiptap/react";
 
 import { getScaffoldCapabilitiesForEditor } from "@/composition/extensions/scaffold-capabilities-storage";
+import { readConfigurationDraft } from "@/editor/configuration/configuration-access";
+import type {
+  QuickControlDescriptor,
+  QuickMenuDefinition,
+} from "@/editor/configuration/quick-menu";
+import { isConfigurationControlVisible } from "@/editor/configuration/visibility";
 import { ConfigurationMenuControls } from "@/editor/shell/bubbles/interaction/menu-controls/ConfigurationMenuControls";
 import {
   MenuIconButton,
@@ -21,6 +33,7 @@ import type {
   StructuralChromeTargetDescriptor,
 } from "@/editor/interactions/targets/prosemirror/projection/structural-chrome-target-projection";
 import type { StructuralInteractionBubbleRendererBinding } from "@/editor/interactions/interaction-bubble";
+import { isValidEditorDocPos } from "@/editor/prosemirror/position/document-position";
 
 import {
   deleteLayoutAt,
@@ -28,7 +41,15 @@ import {
   duplicateLayoutAt,
   duplicateLayoutSectionAt,
 } from "../model/layout-commands";
-import type { RegisteredLayoutDefinition } from "../model/layout-definition";
+import {
+  canDeleteLayoutSection,
+  canDuplicateLayoutSection,
+  sectionSupportsMenu,
+  sectionSupportsSettings,
+  type RegisteredLayoutDefinition,
+} from "../model/layout-definition";
+import { isFlowRevealAppearance, readFlowAppearance } from "../shared/model/flow-appearance";
+import { triggerFlowAppearancePreview } from "./flow-appearance-preview";
 
 export type LayoutMenuSnapshot =
   | {
@@ -62,16 +83,64 @@ export function LayoutMenuBubbleContent({
 }: LayoutMenuBubbleContentProps) {
   const commands = useInteractionCommands();
   const settingsOwnerTarget = useInteractionSnapshot().owners.settingsOwner.target;
+  const flowAppearancePreviewTargetId = useEditorState({
+    editor,
+    selector: ({ editor: currentEditor }) => {
+      if (!snapshot || snapshot.kind !== "layout" || !snapshot.layoutId) return null;
+      const hasAppearanceControl =
+        snapshot.layoutDefinition?.configuration?.controls.some(
+          (control) => control.name === "appearance",
+        ) ?? false;
+      if (!hasAppearanceControl) return null;
+      if (!isValidEditorDocPos(currentEditor, snapshot.layoutPos)) return null;
+      const layoutNode = currentEditor.state.doc.nodeAt(snapshot.layoutPos);
+      if (!layoutNode || layoutNode.type.name !== "layout") return null;
+      const options = layoutNode.attrs["options"];
+      const appearance = isLayoutOptionsRecord(options)
+        ? readFlowAppearance(options["appearance"])
+        : "none";
+      return isFlowRevealAppearance(appearance) ? snapshot.layoutId : null;
+    },
+  });
   if (!snapshot) return null;
 
   const quickMenu =
     snapshot.kind === "layout"
       ? snapshot.layoutDefinition?.quickMenu
       : snapshot.sectionDefinition?.quickMenu;
+  const sectionContext =
+    descriptor.kind === InteractionTargetKind.Section
+      ? {
+          layout: descriptor.layoutNode,
+          section: descriptor.node,
+          sectionIndex: descriptor.sectionIndex,
+        }
+      : null;
+  if (sectionContext && !sectionSupportsMenu(snapshot.layoutDefinition, sectionContext)) {
+    return null;
+  }
+  const canDuplicate = sectionContext
+    ? canDuplicateLayoutSection(snapshot.layoutDefinition, sectionContext)
+    : true;
+  const canDelete = sectionContext
+    ? canDeleteLayoutSection(snapshot.layoutDefinition, sectionContext)
+    : true;
   const settingsSheet =
     snapshot.kind === "layout"
       ? snapshot.layoutDefinition?.settingsSheet
-      : snapshot.sectionDefinition?.settingsSheet;
+      : sectionContext && sectionSupportsSettings(snapshot.layoutDefinition, sectionContext)
+        ? snapshot.sectionDefinition?.settingsSheet
+        : undefined;
+  const visibleQuickMenuControls = resolveVisibleQuickMenuControls(quickMenu, descriptor);
+  if (
+    !canDuplicate &&
+    !canDelete &&
+    visibleQuickMenuControls.length === 0 &&
+    !settingsSheet &&
+    !flowAppearancePreviewTargetId
+  ) {
+    return null;
+  }
   const nodeType = snapshot.kind === "layout" ? "layout" : "section";
   const targetId =
     snapshot.kind === "layout" ? (snapshot.layoutId ?? null) : (snapshot.sectionId ?? null);
@@ -79,32 +148,47 @@ export function LayoutMenuBubbleContent({
   const duplicateLabel = snapshot.kind === "layout" ? "Duplicate layout" : "Duplicate section";
   const deleteLabel = snapshot.kind === "layout" ? "Delete layout" : "Delete section";
   const duplicateTarget = () => {
-    const identityRewrites = getScaffoldCapabilitiesForEditor(editor).contentIdentity.rewrites;
+    const capabilities = getScaffoldCapabilitiesForEditor(editor);
+    const identityRewrites = capabilities.contentIdentity.rewrites;
     if (snapshot.kind === "layout") {
       duplicateLayoutAt(editor, snapshot.layoutPos, identityRewrites);
       return;
     }
 
-    duplicateLayoutSectionAt(editor, snapshot.sectionPos, identityRewrites);
+    duplicateLayoutSectionAt(
+      editor,
+      snapshot.sectionPos,
+      identityRewrites,
+      capabilities.layouts.registry,
+    );
   };
   const deleteTarget = () => {
+    const capabilities = getScaffoldCapabilitiesForEditor(editor);
     const deleted =
       snapshot.kind === "layout"
         ? deleteLayoutAt(editor, snapshot.layoutPos)
-        : deleteLayoutSectionAt(editor, snapshot.sectionPos);
+        : deleteLayoutSectionAt(editor, snapshot.sectionPos, capabilities.layouts.registry);
 
     if (deleted) commands.dismissInteraction();
   };
-  const hasDefinitionControls = Boolean(quickMenu?.controls.length) || Boolean(settingsSheet);
+  const hasStructuralActions = canDuplicate || canDelete;
+  const hasDefinitionControls =
+    visibleQuickMenuControls.length > 0 ||
+    Boolean(settingsSheet) ||
+    Boolean(flowAppearancePreviewTargetId);
   const settingsSheetOpen = Boolean(
     settingsOwnerTarget && sameInteractionTarget(settingsOwnerTarget, descriptor.target),
   );
   return (
     <>
-      <MenuIconButton icon={Copy} label={duplicateLabel} onClick={duplicateTarget} />
-      <MenuIconButton destructive icon={Trash} label={deleteLabel} onClick={deleteTarget} />
-      {hasDefinitionControls ? <MenuSeparator /> : null}
-      {quickMenu?.controls.length ? (
+      {canDuplicate ? (
+        <MenuIconButton icon={Copy} label={duplicateLabel} onClick={duplicateTarget} />
+      ) : null}
+      {canDelete ? (
+        <MenuIconButton destructive icon={Trash} label={deleteLabel} onClick={deleteTarget} />
+      ) : null}
+      {hasStructuralActions && hasDefinitionControls ? <MenuSeparator /> : null}
+      {quickMenu && visibleQuickMenuControls.length > 0 ? (
         <ConfigurationMenuControls
           editor={editor}
           nodeType={nodeType}
@@ -115,10 +199,22 @@ export function LayoutMenuBubbleContent({
           {...(quickMenu.editSchema ? { editSchema: quickMenu.editSchema } : {})}
           {...(quickMenu.read ? { read: quickMenu.read } : {})}
           {...(quickMenu.apply ? { apply: quickMenu.apply } : {})}
-          controls={quickMenu.controls}
+          controls={visibleQuickMenuControls}
         />
       ) : null}
-      {quickMenu?.controls.length && settingsSheet ? <MenuSeparator /> : null}
+      {flowAppearancePreviewTargetId ? (
+        <MenuIconButton
+          icon={Play}
+          label="Preview appearance"
+          data-flow-appearance-preview-trigger=""
+          onClick={() =>
+            triggerFlowAppearancePreview(editor.view.dom, flowAppearancePreviewTargetId)
+          }
+        />
+      ) : null}
+      {(visibleQuickMenuControls.length > 0 || flowAppearancePreviewTargetId) && settingsSheet ? (
+        <MenuSeparator />
+      ) : null}
       {settingsSheet ? (
         <MenuIconButton
           active={settingsSheetOpen}
@@ -158,6 +254,21 @@ export function resolveLayoutMenuSnapshot(
   return null;
 }
 
+function resolveVisibleQuickMenuControls(
+  quickMenu: QuickMenuDefinition | undefined,
+  descriptor: LayoutMenuChromeDescriptor,
+): readonly QuickControlDescriptor[] {
+  if (!quickMenu?.controls.length) return [];
+  const draft = readConfigurationDraft({
+    definition: quickMenu,
+    target: { status: "ready", pos: descriptor.pos, node: descriptor.node },
+  });
+  const record = isLayoutOptionsRecord(draft) ? draft : {};
+  return quickMenu.controls.filter((control) =>
+    isConfigurationControlVisible(control.visibleWhen, record),
+  );
+}
+
 function layoutMenuRenderer({
   descriptor,
   editor,
@@ -173,6 +284,26 @@ function layoutMenuRenderer({
   }
   const snapshot = resolveLayoutMenuSnapshot(descriptor);
   if (!snapshot) return null;
+  if (descriptor.kind === InteractionTargetKind.Section) {
+    const sectionContext = {
+      layout: descriptor.layoutNode,
+      section: descriptor.node,
+      sectionIndex: descriptor.sectionIndex,
+    };
+    if (!sectionSupportsMenu(descriptor.layoutDefinition, sectionContext)) {
+      return null;
+    }
+    const canDuplicate = canDuplicateLayoutSection(descriptor.layoutDefinition, sectionContext);
+    const canDelete = canDeleteLayoutSection(descriptor.layoutDefinition, sectionContext);
+    const supportsSettings = sectionSupportsSettings(descriptor.layoutDefinition, sectionContext);
+    const visibleQuickControls = resolveVisibleQuickMenuControls(
+      descriptor.sectionDefinition?.quickMenu,
+      descriptor,
+    );
+    if (!canDuplicate && !canDelete && !supportsSettings && visibleQuickControls.length === 0) {
+      return null;
+    }
+  }
   return <LayoutMenuBubbleContent descriptor={descriptor} editor={editor} snapshot={snapshot} />;
 }
 

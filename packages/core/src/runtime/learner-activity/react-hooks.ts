@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useStore } from "zustand";
 
-import type { LearnerActivityData } from "@scaffold/contracts";
+import type { LearnerActivityData, LearnerActivityKind } from "@scaffold/contracts";
 import { useScopedLearnerActivityApi } from "./LearnerActivityRuntimeProvider";
 import type {
   LearnerActivityDefault,
@@ -12,7 +12,7 @@ import type {
 
 export interface UseLearnerActivityRuntimeArgs {
   blockId: string | null | undefined;
-  activityKind: string;
+  activityKind: LearnerActivityKind;
   initial: LearnerActivityDefault;
 }
 

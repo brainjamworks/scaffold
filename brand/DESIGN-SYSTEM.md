@@ -163,7 +163,7 @@ Two ingredients, applied together:
   opacity; teal hue 175 / 10–13%), blurred 60px, with a darkening
   vignette. Whisper level, not stage lights.
 - **Glass tiles** — each block of the mark gets `backdrop-filter:
-blur(20px) saturate(150%)`, a hairline white border at 18% opacity,
+  blur(20px) saturate(150%)`, a hairline white border at 18% opacity,
   inset highlight top/bottom. The dashed slot stays dashed.
 
 In code:

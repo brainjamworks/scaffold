@@ -248,9 +248,7 @@ function createCataloguedTestDefinition({
   };
 }
 
-// oxlint-disable-next-line no-constant-condition -- compile-time contract assertions must not run.
-if (false) {
-  const catalog = {} as SurfaceCreationCatalog;
+export function checkReadonlyCatalogueContract(catalog: SurfaceCreationCatalog): void {
   // @ts-expect-error -- The catalogue contract must not permit replacing its mode projection.
   catalog.forMode = () => [];
 }

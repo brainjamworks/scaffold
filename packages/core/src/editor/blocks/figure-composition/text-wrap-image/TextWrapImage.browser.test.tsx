@@ -1,11 +1,14 @@
+import { tabToControl } from "@/editor/testing/tab-to-control";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
+import { userEvent } from "vite-plus/test/browser/context";
 import "@/styles/globals.css";
 import { CourseThemeProvider } from "@/theme/course/CourseThemeProvider";
 import { createDefaultPersistedCourseTheme } from "@/theme/course/default-course-theme";
 import "@/theme/course/designs/pocket-atlas/v1/theme.css";
 
+import { useResolvedTextWrapImageSource } from "./TextWrapImageModel";
 import { emptyTextWrapImageData } from "./content";
 import { TextWrapImageMediaSurface } from "./TextWrapImageSurface";
 import "./TextWrapImage.css";
@@ -18,6 +21,77 @@ afterEach(() => {
 });
 
 describe("Text Wrap Image geometry", () => {
+  it("keeps Retry reachable in a narrow circular wrap and refreshes failed media", async () => {
+    const host = document.createElement("div");
+    host.style.width = "320px";
+    document.body.append(host);
+    const root = createRoot(host);
+    mountedRoots.push(root);
+    const data = emptyTextWrapImageData({
+      source: { mode: "managed", mediaId: "map" },
+      alt: "Course map",
+      shape: "circle",
+    });
+    const requests: string[] = [];
+    const port = {
+      resolve: async (id: string) => {
+        requests.push(id);
+        if (requests.length === 1) return "data:image/png;base64,AAAA";
+        if (requests.length === 2) throw new Error("Private host message");
+        return testImageUrl();
+      },
+    };
+    function WrappedMedia() {
+      const { resolvedUrl, errorMessage, retry } = useResolvedTextWrapImageSource(data, port);
+      return (
+        <TextWrapImageMediaSurface
+          data={data}
+          fileUrl={resolvedUrl}
+          errorMessage={errorMessage}
+          onRetry={retry}
+          recoverNativeFailure
+        />
+      );
+    }
+    root.render(
+      <CourseThemeProvider theme={createDefaultPersistedCourseTheme()} appearance="dark">
+        <div className="sc-course-text-wrap-image">
+          <div
+            className="sc-course-text-wrap-image__shell"
+            data-position="left"
+            data-size="sm"
+            data-shape="circle"
+          >
+            <WrappedMedia />
+            <button type="button">Following control</button>
+          </div>
+        </div>
+      </CourseThemeProvider>,
+    );
+    const selector = "[data-image-error] button";
+    await waitForCondition(() => host.querySelector(selector));
+    await tabToControl();
+    const retry = requiredElement<HTMLButtonElement>(host, selector);
+    expect(document.activeElement).toBe(retry);
+    const rect = retry.getBoundingClientRect();
+    expect(rect.width).toBeGreaterThan(0);
+    expect(
+      retry.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)),
+    ).toBe(true);
+    expect(retry.scrollWidth).toBeLessThanOrEqual(retry.clientWidth);
+    await userEvent.keyboard("{Enter}");
+    await waitForCondition(() => requests.length === 2 && host.querySelector(selector));
+    expect(document.activeElement).toBe(requiredElement(host, selector));
+    expect(host.textContent).toContain("Course map");
+    expect(host.textContent).not.toContain("Private host message");
+    await userEvent.keyboard("{Enter}");
+    await waitForCondition(() => host.querySelector("img")?.naturalWidth);
+    expect(requests).toEqual(["map", "map", "map"]);
+    expect(document.activeElement).toBe(requiredElement(host, ".sc-course-text-wrap-image__media"));
+    await tabToControl();
+    expect(document.activeElement?.textContent).toBe("Following control");
+  });
+
   it("preserves float, size, and shape variants", async () => {
     const host = document.createElement("div");
     host.style.width = "600px";

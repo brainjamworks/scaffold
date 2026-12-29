@@ -57,7 +57,8 @@ describe("Scaffold Flow Page recipe", () => {
     const wideContentInset = Number.parseFloat(getComputedStyle(wide.content).paddingTop);
     const narrowContentInset = Number.parseFloat(getComputedStyle(narrow.content).paddingTop);
 
-    expect(getComputedStyle(wide.player!).padding).toBe("0px");
+    if (!wide.player) throw new Error("Expected a wide runtime Page player");
+    expect(getComputedStyle(wide.player).padding).toBe("0px");
     expect(getComputedStyle(wide.frame).padding).toBe("0px");
     expect(getComputedStyle(wide.surface).padding).toBe("0px");
     expect(wideContentInset).toBeGreaterThan(narrowContentInset);
@@ -142,7 +143,10 @@ function mountPage(
     player.append(content);
     course.append(player);
   } else {
-    course.append(frame);
+    const editor = document.createElement("div");
+    editor.className = "sc-course-document-editor__content";
+    editor.append(frame);
+    course.append(editor);
   }
 
   host.append(course);

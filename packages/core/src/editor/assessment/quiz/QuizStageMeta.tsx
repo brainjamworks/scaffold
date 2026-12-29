@@ -7,11 +7,13 @@ import {
   TrashIcon as Trash,
 } from "@phosphor-icons/react";
 
+import { useUiLocale } from "@/host/providers/UiLocaleProvider";
 import { IconButton } from "@/ui/components/IconButton/IconButton";
 import * as Tooltip from "@/ui/components/Tooltip/Tooltip";
 import { zIndex } from "@/ui/overlays/z-index";
 import { iconSm } from "@/ui/tokens/icon-sizes";
 
+import { formatQuizNumber, formatQuizQuestionPosition } from "./quiz-presentation";
 import { questionTypeTag } from "./question-type-tags";
 import type { ResolvedQuickAction } from "./quick-actions";
 
@@ -48,15 +50,14 @@ export function QuizStageMeta({
   onDuplicate: () => void;
   onDelete: () => void;
 }) {
+  const locale = useUiLocale();
   return (
-    <div
-      className="sc-app-quiz__stage-meta"
-      contentEditable={false}
-      data-testid="quiz-stage-meta"
-    >
+    <div className="sc-app-quiz__stage-meta" contentEditable={false} data-testid="quiz-stage-meta">
       <div className="sc-app-quiz__stage-meta-left">
         <span className="sc-app-quiz__stage-meta-position">
-          {total > 1 ? `Question ${activeIndex + 1} of ${total}` : `Question ${activeIndex + 1}`}
+          {total > 1
+            ? formatQuizQuestionPosition(activeIndex + 1, total, locale)
+            : `Question ${formatQuizNumber(activeIndex + 1, locale)}`}
         </span>
         <span className="sc-app-quiz__stage-meta-sep">·</span>
         <span className="sc-app-quiz__stage-meta-type">{questionTypeTag(type)}</span>

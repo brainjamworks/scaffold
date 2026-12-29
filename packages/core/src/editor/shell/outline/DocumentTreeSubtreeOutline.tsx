@@ -1,13 +1,6 @@
 import type { EmbeddedNodeId } from "@scaffold/contracts";
 import { WarningCircleIcon as WarningCircle } from "@phosphor-icons/react";
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type KeyboardEvent,
-} from "react";
+import { useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 
 import type {
   DocumentTreeStore,
@@ -28,6 +21,10 @@ type DocumentTreeSubtreeNavigation = Pick<
   EditorNavigationController,
   "getSelectionSnapshot" | "showTarget" | "subscribeSelection"
 >;
+
+import type { DocumentOutlineRowViewport } from "./document-outline-row-viewport";
+
+export { DocumentOutlineRowViewport } from "./document-outline-row-viewport";
 
 export interface DocumentTreeSubtreeOutlineProps {
   readonly ariaLabel?: string;
@@ -56,52 +53,6 @@ interface VisibleOutlineItem {
   readonly level: number;
 }
 
-export class DocumentOutlineRowViewport {
-  readonly #rows = new Map<EmbeddedNodeId, HTMLElement>();
-  #pendingReveal: { readonly id: EmbeddedNodeId; readonly resolve: () => void } | null = null;
-  #destroyed = false;
-
-  register(id: EmbeddedNodeId, row: HTMLElement): () => void {
-    if (this.#destroyed) return () => undefined;
-    this.#rows.set(id, row);
-    if (this.#pendingReveal?.id === id) {
-      row.scrollIntoView({ block: "nearest" });
-      const pending = this.#pendingReveal;
-      this.#pendingReveal = null;
-      pending.resolve();
-    }
-    return () => {
-      if (this.#rows.get(id) === row) this.#rows.delete(id);
-    };
-  }
-
-  focus(id: EmbeddedNodeId): void {
-    this.#rows.get(id)?.focus();
-  }
-
-  reveal(id: EmbeddedNodeId): Promise<void> {
-    if (this.#destroyed) return Promise.resolve();
-    const row = this.#rows.get(id);
-    if (row) {
-      row.scrollIntoView({ block: "nearest" });
-      return Promise.resolve();
-    }
-
-    this.#pendingReveal?.resolve();
-    return new Promise((resolve) => {
-      this.#pendingReveal = { id, resolve };
-    });
-  }
-
-  destroy(): void {
-    if (this.#destroyed) return;
-    this.#destroyed = true;
-    this.#pendingReveal?.resolve();
-    this.#pendingReveal = null;
-    this.#rows.clear();
-  }
-}
-
 export function DocumentTreeSubtreeOutline({
   ariaLabel = "Document outline",
   authoring,
@@ -117,14 +68,24 @@ export function DocumentTreeSubtreeOutline({
     viewController.getSnapshot,
     viewController.getSnapshot,
   );
-  const roots = selectRoots(treeSnapshot);
-  const initialCourseSectionIds = roots
-    .filter((item) => item.kind === "course-section")
-    .map((item) => item.id);
-  const seenCourseSectionIds = useRef(new Set(initialCourseSectionIds));
-  const [autoExpandedIds, setAutoExpandedIds] = useState<ReadonlySet<EmbeddedNodeId>>(
-    () => new Set(initialCourseSectionIds),
+  const roots = useMemo(() => selectRoots(treeSnapshot), [selectRoots, treeSnapshot]);
+  const courseSectionIds = useMemo(
+    () => new Set(roots.filter((item) => item.kind === "course-section").map((item) => item.id)),
+    [roots],
   );
+  const [seenCourseSectionIds, setSeenCourseSectionIds] = useState(courseSectionIds);
+  const [autoExpandedIds, setAutoExpandedIds] =
+    useState<ReadonlySet<EmbeddedNodeId>>(courseSectionIds);
+  if (!setsEqual(seenCourseSectionIds, courseSectionIds)) {
+    setSeenCourseSectionIds(courseSectionIds);
+    setAutoExpandedIds(
+      new Set(
+        [...courseSectionIds].filter(
+          (id) => !seenCourseSectionIds.has(id) || autoExpandedIds.has(id),
+        ),
+      ),
+    );
+  }
   const expandedIds = useMemo(
     () => new Set([...viewSnapshot.expandedIds, ...autoExpandedIds]),
     [viewSnapshot.expandedIds, autoExpandedIds],
@@ -141,27 +102,23 @@ export function DocumentTreeSubtreeOutline({
   const [focusedId, setFocusedId] = useState<EmbeddedNodeId | null>(defaultFocusedId);
   const [editingId, setEditingId] = useState<EmbeddedNodeId | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
+  const feedbackRequest = useRef(0);
   const [navigationMessage, setNavigationMessage] = useState("");
   const currentFocusedId = focusedId && visibleIds.has(focusedId) ? focusedId : defaultFocusedId;
 
-  useEffect(() => {
-    const currentIds = new Set(
-      roots.filter((item) => item.kind === "course-section").map((item) => item.id),
-    );
-    const newlySeen = [...currentIds].filter((id) => !seenCourseSectionIds.current.has(id));
-    seenCourseSectionIds.current = currentIds;
-    setAutoExpandedIds((current) => {
-      const next = new Set([...current].filter((id) => currentIds.has(id)));
-      for (const id of newlySeen) next.add(id);
-      return setsEqual(current, next) ? current : next;
-    });
-  }, [roots]);
-
-  useEffect(() => {
+  const [previousSelection, setPreviousSelection] = useState({
+    id: viewSnapshot.selectedId,
+    visibleIds,
+  });
+  if (
+    previousSelection.id !== viewSnapshot.selectedId ||
+    !setsEqual(previousSelection.visibleIds, visibleIds)
+  ) {
+    setPreviousSelection({ id: viewSnapshot.selectedId, visibleIds });
     if (viewSnapshot.selectedId && visibleIds.has(viewSnapshot.selectedId)) {
       setFocusedId(viewSnapshot.selectedId);
     }
-  }, [viewSnapshot.selectedId, visibleIds]);
+  }
 
   function focusRow(id: EmbeddedNodeId): void {
     setFocusedId(id);
@@ -169,16 +126,19 @@ export function DocumentTreeSubtreeOutline({
   }
 
   async function activate(item: DocumentTreeItem): Promise<void> {
+    const request = ++feedbackRequest.current;
     setFocusedId(item.id);
     const result = await navigation.showTarget(item.id, {
       origin: "document-outline",
       focusEditor: false,
     });
+    if (feedbackRequest.current !== request) return;
     setNavigationMessage(navigationResultMessage(result, tree.getSnapshot().itemById));
   }
 
   function startRename(item: DocumentTreeItem): void {
     if (!authoring) return;
+    feedbackRequest.current++;
     const result = authoring.read(item);
     if (!result.ok) {
       setNavigationMessage(result.message);

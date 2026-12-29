@@ -1,12 +1,17 @@
 // @vitest-environment jsdom
 
-import { SCAFFOLD_DOCUMENT_FORMAT_VERSION, type EmbeddedNodeId } from "@scaffold/contracts";
+import {
+  EmbeddedNodeIdSchema,
+  SCAFFOLD_DOCUMENT_FORMAT_VERSION,
+  type EmbeddedNodeId,
+} from "@scaffold/contracts";
 import { Editor, getSchema, type JSONContent } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Transform } from "@tiptap/pm/transform";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  AUTHORING_STRUCTURAL_CLIPBOARD_LIMITS,
   createCourseDocumentAuthoringEnvironment,
   createCourseDocumentAuthoringExtensions,
   getCourseDocumentAuthoringEnvironmentState,
@@ -21,10 +26,10 @@ import {
 import { insertNodeChecked } from "@/document/model/commands/checked-transactions";
 import { requireLayerMutationAccessForState } from "@/document/authoring/layers/layer-editing-boundaries";
 import { validateStructuralFragment } from "@/document/authoring/structural-clipboard/structural-fragment-validation";
-import type { StructuralFragmentContent } from "@/document/authoring/structural-clipboard/structural-fragment-codec";
+import { decodeStructuralFragment } from "@/document/authoring/structural-clipboard/structural-fragment-codec";
 import { createScaffoldDocumentContent } from "@/format/artifact";
 import { slideContentSurfaceDefinition } from "@/editor/surfaces/model/templates/slide-content";
-import { createInteractionsFixtureContent } from "@/editor/learner-interaction/workspace/interactions-fixture";
+import { createInteractionsFixtureContent } from "@/format/examples/interactions-fixture";
 
 const authoringComposition = createCoreScaffoldAuthoringComposition();
 const runtimeComposition = createCoreScaffoldRuntimeComposition();
@@ -63,7 +68,7 @@ describe("mandatory Layer production cutover", () => {
     );
   });
 
-  it("establishes the same format-5 factory document in production authoring and runtime schemas", () => {
+  it("establishes the same format-6 factory document in production authoring and runtime schemas", () => {
     const document = productionSlideDocument();
     const courseDocument = document.content?.[0];
     const surface = courseDocument?.content?.find((node) => node.type === "surface");
@@ -79,7 +84,7 @@ describe("mandatory Layer production cutover", () => {
     expect(runtime.status).toBe("supported");
     if (authoring.status !== "supported" || runtime.status !== "supported") return;
     expect(authoring.workingDocument).toEqual(runtime.workingDocument);
-    expect(authoring.format).toEqual({ fromVersion: 5, currentVersion: 5, migrated: false });
+    expect(authoring.format).toEqual({ fromVersion: 6, currentVersion: 6, migrated: false });
   });
 
   it("establishes the repository interactions fixture through the production schema", () => {
@@ -91,14 +96,14 @@ describe("mandatory Layer production cutover", () => {
 
   it("refuses the former format without wrapping or rewriting the caller's document", () => {
     const document = productionSlideDocument();
-    document.content![0]!.attrs!["schemaVersion"] = 4;
+    requirePresent(document.content?.[0]?.attrs)["schemaVersion"] = 5;
     const before = structuredClone(document);
 
     expect(establish(document, "authoring")).toEqual({
       status: "unsupported-core-format",
-      documentVersion: 4,
-      supportedVersion: 5,
-      message: "Scaffold document format v4 is older than this runtime supports.",
+      documentVersion: 5,
+      supportedVersion: 6,
+      message: "Scaffold document format v5 is older than this runtime supports.",
     });
     expect(document).toEqual(before);
   });
@@ -217,8 +222,8 @@ describe("mandatory Layer production cutover", () => {
   it("refuses contextual checked inserts before touching the supplied transform", () => {
     const document = productionSlideDocument();
     const region = requireRegion(document);
-    const regionId = region.attrs?.["id"] as EmbeddedNodeId;
-    const layerId = region.content?.[0]?.attrs?.["id"] as EmbeddedNodeId;
+    const regionId = EmbeddedNodeIdSchema.parse(region.attrs?.["id"]);
+    const layerId = EmbeddedNodeIdSchema.parse(region.content?.[0]?.attrs?.["id"]);
     const parsed = authoringSchema.nodeFromJSON(document);
     const mountedLayer = findNodeById(parsed, layerId);
     const accordion = authoringComposition.capabilities.layouts.registry
@@ -273,8 +278,6 @@ describe("mandatory Layer production cutover", () => {
         surfaces: authoringComposition.capabilities.surfaces.registry,
       },
       authoringSchema,
-      expectedRequiresScaffoldPlus: false,
-      productAccess: { scaffoldPlusAuthorized: false },
     });
     expect(saved).toMatchObject({
       status: "ready",
@@ -351,8 +354,6 @@ describe("mandatory Layer production cutover", () => {
           surfaces: authoringComposition.capabilities.surfaces.registry,
         },
         authoringSchema,
-        expectedRequiresScaffoldPlus: false,
-        productAccess: { scaffoldPlusAuthorized: false },
       }),
     ).toMatchObject({ status: "ready" });
     editor.destroy();
@@ -372,15 +373,20 @@ describe("mandatory Layer production cutover", () => {
     tabsLayer.content = [accordionTitle];
     assignMissingIds(tabs);
 
+    const decoded = decodeStructuralFragment(
+      JSON.stringify({
+        protocol: "scaffold.structural-fragment",
+        version: 1,
+        documentFormatVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION,
+        rootKind: "layout",
+        content: tabs,
+      }),
+      AUTHORING_STRUCTURAL_CLIPBOARD_LIMITS.fragmentDecodeLimits,
+    );
+    if (decoded.status !== "ok") throw new Error("Expected a decoded Layout fragment.");
     expect(
       validateStructuralFragment({
-        fragment: {
-          protocol: "scaffold.structural-fragment",
-          version: 1,
-          documentFormatVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION,
-          rootKind: "layout",
-          content: tabs as StructuralFragmentContent,
-        },
+        fragment: decoded.fragment,
         schema: authoringSchema,
         capabilities: {
           blocks: authoringComposition.capabilities.blocks.registry,
@@ -426,7 +432,6 @@ describe("mandatory Layer production cutover", () => {
           },
         },
         authoringSchema: state.schema,
-        productAccess: { scaffoldPlusAuthorized: false },
       }),
     ).toThrow("injected layout registry defect");
   });
@@ -442,12 +447,11 @@ function establish(document: JSONContent, renderer: "authoring" | "runtime") {
       surfaces: composition.capabilities.surfaces.registry,
     },
     authoringSchema: renderer === "authoring" ? authoringSchema : runtimeSchema,
-    productAccess: { scaffoldPlusAuthorized: false },
   });
 }
 
 function productionSlideDocument(): JSONContent {
-  const surfaceId = "surface00001" as EmbeddedNodeId;
+  const surfaceId = EmbeddedNodeIdSchema.parse("surface00001");
   const document = createScaffoldDocumentContent({
     mode: "slideshow",
     surfaceId,
@@ -512,4 +516,9 @@ function findFirstNode(
   });
   if (!match) throw new Error(`Missing ${nodeType}.`);
   return match as { node: ProseMirrorNode; pos: number; end: number };
+}
+
+function requirePresent<T>(value: T): NonNullable<T> {
+  if (value == null) throw new Error("Expected a fixture value.");
+  return value;
 }

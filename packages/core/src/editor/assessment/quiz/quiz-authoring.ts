@@ -159,7 +159,7 @@ export function duplicateQuizQuestion({
   if (quizPos === null || index < 0 || index >= node.childCount) return null;
 
   const source = node.child(index);
-  const sourceJson = source.toJSON() as JSONContent;
+  const sourceJson: JSONContent = source.toJSON();
   const cloneJson = cloneJsonWithNewStableIds(sourceJson, {
     identityRewrites: getScaffoldCapabilitiesForEditor(editor).contentIdentity.rewrites,
   });

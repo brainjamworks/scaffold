@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createStore } from "zustand/vanilla";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 
 import {
   AuthorPreviewSessionController,
@@ -34,8 +42,15 @@ export function useAuthorPreview({
   prepare,
 }: UseAuthorPreviewInput): AuthorPreviewBinding {
   const prepareRef = useRef(prepare);
-  prepareRef.current = prepare;
-  const [ownerState, setOwnerState] = useState<PreviewOwnerState | null>(null);
+  useLayoutEffect(() => {
+    prepareRef.current = prepare;
+  }, [prepare]);
+  const ownerStore = useMemo(() => createStore<PreviewOwnerState | null>(() => null), []);
+  const ownerState = useSyncExternalStore(
+    ownerStore.subscribe,
+    ownerStore.getState,
+    ownerStore.getInitialState,
+  );
   const session = ownerState?.document === document ? ownerState.session : null;
 
   useEffect(() => {
@@ -46,12 +61,13 @@ export function useAuthorPreview({
       nextSession.observeDocument(document.getSnapshot());
     });
     nextSession.observeDocument(document.getSnapshot());
-    setOwnerState({ document, session: nextSession });
+    ownerStore.setState({ document, session: nextSession });
     return () => {
+      ownerStore.setState(null);
       unsubscribeDocument();
       nextSession.dispose();
     };
-  }, [document]);
+  }, [document, ownerStore]);
 
   const subscribe = useCallback(
     (listener: () => void) => session?.subscribe(listener) ?? subscribeToInitializingOwner(),

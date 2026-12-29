@@ -1,5 +1,12 @@
 import type { LearnerInteractionRuleId } from "@scaffold/contracts";
-import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { createPortal } from "react-dom";
 
 import {
@@ -66,7 +73,24 @@ export function LearnerInteractionWorkspace({
     controller.getSnapshot,
     controller.getSnapshot,
   );
-  const [latestReport, setLatestReport] = useState<LearnerInteractionTurnReport | null>(null);
+  const reportScope = useMemo(
+    () => ({ previewReports, surfaceId: projection.surfaceId, previewActive }),
+    [previewReports, projection.surfaceId, previewActive],
+  );
+  const reportConnection = useSyncExternalStore(
+    previewReports.subscribe,
+    previewReports.getSnapshot,
+    previewReports.getSnapshot,
+  );
+  const [reportState, setReportState] = useState<{
+    scope: typeof reportScope;
+    connection: typeof reportConnection;
+    report: LearnerInteractionTurnReport;
+  } | null>(null);
+  const latestReport =
+    reportState?.scope === reportScope && reportState.connection === reportConnection
+      ? reportState.report
+      : null;
   const [commandError, setCommandError] = useState<LearnerInteractionAuthoringCommandError | null>(
     null,
   );
@@ -82,13 +106,20 @@ export function LearnerInteractionWorkspace({
     () => (latestReport ? projectLearnerInteractionPreviewReport(latestReport, projection) : null),
     [latestReport, projection],
   );
-  useEffect(
-    () => previewReports.subscribeReports((report) => setLatestReport(report)),
-    [previewReports],
-  );
-  useEffect(() => {
-    if (!previewActive) setLatestReport(null);
-  }, [previewActive]);
+  useLayoutEffect(() => {
+    if (!reportScope.previewActive) return;
+    let active = true;
+    const unsubscribe = reportScope.previewReports.subscribeReports((report) => {
+      const preview = reportScope.previewReports.getSnapshot();
+      if (active && preview.status === "ready" && preview.surfaceId === reportScope.surfaceId) {
+        setReportState({ scope: reportScope, connection: preview, report });
+      }
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [reportScope]);
 
   const applyResult = (result: LearnerInteractionAuthoringCommandResult) => {
     setCommandError(result.isErr() ? result.error : null);

@@ -16,7 +16,12 @@ export interface SurfaceWorkspacesSnapshot {
 }
 
 export interface SurfaceWorkspacesControllerDeps {
-  readonly interactionController: LearnerInteractionWorkspaceController;
+  readonly interactionController: Pick<
+    LearnerInteractionWorkspaceController,
+    "requestContextChange" | "resolveContextChange" | "replaceArtifact"
+  > & {
+    getSnapshot(): Pick<LearnerInteractionWorkspaceSnapshot, "pendingContextChange">;
+  };
   readonly courseStructure: () => ProjectedSlideshowCourseStructure;
   readonly onSurfaceChanged: (surfaceId: EmbeddedNodeId) => void;
   readonly onClosed: () => void;

@@ -1,0 +1,217 @@
+/* Pocket Atlas Flow layouts: Editorial Lead & Illustrated Explanation */
+
+.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-editorial-lead {
+  --sc-editorial-lead-section-gap: calc(1.25rem * var(--sc-course-author-density));
+  --sc-editorial-lead-column-gap: calc(1.75rem * var(--sc-course-author-density));
+  --sc-editorial-lead-row-gap: calc(1.25rem * var(--sc-course-author-density));
+  --sc-editorial-lead-content-gap: calc(0.75rem * var(--sc-course-author-density));
+
+  color: var(--pa-ink);
+  font-family: var(--default-font-family);
+}
+
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-editorial-lead[data-tone="default"] {
+  padding-block: 1rem 1.5rem;
+  border-block-end: var(--pa-keyline) solid var(--pa-ink);
+}
+
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-editorial-lead[data-tone="accent"] {
+  padding: clamp(1rem, 3cqi, 1.75rem);
+  border: var(--pa-keyline) solid var(--pa-ink);
+  border-block-start: 6px solid var(--pa-violet);
+  border-radius: 0;
+  background: var(--pa-paper-raised);
+  box-shadow: var(--pa-shadow-sm);
+}
+
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-editorial-lead[data-tone="subtle"] {
+  padding: clamp(1rem, 3cqi, 1.75rem);
+  border: var(--pa-keyline) solid var(--pa-ink);
+  border-radius: 0;
+  background: var(--pa-paper-muted);
+  box-shadow: var(--pa-shadow-sm);
+}
+
+.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-editorial-lead__rule {
+  height: 4px;
+  border-radius: 0;
+  background: var(--pa-coral);
+}
+
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  .sc-course-editorial-lead[data-tone="accent"]
+  .sc-course-editorial-lead__rule {
+  display: none;
+}
+
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  .sc-course-editorial-lead[data-alignment="center"]
+  .sc-course-editorial-lead__body {
+  max-width: 46rem;
+  margin-inline: auto;
+  text-align: center;
+}
+
+.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-editorial-lead__section {
+  --sc-layout-section-inset: 0;
+  --sc-layout-section-flow-gap: var(--sc-editorial-lead-content-gap);
+}
+
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  .sc-course-editorial-lead__section-content
+  .sc-layer:where([data-layer-state="active"])
+  > :where([data-node-view-content])
+  > [data-node-view-content-react] {
+  display: grid;
+  gap: var(--sc-editorial-lead-content-gap);
+  min-width: 0;
+}
+
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-editorial-lead__section-surface[data-editorial-lead-role="lead"]
+  :where(h1, h2, h3, .sc-runtime-rich-text-heading) {
+  margin-block: 0;
+  color: var(--pa-ink);
+  font-family: var(--heading-font-family);
+  font-size: calc(clamp(1.5rem, 3.8cqi, 2.25rem) * var(--sc-course-author-text-scale));
+  line-height: 1.25;
+}
+
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-editorial-lead__section-surface[data-editorial-lead-role="lead"]
+  :where(p:not(.sc-runtime-rich-text-heading)) {
+  margin-block: 0;
+  color: var(--pa-ink-soft);
+  font-size: calc(1.0625rem * var(--sc-course-author-text-scale));
+  line-height: var(--sc-course-author-body-line-height);
+}
+
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-editorial-lead__section-surface[data-editorial-lead-role="supporting"] {
+  padding-block-start: 1rem;
+  border-block-start: var(--pa-keyline) dashed var(--pa-ink);
+}
+
+@container sc-course-editorial-lead (min-width: 36rem) {
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
+    .sc-course-editorial-lead:where([data-alignment="start"]):where(:not([data-section-count="1"]))
+    :where(.sc-course-editorial-lead__sections)
+    > :where([data-node-view-content-react])
+    > *:where(:nth-child(2))
+    .sc-course-editorial-lead__section-surface[data-editorial-lead-role="supporting"] {
+    padding-block-start: 0;
+    padding-inline-start: 1.25rem;
+    border-block-start: 0;
+    border-inline-start: var(--pa-keyline) dashed var(--pa-ink);
+  }
+}
+
+.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-illustrated-explanation {
+  --sc-illustrated-explanation-section-gap: calc(1.25rem * var(--sc-course-author-density));
+  --sc-illustrated-explanation-column-gap: calc(1.75rem * var(--sc-course-author-density));
+  --sc-illustrated-explanation-row-gap: calc(1.25rem * var(--sc-course-author-density));
+  --sc-illustrated-explanation-content-gap: calc(0.75rem * var(--sc-course-author-density));
+
+  color: var(--pa-ink);
+  font-family: var(--default-font-family);
+}
+
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-illustrated-explanation[data-surface-style="plain"] {
+  padding-block: 1rem;
+}
+
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-illustrated-explanation[data-surface-style="tinted"] {
+  padding-block: clamp(1rem, 3cqi, 1.75rem);
+  padding-inline: 0;
+  border: var(--pa-keyline) solid var(--pa-ink);
+  border-radius: 0;
+  background: var(--pa-paper-raised);
+  box-shadow: var(--pa-shadow-sm);
+}
+
+/* Keep the split breakpoint tied to the card width, before the tinted inset. */
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-illustrated-explanation[data-surface-style="tinted"]
+  > :where(.sc-course-illustrated-explanation__body, .sc-course-illustrated-explanation__footer) {
+  padding-inline: clamp(1rem, 3cqi, 1.75rem);
+}
+
+.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-illustrated-explanation__section {
+  --sc-layout-section-inset: 0;
+  --sc-layout-section-flow-gap: var(--sc-illustrated-explanation-content-gap);
+}
+
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  .sc-course-illustrated-explanation__section-content
+  .sc-layer:where([data-layer-state="active"])
+  > :where([data-node-view-content])
+  > [data-node-view-content-react] {
+  display: grid;
+  gap: var(--sc-illustrated-explanation-content-gap);
+  min-width: 0;
+}
+
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-illustrated-explanation__section-surface[data-illustrated-explanation-role="explanation"]
+  :where(h1, h2, h3, .sc-runtime-rich-text-heading) {
+  margin-block: 0;
+  color: var(--pa-ink);
+  font-family: var(--heading-font-family);
+  font-size: calc(clamp(1.125rem, 2.5cqi, 1.5rem) * var(--sc-course-author-text-scale));
+  line-height: 1.3;
+}
+
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  .sc-course-illustrated-explanation__section-surface[data-illustrated-explanation-role="media"]
+  .sc-course-image-block__stage {
+  border: var(--pa-keyline) solid var(--pa-ink);
+  border-radius: 0;
+  background: var(--pa-paper-raised);
+  box-shadow: var(--pa-shadow-sm);
+}
+
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  .sc-course-illustrated-explanation__section-surface:where(
+    [data-illustrated-explanation-role="media"]
+  )
+  .sc-course-image-block__stage:is([data-image-state="missing"], [data-image-state="loading"]) {
+  border-style: dashed;
+  background: var(--pa-paper-muted);
+}
+
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  .sc-course-illustrated-explanation__section-surface:where(
+    [data-illustrated-explanation-role="media"]
+  )
+  .sc-course-image-block__stage[data-image-state="error"] {
+  border-color: var(--pa-coral);
+  background: var(--pa-image-error-background);
+}
+
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  .sc-course-illustrated-explanation__section-surface[data-illustrated-explanation-role="media"]
+  .sc-course-image-block__loading,
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  .sc-course-illustrated-explanation__section-surface[data-illustrated-explanation-role="media"]
+  .sc-course-image-block__error {
+  color: var(--pa-ink);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-illustrated-explanation__section-surface[data-illustrated-explanation-role="media"]
+  :where(
+    p:not(.sc-course-image-block__loading):not(.sc-course-image-block__error):not(
+        .sc-runtime-rich-text-heading
+      )
+  ) {
+  margin-block: 0;
+  padding-inline-start: 0.75rem;
+  border-inline-start: 3px solid var(--pa-violet);
+  color: var(--pa-ink-soft);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}

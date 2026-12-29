@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 
+import { isSettingsRecord } from "@/editor/shell/settings/controls/is-settings-record";
+import { requirePresent } from "@/document/authoring/testing/require-present";
 import { CircleIcon } from "@phosphor-icons/react";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -124,7 +126,8 @@ function makeEditor(initialSettings: unknown = {}) {
 
 function readMcqSettings(editor: Editor): Record<string, unknown> {
   const mcq = editor.getJSON().content?.[0] as JSONContent | undefined;
-  return (mcq?.attrs?.["settings"] as Record<string, unknown>) ?? {};
+  const settings: unknown = mcq?.attrs?.["settings"];
+  return isSettingsRecord(settings) ? settings : {};
 }
 
 function createSettingsTarget(editor: Editor) {
@@ -135,7 +138,9 @@ function readFirstMcqSettings(editor: Editor): Record<string, unknown> {
   let settings: Record<string, unknown> | null = null;
   editor.state.doc.descendants((node) => {
     if (settings === null && node.type.name === "mcq") {
-      settings = node.attrs["settings"] as Record<string, unknown>;
+      const value: unknown = node.attrs["settings"];
+      if (!isSettingsRecord(value)) throw new Error("Expected MCQ settings.");
+      settings = value;
       return false;
     }
     return true;
@@ -325,7 +330,8 @@ function makeConfigurationSheetEditor(initialSettings: unknown = {}) {
 
 function readConfigurationSheetSettings(editor: Editor): Record<string, unknown> {
   const block = editor.getJSON().content?.[0] as JSONContent | undefined;
-  return (block?.attrs?.["settings"] as Record<string, unknown>) ?? {};
+  const settings: unknown = block?.attrs?.["settings"];
+  return isSettingsRecord(settings) ? settings : {};
 }
 
 function renderSettingsSheet(
@@ -577,10 +583,10 @@ describe("ConfigurationSettingsSheet", () => {
     expect(Boolean(legend)).toBe(true);
     expect(legend?.disabled).toBe(false);
 
-    await userEvent.clear(points!);
-    await userEvent.type(points!, "4");
-    await userEvent.clear(legend!);
-    await userEvent.type(legend!, "Updated response label");
+    await userEvent.clear(requirePresent(points));
+    await userEvent.type(requirePresent(points), "4");
+    await userEvent.clear(requirePresent(legend));
+    await userEvent.type(requirePresent(legend), "Updated response label");
     const save = screen.getByRole("button", { name: "Save" });
     expect(save.closest(".sc-app-sheet-footer")).not.toBeNull();
     expect(save.closest(".sc-settings-form__footer-actions")).not.toBeNull();
@@ -682,7 +688,7 @@ describe("ConfigurationSettingsSheet", () => {
     render(
       createElement(ConfigurationSettingsSheet, {
         editor,
-        entry: configurationSheetEntry!,
+        entry: requirePresent(configurationSheetEntry),
         nodeType: "test_configuration_sheet_block",
         pos: blockPos,
         targetId: CONFIGURATION_ID,
@@ -818,7 +824,7 @@ describe("ConfigurationSettingsSheet", () => {
       editSchema: schema,
       toDraft: (raw: unknown) => ({
         legend: "Transformed",
-        points: (raw as { storedPoints: number }).storedPoints,
+        points: z.object({ storedPoints: z.number() }).parse(raw).storedPoints,
         maxAttempts: null,
       }),
       apply: ({ tr }: SettingsSheetApplyInput) => ({ ok: true as const, tr }),
@@ -1160,7 +1166,8 @@ describe("applySettingsSheetSettings", () => {
     await userEvent.clear(screen.getByRole("textbox", { name: "Title" }));
     await userEvent.type(screen.getByRole("textbox", { name: "Title" }), "Draft title");
 
-    const current = editor.state.doc.nodeAt(0)?.attrs["data"] as Record<string, unknown>;
+    const current: unknown = editor.state.doc.nodeAt(0)?.attrs["data"];
+    if (!isSettingsRecord(current)) throw new Error("Expected the current node data.");
     editor.view.dispatch(
       editor.state.tr.setNodeAttribute(0, "data", { ...current, caption: externalCaption }),
     );

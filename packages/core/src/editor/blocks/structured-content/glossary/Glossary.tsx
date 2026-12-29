@@ -1,3 +1,4 @@
+import { safeGetPos } from "@/editor/prosemirror/position/node-view-position";
 import {
   NodeViewContent,
   NodeViewWrapper,
@@ -203,11 +204,7 @@ export function GlossaryDefinitionNodeView(props: NodeViewProps) {
  * ────────────────────────────────────────────────────────────────────── */
 
 function readNodePos(props: NodeViewProps): number | undefined {
-  try {
-    return props.getPos();
-  } catch {
-    return undefined;
-  }
+  return safeGetPos(props.getPos);
 }
 
 function readGlossaryEntryTermId(props: NodeViewProps): string | undefined {

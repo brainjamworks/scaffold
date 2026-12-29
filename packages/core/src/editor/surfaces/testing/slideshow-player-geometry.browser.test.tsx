@@ -1,3 +1,4 @@
+import { requireSurfaceFixtureValue } from "./surface-fixture-values";
 import type { Editor as TiptapEditor, JSONContent } from "@tiptap/core";
 import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import { createRoot, type Root } from "react-dom/client";
@@ -21,6 +22,7 @@ import "@/styles/globals.css";
 
 import { expandSlideCompositionCases } from "./slide-composition-cases";
 import {
+  compositionParticipantKeys,
   createCompositionDocumentForTest,
   expectCompositionGeometry,
   measureCompositionGeometry,
@@ -28,7 +30,6 @@ import {
 } from "./slide-composition-browser-harness";
 
 const runtimeComposition = createCoreScaffoldRuntimeComposition();
-const coreProductAccess = { scaffoldPlusAuthorized: false } as const;
 const OVERLAY_SURFACE_ID = createEmbeddedNodeId();
 
 const PLAYER_BOUNDS = [
@@ -173,7 +174,6 @@ describe("slideshow player geometry", () => {
         <SlideshowPlayer
           composition={runtimeComposition}
           initialContent={initialContent}
-          productAccess={coreProductAccess}
           structure={requireSlideshowStructure(initialContent)}
           onRendererReady={(readyEditor) => {
             editor = readyEditor;
@@ -240,7 +240,6 @@ describe("slideshow player geometry", () => {
         <SlideshowPlayer
           composition={runtimeComposition}
           initialContent={initialContent}
-          productAccess={coreProductAccess}
           structure={requireSlideshowStructure(initialContent)}
           onRendererReady={(readyEditor) => {
             editor = readyEditor;
@@ -274,8 +273,8 @@ describe("slideshow player geometry", () => {
       const canvases = player.querySelectorAll<HTMLElement>(".sc-slideshow-player__canvas");
       expect(stages).toHaveLength(1);
       expect(canvases).toHaveLength(1);
-      const stage = stages[0]!;
-      const canvas = canvases[0]!;
+      const stage = requireSurfaceFixtureValue(stages[0]);
+      const canvas = requireSurfaceFixtureValue(canvases[0]);
       expect(stage.style.width).toBe(`${bounds.stageWidth}px`);
       expect(stage.style.height).toBe(`${bounds.stageHeight}px`);
       expect(canvas.style.width).toBe("1024px");
@@ -344,7 +343,6 @@ describe("slideshow player geometry", () => {
         <SlideshowPlayer
           composition={runtimeComposition}
           initialContent={initialContent}
-          productAccess={coreProductAccess}
           structure={requireSlideshowStructure(initialContent)}
           sizing="embedded"
           onRendererReady={(readyEditor) => {
@@ -436,7 +434,6 @@ describe("slideshow player geometry", () => {
         <SlideshowPlayer
           composition={runtimeComposition}
           initialContent={initialContent}
-          productAccess={coreProductAccess}
           structure={requireSlideshowStructure(initialContent)}
           sizing="embedded"
         />
@@ -510,7 +507,6 @@ describe("slideshow player geometry", () => {
               composition={runtimeComposition}
               artifactId="artifact-slideshow-overlay-geometry"
               initialContent={initialContent}
-              productAccess={coreProductAccess}
               structure={requireSlideshowStructure(initialContent)}
               onRendererReady={(readyEditor) => {
                 editor = readyEditor;
@@ -721,17 +717,15 @@ function requireSlideshowStructure(content: JSONContent) {
 type TestSlideshowPlayerProps = Omit<SlideshowPlayerProps, "preparedDocument"> & {
   composition: typeof runtimeComposition;
   initialContent: JSONContent;
-  productAccess: typeof coreProductAccess;
 };
 
 function SlideshowPlayer({
   composition,
   initialContent,
-  productAccess,
   ...playerProps
 }: TestSlideshowPlayerProps) {
   normalizeRuntimeFixtureIds(initialContent);
-  const readiness = checkRuntimeDocumentReadiness(initialContent, composition, productAccess);
+  const readiness = checkRuntimeDocumentReadiness(initialContent, composition);
   if (readiness.status !== "supported") {
     const issues = readiness.status === "invalid-learner-content" ? readiness.issues : undefined;
     throw new Error(
@@ -745,7 +739,7 @@ function normalizeRuntimeFixtureIds(content: JSONContent): void {
   const seen = new Set<string>();
   const stack = [content];
   while (stack.length > 0) {
-    const node = stack.pop()!;
+    const node = requireSurfaceFixtureValue(stack.pop());
     if (node.type !== "doc" && node.type !== "text") {
       const id = node.attrs?.id;
       if (!EmbeddedNodeIdSchema.safeParse(id).success || seen.has(String(id))) {
@@ -913,7 +907,7 @@ function expectParticipantParity(
   expected: CompositionGeometrySample,
 ): void {
   expect(Object.keys(actual.participants)).toEqual(Object.keys(expected.participants));
-  for (const key of Object.keys(expected.participants) as (keyof typeof expected.participants)[]) {
+  for (const key of compositionParticipantKeys(expected.participants)) {
     const actualRect = actual.participants[key];
     const expectedRect = expected.participants[key];
     if (!actualRect || !expectedRect) throw new Error(`Missing player participant ${key}.`);

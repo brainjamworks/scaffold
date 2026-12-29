@@ -16,6 +16,7 @@ export interface DocumentTreeBuildNodeRecord {
 export interface DocumentTreeBuildNodeIndex {
   getByAbsolutePos(position: number): DocumentTreeBuildNodeRecord | undefined;
   getById(id: EmbeddedNodeId): DocumentTreeBuildNodeRecord | undefined;
+  getAllById(id: EmbeddedNodeId): readonly DocumentTreeBuildNodeRecord[];
   isDescendant(owner: DocumentTreeBuildNodeRecord, candidate: DocumentTreeBuildNodeRecord): boolean;
   crossesMountedBlockBoundary(
     owner: DocumentTreeBuildNodeRecord,
@@ -23,12 +24,15 @@ export interface DocumentTreeBuildNodeIndex {
   ): boolean;
 }
 
+const EMPTY_RECORDS: readonly DocumentTreeBuildNodeRecord[] = Object.freeze([]);
+
 export function createDocumentTreeBuildNodeIndex(
   doc: ProseMirrorNode,
   definitions: DocumentTreeDefinitionLookup,
 ): DocumentTreeBuildNodeIndex {
   const byAbsolutePos = new Map<number, DocumentTreeBuildNodeRecord>();
   const byId = new Map<EmbeddedNodeId, DocumentTreeBuildNodeRecord>();
+  const duplicatesById = new Map<EmbeddedNodeId, DocumentTreeBuildNodeRecord[]>();
 
   const indexChildren = (
     parent: ProseMirrorNode,
@@ -48,7 +52,19 @@ export function createDocumentTreeBuildNodeIndex(
         nearestMountedBlockAncestor,
       });
       byAbsolutePos.set(from, record);
-      if (record.id) byId.set(record.id, record);
+      if (record.id) {
+        const existing = byId.get(record.id);
+        if (!existing) {
+          byId.set(record.id, record);
+        } else {
+          const group = duplicatesById.get(record.id);
+          if (group) {
+            group.push(record);
+          } else {
+            duplicatesById.set(record.id, [existing, record]);
+          }
+        }
+      }
 
       const unavailableRoot = readUnavailableContentCompatibilityRoot(node.type.name, node.attrs);
       if (!node.isText && !unavailableRoot) {
@@ -72,6 +88,12 @@ export function createDocumentTreeBuildNodeIndex(
   return Object.freeze({
     getByAbsolutePos: (position: number) => byAbsolutePos.get(position),
     getById: (id: EmbeddedNodeId) => byId.get(id),
+    getAllById: (id: EmbeddedNodeId) => {
+      const duplicates = duplicatesById.get(id);
+      if (duplicates) return duplicates;
+      const single = byId.get(id);
+      return single ? [single] : EMPTY_RECORDS;
+    },
     isDescendant,
     crossesMountedBlockBoundary: (
       owner: DocumentTreeBuildNodeRecord,

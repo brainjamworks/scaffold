@@ -1,3 +1,4 @@
+import { requirePresent } from "../drag-drop/require-present.test-helper";
 import { Editor, type JSONContent } from "@tiptap/core";
 import UniqueID from "@tiptap/extension-unique-id";
 import { EditorContent } from "@tiptap/react";
@@ -38,7 +39,7 @@ const mounted: MatchingAuthoringHarness[] = [];
 
 afterEach(async () => {
   while (mounted.length > 0) {
-    const harness = mounted.pop()!;
+    const harness = requirePresent(mounted.pop());
     await harness.rendered.unmount();
     harness.editor.destroy();
     harness.host.remove();
@@ -198,21 +199,19 @@ async function mountMatchingAuthoringHarness(): Promise<MatchingAuthoringHarness
     Array.from(ownerRoot.querySelectorAll<HTMLElement>('[data-node="matching-pair"]')).filter(
       (element) => !element.closest("[data-interaction-drag-overlay]"),
     );
+  const pair = (itemId: string) => {
+    const element = pairs().find((candidate) => candidate.getAttribute("data-item-id") === itemId);
+    if (!element) throw new Error(`Expected Matching pair for ${itemId}.`);
+    return element;
+  };
   return {
     editor,
     host,
     rendered,
     handle: (itemId) =>
-      requiredElement<HTMLButtonElement>(
-        pairs().find((element) => element.getAttribute("data-item-id") === itemId) ?? ownerRoot,
-        "[data-contained-movement-handle]",
-      ),
+      requiredElement<HTMLButtonElement>(pair(itemId), "[data-contained-movement-handle]"),
     itemIdsInDocument: () => matchingItemIdsInDocument(editor),
-    pair: (itemId) => {
-      const pair = pairs().find((element) => element.getAttribute("data-item-id") === itemId);
-      if (!pair) throw new Error(`Expected Matching pair for ${itemId}.`);
-      return pair;
-    },
+    pair,
   };
 }
 

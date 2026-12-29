@@ -111,7 +111,7 @@ function AccordionSectionTitleView(props: NodeViewProps) {
 
   const handleRowClick = (event: MouseEvent<HTMLDivElement>) => {
     if (editable) return;
-    if (event.target instanceof Element && event.target.closest("button")) return;
+    if (event.target instanceof Element && event.target.closest("button, a[href]")) return;
     toggle();
   };
 
@@ -181,7 +181,7 @@ function AccordionSectionPanelView(props: NodeViewProps) {
     >
       <div data-bounded-scroll-frame="">
         <NodeViewContent
-          data-bounded-scroll=""
+          data-bounded-scroll="terminal"
           className="sc-layout-section__content sc-course-accordion__panel-content"
         />
         <BoundedScrollHint editable={props.editor.isEditable} />
@@ -283,5 +283,5 @@ function handleAccordionKeyDown({
   });
   if (!next) return;
   event.preventDefault();
-  focusAccordionTrigger(layoutId, next.id);
+  focusAccordionTrigger(event.currentTarget, layoutId, next.id);
 }

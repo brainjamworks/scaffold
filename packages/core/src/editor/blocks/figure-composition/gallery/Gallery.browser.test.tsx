@@ -1,3 +1,4 @@
+import { requireFigureFixture } from "../testing/figure-fixture";
 import type { Editor as TiptapEditor, JSONContent } from "@tiptap/core";
 import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import { createRoot } from "react-dom/client";
@@ -154,7 +155,7 @@ describe("Gallery container geometry", () => {
     for (const sample of samples) {
       expect(trackCount(sample.cells)).toBe(4);
       const tileButton = requiredElement<HTMLElement>(
-        sample.cells[0]!,
+        requireFigureFixture(sample.cells[0]),
         ".sc-course-gallery__tile-button",
       );
       expect(tileButton.getBoundingClientRect().height).toBeCloseTo(192, 0);
@@ -232,7 +233,10 @@ describe("Gallery container geometry", () => {
       expect(runtime.grid.getBoundingClientRect().bottom).toBeLessThanOrEqual(
         runtime.caption.getBoundingClientRect().top + 1,
       );
-      expectRectSizeParity(authoring.cells[0]!, runtime.cells[0]!);
+      expectRectSizeParity(
+        requireFigureFixture(authoring.cells[0]),
+        requireFigureFixture(runtime.cells[0]),
+      );
       expect(authoring.grid.querySelectorAll('[role="listitem"]')).toHaveLength(4);
       expect(runtime.grid.querySelectorAll('[role="listitem"]')).toHaveLength(4);
       expect(authoring.frame.querySelector(".sc-app-gallery__grid-add")).not.toBeNull();
@@ -261,7 +265,7 @@ describe("Gallery container geometry", () => {
       expect(sample.objectFits.every((value) => value === "contain")).toBe(true);
       expect(sample.grid.scrollHeight).toBe(sample.grid.clientHeight);
       const tileButton = requiredElement<HTMLElement>(
-        sample.cells[0]!,
+        requireFigureFixture(sample.cells[0]),
         ".sc-course-gallery__tile-button",
       );
       const tileRect = tileButton.getBoundingClientRect();
@@ -309,7 +313,7 @@ describe("Gallery container geometry", () => {
       ".sc-app-gallery__tile-delete",
     );
     expect(removeActions).toHaveLength(9);
-    const removeAction = removeActions[0]!;
+    const removeAction = requireFigureFixture(removeActions[0]);
     const appStyle = getComputedStyle(requiredElement<HTMLElement>(pair.authoring.host, ".sc-app"));
     const mutedColour = computedColor(appStyle.getPropertyValue("--sc-app-color-text-muted"));
     const controlRadius = computedLength(appStyle.getPropertyValue("--sc-app-radius-control"));
@@ -350,7 +354,7 @@ describe("Gallery container geometry", () => {
     );
     expect(learnerThumbs).toHaveLength(8);
     expect(removeActions).toHaveLength(8);
-    const removeAction = removeActions[0]!;
+    const removeAction = requireFigureFixture(removeActions[0]);
     const appStyle = getComputedStyle(requiredElement<HTMLElement>(pair.authoring.host, ".sc-app"));
     const mutedColour = computedColor(appStyle.getPropertyValue("--sc-app-color-text-muted"));
     const controlRadius = computedLength(appStyle.getPropertyValue("--sc-app-radius-control"));
@@ -568,6 +572,15 @@ function unboundedEmptyGalleryDocument(): JSONContent {
   return content;
 }
 
+function galleryImageUrl(index: number) {
+  const url = new URL(
+    "/src/editor/blocks/figure-composition/testing/gallery-image.svg",
+    window.location.origin,
+  );
+  url.searchParams.set("item", String(index + 1));
+  return url.href;
+}
+
 function galleryNode(layout: "carousel" | "grid", itemCount: number): JSONContent {
   return {
     type: "gallery",
@@ -586,7 +599,7 @@ function galleryNode(layout: "carousel" | "grid", itemCount: number): JSONConten
         data: {
           image: {
             mode: "external",
-            src: `https://example.com/gallery-${index + 1}.jpg`,
+            src: galleryImageUrl(index),
             alt: `Gallery image ${index + 1}`,
           },
           caption: richText(`Image ${index + 1} caption`),
@@ -601,9 +614,9 @@ function resolvedGalleryItems(itemCount: number): GalleryResolvedItem[] {
     key: `galitem${String(index + 1).padStart(5, "0")}`,
     alt: `Gallery image ${index + 1}`,
     caption: EmptyScaffoldRichTextDocument,
-    url: `https://example.com/gallery-${index + 1}.jpg`,
+    url: galleryImageUrl(index),
     loading: false,
-    error: null,
+    failure: null,
   }));
 }
 
@@ -636,7 +649,7 @@ async function mountPair(
         <CourseThemeProvider theme={createDefaultPersistedCourseTheme()} appearance="light">
           <CourseDocumentEditor
             composition={coreAuthoringComposition}
-            source={{ mode: "document", content: cloneJSON(initialContent) }}
+            source={{ mode: "document", content: structuredClone(initialContent) }}
             editable={editable}
             onReady={(editor) => {
               authoringEditor = editor;
@@ -655,8 +668,7 @@ async function mountPair(
         <div className="sc-slideshow-player__canvas" style={{ width: 1024, height: 576 }}>
           <CourseDocumentRuntimeRenderer
             composition={coreRuntimeComposition}
-            initialContent={cloneJSON(initialContent)}
-            productAccess={{ scaffoldPlusAuthorized: false }}
+            initialContent={structuredClone(initialContent)}
             visibleSurfaceId={surfaceId}
             onReady={(editor) => {
               runtimeEditor = editor;
@@ -677,6 +689,12 @@ async function mountPair(
   if (!authoringEditor || !runtimeEditor)
     throw new Error("Gallery browser editors were not ready.");
   await nextLayoutFrames(2);
+  await Promise.all(
+    Array.from(outer.querySelectorAll(".sc-course-gallery img"), (image) => {
+      if (!(image instanceof HTMLImageElement)) throw new Error("Expected a Gallery image.");
+      return image.decode();
+    }),
+  );
 
   let disposed = false;
   return {
@@ -754,7 +772,7 @@ async function waitForGridLayout(pair: MountedPair): Promise<void> {
 
 function expectUniformCells(cells: readonly HTMLElement[]) {
   expect(cells.length).toBeGreaterThan(0);
-  const first = cells[0]!.getBoundingClientRect();
+  const first = requireFigureFixture(cells[0]).getBoundingClientRect();
   for (const cell of cells) {
     const rect = cell.getBoundingClientRect();
     expect(rect.width).toBeCloseTo(first.width, 0);
@@ -827,8 +845,4 @@ async function nextLayoutFrames(count: number): Promise<void> {
   for (let index = 0; index < count; index += 1) {
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
   }
-}
-
-function cloneJSON<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T;
 }

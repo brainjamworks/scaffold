@@ -1,10 +1,21 @@
-import { useEffect, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import type { Editor } from "@tiptap/core";
 
 import type { LearnerActivityData } from "@scaffold/contracts";
 import { useLearnerActivityRuntime } from "@/runtime/learner-activity";
+import { useScopedLearnerActivityApi } from "@/runtime/learner-activity/LearnerActivityRuntimeProvider";
 
-import type { FlashcardCardController, FlashcardDeckController } from "./FlashcardComponents";
+import type {
+  FlashcardCardController,
+  FlashcardDeckController,
+  FlashcardPersistenceFeedback,
+} from "./FlashcardComponents";
 import { publishFlashcardLearnerCommits } from "./flashcard-learner-commits";
 import {
   EMPTY_FLASHCARD_DATA,
@@ -162,15 +173,76 @@ export function useFlashcardDeckController({
     }
   };
 
+  const activityStore = useScopedLearnerActivityApi();
+  const normalizedBlockId = activity.blockId;
+  const { status: persistenceStatus, generation: persistenceGeneration } = activity.persistence;
+  const [failedSaveScope, setFailedSaveScope] = useState<{
+    readonly blockId: string;
+    readonly generation: number;
+  } | null>(() =>
+    persistenceStatus === "error"
+      ? { blockId: normalizedBlockId, generation: persistenceGeneration }
+      : null,
+  );
+  const [observedPersistence, setObservedPersistence] = useState({
+    blockId: normalizedBlockId,
+    generation: persistenceGeneration,
+    status: persistenceStatus,
+  });
+  if (
+    observedPersistence.blockId !== normalizedBlockId ||
+    observedPersistence.generation !== persistenceGeneration ||
+    observedPersistence.status !== persistenceStatus
+  ) {
+    setObservedPersistence({
+      blockId: normalizedBlockId,
+      generation: persistenceGeneration,
+      status: persistenceStatus,
+    });
+    if (persistenceStatus === "error") {
+      setFailedSaveScope({ blockId: normalizedBlockId, generation: persistenceGeneration });
+    } else if (persistenceStatus === "idle" || persistenceStatus === "unavailable") {
+      setFailedSaveScope(null);
+    }
+  }
+
+  const persistenceFeedback: FlashcardPersistenceFeedback | null =
+    persistenceStatus === "error"
+      ? { status: "error", canRetry: activity.activity !== null }
+      : persistenceStatus === "pending" &&
+          failedSaveScope !== null &&
+          failedSaveScope.blockId === normalizedBlockId &&
+          persistenceGeneration > failedSaveScope.generation
+        ? { status: "retrying" }
+        : null;
+
+  const retrySave = () => {
+    if (!activityStore || !normalizedBlockId) return;
+    const liveState = activityStore.getState();
+    const liveSave = liveState.saves[normalizedBlockId];
+    const liveRecord = liveState.activities[normalizedBlockId];
+    if (liveSave?.status !== "error" || !liveRecord) return;
+    setFailedSaveScope({ blockId: normalizedBlockId, generation: liveSave.generation });
+    liveState.updateActivity(normalizedBlockId, {
+      data: liveRecord.data,
+      completed: liveRecord.completed,
+    });
+  };
+
   useEffect(() => {
     if (!shuffle || arraysEqual(persistedDeck.order ?? [], orderedCardIds)) return;
     activity.patchData({ order: orderedCardIds });
   }, [activity, orderedCardIds, persistedDeck.order, shuffle]);
 
+  const cancelShortcutFocus = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => () => cancelShortcutFocus.current?.(), [blockId]);
+
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
     const action = resolveFlashcardKeyboardAction(event);
     if (!action) return;
     const deckElement = event.currentTarget;
+    const focusedBeforeShortcut = deckElement.ownerDocument.activeElement;
+    cancelShortcutFocus.current?.();
 
     event.preventDefault();
     switch (action) {
@@ -190,7 +262,10 @@ export function useFlashcardDeckController({
         rateCurrent("notYet");
         break;
     }
-    focusFlashcardAfterShortcut(deckElement);
+    cancelShortcutFocus.current = scheduleFlashcardShortcutFocus(
+      deckElement,
+      focusedBeforeShortcut,
+    );
   };
 
   return {
@@ -198,6 +273,8 @@ export function useFlashcardDeckController({
     deck,
     cardSummaries: orderedCards,
     handleKeyDown,
+    persistenceFeedback,
+    retrySave,
     resetDeck,
     setCurrentCard,
     flipCurrent,
@@ -300,13 +377,22 @@ function arraysEqual(left: readonly string[], right: readonly string[]): boolean
   return left.length === right.length && left.every((value, index) => value === right[index]);
 }
 
-function focusFlashcardAfterShortcut(deck: HTMLElement): void {
-  requestAnimationFrame(() => {
-    requestAnimationFrame(() => {
+function scheduleFlashcardShortcutFocus(
+  deck: HTMLElement,
+  focusedBefore: Element | null,
+): () => void {
+  const document = deck.ownerDocument;
+  let frame = requestAnimationFrame(() => {
+    frame = requestAnimationFrame(() => {
+      const active = document.activeElement;
+      // Hiding the previous card can leave focus on the body until the new face is ready.
+      if (!deck.isConnected || (active !== focusedBefore && active !== document.body)) return;
+
       const target = deck.querySelector<HTMLElement>(
         "[data-flashcard-focus-target], .sc-course-flashcard-card:not(.sc-course-flashcard-card--inactive) [data-flashcard-visible-face]:not([inert])",
       );
       target?.focus({ preventScroll: true });
     });
   });
+  return () => cancelAnimationFrame(frame);
 }

@@ -42,12 +42,12 @@
     font-size: 1rem;
   }
 
-  .sc-app-block-add.sc-app-numbered-list-add:hover:not(:disabled) {
+  .sc-app-block-add.sc-app-numbered-list-add:hover:where(:not(:disabled)) {
     background: transparent;
     color: var(--sc-app-color-primary);
   }
 
-  .sc-app-numbered-list-add:hover:not(:disabled) .sc-app-numbered-list-add__marker {
+  .sc-app-numbered-list-add:hover:where(:not(:disabled)) .sc-app-numbered-list-add__marker {
     border-color: var(--sc-app-color-primary);
     color: var(--sc-app-color-primary);
   }

@@ -1,3 +1,4 @@
+import { requirePresent } from "../require-present.test-helper";
 import { Editor, type JSONContent } from "@tiptap/core";
 import UniqueID from "@tiptap/extension-unique-id";
 import { EditorContent } from "@tiptap/react";
@@ -37,7 +38,7 @@ const mounted: RoadmapAuthoringHarness[] = [];
 
 afterEach(async () => {
   while (mounted.length > 0) {
-    const harness = mounted.pop()!;
+    const harness = requirePresent(mounted.pop(), "mounted.pop()");
     await harness.rendered.unmount();
     harness.editor.destroy();
     harness.host.remove();
@@ -244,7 +245,7 @@ async function mountRoadmapAuthoringHarness(
     rendered,
     handle: (index) =>
       requiredElement<HTMLButtonElement>(
-        milestonesInDom()[index]!,
+        requirePresent(milestonesInDom()[index], "milestonesInDom()[index]"),
         "[data-contained-movement-handle]",
       ),
     milestoneIdsInDocument: () => roadmapMilestoneIdsInDocument(editor),

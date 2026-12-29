@@ -1,6 +1,7 @@
+import { safeGetPos } from "@/editor/prosemirror/position/node-view-position";
 import { NodeViewContent, NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
 import { PlusIcon as Plus, TrashIcon as Trash } from "@phosphor-icons/react";
-import { useId, useMemo, useRef } from "react";
+import { useId, useCallback, useMemo, useState } from "react";
 
 import { BlockAddGhost } from "@/editor/suggestions/insert/BlockAddGhost";
 import { ContainedMovementHandle } from "@/editor/movement/view/ContainedMovementHandle";
@@ -74,10 +75,11 @@ export function ChecklistAuthoringView(props: NodeViewProps) {
  * ────────────────────────────────────────────────────────────────── */
 
 export function ChecklistItemNodeView(props: NodeViewProps) {
-  const presentationRef = useRef<HTMLDivElement | null>(null);
+  const [presentationElement, setPresentationElement] = useState<HTMLDivElement | null>(null);
+  const getPresentationElement = useCallback(() => presentationElement, [presentationElement]);
   const reorderProjection = useMemo(
-    () => createChecklistAuthoringReorderProjection(() => presentationRef.current),
-    [],
+    () => createChecklistAuthoringReorderProjection(getPresentationElement),
+    [getPresentationElement],
   );
   const { count, index } = readChecklistItemPosition(props);
   const canDelete = count > 1;
@@ -102,7 +104,7 @@ export function ChecklistItemNodeView(props: NodeViewProps) {
 
   return (
     <NodeViewWrapper
-      ref={presentationRef}
+      ref={setPresentationElement}
       data-node="checklist-item"
       data-checked="false"
       {...containedMovementTargetAttributes()}
@@ -114,7 +116,7 @@ export function ChecklistItemNodeView(props: NodeViewProps) {
         className="sc-course-checklist__item-shell sc-app-checklist-item-shell"
       >
         <ContainedMovementHandle
-          getPresentationElement={() => presentationRef.current}
+          getPresentationElement={getPresentationElement}
           getSourcePos={() => readNodePos(props) ?? null}
           label="checklist item"
           projection={reorderProjection}
@@ -168,11 +170,7 @@ export function ChecklistItemNodeView(props: NodeViewProps) {
  * ────────────────────────────────────────────────────────────────── */
 
 function readNodePos(props: NodeViewProps): number | undefined {
-  try {
-    return props.getPos();
-  } catch {
-    return undefined;
-  }
+  return safeGetPos(props.getPos);
 }
 
 function readChecklistItemPosition(props: NodeViewProps): {

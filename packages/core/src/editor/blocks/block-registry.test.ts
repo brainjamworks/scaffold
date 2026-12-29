@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { mcqResponseCodec } from "@/editor/assessment/mcq/assessment";
 import type { BlockCapabilitiesDefinition, BlockDefinition } from "./block-definition";
+import { createRegistryWithMissingBlockTitle } from "./block-boundary-cases.mjs";
 import { createBlockRegistry, type BlockDefinitionLookup } from "./block-registry";
 
 function createDefinition(
@@ -28,13 +29,9 @@ function createDefinition(
 
 describe("createBlockRegistry", () => {
   it("rejects missing or blank titles and normalizes surrounding whitespace", () => {
-    const missing = {
-      nodeType: "missing_title",
-      insert: createDefinition("missing_title").insert,
-    } as BlockDefinition;
     const blank = createDefinition("blank_title", { title: "  \n  " });
     const padded = createDefinition("padded_title", { title: "  Padded title  " });
-    expect(() => createBlockRegistry([missing])).toThrow(
+    expect(() => createRegistryWithMissingBlockTitle(createDefinition("missing_title"))).toThrow(
       'Block definition "missing_title" must have a non-empty author-facing title.',
     );
     expect(() => createBlockRegistry([blank])).toThrow(

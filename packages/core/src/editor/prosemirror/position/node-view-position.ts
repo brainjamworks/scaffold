@@ -2,12 +2,23 @@ import type { Editor } from "@tiptap/core";
 
 import { isValidEditorDocPos } from "./document-position";
 
-export function safeGetPos(getPos: () => number | undefined): number | undefined {
+type NodeViewPositionResult =
+  | { status: "resolved"; pos: number }
+  | { status: "unavailable" }
+  | { status: "getter-failed"; cause: unknown };
+
+export function readNodeViewPosition(getPos: () => number | undefined): NodeViewPositionResult {
   try {
-    return getPos();
-  } catch {
-    return undefined;
+    const pos = getPos();
+    return pos === undefined ? { status: "unavailable" } : { status: "resolved", pos };
+  } catch (cause) {
+    return { status: "getter-failed", cause };
   }
+}
+
+export function safeGetPos(getPos: () => number | undefined): number | undefined {
+  const result = readNodeViewPosition(getPos);
+  return result.status === "resolved" ? result.pos : undefined;
 }
 
 export function currentNodeViewPos(

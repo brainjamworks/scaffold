@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { requirePresent } from "./testing/require-present";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { JSONContent } from "@tiptap/core";
 import { createElement, StrictMode } from "react";
@@ -33,7 +34,6 @@ function sectionedSlideshowDocument(): JSONContent {
         attrs: {
           id: createEmbeddedNodeId(),
           schemaVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION,
-          requiresScaffoldPlus: false,
           mode: "slideshow",
           surfaceSize: "16x9",
           overflowMode: "clip",
@@ -53,7 +53,7 @@ function sectionedSlideshowDocument(): JSONContent {
 function withCurrentNodeIds(document: JSONContent): JSONContent {
   const pending = [document];
   while (pending.length > 0) {
-    const node = pending.pop()!;
+    const node = requirePresent(pending.pop());
     if (node.type !== "doc" && node.type !== "text" && node.attrs?.["id"] === undefined) {
       node.attrs = { ...node.attrs, id: createEmbeddedNodeId() };
     }

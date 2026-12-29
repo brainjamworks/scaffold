@@ -1,3 +1,4 @@
+import { requireSurfaceFixtureValue } from "./surface-fixture-values";
 import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import type { JSONContent } from "@tiptap/core";
 import { createRoot, type Root } from "react-dom/client";
@@ -28,7 +29,6 @@ const completedAssessmentVariants = [
   "slide-multiple-choice-question",
 ] as const;
 const runtimeComposition = createCoreScaffoldRuntimeComposition();
-const coreProductAccess = { scaffoldPlusAuthorized: false } as const;
 const mountedRoots: Root[] = [];
 
 afterEach(() => {
@@ -137,7 +137,7 @@ function mountAssessmentSlide({
   const root = createRoot(host);
   mountedRoots.push(root);
   const content = assessmentSlideDocument(variant, prompt);
-  const readiness = checkRuntimeDocumentReadiness(content, runtimeComposition, coreProductAccess);
+  const readiness = checkRuntimeDocumentReadiness(content, runtimeComposition);
   if (readiness.status !== "supported") {
     throw new Error(`Expected supported assessment slide fixture: ${JSON.stringify(readiness)}`);
   }
@@ -242,7 +242,7 @@ function normalizeRuntimeFixtureIds(content: JSONContent): void {
   const seen = new Set<string>();
   const stack = [content];
   while (stack.length > 0) {
-    const node = stack.pop()!;
+    const node = requireSurfaceFixtureValue(stack.pop());
     if (node.type !== "doc" && node.type !== "text") {
       const id = node.attrs?.id;
       if (!EmbeddedNodeIdSchema.safeParse(id).success || seen.has(String(id))) {

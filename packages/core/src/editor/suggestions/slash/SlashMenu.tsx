@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useState } from "react";
+import { forwardRef, useImperativeHandle, useState } from "react";
 
 import { cn } from "@/lib/cn";
 
@@ -24,11 +24,12 @@ export const SlashMenu = forwardRef<SlashMenuHandle, SlashMenuProps>(function Sl
   ref,
 ) {
   const [selectedIdx, setSelectedIdx] = useState(0);
-  const selectedItem = items[selectedIdx];
-
-  useEffect(() => {
+  const [previousItems, setPreviousItems] = useState(items);
+  if (items !== previousItems) {
+    setPreviousItems(items);
     setSelectedIdx(0);
-  }, [items]);
+  }
+  const selectedItem = items[selectedIdx];
 
   useImperativeHandle(ref, () => ({
     onKeyDown: (event) => {

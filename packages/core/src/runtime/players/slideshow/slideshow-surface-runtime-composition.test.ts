@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 
+import { requestSurfaceChangeWithUnknownRefusal } from "./malformed-slideshow-cases.mjs";
+
 import { Result } from "better-result";
 import { describe, expect, it, vi } from "vite-plus/test";
 import {
   EmbeddedDataIdSchema,
-  type EmbeddedDataId,
+  EmbeddedNodeIdSchema,
   type EmbeddedNodeId,
 } from "@scaffold/contracts";
 
@@ -16,25 +18,32 @@ import type {
   EventSource,
 } from "@/document/control-binding/control-binding";
 import type { SurfaceId } from "@/document/model/course-structure";
+import { createSemanticActivationRegistry } from "@/document/semantic-target-interaction";
 import type { CompiledSurfacePresentationTimeline } from "@/presentation/model";
 import type { CompiledSurfaceLearnerInteractionProgram } from "@/learner-interaction/model";
 import { createLearnerInteractionEventKey } from "@/learner-interaction/model";
-import type { PresentationWaitId } from "@/runtime/presentation/compiled-presentation-program";
+import {
+  createPresentationLayerRuntime,
+  PRESENTATION_LAYER_OWNER_ID_ATTRIBUTE,
+} from "@/runtime/presentation/presentation-layer-runtime";
 import type { SurfaceChangeRefused, SurfaceChangeResult } from "./slideshow-surface-change";
 import { createRequestSurfaceChange } from "./slideshow-surface-change";
 
+import type {
+  SlideshowSurfaceRuntimeProgram,
+  SlideshowSurfaceRuntimeProgramSource,
+} from "@/composition/model/slideshow-surface-program";
 import {
   createSlideshowSurfaceRuntimeComposition,
   type SlideshowPresentationControls,
   type SlideshowSurfaceRuntimeComposition,
-  type SlideshowSurfaceRuntimeProgram,
-  type SlideshowSurfaceRuntimeProgramSource,
 } from "./slideshow-surface-runtime-composition";
+import { fixtureDataId, fixtureNodeId, requirePresent } from "./slideshow-test-fixtures";
 
-const SURFACE_ID = "surface00001" as SurfaceId;
-const OTHER_SURFACE_ID = "surface00002" as SurfaceId;
-const OWNER_ID = "controlown001" as EmbeddedNodeId;
-const TARGET_ID = "controltgt001" as EmbeddedNodeId;
+const SURFACE_ID = fixtureNodeId("surface00001");
+const OTHER_SURFACE_ID = fixtureNodeId("surface00002");
+const OWNER_ID = fixtureNodeId("controlown001");
+const TARGET_ID = fixtureNodeId("controltgt001");
 
 describe("createSlideshowSurfaceRuntimeComposition", () => {
   it("reconstructs feature view before the private Session publishes the visual scene", async () => {
@@ -137,7 +146,7 @@ describe("createSlideshowSurfaceRuntimeComposition", () => {
     expect(composition.presentationControls).not.toHaveProperty("seek");
     const seek = await composition.seek?.(1_000);
     expect(seek?.isOk()).toBe(true);
-    expect(order).toEqual([`baseline:${OWNER_ID}`, "execute", "session"]);
+    expect(order).toEqual([`baseline:${OWNER_ID}`, "activate", "execute", "session"]);
     expect(target).toHaveAttribute("data-presentation-availability", "available");
     expect(target).not.toHaveAttribute("aria-hidden");
     expect(target).not.toHaveAttribute("inert");
@@ -344,7 +353,7 @@ describe("createSlideshowSurfaceRuntimeComposition", () => {
       waits: Object.freeze([
         Object.freeze({
           kind: "manual-wait" as const,
-          id: "settle-wait" as PresentationWaitId,
+          id: fixtureDataId("settle-wait"),
           atMs: 0,
           boundary: "after-actions" as const,
         }),
@@ -391,7 +400,7 @@ describe("createSlideshowSurfaceRuntimeComposition", () => {
       phase: "held",
       advancement: "suspended",
       position: { timeMs: 0, side: "after-actions" },
-      hold: { kind: "manual", waitId: "settle-wait" },
+      hold: { kind: "manual", waitId: fixtureDataId("settle-wait") },
     });
     expect(execute).toHaveBeenCalledOnce();
     composition.dispose();
@@ -639,7 +648,7 @@ describe("createSlideshowSurfaceRuntimeComposition", () => {
       waits: Object.freeze([
         Object.freeze({
           kind: "manual-wait" as const,
-          id: "align-wait" as PresentationWaitId,
+          id: fixtureDataId("align-wait"),
           atMs: 1_000,
           boundary: "after-actions" as const,
         }),
@@ -730,7 +739,7 @@ describe("createSlideshowSurfaceRuntimeComposition", () => {
       waits: Object.freeze([
         Object.freeze({
           kind: "manual-wait" as const,
-          id: "release-wait" as PresentationWaitId,
+          id: fixtureDataId("release-wait"),
           atMs: 1_000,
           boundary: "before-actions" as const,
         }),
@@ -802,7 +811,7 @@ describe("createSlideshowSurfaceRuntimeComposition", () => {
       waits: Object.freeze([
         Object.freeze({
           kind: "learner-wait" as const,
-          id: "zero-learner" as PresentationWaitId,
+          id: fixtureDataId("zero-learner"),
           atMs: 0,
           boundary: "before-actions" as const,
           requirement: Object.freeze({
@@ -831,13 +840,13 @@ describe("createSlideshowSurfaceRuntimeComposition", () => {
     expect((await controls.play()).isOk()).toBe(true);
     expect(controls.getSnapshot()).toMatchObject({
       phase: "held",
-      hold: { kind: "learner", status: "waiting", waitId: "zero-learner" },
+      hold: { kind: "learner", status: "waiting", waitId: fixtureDataId("zero-learner") },
     });
     expect(media.play).not.toHaveBeenCalled();
 
     const refused = await controls.advance();
     expect(refused).toMatchObject({
-      error: { reason: "learner-requirement-pending", waitId: "zero-learner" },
+      error: { reason: "learner-requirement-pending", waitId: fixtureDataId("zero-learner") },
     });
     expect(media.play).not.toHaveBeenCalled();
 
@@ -845,7 +854,7 @@ describe("createSlideshowSurfaceRuntimeComposition", () => {
     await flushPromises();
     expect(controls.getSnapshot()).toMatchObject({
       phase: "held",
-      hold: { kind: "learner", status: "ready", waitId: "zero-learner" },
+      hold: { kind: "learner", status: "ready", waitId: fixtureDataId("zero-learner") },
     });
     expect(media.play).not.toHaveBeenCalled();
     composition.dispose();
@@ -861,7 +870,7 @@ describe("createSlideshowSurfaceRuntimeComposition", () => {
       waits: Object.freeze([
         Object.freeze({
           kind: "learner-wait" as const,
-          id: "auto-learner" as PresentationWaitId,
+          id: fixtureDataId("auto-learner"),
           atMs: 0,
           boundary: "before-actions" as const,
           requirement: Object.freeze({
@@ -926,7 +935,7 @@ describe("createSlideshowSurfaceRuntimeComposition", () => {
       waits: Object.freeze([
         Object.freeze({
           kind: "manual-wait" as const,
-          id: "retry-wait" as PresentationWaitId,
+          id: fixtureDataId("retry-wait"),
           atMs: 1_000,
           boundary: "before-actions" as const,
         }),
@@ -1399,6 +1408,369 @@ describe("createSlideshowSurfaceRuntimeComposition", () => {
     }
   });
 
+  it("initializes awaiting-start time-zero baseline without running time-zero cues or waiting on narration metadata", async () => {
+    const surfaceRoot = document.createElement("section");
+    const target = document.createElement("div");
+    target.setAttribute("data-presentation-target-id", TARGET_ID);
+    const surfaceAnchor = document.createElement("div");
+    surfaceAnchor.setAttribute("data-presentation-target-id", SURFACE_ID);
+    surfaceAnchor.append(target);
+    surfaceRoot.append(surfaceAnchor);
+    document.body.append(surfaceRoot);
+
+    const media = createTestNarrationAudio();
+    const execute = vi.fn(async () => Result.ok());
+    const replaceForOwners = vi.fn();
+    const timeZeroTimeline = Object.freeze({
+      surfaceId: SURFACE_ID,
+      durationMs: 2_000,
+      transition: null,
+      layerTracks: Object.freeze([]),
+      layerTrackByOwnerId: new Map(),
+      narration: Object.freeze({
+        source: Object.freeze({
+          mode: "external" as const,
+          src: "https://media.example.test/slow-narration.mp3",
+        }),
+      }),
+      cues: Object.freeze([
+        Object.freeze({
+          id: EmbeddedDataIdSchema.parse("initrecon001"),
+          atMs: 0,
+          command: Object.freeze({
+            kind: "target-command" as const,
+            ownerId: OWNER_ID,
+            targetId: TARGET_ID,
+            type: "select",
+          }),
+          seekBehavior: "reconstruct-state" as const,
+        }),
+        Object.freeze({
+          id: EmbeddedDataIdSchema.parse("initcons0001"),
+          atMs: 0,
+          command: Object.freeze({
+            kind: "target-command" as const,
+            ownerId: OWNER_ID,
+            targetId: TARGET_ID,
+            type: "show",
+          }),
+          seekBehavior: "consume" as const,
+        }),
+      ]),
+      waits: Object.freeze([]),
+      visualProgram: Object.freeze({
+        surfaceId: SURFACE_ID,
+        durationMs: 2_000,
+        targetById: new Map([
+          [
+            TARGET_ID,
+            Object.freeze({
+              targetId: TARGET_ID,
+              initialVisibility: "withheld" as const,
+            }),
+          ],
+        ]),
+        segments: Object.freeze([
+          Object.freeze({
+            id: EmbeddedDataIdSchema.parse("initrev00001"),
+            targetId: TARGET_ID,
+            startMs: 0,
+            endMs: 500,
+            visual: Object.freeze({
+              kind: "reveal" as const,
+              transition: Object.freeze({
+                kind: "fade" as const,
+                durationMs: 500,
+                easing: Object.freeze({ kind: "preset" as const, preset: "linear" as const }),
+              }),
+            }),
+          }),
+        ]),
+      }),
+    }) satisfies CompiledSurfacePresentationTimeline;
+
+    const composition = createSlideshowSurfaceRuntimeComposition({
+      surfaceId: SURFACE_ID,
+      surfaceRoot,
+      program: { presentation: { timeline: timeZeroTimeline, autoAdvance: false } },
+      controlBindings: {
+        get: () => ({ ownerId: OWNER_ID, commandExecutor: { execute } }),
+      },
+      semanticTargets: {
+        activate: vi.fn(async (requestedId: EmbeddedNodeId) => ({
+          kind: "reached" as const,
+          requestedId,
+        })),
+      },
+      featureViewBaseline: { replaceForOwners },
+      requestSurfaceChange: vi.fn(() => Result.ok()),
+      createNarrationAudioElement: () => media.audio,
+    });
+    const controls = composition.presentationControls;
+    if (!controls || !composition.initialize) {
+      throw new Error("Expected Presentation controls and distinct initialization.");
+    }
+    const initialSnapshot = controls.getSnapshot();
+
+    try {
+      expect(controls).not.toHaveProperty("initialize");
+      const initialized = await composition.initialize();
+      expect(initialized).toEqual({
+        kind: "applied",
+        position: { timeMs: 0, side: "before-actions" },
+        cueReports: [],
+      });
+      expect(replaceForOwners).toHaveBeenCalledOnce();
+      expect(replaceForOwners).toHaveBeenCalledWith([OWNER_ID], {
+        signal: expect.any(AbortSignal),
+      });
+      expect(controls.getNarrationSnapshot()).toMatchObject({
+        status: "loading",
+        usingInternalClock: false,
+        error: null,
+      });
+      expect(controls.getSnapshot()).toBe(initialSnapshot);
+      expect(controls.getSnapshot()).toMatchObject({
+        phase: "awaiting-start",
+        advancement: "suspended",
+        position: { timeMs: 0, side: "before-actions" },
+      });
+      expect(execute).not.toHaveBeenCalled();
+      expect(target).toHaveAttribute("data-presentation-availability", "withheld");
+      expect(target).toHaveAttribute("aria-hidden", "true");
+      expect(target).toHaveAttribute("inert");
+
+      await vi.waitFor(() => expect(media.audio.src).toContain("slow-narration.mp3"));
+      media.confirmMetadata(2);
+      const playing = controls.play();
+      await vi.waitFor(() => expect(media.play).toHaveBeenCalledOnce());
+      media.confirmPlay();
+      expect((await playing).isOk()).toBe(true);
+      await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(2));
+      expect(target).toHaveAttribute("data-presentation-availability", "available");
+      expect(controls.getSnapshot()).toMatchObject({
+        phase: "playing",
+        advancement: "advancing",
+        position: { timeMs: 0, side: "after-actions" },
+      });
+
+      await expect(composition.initialize()).rejects.toThrow(
+        "Cannot initialize Slideshow Presentation outside awaiting-start time zero.",
+      );
+    } finally {
+      composition.dispose();
+      surfaceRoot.remove();
+    }
+  });
+
+  it("recovers narration on one clock when seeking back or restarting after natural short-media end", async () => {
+    const heartbeat = createAnimationFrameHarness();
+    const media = createTestNarrationAudio();
+    const execute = vi.fn(async () => Result.ok());
+    const narratedTimeline = Object.freeze({
+      ...emptyPresentationTimeline(SURFACE_ID, 10_000),
+      narration: Object.freeze({
+        source: Object.freeze({
+          mode: "external" as const,
+          src: "https://media.example.test/narration.mp3",
+        }),
+      }),
+      cues: Object.freeze([
+        Object.freeze({
+          id: EmbeddedDataIdSchema.parse("shorttail001"),
+          atMs: 3_000,
+          command: Object.freeze({
+            kind: "target-command" as const,
+            ownerId: OWNER_ID,
+            targetId: TARGET_ID,
+            type: "select",
+          }),
+          seekBehavior: "consume" as const,
+        }),
+      ]),
+    });
+    const composition = createSlideshowSurfaceRuntimeComposition({
+      surfaceId: SURFACE_ID,
+      program: { presentation: { timeline: narratedTimeline, autoAdvance: false } },
+      controlBindings: {
+        get: () => ({ ownerId: OWNER_ID, commandExecutor: { execute } }),
+      },
+      semanticTargets: {
+        activate: vi.fn(async (requestedId: EmbeddedNodeId) => ({
+          kind: "reached" as const,
+          requestedId,
+        })),
+      },
+      featureViewBaseline: emptyFeatureViewBaseline(),
+      requestSurfaceChange: vi.fn(() => Result.ok()),
+      createNarrationAudioElement: () => media.audio,
+    });
+    const controls = composition.presentationControls;
+    if (!controls || !composition.seek) throw new Error("Expected Presentation controls.");
+
+    try {
+      await vi.waitFor(() => expect(media.audio.src).toContain("narration.mp3"));
+      media.confirmMetadata(4);
+      const firstPlay = controls.play();
+      await vi.waitFor(() => expect(media.play).toHaveBeenCalledOnce());
+      media.confirmPlay();
+      await firstPlay;
+
+      media.confirmEnd(4);
+      await flushPromises();
+      expect(controls.getNarrationSnapshot()).toMatchObject({
+        status: "ended",
+        currentTimeMs: 4_000,
+        usingInternalClock: true,
+        error: null,
+      });
+      heartbeat.step(2_000);
+      expect(controls.getSnapshot()).toMatchObject({
+        phase: "playing",
+        advancement: "advancing",
+        position: { timeMs: 6_000 },
+      });
+      expect(heartbeat.pendingCount()).toBe(1);
+
+      const seekingBack = composition.seek(1_500);
+      await vi.waitFor(() => expect(media.native.currentTime).toBe(1.5));
+      media.confirmSeek(1.5);
+      await vi.waitFor(() => expect(media.play).toHaveBeenCalledTimes(2));
+      media.confirmPlay();
+      expect(await seekingBack).toMatchObject({
+        value: { kind: "applied", position: { timeMs: 1_500, side: "after-actions" } },
+      });
+      expect(controls.getNarrationSnapshot()).toMatchObject({
+        status: "playing",
+        currentTimeMs: 1_500,
+        usingInternalClock: false,
+        error: null,
+      });
+      expect(controls.getSnapshot()).toMatchObject({
+        phase: "playing",
+        advancement: "advancing",
+        position: { timeMs: 1_500 },
+      });
+      expect(heartbeat.pendingCount()).toBe(1);
+
+      media.native.currentTime = 2.5;
+      heartbeat.step(3_000);
+      expect(controls.getSnapshot()).toMatchObject({
+        phase: "playing",
+        position: { timeMs: 2_500 },
+      });
+
+      media.confirmEnd(4);
+      await flushPromises();
+      expect(controls.getNarrationSnapshot()).toMatchObject({
+        status: "ended",
+        currentTimeMs: 4_000,
+        usingInternalClock: true,
+        error: null,
+      });
+      expect(heartbeat.pendingCount()).toBe(1);
+      heartbeat.step(9_000);
+      await flushPromises();
+      expect(controls.getSnapshot()).toMatchObject({
+        phase: "completed",
+        position: { timeMs: 10_000 },
+      });
+
+      const restarting = controls.restart();
+      await vi.waitFor(() => expect(media.native.currentTime).toBe(0));
+      media.confirmSeek(0);
+      expect(await restarting).toMatchObject({
+        value: { kind: "applied", position: { timeMs: 0, side: "before-actions" } },
+      });
+      expect(controls.getNarrationSnapshot()).toMatchObject({
+        status: "paused",
+        currentTimeMs: 0,
+        usingInternalClock: false,
+        error: null,
+      });
+
+      const replay = controls.play();
+      await vi.waitFor(() => expect(media.play).toHaveBeenCalledTimes(3));
+      media.confirmPlay();
+      expect((await replay).isOk()).toBe(true);
+      expect(controls.getNarrationSnapshot()).toMatchObject({
+        status: "playing",
+        usingInternalClock: false,
+        error: null,
+      });
+      expect(heartbeat.pendingCount()).toBe(1);
+    } finally {
+      composition.dispose();
+      heartbeat.restore();
+    }
+  });
+
+  it("handles seeks into an authored silent tail without breaking explicit fallback", async () => {
+    const heartbeat = createAnimationFrameHarness();
+    const media = createTestNarrationAudio();
+    const composition = createNarratedComposition(media.audio);
+    const controls = composition.presentationControls;
+    if (!controls || !composition.seek) throw new Error("Expected Presentation controls.");
+
+    try {
+      await vi.waitFor(() => expect(media.audio.src).toContain("narration.mp3"));
+      media.confirmMetadata(4);
+      const firstPlay = controls.play();
+      await vi.waitFor(() => expect(media.play).toHaveBeenCalledOnce());
+      media.confirmPlay();
+      await firstPlay;
+
+      const tailSeek = await composition.seek(6_000);
+      expect(tailSeek).toMatchObject({
+        value: { kind: "applied", position: { timeMs: 6_000, side: "after-actions" } },
+      });
+      expect(controls.getNarrationSnapshot()).toMatchObject({
+        usingInternalClock: true,
+        error: null,
+      });
+      expect(controls.getSnapshot()).toMatchObject({
+        phase: "playing",
+        advancement: "advancing",
+        position: { timeMs: 6_000 },
+      });
+      expect(media.native.paused).toBe(true);
+      expect(heartbeat.pendingCount()).toBe(1);
+
+      const backToNarration = composition.seek(1_000);
+      await vi.waitFor(() => expect(media.native.currentTime).toBe(1));
+      media.confirmSeek(1);
+      await vi.waitFor(() => expect(media.play).toHaveBeenCalledTimes(2));
+      media.confirmPlay();
+      expect(await backToNarration).toMatchObject({
+        value: { kind: "applied", position: { timeMs: 1_000, side: "after-actions" } },
+      });
+      expect(controls.getNarrationSnapshot()).toMatchObject({
+        status: "playing",
+        usingInternalClock: false,
+        error: null,
+      });
+
+      controls.continueWithoutNarration();
+      expect(controls.getNarrationSnapshot()).toMatchObject({
+        usingInternalClock: true,
+        error: null,
+      });
+
+      const seekAfterFallback = await composition.seek(500);
+      expect(seekAfterFallback).toMatchObject({
+        value: { kind: "applied", position: { timeMs: 500, side: "after-actions" } },
+      });
+      expect(controls.getNarrationSnapshot()).toMatchObject({
+        usingInternalClock: true,
+        error: null,
+      });
+      expect(media.play).toHaveBeenCalledTimes(2);
+    } finally {
+      composition.dispose();
+      heartbeat.restore();
+    }
+  });
+
   it("completes normally when narration naturally ends at the Timeline endpoint", async () => {
     const heartbeat = createAnimationFrameHarness();
     const media = createTestNarrationAudio();
@@ -1486,8 +1858,8 @@ describe("createSlideshowSurfaceRuntimeComposition", () => {
 
   it("uses one learner runtime for rule turns and the Presentation gate", async () => {
     const events = createTestEventSource();
-    const execute = vi.fn(
-      async (_request: ControlCommandRequest): Promise<ControlCommandResult> => Result.ok(),
+    const execute = vi.fn(async (_request: ControlCommandRequest): Promise<ControlCommandResult> =>
+      Result.ok(),
     );
     const activate = vi.fn(async (requestedId: EmbeddedNodeId) => ({
       kind: "reached" as const,
@@ -1506,7 +1878,7 @@ describe("createSlideshowSurfaceRuntimeComposition", () => {
           createLearnerInteractionEventKey(when),
           [
             {
-              id: "rule-command" as EmbeddedDataId,
+              id: fixtureDataId("rule-command"),
               when,
               conditions: [],
               commands: [
@@ -1546,7 +1918,7 @@ describe("createSlideshowSurfaceRuntimeComposition", () => {
       waits: [
         {
           kind: "learner-wait",
-          id: "learner-wait" as PresentationWaitId,
+          id: fixtureDataId("learner-wait"),
           atMs: 0,
           boundary: "before-actions",
           requirement: { kind: "event", ...when },
@@ -1610,6 +1982,7 @@ describe("createSlideshowSurfaceRuntimeComposition", () => {
     expect(activate).toHaveBeenCalledWith(TARGET_ID, {
       origin: "configured-presentation",
       signal: expect.any(AbortSignal),
+      commandOwnerId: OWNER_ID,
     });
 
     expect(report).toHaveBeenCalledOnce();
@@ -1649,7 +2022,7 @@ describe("createSlideshowSurfaceRuntimeComposition", () => {
             waits: Object.freeze([
               Object.freeze({
                 kind: "learner-wait" as const,
-                id: "return-event" as PresentationWaitId,
+                id: fixtureDataId("return-event"),
                 atMs: 100,
                 boundary: "before-actions" as const,
                 requirement: Object.freeze({ kind: "event" as const, ...when }),
@@ -1676,7 +2049,7 @@ describe("createSlideshowSurfaceRuntimeComposition", () => {
       phase: "paused",
       position: { timeMs: 200, side: "after-actions" },
       outstandingLearnerWait: {
-        waitId: "return-event",
+        waitId: fixtureDataId("return-event"),
         position: { timeMs: 100, side: "before-actions" },
       },
     });
@@ -1720,7 +2093,7 @@ describe("createSlideshowSurfaceRuntimeComposition", () => {
             waits: Object.freeze([
               Object.freeze({
                 kind: "learner-wait" as const,
-                id: "return-event" as PresentationWaitId,
+                id: fixtureDataId("return-event"),
                 atMs: 100,
                 boundary: "before-actions" as const,
                 requirement: Object.freeze({
@@ -1768,7 +2141,7 @@ describe("createSlideshowSurfaceRuntimeComposition", () => {
     await flushPromises();
 
     expect(controls.getSnapshot()).toMatchObject({
-      outstandingLearnerWait: { waitId: "return-event" },
+      outstandingLearnerWait: { waitId: fixtureDataId("return-event") },
     });
     expect(guard.getSnapshot()).toMatchObject({ status: "blocked" });
     baseline.resolve();
@@ -1776,7 +2149,7 @@ describe("createSlideshowSurfaceRuntimeComposition", () => {
     expect(controls.getSnapshot()).toMatchObject({
       phase: "paused",
       position: { timeMs: 200, side: "after-actions" },
-      outstandingLearnerWait: { waitId: "return-event" },
+      outstandingLearnerWait: { waitId: fixtureDataId("return-event") },
     });
     expect(guard.getSnapshot()).toMatchObject({ status: "blocked" });
     composition.dispose();
@@ -1801,7 +2174,7 @@ describe("createSlideshowSurfaceRuntimeComposition", () => {
             waits: Object.freeze([
               Object.freeze({
                 kind: "learner-wait" as const,
-                id: "return-state" as PresentationWaitId,
+                id: fixtureDataId("return-state"),
                 atMs: 100,
                 boundary: "after-actions" as const,
                 requirement: Object.freeze({
@@ -1882,7 +2255,7 @@ describe("createSlideshowSurfaceRuntimeComposition", () => {
             waits: [
               {
                 kind: "learner-wait",
-                id: "branch-wait1" as PresentationWaitId,
+                id: fixtureDataId("branch-wait1"),
                 atMs: 0,
                 boundary: "before-actions",
                 requirement: { kind: "event", ...when },
@@ -1979,7 +2352,7 @@ describe("createSlideshowSurfaceRuntimeComposition", () => {
       expect.objectContaining({
         commandExecutions: [
           {
-            address: { ruleId: "rule-1", commandIndex: 0 },
+            address: { ruleId: fixtureDataId("rule-1"), commandIndex: 0 },
             outcome: { kind: "navigation-cancelled" },
           },
         ],
@@ -2032,9 +2405,7 @@ describe("createSlideshowSurfaceRuntimeComposition", () => {
 
   it("rejects an undeclared Surface-change error instead of converting it to cancellation", async () => {
     const events = createTestEventSource();
-    const requestSurfaceChange = vi.fn(
-      () => Result.err({ reason: "unexpected" }) as unknown as SurfaceChangeResult,
-    );
+    const requestSurfaceChange = vi.fn(requestSurfaceChangeWithUnknownRefusal);
     const composition = createLearnerOnlyComposition(events, requestSurfaceChange);
 
     let observedDefect: unknown;
@@ -2074,7 +2445,7 @@ describe("createSlideshowSurfaceRuntimeComposition", () => {
         waits: Object.freeze([
           {
             kind: "learner-wait",
-            id: "empty-program-wait" as PresentationWaitId,
+            id: fixtureDataId("empty-program-wait"),
             atMs: 0,
             boundary: "before-actions",
             requirement: {
@@ -2126,7 +2497,7 @@ describe("createSlideshowSurfaceRuntimeComposition", () => {
       waits: Object.freeze([
         {
           kind: "manual-wait",
-          id: "manual-auto-wait" as PresentationWaitId,
+          id: fixtureDataId("manual-auto-wait"),
           atMs: 0,
           boundary: "before-actions",
         },
@@ -2146,7 +2517,7 @@ describe("createSlideshowSurfaceRuntimeComposition", () => {
     expect((await controls.play()).isOk()).toBe(true);
     expect(controls.getSnapshot()).toMatchObject({
       phase: "held",
-      hold: { kind: "manual", waitId: "manual-auto-wait" },
+      hold: { kind: "manual", waitId: fixtureDataId("manual-auto-wait") },
     });
 
     expect((await controls.advance()).isOk()).toBe(true);
@@ -2192,7 +2563,7 @@ describe("createSlideshowSurfaceRuntimeComposition", () => {
       waits: [
         {
           kind: "manual-wait",
-          id: "manual-wait" as PresentationWaitId,
+          id: fixtureDataId("manual-wait"),
           atMs: 0,
           boundary: "after-actions",
         },
@@ -2263,7 +2634,7 @@ describe("createSlideshowSurfaceRuntimeComposition", () => {
           createLearnerInteractionEventKey(when),
           [
             {
-              id: "cancel-before-navigation" as EmbeddedDataId,
+              id: fixtureDataId("cancel-before-navigation"),
               when,
               conditions: [],
               commands: [
@@ -2302,6 +2673,1020 @@ describe("createSlideshowSurfaceRuntimeComposition", () => {
     expect(requestSurfaceChange).not.toHaveBeenCalled();
     expect(report).not.toHaveBeenCalled();
     expect(events.listenerCount).toBe(0);
+  });
+
+  it("samples narration transcript cues from the shared playback clock across play, pause, seek, and restart", async () => {
+    const media = createCoordinatedNarrationMedia();
+    const source = { mode: "external" as const, src: "https://media.example.test/narration.mp3" };
+    const timeline: CompiledSurfacePresentationTimeline = Object.freeze({
+      surfaceId: SURFACE_ID,
+      durationMs: 10_000,
+      transition: null,
+      layerTracks: Object.freeze([]),
+      layerTrackByOwnerId: new Map(),
+      narration: {
+        source,
+        transcript: {
+          source,
+          language: "en-US",
+          cues: [
+            {
+              id: EmbeddedDataIdSchema.parse("cue000000001"),
+              startMs: 0,
+              endMs: 2_000,
+              text: "Opening cue.",
+            },
+            {
+              id: EmbeddedDataIdSchema.parse("cue000000002"),
+              startMs: 3_000,
+              endMs: 6_000,
+              text: "Middle cue.",
+            },
+          ],
+        },
+      },
+      cues: Object.freeze([]),
+      waits: Object.freeze([]),
+      visualProgram: Object.freeze({
+        surfaceId: SURFACE_ID,
+        durationMs: 10_000,
+        targetById: new Map(),
+        segments: Object.freeze([]),
+      }),
+    });
+
+    const composition = createSlideshowSurfaceRuntimeComposition({
+      surfaceId: SURFACE_ID,
+      program: { presentation: { timeline, autoAdvance: false } },
+      controlBindings: { get: () => undefined },
+      semanticTargets: { activate: async (requestedId) => ({ kind: "reached", requestedId }) },
+      featureViewBaseline: emptyFeatureViewBaseline(),
+      requestSurfaceChange: () => Result.ok(),
+      createNarrationAudioElement: () => media.audio,
+    });
+    const controls = requirePresent(composition.presentationControls);
+    await vi.waitFor(() => expect(media.audio.src).toContain("narration.mp3"));
+    media.confirmMetadata(10);
+    await flushPromises();
+
+    try {
+      // At time 0, opening cue is active.
+      expect(controls.getTranscriptState()).toMatchObject({
+        language: "en-US",
+        isStale: false,
+        activeCue: { text: "Opening cue." },
+      });
+
+      // Seek into the silent gap between cues (2_500 ms).
+      const gapSeek = await requirePresent(composition.seek)(2_500);
+      expect(gapSeek.isOk()).toBe(true);
+      expect(controls.getSnapshot().position.timeMs).toBe(2_500);
+      expect(controls.getTranscriptState()?.activeCue).toBeNull();
+
+      // Seek into the middle cue (4_000 ms), start playing, then pause — cue freezes at clock time.
+      const middleSeek = await requirePresent(composition.seek)(4_000);
+      expect(middleSeek.isOk()).toBe(true);
+      expect(controls.getTranscriptState()?.activeCue?.text).toBe("Middle cue.");
+
+      const starting = controls.play();
+      await vi.waitFor(() => expect(media.play).toHaveBeenCalledOnce());
+      media.confirmPlay();
+      expect((await starting).isOk()).toBe(true);
+
+      controls.pause();
+      expect(controls.getSnapshot().phase).toBe("paused");
+      expect(controls.getTranscriptState()?.activeCue?.text).toBe("Middle cue.");
+
+      // Restart returns clock and active cue to 0 ms.
+      const restarted = await controls.restart();
+      expect(restarted.isOk()).toBe(true);
+      expect(controls.getSnapshot().position.timeMs).toBe(0);
+      expect(controls.getTranscriptState()?.activeCue?.text).toBe("Opening cue.");
+    } finally {
+      composition.dispose();
+    }
+  });
+
+  it("returns null transcript state for slides without cues", () => {
+    const media = createCoordinatedNarrationMedia();
+    const composition = createNarratedComposition(media.audio);
+    try {
+      expect(composition.presentationControls?.getTranscriptState()).toBeNull();
+    } finally {
+      composition.dispose();
+    }
+  });
+
+  it("reconstructs each due cue against layerTracks at its scheduled position without transiently switching Layers", async () => {
+    const regionId = EmbeddedNodeIdSchema.parse("region000001");
+    const layerAId = EmbeddedNodeIdSchema.parse("layer0000001");
+    const layerBId = EmbeddedNodeIdSchema.parse("layer0000002");
+    const ownerA = EmbeddedNodeIdSchema.parse("ownerA000001");
+    const targetA = EmbeddedNodeIdSchema.parse("targetA00001");
+    const ownerB = EmbeddedNodeIdSchema.parse("ownerB000001");
+    const targetB = EmbeddedNodeIdSchema.parse("targetB00001");
+    const layerTracks = Object.freeze([
+      Object.freeze({
+        ownerId: regionId,
+        initialLayerId: layerAId,
+        switches: Object.freeze([
+          Object.freeze({
+            id: EmbeddedDataIdSchema.parse("layersw00001"),
+            atMs: 500,
+            layerId: layerBId,
+          }),
+        ]),
+      }),
+    ]);
+    const timelineWithLayers: CompiledSurfacePresentationTimeline = Object.freeze({
+      ...timeline(SURFACE_ID),
+      durationMs: 1_000,
+      layerTracks,
+      layerTrackByOwnerId: new Map([[regionId, requirePresent(layerTracks[0])]]),
+      cues: Object.freeze([
+        Object.freeze({
+          id: EmbeddedDataIdSchema.parse("cueLayerA001"),
+          atMs: 300,
+          command: Object.freeze({
+            kind: "target-command" as const,
+            ownerId: ownerA,
+            targetId: targetA,
+            type: "select",
+          }),
+          seekBehavior: "reconstruct-state" as const,
+        }),
+        Object.freeze({
+          id: EmbeddedDataIdSchema.parse("cueLayerB001"),
+          atMs: 400,
+          command: Object.freeze({
+            kind: "target-command" as const,
+            ownerId: ownerB,
+            targetId: targetB,
+            type: "select",
+          }),
+          seekBehavior: "reconstruct-state" as const,
+        }),
+      ]),
+    });
+
+    const seenSelections: Array<{
+      readonly requestedId: EmbeddedNodeId;
+      readonly declaredLayerId: EmbeddedNodeId | undefined;
+    }> = [];
+    const executed: string[] = [];
+    const composition = createSlideshowSurfaceRuntimeComposition({
+      surfaceId: SURFACE_ID,
+      program: { presentation: { timeline: timelineWithLayers, autoAdvance: false } },
+      controlBindings: {
+        get: (ownerId) => ({
+          ownerId,
+          commandExecutor: {
+            execute: async ({ targetId, type }) => {
+              executed.push(`${ownerId}:${targetId}:${type}`);
+              return Result.ok();
+            },
+          },
+        }),
+      },
+      semanticTargets: {
+        activate: vi.fn(async (requestedId, options) => {
+          const declaredLayerId = options.selectedLayerByOwnerId?.get(regionId);
+          seenSelections.push({ requestedId, declaredLayerId });
+          const expectedLayerId = requestedId === targetA ? layerAId : layerBId;
+          return declaredLayerId === expectedLayerId
+            ? { kind: "reached" as const, requestedId }
+            : {
+                kind: "refused" as const,
+                requestedId,
+                ownerId: regionId,
+                childId: expectedLayerId,
+                nearestReachableOwnerId: regionId,
+                reason: "hidden-layer-ancestor" as const,
+              };
+        }),
+      },
+      featureViewBaseline: emptyFeatureViewBaseline(),
+      requestSurfaceChange: vi.fn(() => Result.ok()),
+    });
+
+    try {
+      // Destination is 800ms (Layer B active), yet 300ms cue in Layer A succeeds and 400ms cue in Layer B refuses!
+      const result = await composition.seek?.(800);
+      expect(result?.isOk()).toBe(true);
+      if (!result || result.isErr()) throw new Error("Expected applied seek result.");
+      expect(seenSelections).toEqual([
+        { requestedId: targetA, declaredLayerId: layerAId },
+        { requestedId: targetB, declaredLayerId: layerAId },
+      ]);
+      expect(result.value.cueReports.map(({ cueId, outcome }) => ({ cueId, outcome }))).toEqual([
+        { cueId: "cueLayerA001", outcome: { kind: "succeeded" } },
+        {
+          cueId: "cueLayerB001",
+          outcome: {
+            kind: "target-not-reached",
+            result: {
+              kind: "refused",
+              requestedId: targetB,
+              ownerId: regionId,
+              childId: layerBId,
+              nearestReachableOwnerId: regionId,
+              reason: "hidden-layer-ancestor",
+            },
+          },
+        },
+      ]);
+      expect(executed).toEqual([`${ownerA}:${targetA}:select`]);
+    } finally {
+      composition.dispose();
+    }
+  });
+
+  it("injects presentation focus fallback without data-testid queries and avoids focus steal on Layer cuts", async () => {
+    const regionId = EmbeddedNodeIdSchema.parse("region000011");
+    const layerAId = EmbeddedNodeIdSchema.parse("layer0000011");
+    const layerBId = EmbeddedNodeIdSchema.parse("layer0000012");
+
+    const playerHost = document.createElement("div");
+    playerHost.dataset["runtimePlayer"] = "slideshow";
+    const decoyTestIdControls = document.createElement("div");
+    decoyTestIdControls.dataset["testid"] = "slideshow-controls";
+    decoyTestIdControls.tabIndex = -1;
+    const injectedControls = document.createElement("div");
+    injectedControls.setAttribute("role", "group");
+    injectedControls.setAttribute("aria-label", "Injected player controls");
+    injectedControls.tabIndex = -1;
+    const unrelatedChromeButton = document.createElement("button");
+    unrelatedChromeButton.textContent = "Chrome button";
+
+    const canvas = document.createElement("div");
+    const surfaceRoot = document.createElement("section");
+    const region = document.createElement("section");
+    region.dataset["node"] = "region";
+    region.dataset["id"] = regionId;
+    const scroll = document.createElement("div");
+    scroll.setAttribute("data-bounded-scroll", "");
+    const layerA = document.createElement("div");
+    layerA.dataset["node"] = "layer";
+    layerA.dataset["layerId"] = layerAId;
+    layerA.setAttribute(PRESENTATION_LAYER_OWNER_ID_ATTRIBUTE, regionId);
+    layerA.dataset["layerState"] = "active";
+    const layerAButton = document.createElement("button");
+    layerAButton.textContent = "Layer A button";
+    layerA.append(layerAButton);
+    const layerB = document.createElement("div");
+    layerB.dataset["node"] = "layer";
+    layerB.dataset["layerId"] = layerBId;
+    layerB.setAttribute(PRESENTATION_LAYER_OWNER_ID_ATTRIBUTE, regionId);
+    layerB.dataset["layerState"] = "inactive";
+    layerB.hidden = true;
+    layerB.setAttribute("inert", "");
+    layerB.setAttribute("aria-hidden", "true");
+    scroll.append(layerA, layerB);
+    region.append(scroll);
+    surfaceRoot.append(region);
+    canvas.append(surfaceRoot);
+    playerHost.append(canvas, decoyTestIdControls, injectedControls, unrelatedChromeButton);
+    document.body.append(playerHost);
+
+    const layerTracks = Object.freeze([
+      Object.freeze({
+        ownerId: regionId,
+        initialLayerId: layerAId,
+        switches: Object.freeze([
+          Object.freeze({
+            id: EmbeddedDataIdSchema.parse("focusSw00001"),
+            atMs: 500,
+            layerId: layerBId,
+          }),
+        ]),
+      }),
+    ]);
+    const layerTimeline: CompiledSurfacePresentationTimeline = Object.freeze({
+      ...timeline(SURFACE_ID),
+      durationMs: 1_000,
+      layerTracks,
+      layerTrackByOwnerId: new Map([[regionId, requirePresent(layerTracks[0])]]),
+    });
+
+    const activationRegistry = createSemanticActivationRegistry();
+    const emptySemantics = Object.freeze({
+      revision: 0,
+      mode: "slideshow" as const,
+      roots: Object.freeze([]),
+      itemById: new Map(),
+      parentById: new Map(),
+      locationById: new Map(),
+      diagnostics: Object.freeze([]),
+    });
+    const presentationLayers = createPresentationLayerRuntime({
+      activationRegistry,
+      getSemantics: () => emptySemantics,
+      getInitialLayerId: () => layerAId,
+    });
+    const getPresentationFocusFallback = vi.fn(() => injectedControls);
+
+    const composition = createSlideshowSurfaceRuntimeComposition({
+      surfaceId: SURFACE_ID,
+      surfaceRoot,
+      presentationLayers,
+      getPresentationFocusFallback,
+      program: { presentation: { timeline: layerTimeline, autoAdvance: false } },
+      controlBindings: { get: vi.fn() },
+      semanticTargets: { activate: vi.fn() },
+      featureViewBaseline: emptyFeatureViewBaseline(),
+      requestSurfaceChange: vi.fn(() => Result.ok()),
+    });
+
+    try {
+      // 1. Outgoing Layer A owns focus while owner & surfaceRoot are unavailable (canvas inert) -> lands on injected fallback.
+      layerAButton.focus();
+      expect(document.activeElement).toBe(layerAButton);
+      canvas.setAttribute("inert", "");
+      const seekToB = await requirePresent(composition.seek)(700);
+      expect(seekToB.isOk()).toBe(true);
+      expect(getPresentationFocusFallback).toHaveBeenCalledOnce();
+      expect(document.activeElement).toBe(injectedControls);
+      expect(document.activeElement).not.toBe(decoyTestIdControls);
+
+      // 2. Unrelated focus on chrome button -> preserved untouched, fallback not called.
+      getPresentationFocusFallback.mockClear();
+      unrelatedChromeButton.focus();
+      expect(document.activeElement).toBe(unrelatedChromeButton);
+      const seekToA = await requirePresent(composition.seek)(200);
+      expect(seekToA.isOk()).toBe(true);
+      expect(getPresentationFocusFallback).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(unrelatedChromeButton);
+    } finally {
+      composition.dispose();
+      presentationLayers.dispose();
+      activationRegistry.dispose();
+      playerHost.remove();
+    }
+  });
+
+  it("preserves live Layer reading position across superseded restart->seek and seek->seek, cleans up tokens, and clears only applied restart while retaining learner DOM state", async () => {
+    const regionId = EmbeddedNodeIdSchema.parse("region000021");
+    const layerAId = EmbeddedNodeIdSchema.parse("layer0000021");
+    const layerBId = EmbeddedNodeIdSchema.parse("layer0000022");
+    const layerCId = EmbeddedNodeIdSchema.parse("layer0000023");
+
+    const surfaceRoot = document.createElement("section");
+    const region = document.createElement("section");
+    region.dataset["node"] = "region";
+    region.dataset["id"] = regionId;
+    const frame = document.createElement("div");
+    frame.setAttribute("data-bounded-scroll-frame", "");
+    const scroll = document.createElement("div");
+    scroll.setAttribute("data-bounded-scroll", "");
+    Object.defineProperties(scroll, {
+      scrollHeight: { configurable: true, get: () => 800 },
+      clientHeight: { configurable: true, get: () => 200 },
+      scrollWidth: { configurable: true, get: () => 400 },
+      clientWidth: { configurable: true, get: () => 400 },
+    });
+
+    const layerA = document.createElement("div");
+    layerA.dataset["node"] = "layer";
+    layerA.dataset["layerId"] = layerAId;
+    layerA.setAttribute(PRESENTATION_LAYER_OWNER_ID_ATTRIBUTE, regionId);
+    layerA.dataset["layerState"] = "active";
+    const learnerCheckbox = document.createElement("input");
+    learnerCheckbox.type = "checkbox";
+    learnerCheckbox.checked = true;
+    layerA.append(learnerCheckbox);
+
+    const makeHiddenLayer = (id: EmbeddedNodeId) => {
+      const el = document.createElement("div");
+      el.dataset["node"] = "layer";
+      el.dataset["layerId"] = id;
+      el.setAttribute(PRESENTATION_LAYER_OWNER_ID_ATTRIBUTE, regionId);
+      el.dataset["layerState"] = "inactive";
+      el.hidden = true;
+      el.setAttribute("inert", "");
+      el.setAttribute("aria-hidden", "true");
+      return el;
+    };
+    const layerB = makeHiddenLayer(layerBId);
+    const layerC = makeHiddenLayer(layerCId);
+    scroll.append(layerA, layerB, layerC);
+    frame.append(scroll);
+    region.append(frame);
+    surfaceRoot.append(region);
+    document.body.append(surfaceRoot);
+
+    const layerTracks = Object.freeze([
+      Object.freeze({
+        ownerId: regionId,
+        initialLayerId: layerAId,
+        switches: Object.freeze([
+          Object.freeze({
+            id: EmbeddedDataIdSchema.parse("supSw0000001"),
+            atMs: 400,
+            layerId: layerBId,
+          }),
+          Object.freeze({
+            id: EmbeddedDataIdSchema.parse("supSw0000002"),
+            atMs: 800,
+            layerId: layerCId,
+          }),
+        ]),
+      }),
+    ]);
+    const layerTimeline: CompiledSurfacePresentationTimeline = Object.freeze({
+      ...timeline(SURFACE_ID),
+      durationMs: 1_000,
+      layerTracks,
+      layerTrackByOwnerId: new Map([[regionId, requirePresent(layerTracks[0])]]),
+      cues: Object.freeze([
+        Object.freeze({
+          id: EmbeddedDataIdSchema.parse("supCue000001"),
+          atMs: 100,
+          command: Object.freeze({
+            kind: "target-command" as const,
+            ownerId: OWNER_ID,
+            targetId: TARGET_ID,
+            type: "select",
+          }),
+          seekBehavior: "reconstruct-state" as const,
+        }),
+      ]),
+    });
+
+    const activationRegistry = createSemanticActivationRegistry();
+    const emptySemantics = Object.freeze({
+      revision: 0,
+      mode: "slideshow" as const,
+      roots: Object.freeze([]),
+      itemById: new Map(),
+      parentById: new Map(),
+      locationById: new Map(),
+      diagnostics: Object.freeze([]),
+    });
+    const presentationLayers = createPresentationLayerRuntime({
+      activationRegistry,
+      getSemantics: () => emptySemantics,
+      getInitialLayerId: () => layerAId,
+    });
+
+    const pendingBaselines: Array<{
+      readonly signal: AbortSignal;
+      readonly resolve: () => void;
+    }> = [];
+    const composition = createSlideshowSurfaceRuntimeComposition({
+      surfaceId: SURFACE_ID,
+      surfaceRoot,
+      presentationLayers,
+      program: { presentation: { timeline: layerTimeline, autoAdvance: false } },
+      controlBindings: {
+        get: () => ({
+          ownerId: OWNER_ID,
+          commandExecutor: { execute: async () => Result.ok() },
+        }),
+      },
+      semanticTargets: {
+        activate: async (requestedId) => ({ kind: "reached" as const, requestedId }),
+      },
+      featureViewBaseline: {
+        replaceForOwners(_ownerIds, { signal }) {
+          // Simulate transient feature reconstruction resetting DOM scroll to 0 before completion.
+          scroll.scrollTop = 0;
+          return new Promise<void>((resolve) => {
+            const settle = () => resolve();
+            signal.addEventListener("abort", settle, { once: true });
+            pendingBaselines.push({ signal, resolve: settle });
+          });
+        },
+      },
+      requestSurfaceChange: vi.fn(() => Result.ok()),
+    });
+
+    const flushNextBaseline = () => {
+      const next = pendingBaselines.shift();
+      if (!next) throw new Error("Expected a pending baseline replacement.");
+      next.resolve();
+    };
+
+    try {
+      // 1. Superseded restart -> seek BEFORE any scroll event fires:
+      //    live scrollTop=185 must be captured on restart and preserved when seek supersedes restart!
+      scroll.scrollTop = 185;
+      const supersededRestart = requirePresent(composition.presentationControls).restart();
+      await flushPromises();
+      expect(pendingBaselines).toHaveLength(1);
+      // Baseline reconstruction transiently reset DOM scrollTop to 0!
+      expect(scroll.scrollTop).toBe(0);
+
+      const supersedingSeek = requirePresent(composition.seek)(600);
+      await flushPromises();
+      expect(requirePresent(pendingBaselines[0]).signal.aborted).toBe(true);
+      flushNextBaseline();
+      flushNextBaseline();
+
+      const restartResult = await supersededRestart;
+      const seekResult = await supersedingSeek;
+      expect(restartResult.isOk() && restartResult.value.kind).toBe("superseded");
+      expect(seekResult.isOk() && seekResult.value.kind).toBe("applied");
+      expect(layerB.dataset["layerState"]).toBe("active");
+      expect(scroll.scrollTop).toBe(0);
+
+      // Revisit Layer A: restores live 185 (NOT dropped by superseded restart)!
+      const revisitA = requirePresent(composition.seek)(200);
+      await flushPromises();
+      flushNextBaseline();
+      expect((await revisitA).isOk()).toBe(true);
+      expect(layerA.dataset["layerState"]).toBe("active");
+      expect(scroll.scrollTop).toBe(185);
+
+      // 2. Superseded seek -> seek BEFORE any scroll event fires:
+      scroll.scrollTop = 275;
+      const firstSeek = requirePresent(composition.seek)(600);
+      await flushPromises();
+      expect(scroll.scrollTop).toBe(0);
+
+      const secondSeek = requirePresent(composition.seek)(900);
+      await flushPromises();
+      flushNextBaseline();
+      flushNextBaseline();
+
+      const firstSeekResult = await firstSeek;
+      const secondSeekResult = await secondSeek;
+      expect(firstSeekResult.isOk() && firstSeekResult.value.kind).toBe("superseded");
+      expect(secondSeekResult.isOk() && secondSeekResult.value.kind).toBe("applied");
+      expect(layerC.dataset["layerState"]).toBe("active");
+      expect(scroll.scrollTop).toBe(0);
+
+      // Token cleanup proof: subsequent scroll event on Layer C is captured normally!
+      scroll.scrollTop = 140;
+      scroll.dispatchEvent(new Event("scroll"));
+
+      // Revisit Layer A: restores live 275 captured before first superseded seek!
+      const revisitAAgain = requirePresent(composition.seek)(200);
+      await flushPromises();
+      flushNextBaseline();
+      expect((await revisitAAgain).isOk()).toBe(true);
+      expect(scroll.scrollTop).toBe(275);
+
+      // 3. Applied restart clears ALL reading memory (Layer A and Layer C start at 0) while retaining learner DOM answer!
+      const appliedRestart = requirePresent(composition.presentationControls).restart();
+      await flushPromises();
+      flushNextBaseline();
+      const appliedRestartResult = await appliedRestart;
+      expect(appliedRestartResult.isOk() && appliedRestartResult.value.kind).toBe("applied");
+      expect(scroll.scrollTop).toBe(0);
+      expect(learnerCheckbox.checked).toBe(true);
+
+      const revisitCAfterRestart = requirePresent(composition.seek)(900);
+      await flushPromises();
+      flushNextBaseline();
+      expect((await revisitCAfterRestart).isOk()).toBe(true);
+      expect(scroll.scrollTop).toBe(0);
+    } finally {
+      while (pendingBaselines.length > 0) requirePresent(pendingBaselines.shift()).resolve();
+      composition.dispose();
+      presentationLayers.dispose();
+      activationRegistry.dispose();
+      surfaceRoot.remove();
+    }
+  });
+
+  it("preserves live Layer reading position across narrated restart->seek and seek->seek with deferred baseline and narration without stale capture or deadlock", async () => {
+    const regionId = EmbeddedNodeIdSchema.parse("region000031");
+    const layerAId = EmbeddedNodeIdSchema.parse("layer0000031");
+    const layerBId = EmbeddedNodeIdSchema.parse("layer0000032");
+    const layerCId = EmbeddedNodeIdSchema.parse("layer0000033");
+
+    const surfaceRoot = document.createElement("section");
+    const region = document.createElement("section");
+    region.dataset["node"] = "region";
+    region.dataset["id"] = regionId;
+    const frame = document.createElement("div");
+    frame.setAttribute("data-bounded-scroll-frame", "");
+    const scroll = document.createElement("div");
+    scroll.setAttribute("data-bounded-scroll", "");
+    Object.defineProperties(scroll, {
+      scrollHeight: { configurable: true, get: () => 800 },
+      clientHeight: { configurable: true, get: () => 200 },
+      scrollWidth: { configurable: true, get: () => 400 },
+      clientWidth: { configurable: true, get: () => 400 },
+    });
+
+    const layerA = document.createElement("div");
+    layerA.dataset["node"] = "layer";
+    layerA.dataset["layerId"] = layerAId;
+    layerA.setAttribute(PRESENTATION_LAYER_OWNER_ID_ATTRIBUTE, regionId);
+    layerA.dataset["layerState"] = "active";
+    const learnerCheckbox = document.createElement("input");
+    learnerCheckbox.type = "checkbox";
+    learnerCheckbox.checked = true;
+    layerA.append(learnerCheckbox);
+
+    const makeHiddenLayer = (id: EmbeddedNodeId) => {
+      const el = document.createElement("div");
+      el.dataset["node"] = "layer";
+      el.dataset["layerId"] = id;
+      el.setAttribute(PRESENTATION_LAYER_OWNER_ID_ATTRIBUTE, regionId);
+      el.dataset["layerState"] = "inactive";
+      el.hidden = true;
+      el.setAttribute("inert", "");
+      el.setAttribute("aria-hidden", "true");
+      return el;
+    };
+    const layerB = makeHiddenLayer(layerBId);
+    const layerC = makeHiddenLayer(layerCId);
+    scroll.append(layerA, layerB, layerC);
+    frame.append(scroll);
+    region.append(frame);
+    surfaceRoot.append(region);
+    document.body.append(surfaceRoot);
+
+    const media = createCoordinatedNarrationMedia({ automaticallyConfirmSeek: false });
+    const layerTracks = Object.freeze([
+      Object.freeze({
+        ownerId: regionId,
+        initialLayerId: layerAId,
+        switches: Object.freeze([
+          Object.freeze({
+            id: EmbeddedDataIdSchema.parse("narSw0000001"),
+            atMs: 400,
+            layerId: layerBId,
+          }),
+          Object.freeze({
+            id: EmbeddedDataIdSchema.parse("narSw0000002"),
+            atMs: 800,
+            layerId: layerCId,
+          }),
+        ]),
+      }),
+    ]);
+    const layerTimeline: CompiledSurfacePresentationTimeline = Object.freeze({
+      ...timeline(SURFACE_ID),
+      durationMs: 1_000,
+      narration: narrationConfiguration(),
+      layerTracks,
+      layerTrackByOwnerId: new Map([[regionId, requirePresent(layerTracks[0])]]),
+      cues: Object.freeze([
+        Object.freeze({
+          id: EmbeddedDataIdSchema.parse("narCue000001"),
+          atMs: 100,
+          command: Object.freeze({
+            kind: "target-command" as const,
+            ownerId: OWNER_ID,
+            targetId: TARGET_ID,
+            type: "select",
+          }),
+          seekBehavior: "reconstruct-state" as const,
+        }),
+      ]),
+    });
+
+    const activationRegistry = createSemanticActivationRegistry();
+    const emptySemantics = Object.freeze({
+      revision: 0,
+      mode: "slideshow" as const,
+      roots: Object.freeze([]),
+      itemById: new Map(),
+      parentById: new Map(),
+      locationById: new Map(),
+      diagnostics: Object.freeze([]),
+    });
+    const presentationLayers = createPresentationLayerRuntime({
+      activationRegistry,
+      getSemantics: () => emptySemantics,
+      getInitialLayerId: () => layerAId,
+    });
+
+    const pendingBaselines: Array<{
+      readonly signal: AbortSignal;
+      readonly resolve: () => void;
+    }> = [];
+    const composition = createSlideshowSurfaceRuntimeComposition({
+      surfaceId: SURFACE_ID,
+      surfaceRoot,
+      presentationLayers,
+      program: { presentation: { timeline: layerTimeline, autoAdvance: false } },
+      controlBindings: {
+        get: () => ({
+          ownerId: OWNER_ID,
+          commandExecutor: { execute: async () => Result.ok() },
+        }),
+      },
+      semanticTargets: {
+        activate: async (requestedId) => ({ kind: "reached" as const, requestedId }),
+      },
+      featureViewBaseline: {
+        replaceForOwners(_ownerIds, { signal }) {
+          scroll.scrollTop = 0;
+          return new Promise<void>((resolve) => {
+            const settle = () => resolve();
+            signal.addEventListener("abort", settle, { once: true });
+            pendingBaselines.push({ signal, resolve: settle });
+          });
+        },
+      },
+      requestSurfaceChange: vi.fn(() => Result.ok()),
+      createNarrationAudioElement: () => media.audio,
+    });
+
+    const flushNextBaseline = () => {
+      const next = pendingBaselines.shift();
+      if (!next) throw new Error("Expected a pending baseline replacement.");
+      next.resolve();
+    };
+
+    try {
+      await vi.waitFor(() => expect(media.audio.src).toContain("narration.mp3"));
+      media.confirmMetadata(5);
+      await flushPromises();
+
+      // 1. Narrated restart -> seek BEFORE any scroll event fires:
+      //    restart enters deferred baseline (transiently resetting DOM scrollTop to 0),
+      //    then narrated seek(600) cancels restart while narration.seek(600) is still pending.
+      //    Old finally finishes BEFORE new seek finishes narration.seek -> original 185 must survive!
+      scroll.scrollTop = 185;
+      const supersededRestart = requirePresent(composition.presentationControls).restart();
+      await flushPromises();
+      expect(pendingBaselines).toHaveLength(1);
+      expect(scroll.scrollTop).toBe(0);
+
+      const supersedingSeek = requirePresent(composition.seek)(600);
+      await flushPromises();
+      expect(requirePresent(pendingBaselines[0]).signal.aborted).toBe(true);
+      flushNextBaseline();
+      const restartResult = await supersededRestart;
+      expect(restartResult.isOk() && restartResult.value.kind).toBe("superseded");
+      // Superseding narrated seek is still awaiting media seek confirmation;
+      // a spurious scroll=0 event during the narration await must not overwrite captured 185.
+      expect(pendingBaselines).toHaveLength(0);
+      scroll.scrollTop = 0;
+      scroll.dispatchEvent(new Event("scroll"));
+
+      media.confirmSeek(0.6);
+      await flushPromises();
+      expect(pendingBaselines).toHaveLength(1);
+      flushNextBaseline();
+      const seekResult = await supersedingSeek;
+      expect(seekResult.isOk() && seekResult.value.kind).toBe("applied");
+      expect(layerB.dataset["layerState"]).toBe("active");
+      expect(scroll.scrollTop).toBe(0);
+
+      // Revisit Layer A: restores original live 185!
+      const revisitA = requirePresent(composition.seek)(200);
+      await flushPromises();
+      media.confirmSeek(0.2);
+      await flushPromises();
+      flushNextBaseline();
+      expect((await revisitA).isOk()).toBe(true);
+      expect(layerA.dataset["layerState"]).toBe("active");
+      expect(scroll.scrollTop).toBe(185);
+
+      // 2. Narrated seek -> seek BEFORE any scroll event fires:
+      scroll.scrollTop = 275;
+      const firstSeek = requirePresent(composition.seek)(600);
+      await flushPromises();
+      media.confirmSeek(0.6);
+      await flushPromises();
+      expect(pendingBaselines).toHaveLength(1);
+      expect(scroll.scrollTop).toBe(0);
+
+      const secondSeek = requirePresent(composition.seek)(900);
+      await flushPromises();
+      expect(requirePresent(pendingBaselines[0]).signal.aborted).toBe(true);
+      flushNextBaseline();
+      const firstSeekResult = await firstSeek;
+      expect(firstSeekResult.isOk() && firstSeekResult.value.kind).toBe("superseded");
+      expect(pendingBaselines).toHaveLength(0);
+
+      media.confirmSeek(0.9);
+      await flushPromises();
+      expect(pendingBaselines).toHaveLength(1);
+      flushNextBaseline();
+      const secondSeekResult = await secondSeek;
+      expect(secondSeekResult.isOk() && secondSeekResult.value.kind).toBe("applied");
+      expect(layerC.dataset["layerState"]).toBe("active");
+      expect(scroll.scrollTop).toBe(0);
+
+      // No deadlock: subsequent scroll capture on Layer C works normally.
+      scroll.scrollTop = 140;
+      scroll.dispatchEvent(new Event("scroll"));
+
+      // Revisit Layer A: restores live 275 captured before first superseded narrated seek!
+      const revisitAAgain = requirePresent(composition.seek)(200);
+      await flushPromises();
+      media.confirmSeek(0.2);
+      await flushPromises();
+      flushNextBaseline();
+      expect((await revisitAAgain).isOk()).toBe(true);
+      expect(scroll.scrollTop).toBe(275);
+
+      // Revisit Layer C: restores 140 captured after secondSeek finished!
+      const revisitC = requirePresent(composition.seek)(900);
+      await flushPromises();
+      media.confirmSeek(0.9);
+      await flushPromises();
+      flushNextBaseline();
+      expect((await revisitC).isOk()).toBe(true);
+      expect(scroll.scrollTop).toBe(140);
+
+      // 3. Applied narrated restart resets reading state to 0 while keeping learner DOM state.
+      const appliedRestart = requirePresent(composition.presentationControls).restart();
+      await flushPromises();
+      media.confirmSeek(0);
+      await flushPromises();
+      flushNextBaseline();
+      const appliedRestartResult = await appliedRestart;
+      expect(appliedRestartResult.isOk() && appliedRestartResult.value.kind).toBe("applied");
+      expect(layerA.dataset["layerState"]).toBe("active");
+      expect(scroll.scrollTop).toBe(0);
+      expect(learnerCheckbox.checked).toBe(true);
+
+      const revisitCAfterRestart = requirePresent(composition.seek)(900);
+      await flushPromises();
+      media.confirmSeek(0.9);
+      await flushPromises();
+      flushNextBaseline();
+      expect((await revisitCAfterRestart).isOk()).toBe(true);
+      expect(scroll.scrollTop).toBe(0);
+    } finally {
+      while (pendingBaselines.length > 0) requirePresent(pendingBaselines.shift()).resolve();
+      composition.dispose();
+      presentationLayers.dispose();
+      activationRegistry.dispose();
+      surfaceRoot.remove();
+    }
+  });
+
+  it("releases reposition token across narrated early cancellation, narration failure, and disposal without deadlock or resetting reading state", async () => {
+    const regionId = EmbeddedNodeIdSchema.parse("region000032");
+    const layerAId = EmbeddedNodeIdSchema.parse("layer0000034");
+    const layerBId = EmbeddedNodeIdSchema.parse("layer0000035");
+
+    const buildDom = () => {
+      const surfaceRoot = document.createElement("section");
+      const region = document.createElement("section");
+      region.dataset["node"] = "region";
+      region.dataset["id"] = regionId;
+      const frame = document.createElement("div");
+      frame.setAttribute("data-bounded-scroll-frame", "");
+      const scroll = document.createElement("div");
+      scroll.setAttribute("data-bounded-scroll", "");
+      Object.defineProperties(scroll, {
+        scrollHeight: { configurable: true, get: () => 800 },
+        clientHeight: { configurable: true, get: () => 200 },
+        scrollWidth: { configurable: true, get: () => 400 },
+        clientWidth: { configurable: true, get: () => 400 },
+      });
+      const layerA = document.createElement("div");
+      layerA.dataset["node"] = "layer";
+      layerA.dataset["layerId"] = layerAId;
+      layerA.setAttribute(PRESENTATION_LAYER_OWNER_ID_ATTRIBUTE, regionId);
+      layerA.dataset["layerState"] = "active";
+      const layerB = document.createElement("div");
+      layerB.dataset["node"] = "layer";
+      layerB.dataset["layerId"] = layerBId;
+      layerB.setAttribute(PRESENTATION_LAYER_OWNER_ID_ATTRIBUTE, regionId);
+      layerB.dataset["layerState"] = "inactive";
+      layerB.hidden = true;
+      layerB.setAttribute("inert", "");
+      layerB.setAttribute("aria-hidden", "true");
+      scroll.append(layerA, layerB);
+      frame.append(scroll);
+      region.append(frame);
+      surfaceRoot.append(region);
+      document.body.append(surfaceRoot);
+      return { surfaceRoot, scroll, layerA, layerB };
+    };
+
+    const layerTracks = Object.freeze([
+      Object.freeze({
+        ownerId: regionId,
+        initialLayerId: layerAId,
+        switches: Object.freeze([
+          Object.freeze({
+            id: EmbeddedDataIdSchema.parse("narErrSw0001"),
+            atMs: 500,
+            layerId: layerBId,
+          }),
+        ]),
+      }),
+    ]);
+    const layerTimeline: CompiledSurfacePresentationTimeline = Object.freeze({
+      ...timeline(SURFACE_ID),
+      durationMs: 1_000,
+      narration: narrationConfiguration(),
+      layerTracks,
+      layerTrackByOwnerId: new Map([[regionId, requirePresent(layerTracks[0])]]),
+    });
+
+    const emptySemantics = Object.freeze({
+      revision: 0,
+      mode: "slideshow" as const,
+      roots: Object.freeze([]),
+      itemById: new Map(),
+      parentById: new Map(),
+      locationById: new Map(),
+      diagnostics: Object.freeze([]),
+    });
+
+    // Part A & B: cancellation while awaiting deferred narration load, then narration seek error.
+    {
+      const { surfaceRoot, scroll } = buildDom();
+      const media = createCoordinatedNarrationMedia({ automaticallyConfirmSeek: false });
+      const activationRegistry = createSemanticActivationRegistry();
+      const presentationLayers = createPresentationLayerRuntime({
+        activationRegistry,
+        getSemantics: () => emptySemantics,
+        getInitialLayerId: () => layerAId,
+      });
+      const composition = createSlideshowSurfaceRuntimeComposition({
+        surfaceId: SURFACE_ID,
+        surfaceRoot,
+        presentationLayers,
+        program: { presentation: { timeline: layerTimeline, autoAdvance: false } },
+        controlBindings: { get: vi.fn() },
+        semanticTargets: { activate: vi.fn() },
+        featureViewBaseline: emptyFeatureViewBaseline(),
+        requestSurfaceChange: vi.fn(() => Result.ok()),
+        createNarrationAudioElement: () => media.audio,
+      });
+
+      try {
+        await vi.waitFor(() => expect(media.audio.src).toContain("narration.mp3"));
+
+        // A. Cancel restart via pause() BEFORE narration metadata resolves:
+        //    token must release immediately without deadlocking scroll capture or resetting reading memory!
+        scroll.scrollTop = 185;
+        const cancelledRestart = requirePresent(composition.presentationControls).restart();
+        requirePresent(composition.presentationControls).pause();
+        scroll.scrollTop = 215;
+        scroll.dispatchEvent(new Event("scroll"));
+
+        media.confirmMetadata(5);
+        const cancelledRestartResult = await cancelledRestart;
+        expect(cancelledRestartResult.isOk() && cancelledRestartResult.value.kind).toBe(
+          "superseded",
+        );
+
+        // B. Failed narration.seek releases token cleanly (no deadlock) and preserves reading memory!
+        const failingSeek = requirePresent(composition.seek)(600);
+        await flushPromises();
+        media.audio.dispatchEvent(new Event("error"));
+        const failingSeekResult = await failingSeek;
+        expect(failingSeekResult.isErr()).toBe(true);
+
+        // Subsequent scroll capture still works (token was released in finally).
+        scroll.scrollTop = 235;
+        scroll.dispatchEvent(new Event("scroll"));
+
+        // Continue without narration and seek to Layer B then back to Layer A -> restores 235!
+        requirePresent(composition.presentationControls).continueWithoutNarration();
+        expect((await requirePresent(composition.seek)(600)).isOk()).toBe(true);
+        expect(scroll.scrollTop).toBe(0);
+        expect((await requirePresent(composition.seek)(200)).isOk()).toBe(true);
+        expect(scroll.scrollTop).toBe(235);
+      } finally {
+        composition.dispose();
+        presentationLayers.dispose();
+        activationRegistry.dispose();
+        surfaceRoot.remove();
+      }
+    }
+
+    // Part C: disposal while narrated restart is awaiting deferred narration load settles cleanly.
+    {
+      const { surfaceRoot, scroll } = buildDom();
+      const media = createCoordinatedNarrationMedia({ automaticallyConfirmSeek: false });
+      const activationRegistry = createSemanticActivationRegistry();
+      const presentationLayers = createPresentationLayerRuntime({
+        activationRegistry,
+        getSemantics: () => emptySemantics,
+        getInitialLayerId: () => layerAId,
+      });
+      const composition = createSlideshowSurfaceRuntimeComposition({
+        surfaceId: SURFACE_ID,
+        surfaceRoot,
+        presentationLayers,
+        program: { presentation: { timeline: layerTimeline, autoAdvance: false } },
+        controlBindings: { get: vi.fn() },
+        semanticTargets: { activate: vi.fn() },
+        featureViewBaseline: emptyFeatureViewBaseline(),
+        requestSurfaceChange: vi.fn(() => Result.ok()),
+        createNarrationAudioElement: () => media.audio,
+      });
+
+      try {
+        await vi.waitFor(() => expect(media.audio.src).toContain("narration.mp3"));
+        scroll.scrollTop = 185;
+        const disposedRestart = requirePresent(composition.presentationControls).restart();
+        composition.dispose();
+        const disposedResult = await disposedRestart;
+        expect(disposedResult.isOk() && disposedResult.value.kind).toBe("superseded");
+      } finally {
+        composition.dispose();
+        presentationLayers.dispose();
+        activationRegistry.dispose();
+        surfaceRoot.remove();
+      }
+    }
   });
 });
 
@@ -2403,7 +3788,7 @@ function learnerProgram(surfaceId: SurfaceId): CompiledSurfaceLearnerInteraction
         createLearnerInteractionEventKey(when),
         Object.freeze([
           Object.freeze({
-            id: "rule-1" as EmbeddedDataId,
+            id: fixtureDataId("rule-1"),
             when,
             conditions: Object.freeze([]),
             commands: Object.freeze([
@@ -2451,13 +3836,7 @@ function createTestEventSource(onUnsubscribe: () => void = () => undefined): {
       return unsubscriptionsCompleted;
     },
     async emit(event) {
-      await Promise.all(
-        [...listeners].map((listener) =>
-          Promise.resolve(
-            (listener as (received: ControlEvent) => Promise<void> | undefined)(event),
-          ),
-        ),
-      );
+      await Promise.all([...listeners].map((listener) => listener(event)));
     },
   };
 }
@@ -2574,6 +3953,9 @@ function createTestNarrationAudio(onDispose?: () => void) {
     },
     confirmSeek(seconds: number) {
       native.currentTime = seconds;
+      if (Number.isFinite(native.duration) && seconds < native.duration) {
+        native.ended = false;
+      }
       audio.dispatchEvent(new Event("seeked"));
     },
   };
@@ -2640,6 +4022,9 @@ function createCoordinatedNarrationMedia({
     },
     confirmSeek(seconds: number) {
       native.currentTime = seconds;
+      if (Number.isFinite(native.duration) && seconds < native.duration) {
+        native.ended = false;
+      }
       audio.dispatchEvent(new Event("seeked"));
     },
     elapse(timeMs: number) {

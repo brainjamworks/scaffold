@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { requireFigureFixture } from "../testing/figure-fixture";
 import { Editor } from "@tiptap/core";
 import { Fragment } from "@tiptap/pm/model";
 import StarterKit from "@tiptap/starter-kit";
@@ -100,10 +101,10 @@ function ownerTarget(editor: Editor): ResolvedAuthoringNode {
 describe("Annotated Figure v3 document model", () => {
   it("defines a fixed atom canvas and compound annotation structure", () => {
     const editor = makeEditor();
-    const canvasType = editor.schema.nodes["annotated_figure_canvas"]!;
-    const annotationType = editor.schema.nodes["annotated_figure_annotation"]!;
-    const legendType = editor.schema.nodes["annotated_figure_legend"]!;
-    const ownerType = editor.schema.nodes["annotated_figure"]!;
+    const canvasType = requireFigureFixture(editor.schema.nodes["annotated_figure_canvas"]);
+    const annotationType = requireFigureFixture(editor.schema.nodes["annotated_figure_annotation"]);
+    const legendType = requireFigureFixture(editor.schema.nodes["annotated_figure_legend"]);
+    const ownerType = requireFigureFixture(editor.schema.nodes["annotated_figure"]);
 
     expect(canvasType.spec.atom).toBe(true);
     expect(canvasType.spec.selectable).toBe(false);
@@ -185,7 +186,7 @@ describe("Annotated Figure checked authoring commands", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const model = resolveAnnotatedFigureModel({
-      node: result.tr.doc.firstChild!,
+      node: result.tr.doc.child(0),
       pos: 0,
     });
     expect(
@@ -214,7 +215,7 @@ describe("Annotated Figure checked authoring commands", () => {
     });
     expect(move.ok).toBe(true);
     if (!move.ok) return;
-    const movedModel = resolveAnnotatedFigureModel({ node: move.tr.doc.firstChild!, pos: 0 });
+    const movedModel = resolveAnnotatedFigureModel({ node: move.tr.doc.child(0), pos: 0 });
     expect(
       movedModel?.annotations.map(({ id, number, x, y, captionNode }) => ({
         id,
@@ -230,13 +231,13 @@ describe("Annotated Figure checked authoring commands", () => {
 
     const remove = removeAnnotatedFigureAnnotationChecked({
       tr: move.tr,
-      target: { status: "ready", node: move.tr.doc.firstChild!, pos: 0 },
+      target: { status: "ready", node: move.tr.doc.child(0), pos: 0 },
       annotationId: ANNOTATION_A_ID,
     });
     expect(remove.ok).toBe(true);
     if (!remove.ok) return;
     expect(
-      resolveAnnotatedFigureModel({ node: remove.tr.doc.firstChild!, pos: 0 })?.annotations.map(
+      resolveAnnotatedFigureModel({ node: remove.tr.doc.child(0), pos: 0 })?.annotations.map(
         ({ id }) => id,
       ),
     ).toEqual([ANNOTATION_B_ID]);
@@ -254,7 +255,7 @@ describe("Annotated Figure checked authoring commands", () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    const model = resolveAnnotatedFigureModel({ node: result.tr.doc.firstChild!, pos: 0 });
+    const model = resolveAnnotatedFigureModel({ node: result.tr.doc.child(0), pos: 0 });
     expect(
       model?.annotations.map(({ id, x, y, captionNode }) => ({
         id,
@@ -274,33 +275,33 @@ describe("Annotated Figure checked authoring commands", () => {
     const transactions = Array.from({ length: 5 }, () => editor.state.tr);
     const results = [
       addAnnotatedFigureAnnotationChecked({
-        tr: transactions[0]!,
+        tr: requireFigureFixture(transactions[0]),
         target,
         annotationId: ANNOTATION_A_ID,
         x: 50,
         y: 50,
       }),
       addAnnotatedFigureAnnotationChecked({
-        tr: transactions[1]!,
+        tr: requireFigureFixture(transactions[1]),
         target,
         annotationId: "",
         x: 50,
         y: 50,
       }),
       removeAnnotatedFigureAnnotationChecked({
-        tr: transactions[2]!,
+        tr: requireFigureFixture(transactions[2]),
         target,
         annotationId: "missing",
       }),
       moveAnnotatedFigureAnnotationChecked({
-        tr: transactions[3]!,
+        tr: requireFigureFixture(transactions[3]),
         target,
         annotationId: ANNOTATION_A_ID,
         direction: "after",
         relativeToId: "missing",
       }),
       setAnnotatedFigureAnnotationPositionChecked({
-        tr: transactions[4]!,
+        tr: requireFigureFixture(transactions[4]),
         target,
         annotationId: ANNOTATION_A_ID,
         x: Number.NaN,

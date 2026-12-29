@@ -116,9 +116,7 @@ final class learner_activity_service {
         }
         $content = json_decode(json_encode($publishedcontent, JSON_THROW_ON_ERROR), false, 512, JSON_THROW_ON_ERROR);
 
-        $activities = [];
-        self::collect_activity_map($content, $activities);
-        return $activities;
+        return self::extract_activity_map($content);
     }
 
     /**
@@ -146,11 +144,9 @@ final class learner_activity_service {
         }
 
         $record = self::decode_save_record($recordjson);
-        learner_activity_validator::validate_definition(
-            'LearnerActivityRecord',
-            $record + ['updatedAt' => null],
-            'learnerActivityRecord',
-        );
+        if (!learner_activity_validator::is_installed_kind($record['activityKind'])) {
+            throw new \invalid_parameter_exception('Learner activity kind is not supported');
+        }
         $authorizedactivities = self::activity_map($scaffold);
         if (!array_key_exists($blockid, $authorizedactivities)) {
             throw new \invalid_parameter_exception('Learner activity blockId is not authorized for this activity');
@@ -158,6 +154,10 @@ final class learner_activity_service {
         if ($record['activityKind'] !== $authorizedactivities[$blockid]) {
             throw new \invalid_parameter_exception('Learner activity kind does not match the authorized activity');
         }
+        learner_activity_validator::validate_record_for_kind(
+            $record + ['updatedAt' => null],
+            'learnerActivityRecord',
+        );
 
         return $this->repository->save_record(
             (int) $scaffold->id,
@@ -224,15 +224,30 @@ final class learner_activity_service {
     }
 
     /**
+     * Extracts authorized learner activity blockId => activityKind from decoded learner content.
+     *
+     * @param mixed $content Decoded published learner content.
+     * @return array<string, string>
+     */
+    public static function extract_activity_map(mixed $content): array {
+        $activities = [];
+        $nodetypes = learner_activity_validator::installed_node_types();
+        self::collect_activity_map($content, $activities, $nodetypes);
+        return $activities;
+    }
+
+    /**
      * Collects activity map.
      *
      * @param mixed $value Value.
      * @param array $activities Activities.
+     * @param array|null $nodetypes Installed nodeType => activityKind map.
      */
-    private static function collect_activity_map(mixed $value, array &$activities): void {
+    private static function collect_activity_map(mixed $value, array &$activities, ?array $nodetypes = null): void {
+        $nodetypes ??= learner_activity_validator::installed_node_types();
         if (is_array($value)) {
             foreach ($value as $child) {
-                self::collect_activity_map($child, $activities);
+                self::collect_activity_map($child, $activities, $nodetypes);
             }
             return;
         }
@@ -242,20 +257,21 @@ final class learner_activity_service {
 
         $node = get_object_vars($value);
         $type = $node['type'] ?? null;
-        if ($type === 'checklist' || $type === 'flashcard') {
+        if (is_string($type) && array_key_exists($type, $nodetypes)) {
+            $activitykind = $nodetypes[$type];
             $attrs = $node['attrs'] ?? null;
             $blockid = $attrs instanceof \stdClass ? ($attrs->id ?? null) : null;
             if (!is_string($blockid) || trim($blockid) === '') {
                 throw new \invalid_parameter_exception('Stored learner activity blockId must be non-blank');
             }
-            if (isset($activities[$blockid]) && $activities[$blockid] !== $type) {
+            if (isset($activities[$blockid]) && $activities[$blockid] !== $activitykind) {
                 throw new \invalid_parameter_exception('Stored learner activity blockId has conflicting activity kinds');
             }
-            $activities[$blockid] = $type;
+            $activities[$blockid] = $activitykind;
         }
 
         if (array_key_exists('content', $node)) {
-            self::collect_activity_map($node['content'], $activities);
+            self::collect_activity_map($node['content'], $activities, $nodetypes);
         }
     }
 }

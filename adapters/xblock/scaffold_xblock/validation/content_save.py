@@ -33,8 +33,6 @@ def validate_artifact_save(data, artifact_id, supported_modes):
             "artifact.mode must match artifact.content courseDocument mode",
         )
     artifact_access = classify_artifact_access(artifact)
-    if artifact_access["status"] == "requires-scaffold-plus":
-        raise ContentSaveValidationError("artifact.content requires Scaffold Plus")
     if artifact_access["status"] != "supported":
         raise ContentSaveValidationError("artifact.content format is not supported")
     _validate_payload_size("artifact", artifact)

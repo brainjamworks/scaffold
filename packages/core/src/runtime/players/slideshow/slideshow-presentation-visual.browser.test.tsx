@@ -18,6 +18,11 @@ import "@/styles/globals.css";
 
 import { SlideshowPlayer } from "./SlideshowPlayer";
 import type { SlideshowSurfaceRuntimeComposition } from "./slideshow-surface-runtime-composition";
+import {
+  requireHtmlElement,
+  requirePresent,
+  requirePresentationSeek,
+} from "./slideshow-test-fixtures";
 
 const compositionProbe = vi.hoisted(() => ({
   current: null as SlideshowSurfaceRuntimeComposition | null,
@@ -38,7 +43,6 @@ vi.mock("./slideshow-surface-runtime-composition", async (importOriginal) => {
 });
 
 const runtimeComposition = createCoreScaffoldRuntimeComposition();
-const coreProductAccess = { scaffoldPlusAuthorized: false } as const;
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -62,7 +66,10 @@ describe("Slideshow Presentation visual playback", () => {
     restoreFullscreen = installFullscreenCapability();
     const mounted = await mountTracer({ sizing: "contained", width: 1_024 });
     const target = await mountedTarget(mounted.targetId);
-    const canvas = requiredElement<HTMLElement>(host!, ".sc-slideshow-player__canvas");
+    const canvas = requiredElement<HTMLElement>(
+      requirePresent(host),
+      ".sc-slideshow-player__canvas",
+    );
     const composition = requiredPresentationComposition();
     const session = composition.presentationControls;
 
@@ -104,12 +111,12 @@ describe("Slideshow Presentation visual playback", () => {
     });
 
     const activeSurfaceRoot = requiredElement<HTMLElement>(
-      host!,
+      requirePresent(host),
       `[data-node="surface"][data-id="${mounted.surfaceId}"]`,
     );
     const targetParent = target.parentElement;
     if (!targetParent) throw new Error("Expected a parent for the Reveal target.");
-    const replacement = target.cloneNode(true) as HTMLElement;
+    const replacement = requireHtmlElement(target.cloneNode(true));
     replacement.removeAttribute("data-presentation-availability");
     replacement.removeAttribute("aria-hidden");
     replacement.removeAttribute("inert");
@@ -124,7 +131,10 @@ describe("Slideshow Presentation visual playback", () => {
     targetParent.append(replacement);
     const remounted = await mountedTarget(mounted.targetId);
     expect(
-      requiredElement<HTMLElement>(host!, `[data-node="surface"][data-id="${mounted.surfaceId}"]`),
+      requiredElement<HTMLElement>(
+        requirePresent(host),
+        `[data-node="surface"][data-id="${mounted.surfaceId}"]`,
+      ),
     ).toBe(activeSurfaceRoot);
     await expectAppliedSeek(composition, 0);
     expect(remounted).toHaveAttribute("data-presentation-availability", "withheld");
@@ -171,7 +181,7 @@ async function mountTracer({
   if (!structure || structure.mode !== "slideshow") {
     throw new Error("Expected a projected Slideshow tracer document.");
   }
-  const readiness = checkRuntimeDocumentReadiness(content, runtimeComposition, coreProductAccess);
+  const readiness = checkRuntimeDocumentReadiness(content, runtimeComposition);
   if (readiness.status !== "supported") {
     throw new Error(`Expected a supported tracer document, received ${readiness.status}.`);
   }
@@ -250,7 +260,7 @@ function callout(id: EmbeddedNodeId): JSONContent {
 function assignMissingIds(rootNode: JSONContent): void {
   const stack = [rootNode];
   while (stack.length > 0) {
-    const node = stack.pop()!;
+    const node = requirePresent(stack.pop());
     if (node.type !== "text") {
       node.attrs = { ...node.attrs, id: node.attrs?.["id"] ?? createEmbeddedNodeId() };
     }
@@ -301,10 +311,7 @@ type MountedPresentationComposition = SlideshowSurfaceRuntimeComposition &
 
 function requiredPresentationComposition(): MountedPresentationComposition {
   const composition = compositionProbe.current;
-  if (!composition?.presentationControls || !composition.seek) {
-    throw new Error("Expected the production Presentation composition.");
-  }
-  return composition as MountedPresentationComposition;
+  return requirePresentationSeek(composition, "Expected the production Presentation composition.");
 }
 
 async function expectAppliedSeek(
@@ -328,7 +335,7 @@ async function mountedTarget(targetId: EmbeddedNodeId): Promise<HTMLElement> {
       host?.querySelector<HTMLElement>(`[data-presentation-target-id="${targetId}"]`) ?? null;
     return target;
   });
-  return target!;
+  return requirePresent(target);
 }
 
 function requiredElement<T extends Element>(rootNode: ParentNode, selector: string): T {

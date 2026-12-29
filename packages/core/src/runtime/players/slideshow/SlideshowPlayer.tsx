@@ -1,7 +1,9 @@
 import {
   ArrowLeftIcon as ArrowLeft,
   ArrowRightIcon as ArrowRight,
+  ArticleIcon as Article,
   CheckCircleIcon as CheckCircle,
+  ClosedCaptioningIcon as ClosedCaptioning,
   CornersInIcon as CornersIn,
   CornersOutIcon as CornersOut,
   CursorClickIcon as CursorClick,
@@ -52,6 +54,10 @@ import {
   PreparedCourseDocumentRuntimeRenderer,
   type PreparedRuntimeDocument,
 } from "../../renderer/CourseDocumentRuntimeRenderer";
+import {
+  PortableScenePlaybackSourceProvider,
+  createPortableScenePlaybackSourceFromSession,
+} from "../../scene";
 import type { SlideshowPlayerSizing } from "../player-types";
 import { CourseSectionNavigation } from "./CourseSectionNavigation";
 import {
@@ -61,18 +67,21 @@ import {
   type SlideshowSurfaceTransitionState,
 } from "./slideshow-navigation";
 import {
-  presentSurfaceTransition,
+  presentMountedSurfaceTransition,
   type SurfaceTransitionPresentation,
 } from "./slideshow-surface-transition-presenter";
 import { createPresentationPreviewPlaybackPort } from "./create-presentation-preview-playback-port";
-import { createRequestSurfaceChange, type SurfaceExitPolicy } from "./slideshow-surface-change";
-import type {
-  SlideshowPresentationNarrationError,
-  SlideshowSurfaceRuntimeProgramSource,
-} from "./slideshow-surface-runtime-composition";
+import {
+  createRequestSurfaceChange,
+  type RequestSurfaceChange,
+  type SurfaceExitPolicy,
+} from "./slideshow-surface-change";
+import type { SlideshowSurfaceRuntimeProgramSource } from "@/composition/model/slideshow-surface-program";
+import type { SlideshowPresentationNarrationError } from "./slideshow-surface-runtime-composition";
 import { createSurfaceExitEnvironment } from "./surface-exit-environment";
 import { getSurfaceExitGuidance } from "./surface-exit-guidance";
 import { SurfaceExitEnvironmentProvider } from "./SurfaceExitEnvironmentProvider";
+import { SlideshowCaptionsOverlay, SlideshowTranscriptPanel } from "./SlideshowTranscriptOverlay";
 import {
   useSlideshowSurfaceRuntime,
   type SlideshowContentInteraction,
@@ -137,6 +146,7 @@ export interface SlideshowPlayerProps {
   sizing?: SlideshowPlayerSizing;
   surfaceExitPolicy?: SurfaceExitPolicy;
   surfaceRuntimeProgramSource?: SlideshowSurfaceRuntimeProgramSource;
+  programPending?: boolean;
   /** Public learner playback defaults to authored auto-start; Author Preview disables it. */
   autoPlayPresentation?: boolean;
   onRendererReady?: (editor: TiptapEditor) => void;
@@ -159,6 +169,7 @@ export function SlideshowPlayer({
   sizing = "contained",
   surfaceExitPolicy = "enforce",
   surfaceRuntimeProgramSource,
+  programPending = false,
   autoPlayPresentation = true,
   onRendererReady,
   onActiveSurfaceChange,
@@ -170,6 +181,20 @@ export function SlideshowPlayer({
 }: SlideshowPlayerProps) {
   const initialContent = preparedDocument.content;
   const [viewportElement, setViewportElement] = useState<HTMLDivElement | null>(null);
+  const [fullscreenAvailable, setFullscreenAvailable] = useState(false);
+  const attachViewport = useCallback((element: HTMLDivElement | null) => {
+    setViewportElement(element);
+    if (!element) return;
+    const ownerDocument = element.ownerDocument;
+    const ownerWindow = ownerDocument.defaultView;
+    setFullscreenAvailable(
+      ownerWindow !== null &&
+        element instanceof ownerWindow.HTMLElement &&
+        ownerDocument.fullscreenEnabled === true &&
+        typeof element.requestFullscreen === "function" &&
+        typeof ownerDocument.exitFullscreen === "function",
+    );
+  }, []);
   const stageRef = useRef<HTMLDivElement>(null);
   const [canvasElement, setCanvasElement] = useState<HTMLDivElement | null>(null);
   const [scaleState, setScaleState] = useState<SlideshowCanvasScaleState | null>(null);
@@ -180,7 +205,8 @@ export function SlideshowPlayer({
   const [activeSurfaceId, setActiveSurfaceId] = useState(initialActiveSurfaceId);
   const authorPreviewSurfaceSynchronized =
     initialSurfaceId === undefined || activeSurfaceId === initialSurfaceId;
-  const runtimeExecutionEnabled = authorPreviewExecutionEnabled && authorPreviewSurfaceSynchronized;
+  const runtimeExecutionEnabled =
+    !programPending && authorPreviewExecutionEnabled && authorPreviewSurfaceSynchronized;
   const [runtimeEditorOwner, setRuntimeEditorOwner] = useState<{
     readonly preparedDocument: PreparedRuntimeDocument;
     readonly editor: TiptapEditor;
@@ -246,6 +272,23 @@ export function SlideshowPlayer({
     useState<SlideshowSurfaceTransitionState | null>(null);
   const surfaceTransitionPresentation = useRef<SurfaceTransitionPresentation | null>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
+  const attachCheckpointAction = useCallback((button: HTMLButtonElement | null) => {
+    if (!button) return;
+
+    return () => {
+      const ownerDocument = button.ownerDocument;
+      if (ownerDocument.activeElement !== button) return;
+
+      // A ref is detached before React removes the button. Wait for the DOM
+      // update so we can distinguish removal from a ref replay.
+      queueMicrotask(() => {
+        if (!button.isConnected && ownerDocument.activeElement === ownerDocument.body) {
+          controlsRef.current?.focus({ preventScroll: true });
+        }
+      });
+    };
+  }, []);
+
   /**
    * The one lifecycle behind every accepted Surface change. The destination becomes the runtime
    * authority immediately (the outgoing composition disposes, freezing its Session; the incoming
@@ -280,21 +323,17 @@ export function SlideshowPlayer({
     if (!surfaceTransition || !canvasElement) return;
     const outgoingRoot = resolveSurfaceRoot(canvasElement, surfaceTransition.sourceSurfaceId);
     const incomingRoot = resolveSurfaceRoot(canvasElement, surfaceTransition.destinationSurfaceId);
-    if (!outgoingRoot || !incomingRoot) {
-      // Without both real roots there is nothing to paint; settle to the destination at once.
-      setSurfaceTransition(null);
-      return;
-    }
-    const presentation = presentSurfaceTransition({
+    const presentation = presentMountedSurfaceTransition({
       transition: surfaceTransition,
       outgoingRoot,
       incomingRoot,
-      onSettled() {
+      onSettled(painted) {
         surfaceTransitionPresentation.current = null;
         setSurfaceTransition((current) => (current === surfaceTransition ? null : current));
-        restoreFocusToPlayerChrome(canvasElement, controlsRef.current);
+        if (painted) restoreFocusToPlayerChrome(canvasElement, controlsRef.current);
       },
     });
+    if (!presentation) return;
     surfaceTransitionPresentation.current = presentation;
     return () => {
       if (surfaceTransitionPresentation.current === presentation) {
@@ -308,8 +347,8 @@ export function SlideshowPlayer({
       commitSurfaceChange(initialSurfaceId);
     }
   }, [commitSurfaceChange, initialSurfaceId]);
-  const requestSurfaceChange = useMemo(
-    () =>
+  const requestSurfaceChange = useCallback<RequestSurfaceChange>(
+    (targetSurfaceId, context) =>
       createRequestSurfaceChange({
         environment: surfaceExitEnvironment,
         getActiveSurfaceId: () => activeSurfaceIdRef.current,
@@ -318,7 +357,7 @@ export function SlideshowPlayer({
           ? onAuthorPreviewSurfaceChangeRequest
           : commitSurfaceChange,
         surfaceExitPolicy,
-      }),
+      })(targetSurfaceId, context),
     [
       commitSurfaceChange,
       onAuthorPreviewSurfaceChangeRequest,
@@ -334,11 +373,13 @@ export function SlideshowPlayer({
         : null,
     [activeSurfaceId, canvasElement, runtimeEditor],
   );
+  const getPresentationFocusFallback = useCallback(() => controlsRef.current, []);
   const navigation = getSlideshowNavigationState(structure, activeSurfaceId);
   const surfaceRuntime = useSlideshowSurfaceRuntime({
     activeSurfaceId,
     nextSurfaceId: navigation.nextSurfaceId,
     activeSurfaceRoot,
+    getPresentationFocusFallback,
     autoPlayPresentation,
     presentationHold: surfaceTransition !== null,
     executionEnabled: runtimeExecutionEnabled,
@@ -416,10 +457,31 @@ export function SlideshowPlayer({
   const surfaceNavigationAriaDescribedBy = surfaceExitBlocked
     ? surfaceNavigationDescriptionId
     : undefined;
-  const [fullscreenAvailable, setFullscreenAvailable] = useState(false);
   const [fullscreenPending, setFullscreenPending] = useState(false);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const subscribeFullscreen = useCallback(
+    (listener: () => void) => {
+      const ownerDocument = viewportElement?.ownerDocument;
+      ownerDocument?.addEventListener("fullscreenchange", listener);
+      return () => ownerDocument?.removeEventListener("fullscreenchange", listener);
+    },
+    [viewportElement],
+  );
+  const getFullscreenSnapshot = useCallback(
+    () =>
+      viewportElement !== null &&
+      viewportElement.ownerDocument.fullscreenElement === viewportElement,
+    [viewportElement],
+  );
+  const isFullscreen = useSyncExternalStore(
+    subscribeFullscreen,
+    getFullscreenSnapshot,
+    () => false,
+  );
   const [fullscreenError, setFullscreenError] = useState<string | null>(null);
+  const [captionsEnabled, setCaptionsEnabled] = useState(true);
+  const [transcriptOpen, setTranscriptOpen] = useState(false);
+  const transcriptPanelId = useId();
+  const transcriptToggleRef = useRef<HTMLButtonElement>(null);
   const nextRequestsSurfaceChange = surfaceRuntime.nextMode === "navigate";
   const nextMode =
     nextRequestsSurfaceChange && (surfaceNavigationBlocked || !navigation.canGoNext)
@@ -429,7 +491,20 @@ export function SlideshowPlayer({
     ? surfaceNavigationAriaDescribedBy
     : undefined;
   const presentationControls = surfaceRuntime.presentationControls;
+  const activeSurfaceScenePlayback = useMemo(
+    () =>
+      activeSurfaceId && presentationControls
+        ? Object.freeze({
+            surfaceId: activeSurfaceId,
+            source: createPortableScenePlaybackSourceFromSession(presentationControls),
+          })
+        : null,
+    [activeSurfaceId, presentationControls],
+  );
   const presentationSnapshot = presentationControls?.getSnapshot();
+  const transcriptState = presentationControls?.getTranscriptState() ?? null;
+  const hasTranscript = transcriptState !== null;
+  const showTranscriptPanel = hasTranscript && transcriptOpen;
   const canContinuePresentation =
     presentationSnapshot?.phase === "held" &&
     (presentationSnapshot.hold.kind === "manual" || presentationSnapshot.hold.status === "ready");
@@ -481,11 +556,13 @@ export function SlideshowPlayer({
   const narrationSnapshot = surfaceRuntime.narration;
   const narrationFailure = narrationSnapshot?.error ?? null;
   const canRetryNarration = narrationFailure?.reason === "playback-not-allowed";
+  const loadingNarration =
+    !narrationSnapshot?.usingInternalClock && narrationSnapshot?.status === "loading";
   const canContinueWithoutNarration =
-    narrationFailure !== null && narrationFailure.reason !== "cancelled";
+    loadingNarration || (narrationFailure !== null && narrationFailure.reason !== "cancelled");
   const narrationMessage = narrationSnapshot?.error
     ? getNarrationFailureMessage(narrationSnapshot.error.reason)
-    : narrationSnapshot?.status === "loading"
+    : loadingNarration
       ? "Loading narration…"
       : null;
   const surfaceStates = getSlideshowSurfaceStates(structure, navigation, surfaceTransition);
@@ -546,31 +623,6 @@ export function SlideshowPlayer({
 
     controlsRef.current?.focus({ preventScroll: true });
   }, [canvasElement, contentInteraction, slideshowOverlayInstanceId]);
-
-  useEffect(() => {
-    if (!viewportElement) {
-      return;
-    }
-
-    const ownerDocument = viewportElement.ownerDocument;
-    const ownerWindow = ownerDocument.defaultView;
-    const syncFullscreenState = () => {
-      setIsFullscreen(ownerDocument.fullscreenElement === viewportElement);
-    };
-    setFullscreenAvailable(
-      ownerWindow !== null &&
-        viewportElement instanceof ownerWindow.HTMLElement &&
-        ownerDocument.fullscreenEnabled === true &&
-        typeof viewportElement.requestFullscreen === "function" &&
-        typeof ownerDocument.exitFullscreen === "function",
-    );
-    syncFullscreenState();
-    ownerDocument.addEventListener("fullscreenchange", syncFullscreenState);
-
-    return () => {
-      ownerDocument.removeEventListener("fullscreenchange", syncFullscreenState);
-    };
-  }, [viewportElement]);
 
   useEffect(() => {
     if (!viewportElement || !metrics) {
@@ -658,11 +710,19 @@ export function SlideshowPlayer({
   return (
     <div
       data-testid="slideshow-player"
+      aria-busy={programPending || undefined}
+      inert={programPending}
+      style={programPending ? { visibility: "hidden" } : undefined}
       className="sc-slideshow-player"
       data-runtime-player="slideshow"
       data-slideshow-sizing={sizing}
     >
-      <div ref={setViewportElement} className="sc-slideshow-player__viewport">
+      <div ref={attachViewport} className="sc-slideshow-player__viewport">
+        <div className="sc-sr-only" aria-live="polite" aria-atomic="true">
+          {presentationCheckpoint
+            ? `${presentationCheckpoint.title}. ${presentationCheckpoint.instruction}`
+            : ""}
+        </div>
         {invalidStateMessage ? (
           <div role="alert" className="sc-slideshow-player__error">
             {invalidStateMessage}
@@ -718,16 +778,37 @@ export function SlideshowPlayer({
                         coordinateSpace={coordinateSpace}
                       >
                         <SurfaceExitEnvironmentProvider environment={surfaceExitEnvironment}>
-                          <PreparedCourseDocumentRuntimeRenderer
-                            artifactId={artifactId ?? null}
-                            preparedDocument={preparedDocument}
-                            surfaceStates={surfaceStates}
-                            onReady={handleRendererReady}
-                          />
+                          <PortableScenePlaybackSourceProvider value={activeSurfaceScenePlayback}>
+                            <PreparedCourseDocumentRuntimeRenderer
+                              artifactId={artifactId ?? null}
+                              preparedDocument={preparedDocument}
+                              surfaceStates={surfaceStates}
+                              onReady={handleRendererReady}
+                            />
+                          </PortableScenePlaybackSourceProvider>
                         </SurfaceExitEnvironmentProvider>
                       </InteractionDragEnvironmentProvider>
                     </div>
                   </OverlayBoundary>
+                  {transcriptState && captionsEnabled ? (
+                    <SlideshowCaptionsOverlay transcript={transcriptState} />
+                  ) : null}
+                  {transcriptState && showTranscriptPanel ? (
+                    <SlideshowTranscriptPanel
+                      id={transcriptPanelId}
+                      transcript={transcriptState}
+                      canSeek={Boolean(runtimeExecutionEnabled && surfaceRuntime.seek)}
+                      onSeekCue={(timeMs) => {
+                        if (runtimeExecutionEnabled && surfaceRuntime.seek) {
+                          void surfaceRuntime.seek(timeMs);
+                        }
+                      }}
+                      onClose={() => {
+                        setTranscriptOpen(false);
+                        transcriptToggleRef.current?.focus();
+                      }}
+                    />
+                  ) : null}
                   {presentationControls &&
                   presentationSnapshot &&
                   (presentationCheckpoint || canContinuePresentation || narrationMessage) ? (
@@ -739,8 +820,6 @@ export function SlideshowPlayer({
                       <div
                         className="sc-slideshow-player__presentation-checkpoint"
                         data-kind={presentationCheckpoint?.kind}
-                        aria-live="polite"
-                        aria-atomic="true"
                       >
                         {presentationCheckpoint ? (
                           <>
@@ -769,6 +848,7 @@ export function SlideshowPlayer({
                       {canContinuePresentation ? (
                         <span className="sc-slideshow-player__presentation-actions">
                           <button
+                            ref={attachCheckpointAction}
                             type="button"
                             className="sc-slideshow-player__presentation-button"
                             data-emphasis="primary"
@@ -786,6 +866,7 @@ export function SlideshowPlayer({
                       {canReturnToOutstandingCheckpoint ? (
                         <span className="sc-slideshow-player__presentation-actions">
                           <button
+                            ref={attachCheckpointAction}
                             type="button"
                             className="sc-slideshow-player__presentation-button"
                             data-emphasis="primary"
@@ -845,6 +926,11 @@ export function SlideshowPlayer({
                   <div
                     className="sc-slideshow-player__chrome"
                     data-fullscreen-available={fullscreenAvailable}
+                    data-has-presentation={
+                      Boolean(presentationControls && presentationSnapshot) || undefined
+                    }
+                    data-has-transcript={hasTranscript || undefined}
+                    data-transcript-open={showTranscriptPanel || undefined}
                   >
                     <div
                       ref={controlsRef}
@@ -946,6 +1032,44 @@ export function SlideshowPlayer({
                           <ArrowRight size={iconMd} weight="bold" aria-hidden />
                         </IconButton>
                       </div>
+                      {hasTranscript ? (
+                        <div
+                          className="sc-slideshow-player__transcript-controls"
+                          role="group"
+                          aria-label="Captions and transcript"
+                        >
+                          <IconButton
+                            className="sc-slideshow-player__transcript-button"
+                            variant="ghost"
+                            size="md"
+                            aria-label={captionsEnabled ? "Hide captions" : "Show captions"}
+                            aria-pressed={captionsEnabled}
+                            onClick={() => setCaptionsEnabled((enabled) => !enabled)}
+                          >
+                            <ClosedCaptioning
+                              size={iconMd}
+                              weight={captionsEnabled ? "fill" : "regular"}
+                              aria-hidden
+                            />
+                          </IconButton>
+                          <IconButton
+                            className="sc-slideshow-player__transcript-button"
+                            variant="ghost"
+                            size="md"
+                            aria-label={showTranscriptPanel ? "Hide transcript" : "Show transcript"}
+                            aria-expanded={showTranscriptPanel}
+                            ref={transcriptToggleRef}
+                            aria-controls={showTranscriptPanel ? transcriptPanelId : undefined}
+                            onClick={() => setTranscriptOpen((open) => !open)}
+                          >
+                            <Article
+                              size={iconMd}
+                              weight={showTranscriptPanel ? "fill" : "regular"}
+                              aria-hidden
+                            />
+                          </IconButton>
+                        </div>
+                      ) : null}
                       <div
                         className="sc-slideshow-player__utilities"
                         role={fullscreenAvailable ? "group" : undefined}

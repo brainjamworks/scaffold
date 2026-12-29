@@ -41,6 +41,6 @@ export {
   type InteractionsFixtureArtifact,
   type InteractionsFixtureIds,
   type ProjectedInteractionsFixture,
-} from "@/editor/learner-interaction/workspace/interactions-fixture";
+} from "@/format/examples/interactions-fixture";
 export type { CourseSectionId, SurfaceId } from "@/document/model/course-structure/types";
 export { readCourseDocumentFormatVersion } from "@/document/model/validation";

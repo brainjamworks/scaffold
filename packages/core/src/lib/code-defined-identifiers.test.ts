@@ -31,7 +31,7 @@ describe("code-defined identifier families", () => {
   });
 
   it("recognises stable extension pack names", () => {
-    expect(isExtensionPackName("scaffold-plus")).toBe(true);
-    expect(isExtensionPackName("scaffold_plus")).toBe(false);
+    expect(isExtensionPackName("host-pack")).toBe(true);
+    expect(isExtensionPackName("host_pack")).toBe(false);
   });
 });

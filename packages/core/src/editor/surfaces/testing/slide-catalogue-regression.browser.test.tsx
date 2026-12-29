@@ -1,3 +1,4 @@
+import { requireSurfaceFixtureValue } from "./surface-fixture-values";
 import type { Editor as TiptapEditor } from "@tiptap/core";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vite-plus/test";
@@ -11,6 +12,7 @@ import "@/styles/globals.css";
 
 import { expandSlideCompositionCases } from "./slide-composition-cases";
 import {
+  compositionParticipantKeys,
   measureCompositionGeometry,
   renderCompositionStateCase,
   renderRegisteredSurfaceVariant,
@@ -253,7 +255,7 @@ function expectParticipantRects(
   expected: CompositionGeometrySample,
 ): void {
   expect(Object.keys(actual.participants)).toEqual(Object.keys(expected.participants));
-  for (const key of Object.keys(expected.participants) as (keyof typeof expected.participants)[]) {
+  for (const key of compositionParticipantKeys(expected.participants)) {
     const actualRect = actual.participants[key];
     const expectedRect = expected.participants[key];
     if (!actualRect || !expectedRect) throw new Error(`Missing composition participant ${key}.`);
@@ -294,31 +296,25 @@ async function renderFluidShells(
   await waitForCondition(() => fluidHost?.querySelectorAll("[data-surface]").length === 2);
   await nextLayoutFrame();
 
-  return Object.fromEntries(
-    (["authoring", "runtime"] as const).map((renderer) => {
-      const frame = uniqueElement<HTMLElement>(
-        fluidHost as HTMLElement,
-        `[data-fluid-shell="${renderer}"] > section`,
-      );
-      const surface = uniqueElement<HTMLElement>(frame, "[data-surface]");
-      const frameStyle = getComputedStyle(frame);
-      const availableWidth =
-        frame.clientWidth -
-        Number.parseFloat(frameStyle.paddingLeft) -
-        Number.parseFloat(frameStyle.paddingRight);
-      return [
-        renderer,
-        {
-          availableWidth,
-          transform: getComputedStyle(surface).transform,
-          width: surface.getBoundingClientRect().width,
-        },
-      ];
-    }),
-  ) as Record<
-    "authoring" | "runtime",
-    { availableWidth: number; transform: string; width: number }
-  >;
+  return { authoring: measure("authoring"), runtime: measure("runtime") };
+
+  function measure(renderer: "authoring" | "runtime") {
+    const frame = uniqueElement<HTMLElement>(
+      requireSurfaceFixtureValue(fluidHost),
+      `[data-fluid-shell="${renderer}"] > section`,
+    );
+    const surface = uniqueElement<HTMLElement>(frame, "[data-surface]");
+    const frameStyle = getComputedStyle(frame);
+    const availableWidth =
+      frame.clientWidth -
+      Number.parseFloat(frameStyle.paddingLeft) -
+      Number.parseFloat(frameStyle.paddingRight);
+    return {
+      availableWidth,
+      transform: getComputedStyle(surface).transform,
+      width: surface.getBoundingClientRect().width,
+    };
+  }
 }
 
 function textPosition(editor: TiptapEditor, text: string): number {

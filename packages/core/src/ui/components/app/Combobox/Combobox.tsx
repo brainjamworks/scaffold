@@ -99,7 +99,8 @@ export const Combobox = forwardRef<ComponentRef<typeof PopoverPrimitive.Trigger>
   ) {
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState("");
-    const [activeIndex, setActiveIndex] = useState(0);
+    const [requestedIndex, setActiveIndex] = useState(0);
+    const [previousSelection, setPreviousSelection] = useState({ options, value });
     const generatedId = useId();
     const inputRef = useRef<HTMLInputElement | null>(null);
     const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -123,35 +124,42 @@ export const Combobox = forwardRef<ComponentRef<typeof PopoverPrimitive.Trigger>
       });
     }, [options, query]);
 
-    useEffect(() => {
-      if (!open) {
-        setQuery("");
-        setActiveIndex(0);
-        return;
-      }
-      const selectedIndex = options.findIndex((option) => option.value === value);
-      setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);
-    }, [open, options, value]);
+    const selectedIndex = Math.max(
+      0,
+      options.findIndex((option) => option.value === value),
+    );
+    const lastIndex = Math.max(0, filtered.length - 1);
+    const activeIndex = Math.min(requestedIndex, lastIndex);
+    if (previousSelection.options !== options || previousSelection.value !== value) {
+      setPreviousSelection({ options, value });
+      const nextIndex = requestedIndex > lastIndex ? lastIndex : Math.min(selectedIndex, lastIndex);
+      setActiveIndex(open ? nextIndex : 0);
+    } else if (requestedIndex !== activeIndex) {
+      setActiveIndex(activeIndex);
+    }
 
-    // Keep the active index inside `filtered`'s bounds whenever the
-    // filter shrinks the list.
-    useEffect(() => {
-      if (activeIndex >= filtered.length) {
-        setActiveIndex(Math.max(0, filtered.length - 1));
-      }
-    }, [filtered.length, activeIndex]);
+    const handleOpenChange = (next: boolean) => {
+      setOpen(next);
+      setActiveIndex(next ? selectedIndex : 0);
+      if (!next) setQuery("");
+    };
 
-    // Scroll the active row into view when navigated by keyboard.
+    const activeOption = filtered[activeIndex];
+    const activeValue = activeOption?.value;
+
+    // A replacement can change the active row without changing its index.
     useEffect(() => {
-      if (!open) return;
+      if (!open || activeValue === undefined) return;
       const node = itemRefs.current[activeIndex];
       if (node) node.scrollIntoView({ block: "nearest" });
-    }, [activeIndex, open]);
+    }, [activeIndex, activeValue, open]);
 
     const handleSelect = useCallback(
       (next: string) => {
         onChange(next);
         setOpen(false);
+        setQuery("");
+        setActiveIndex(0);
       },
       [onChange],
     );
@@ -171,7 +179,7 @@ export const Combobox = forwardRef<ComponentRef<typeof PopoverPrimitive.Trigger>
         if (choice) handleSelect(choice.value);
       } else if (event.key === "Escape") {
         event.preventDefault();
-        setOpen(false);
+        handleOpenChange(false);
       } else if (event.key === "Home") {
         event.preventDefault();
         setActiveIndex(0);
@@ -186,12 +194,11 @@ export const Combobox = forwardRef<ComponentRef<typeof PopoverPrimitive.Trigger>
     ) : (
       <span className="sc-app-combobox-trigger-label">{selected?.label ?? emptyTriggerLabel}</span>
     );
-    const activeOption = filtered[activeIndex];
     const activeOptionId =
       open && activeOption ? comboboxOptionId(baseId, activeOption.value) : undefined;
 
     return (
-      <PopoverPrimitive.Root open={open} onOpenChange={setOpen}>
+      <PopoverPrimitive.Root open={open} onOpenChange={handleOpenChange}>
         <PopoverPrimitive.Trigger asChild>
           <button
             ref={ref}

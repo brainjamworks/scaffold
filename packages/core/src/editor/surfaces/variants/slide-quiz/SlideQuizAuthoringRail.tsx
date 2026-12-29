@@ -3,8 +3,14 @@ import type { Editor } from "@tiptap/core";
 
 import { QuizStageMeta } from "@/editor/assessment/quiz/QuizStageMeta";
 import { QuizStrip } from "@/editor/assessment/quiz/QuizStrip";
+import {
+  formatQuizNumber,
+  formatQuizPoints,
+  formatQuizQuestionCount,
+} from "@/editor/assessment/quiz/quiz-presentation";
 import type { ResolvedQuickAction } from "@/editor/assessment/quiz/quick-actions";
 import type { InsertAction } from "@/editor/insertion/insert-action";
+import { useUiLocale } from "@/host/providers/UiLocaleProvider";
 import { iconSm } from "@/ui/tokens/icon-sizes";
 
 interface SlideQuizAuthoringRailProps {
@@ -44,6 +50,7 @@ export function SlideQuizAuthoringRail({
   onSelect,
   onSettings,
 }: SlideQuizAuthoringRailProps) {
+  const locale = useUiLocale();
   const childCount = childKeys.length;
   const activeType = activeIndex >= 0 ? childTypes[activeIndex] : undefined;
   const needsSetupCount = questionKeysNeedingSetup.length;
@@ -62,12 +69,14 @@ export function SlideQuizAuthoringRail({
         </span>
         <span className="sc-app-slide-quiz__summary-title">Quiz</span>
         <span className="sc-app-slide-quiz__summary-meta">
-          {childCount} {childCount === 1 ? "question" : "questions"}
-          {totalPoints > 0 ? ` · ${totalPoints} points` : ""}
+          {formatQuizQuestionCount(childCount, locale)}
+          {totalPoints > 0 ? ` · ${formatQuizPoints(totalPoints, locale)}` : ""}
         </span>
         {needsSetupCount > 0 ? (
           <span className="sc-app-slide-quiz__summary-setup">
-            {needsSetupCount} {needsSetupCount === 1 ? "needs" : "need"} setup
+            {needsSetupCount === 1
+              ? `${formatQuizNumber(needsSetupCount, locale)} needs setup`
+              : `${formatQuizNumber(needsSetupCount, locale)} need setup`}
           </span>
         ) : null}
       </div>

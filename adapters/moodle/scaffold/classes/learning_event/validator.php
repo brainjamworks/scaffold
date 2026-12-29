@@ -257,6 +257,7 @@ final class validator {
     /**
      * Validates one BCP 47 language tag and its uniqueness constraints.
      * @param string $value Language tag.
+     * @return bool Whether the language tag is valid.
      */
     private static function language_tag(string $value): bool {
         if ($value !== trim($value) || $value === '') return false;
@@ -297,6 +298,7 @@ final class validator {
     /**
      * Validates the unsigned xAPI ISO 8601 duration grammar.
      * @param string $value Duration.
+     * @return bool Whether the duration is valid.
      */
     private static function duration(string $value): bool {
         if (!preg_match(
@@ -338,6 +340,7 @@ final class validator {
     /**
      * Validates a finite JSON-safe tree.
      * @param mixed $value Value.
+     * @param int $depth Current nesting level, starting at zero.
      */
     private static function json_value(mixed $value, int $depth = 0): void {
         if ($value === null || is_bool($value) || is_string($value)) return;

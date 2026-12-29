@@ -9,7 +9,7 @@ import { Combobox, type ComboboxOption } from "./Combobox";
 import * as Dialog from "@/ui/components/Dialog/Dialog";
 import { OverlayBoundary } from "@/ui/overlays/OverlayBoundary";
 
-const languageOptions: ComboboxOption[] = [
+const languageOptions = [
   { value: "plain", label: "Plain text" },
   {
     value: "ts",
@@ -17,7 +17,7 @@ const languageOptions: ComboboxOption[] = [
     description: "Typed JavaScript",
   },
   { value: "sql", label: "SQL" },
-];
+] as const satisfies readonly ComboboxOption[];
 
 beforeAll(() => {
   Element.prototype.scrollIntoView = vi.fn();
@@ -31,6 +31,7 @@ afterEach(() => {
 
 function createOwnerDocumentBoundary() {
   const frame = document.createElement("iframe");
+  frame.srcdoc = "<!doctype html><html><body></body></html>";
   frame.dataset.testOwnerDocument = "";
   document.body.append(frame);
 
@@ -177,6 +178,33 @@ describe("Combobox", () => {
     });
   });
 
+  it("scrolls the active option when replaced at the same index", async () => {
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <Combobox value="ts" options={languageOptions} onChange={onChange} />,
+    );
+
+    await userEvent.click(screen.getByRole("button"));
+    const input = screen.getByRole("combobox");
+    await userEvent.keyboard("{ArrowDown}{ArrowUp}");
+    const original = screen.getByRole("option", { name: "TypeScript" });
+    expect(input.getAttribute("aria-activedescendant")).toBe(original.id);
+    expect(scroll.mock.contexts.at(-1)).toBe(original);
+    scroll.mockClear();
+
+    const options = [languageOptions[0], { value: "js", label: "JavaScript" }, languageOptions[2]];
+    rerender(<Combobox value="js" options={options} onChange={onChange} />);
+    const replacement = screen.getByRole("option", { name: "JavaScript" });
+    expect(input.getAttribute("aria-activedescendant")).toBe(replacement.id);
+    expect(scroll.mock.contexts).toEqual([replacement]);
+    expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+
+    scroll.mockClear();
+    rerender(<Combobox value="js" options={[...options]} onChange={onChange} />);
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
   it("keeps listbox options out of the sequential Tab order", async () => {
     render(
       <Combobox
@@ -293,8 +321,7 @@ describe("Combobox", () => {
   });
 
   it("focuses the search input when a pending boundary becomes ready", async () => {
-    const { collisionBoundary, container, mount, ownerDocument, ownerWindow } =
-      createOwnerDocumentBoundary();
+    const { collisionBoundary, container, mount, ownerDocument } = createOwnerDocumentBoundary();
     const user = userEvent.setup({ document: ownerDocument });
 
     const { rerender } = render(
@@ -313,7 +340,7 @@ describe("Combobox", () => {
     if (trigger === null) throw new Error("Expected combobox trigger");
     await user.click(trigger);
 
-    await new Promise<void>((resolve) => ownerWindow.setTimeout(resolve, 20));
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
     expect(
       ownerDocument.querySelector<HTMLInputElement>(".sc-app-combobox-search-input"),
     ).toBeNull();
@@ -330,12 +357,28 @@ describe("Combobox", () => {
     );
 
     await waitFor(() => {
+      const listboxId = trigger.getAttribute("aria-controls");
+      const listbox = listboxId ? ownerDocument.getElementById(listboxId) : null;
+      expect(listbox).toHaveAttribute("role", "listbox");
       const searchInput = ownerDocument.querySelector<HTMLInputElement>(
         ".sc-app-combobox-search-input",
       );
       expect(searchInput).not.toBeNull();
       expect(ownerDocument.activeElement).toBe(searchInput);
     });
+
+    rerender(
+      <OverlayBoundary container={null} collisionBoundary={collisionBoundary} kind="contained">
+        <Combobox
+          aria-label="Code language"
+          value="plain"
+          onChange={vi.fn()}
+          options={languageOptions}
+        />
+      </OverlayBoundary>,
+    );
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(ownerDocument.querySelector(".sc-app-combobox-search-input")).toBeNull();
   });
 
   it("uses contained geometry in the boundary owner document", async () => {

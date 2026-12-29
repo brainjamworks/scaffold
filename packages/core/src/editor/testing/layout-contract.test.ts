@@ -3,7 +3,8 @@
 import { CheckSquareIcon } from "@phosphor-icons/react";
 import { Editor } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
-import StarterKit from "@tiptap/starter-kit";
+import { createCourseDocumentAuthoringExtensions } from "@/composition/authoring/create-authoring-composition";
+import { createCoreScaffoldAuthoringComposition } from "@/composition/authoring/scaffold-authoring-composition";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { createElement } from "react";
 import { describe, expect, it } from "vite-plus/test";
@@ -14,50 +15,20 @@ import {
   builtInLayoutRegistry,
 } from "@/editor/arrangements/layout/model/built-in-layout-definitions";
 import {
-  AccordionSectionPanelNode,
-  AccordionSectionTitleNode,
-} from "@/editor/arrangements/layout/accordion/accordion-section-nodes";
-import {
-  LayoutAuthoringNode,
-  SectionAuthoringNode,
-} from "@/editor/arrangements/layout/authoring/layout-nodes";
-import {
   createLayoutInsertAction,
   type LayoutDefinition,
 } from "@/editor/arrangements/layout/model/layout-definition";
 import { createLayoutRegistry } from "@/editor/arrangements/layout/model/layout-registry";
 import { createLayoutAuthoringViewRegistry } from "@/editor/arrangements/layout/authoring/layout-view-registry";
-import {
-  CellAuthoringNode,
-  GridAuthoringNode,
-} from "@/editor/arrangements/grid/authoring/grid-nodes";
 import { builtInBlockRegistry } from "@/editor/blocks/built-in-block-definitions";
-import { CourseDocumentNode, createCourseSectionNode, DocumentNode } from "@/document/model/nodes";
-import { LayerNode } from "@/document/model/layers/layer-node";
-import { ExtendedParagraph } from "@/editor/rich-text/model/paragraph";
 import { AUTHORING_FRAME_ATTR } from "@/editor/interactions/dom/authoring-frame";
 import { defineConfiguration } from "@/editor/configuration/definition";
-import { createTestNodeIdentityExtension, describeLayoutContract } from "@/editor/testing";
+import { describeLayoutContract } from "@/editor/testing";
 import { assertLayoutContract } from "@/editor/testing/layout-contract";
-import { RegionNode } from "@/editor/surfaces/model/nodes/region-node";
-import { SurfaceNode } from "@/editor/surfaces/model/nodes/surface-node";
-import { builtInSurfaceVariantRegistry } from "@/editor/surfaces/model/built-in-surface-variant-definitions";
 import { DefaultLayoutContent } from "@/editor/arrangements/layout/authoring/default-layout-content";
-import { createScaffoldInteractionOwnerExtension } from "@/editor/interactions/targets/prosemirror/interaction-owner-extension";
 import { createAuthoringMovementTestRoot } from "@/editor/movement/tests/authoring-movement-test-root";
-import { createScaffoldCapabilitiesStorageExtension } from "@/composition/extensions/scaffold-capabilities-storage";
-import { resolveScaffoldCapabilities } from "@/composition/model/resolved-scaffold-capabilities";
-import { createDocumentAuthoringExtension } from "@/document/authoring/document-authoring-extension";
 import { createScaffoldDocumentContent } from "@/format/artifact";
 import { createBlankLayer } from "@/document/model/layers/layer-construction";
-import { surfaceAssessmentQuestionSchemaExtensions } from "@/editor/testing/surface-assessment-schema-extensions";
-
-const coreCapabilities = resolveScaffoldCapabilities({
-  blockCapabilities: builtInBlockRegistry.definitions.map((definition) => ({ definition })),
-  layoutDefinitions: builtInLayoutRegistry.definitions,
-  surfaceDefinitions: builtInSurfaceVariantRegistry.definitions,
-});
-
 const TestLayoutOptionsSchema = z.object({
   label: z.string().default(""),
 });
@@ -186,22 +157,11 @@ describe("layout contract assertions", () => {
         });
         expect(sectionIds.length, definition.id).toBeGreaterThan(0);
 
-        editor.commands.setContent({
-          type: "doc",
-          content: [
-            {
-              type: "courseDocument",
-              attrs: { mode: "page" },
-              content: [
-                {
-                  type: "surface",
-                  attrs: { id: "surface00001" },
-                  content: [node.toJSON()],
-                },
-              ],
-            },
-          ],
-        });
+        const pageContent = createScaffoldDocumentContent({ mode: "page" });
+        const surface = pageContent.content?.[0]?.content?.[0];
+        if (surface?.type !== "surface") throw new Error("Expected a blank page Surface.");
+        surface.content = [node.toJSON()];
+        editor.commands.setContent(pageContent, { errorOnInvalidContent: true });
         render(createAuthoringMovementTestRoot(editor, createElement(EditorContent, { editor })));
 
         await waitFor(() => {
@@ -234,30 +194,9 @@ describe("layout contract assertions", () => {
 function createUniversalLayoutContractEditor(): Editor {
   return new Editor({
     content: createScaffoldDocumentContent({ mode: "page" }),
-    extensions: [
-      createScaffoldCapabilitiesStorageExtension(coreCapabilities),
-      createDocumentAuthoringExtension(coreCapabilities.documentTree),
-      createTestNodeIdentityExtension(),
-      DocumentNode,
-      StarterKit.configure({
-        document: false,
-        undoRedo: false,
-        paragraph: false,
-      }),
-      ExtendedParagraph,
-      CourseDocumentNode,
-      createCourseSectionNode(),
-      SurfaceNode,
-      ...surfaceAssessmentQuestionSchemaExtensions,
-      RegionNode,
-      LayerNode,
-      createScaffoldInteractionOwnerExtension(builtInBlockRegistry),
-      GridAuthoringNode,
-      CellAuthoringNode,
-      LayoutAuthoringNode,
-      SectionAuthoringNode,
-      AccordionSectionTitleNode,
-      AccordionSectionPanelNode,
-    ],
+    extensions: createCourseDocumentAuthoringExtensions({
+      editable: true,
+      composition: createCoreScaffoldAuthoringComposition(),
+    }),
   });
 }

@@ -1,20 +1,41 @@
 // @vitest-environment happy-dom
 
-import type { EmbeddedDataId, EmbeddedNodeId, TimelineActionV1 } from "@scaffold/contracts";
+import {
+  EmbeddedDataIdSchema,
+  EmbeddedNodeIdSchema,
+  PresentationConfigurationV1Schema,
+  type EmbeddedDataId,
+  type EmbeddedNodeId,
+  type TimelineActionV1,
+} from "@scaffold/contracts";
+import { requirePresent } from "@/document/authoring/testing/require-present";
+import { Editor } from "@tiptap/core";
+import { startTransition, Suspense, useState } from "react";
+import { createCourseDocumentAuthoringExtensions } from "@/composition/authoring/create-authoring-composition";
+import { createCoreScaffoldAuthoringComposition } from "@/composition/authoring/scaffold-authoring-composition";
+import { fixtureCourseDocument } from "@/document/authoring/testing/course-document-fixture";
+import { setPresentationSurfaceNarration } from "@/editor/presentation/model";
+import { slideCoverSurfaceDefinition } from "@/editor/surfaces/model/templates/slide-cover";
 import { Result } from "better-result";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vite-plus/test";
 
+import type {
+  EditorNavigationOptions,
+  EditorNavigationResult,
+} from "@/document/authoring/editor-navigation";
 import { EditorBottomPanel } from "@/editor/shell/chrome/EditorBottomPanel";
 
 import {
   PresentationTimeline,
   PresentationTimelineController,
+  type PresentationTimelineEditorNavigation,
   type PresentationTimelineProjection,
 } from "./index";
 import type {
   PresentationPreviewOperationResult,
+  PresentationPreviewSeekResult,
   PresentationPreviewSnapshot,
 } from "@/presentation/model";
 import type { AuthorPreviewTransport } from "@/editor/shell/authoring/author-preview-session-controller";
@@ -242,7 +263,11 @@ describe("PresentationTimeline", () => {
     expect(playhead).toHaveAttribute("aria-valuenow", "5000");
     expect(playhead).toHaveAttribute("aria-valuetext", "5 seconds of 10 seconds");
 
+    fireEvent.pointerCancel(playhead, { pointerId: 5 });
     fireEvent.pointerMove(playhead, { clientX: 400, pointerId: 4 });
+    expect(playhead).toHaveAttribute("aria-valuenow", "8000");
+    fireEvent(playhead, new PointerEvent("lostpointercapture", { bubbles: true, pointerId: 4 }));
+    fireEvent.pointerMove(playhead, { clientX: 300, pointerId: 4 });
     expect(playhead).toHaveAttribute("aria-valuenow", "8000");
     fireEvent.pointerUp(playhead, { pointerId: 4 });
 
@@ -251,10 +276,50 @@ describe("PresentationTimeline", () => {
     expect(playhead).toHaveAttribute("aria-valuenow", "100");
     fireEvent.keyDown(playhead, { key: "ArrowRight", shiftKey: true });
     expect(playhead).toHaveAttribute("aria-valuenow", "1100");
+    fireEvent.keyDown(playhead, { key: "ArrowDown", shiftKey: true });
+    expect(playhead).toHaveAttribute("aria-valuenow", "100");
+    fireEvent.keyDown(playhead, { key: "ArrowUp" });
+    expect(playhead).toHaveAttribute("aria-valuenow", "200");
     fireEvent.keyDown(playhead, { key: "End" });
     expect(playhead).toHaveAttribute("aria-valuenow", "10000");
     expect(editorNavigation.showTargetCalls).toEqual([]);
 
+    controller.destroy();
+  });
+
+  it("ends a captured playhead gesture when Preview changes Surface", () => {
+    const controller = createController(new FakeEditorNavigation(TARGET_A_ID));
+    const transport = new FakePreviewPort();
+    const timeline = (surfaceId: EmbeddedNodeId) => (
+      <PresentationTimeline
+        controller={controller}
+        projection={projectionForSurface(surfaceId, 10_000)}
+        preview={{ transport, surfaceId }}
+      />
+    );
+    const view = render(timeline(SURFACE_ID));
+    const playhead = screen.getByRole("slider", { name: "Timeline playhead" });
+    setViewportMetrics(playhead, 500);
+    playhead.setPointerCapture = vi.fn();
+    playhead.hasPointerCapture = vi.fn(() => true);
+    const releaseCapture = vi.fn();
+    playhead.releasePointerCapture = releaseCapture;
+    fireEvent.pointerDown(playhead, { button: 0, clientX: 100, pointerId: 4 });
+    expect(transport.seekCalls).toEqual([2_000]);
+    act(() =>
+      transport.publish({
+        status: "ready",
+        surfaceId: SECOND_SURFACE_ID,
+        phase: "awaiting-start",
+        currentTimeMs: 0,
+        durationMs: 10_000,
+      }),
+    );
+    view.rerender(timeline(SECOND_SURFACE_ID));
+    expect(releaseCapture).toHaveBeenCalledWith(4);
+    fireEvent.pointerMove(playhead, { clientX: 300, pointerId: 4 });
+    expect(transport.seekCalls).toEqual([2_000]);
+    view.unmount();
     controller.destroy();
   });
 
@@ -367,6 +432,184 @@ describe("PresentationTimeline", () => {
     controller.destroy();
   });
 
+  it.each(["failure", "success", "superseded"] as const)(
+    "keeps feedback from the latest seek when an older %s arrives",
+    async (olderOutcome) => {
+      const controller = createController(new FakeEditorNavigation(TARGET_A_ID));
+      const port = new FakePreviewPort();
+      const older = deferred<PresentationPreviewSeekResult>();
+      const newer = deferred<PresentationPreviewSeekResult>();
+      const seek = vi
+        .spyOn(port, "seek")
+        .mockReturnValueOnce(older.promise)
+        .mockReturnValueOnce(newer.promise);
+      render(
+        <PresentationTimeline
+          controller={controller}
+          preview={{ transport: port, surfaceId: SURFACE_ID }}
+          projection={projection()}
+        />,
+      );
+
+      seekTimelineByKeyboard();
+      seekTimelineByKeyboard();
+      expect(seek).toHaveBeenCalledTimes(2);
+      await act(() => {
+        newer.resolve(
+          olderOutcome === "failure"
+            ? Result.ok({ kind: "applied", timeMs: 200 })
+            : previewSeekRefusal(),
+        );
+        return newer.promise;
+      });
+      await act(() => {
+        older.resolve(
+          olderOutcome === "failure"
+            ? previewSeekRefusal()
+            : Result.ok({
+                kind: olderOutcome === "superseded" ? "superseded" : "applied",
+                timeMs: 100,
+              }),
+        );
+        return older.promise;
+      });
+
+      if (olderOutcome === "failure") {
+        expect(screen.queryByRole("alert")).toBeNull();
+      } else {
+        expect(screen.getByRole("alert")).toHaveTextContent("Preview is still preparing");
+      }
+      controller.destroy();
+    },
+  );
+
+  it.each(["play", "pause"] as const)(
+    "keeps newer %s feedback after a pending seek refuses",
+    async (operation) => {
+      const controller = createController(new FakeEditorNavigation(TARGET_A_ID));
+      const port = new FakePreviewPort();
+      if (operation === "pause") port.play(SURFACE_ID);
+      const pending = deferred<PresentationPreviewSeekResult>();
+      vi.spyOn(port, "seek").mockReturnValueOnce(pending.promise);
+      render(
+        <PresentationTimeline
+          controller={controller}
+          preview={{ transport: port, surfaceId: SURFACE_ID }}
+          projection={projection()}
+        />,
+      );
+
+      seekTimelineByKeyboard();
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: operation === "play" ? "Play preview" : "Pause preview",
+        }),
+      );
+      await act(() => {
+        pending.resolve(previewSeekRefusal());
+        return pending.promise;
+      });
+
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(operation === "play" ? port.playCalls : port.pauseCalls).toBe(1);
+      controller.destroy();
+    },
+  );
+
+  it.each(["surface", "transport", "inactive", "unmount"] as const)(
+    "discards seek settlement after %s changes the Preview scope",
+    async (change) => {
+      const controller = createController(new FakeEditorNavigation(TARGET_A_ID));
+      const port = new FakePreviewPort();
+      const pending = deferred<PresentationPreviewSeekResult>();
+      vi.spyOn(port, "seek").mockReturnValueOnce(pending.promise);
+      const view = render(
+        <PresentationTimeline
+          controller={controller}
+          preview={{ transport: port, surfaceId: SURFACE_ID }}
+          projection={projection()}
+        />,
+      );
+
+      seekTimelineByKeyboard();
+      if (change === "unmount") {
+        view.unmount();
+      } else {
+        const surfaceId = change === "surface" ? SECOND_SURFACE_ID : SURFACE_ID;
+        view.rerender(
+          <PresentationTimeline
+            controller={controller}
+            preview={{
+              transport: change === "transport" ? new FakePreviewPort() : port,
+              surfaceId,
+              active: change !== "inactive",
+            }}
+            projection={projectionForSurface(surfaceId, 10_000)}
+          />,
+        );
+      }
+      const result = previewSeekRefusal();
+      const readResult = vi.spyOn(result, "isErr");
+      await act(() => {
+        pending.resolve(result);
+        return pending.promise;
+      });
+
+      expect(readResult).not.toHaveBeenCalled();
+      expect(screen.queryByRole("alert")).toBeNull();
+      controller.destroy();
+    },
+  );
+
+  it("leaves existing feedback alone when the current seek is superseded", async () => {
+    const controller = createController(new FakeEditorNavigation(TARGET_A_ID));
+    const port = new FailingPlayPort();
+    const pending = deferred<PresentationPreviewSeekResult>();
+    port.seek = () => pending.promise;
+    render(
+      <PresentationTimeline
+        controller={controller}
+        preview={{ transport: port, surfaceId: SURFACE_ID }}
+        projection={projection()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Play preview" }));
+    seekTimelineByKeyboard();
+    await act(() => {
+      pending.resolve(Result.ok({ kind: "superseded", timeMs: 100 }));
+      return pending.promise;
+    });
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Preview is still preparing");
+    controller.destroy();
+  });
+
+  it("keeps unexpected seek rejections observable after unmount", async () => {
+    const controller = createController(new FakeEditorNavigation(TARGET_A_ID));
+    const port = new FakePreviewPort();
+    const pending = deferred<PresentationPreviewSeekResult>();
+    port.seek = () => pending.promise;
+    const continuation = vi.spyOn(pending.promise, "then");
+    const view = render(
+      <PresentationTimeline
+        controller={controller}
+        preview={{ transport: port, surfaceId: SURFACE_ID }}
+        projection={projection()}
+      />,
+    );
+
+    seekTimelineByKeyboard();
+    view.unmount();
+    const defect = new Error("Seek invariant violated");
+    const completion = continuation.mock.results[0];
+    if (completion?.type !== "return") throw new Error("Expected the seek continuation.");
+    const assertion = expect(completion.value).rejects.toBe(defect);
+    pending.reject(defect);
+    await assertion;
+    controller.destroy();
+  });
+
   it("preserves the local playhead when paused Preview first becomes ready", async () => {
     const controller = createController(new FakeEditorNavigation(TARGET_A_ID));
     controller.setPlayheadDraft(2_500, 10_000);
@@ -459,6 +702,562 @@ describe("PresentationTimeline", () => {
     );
     expect(container.querySelectorAll(".sc-presentation-timeline-alignment-guide")).toHaveLength(0);
     controller.destroy();
+  });
+
+  it("resets unsaved transcript form state across narration changes and restores focus to the current Surface opener on Done", async () => {
+    const user = userEvent.setup();
+    const controller = createController(new FakeEditorNavigation(TARGET_A_ID));
+    const sourceA = { mode: "managed" as const, mediaId: "audio-a" };
+    const sourceB = { mode: "managed" as const, mediaId: "audio-b" };
+    const transcript = {
+      source: sourceA,
+      language: "en",
+      cues: [{ id: dataId("cue-a"), startMs: 0, endMs: 2_000, text: "Authored cue" }],
+    };
+    const narrationA = { source: sourceA, transcript };
+    const narrationB = { source: sourceB, transcript };
+    const surfaceIds = [SURFACE_ID, SECOND_SURFACE_ID];
+    const editor = new Editor({
+      extensions: createCourseDocumentAuthoringExtensions({
+        editable: true,
+        composition: createCoreScaffoldAuthoringComposition(),
+      }),
+      content: fixtureCourseDocument({
+        mode: "slideshow",
+        surfaces: surfaceIds.map((surfaceId) =>
+          slideCoverSurfaceDefinition.createSurface({ surfaceId }),
+        ),
+        attrs: {
+          presentation: {
+            schemaVersion: 1,
+            autoAdvance: false,
+            allowPrevious: true,
+            surfaces: surfaceIds.map((surfaceId) => ({
+              surfaceId,
+              durationMs: 10_000,
+              layerTracks: [],
+              actions: [],
+              narration: surfaceId === SURFACE_ID ? narrationA : { source: sourceB },
+            })),
+          },
+        },
+      }),
+    });
+    const readSurfaces = () =>
+      PresentationConfigurationV1Schema.parse(
+        editor.getJSON().content?.[0]?.attrs?.["presentation"],
+      ).surfaces;
+    const timeline = (surfaceId: EmbeddedNodeId) => (
+      <>
+        <button type="button">Surface navigation</button>
+        <PresentationTimeline
+          controller={controller}
+          editor={editor}
+          projection={{
+            ...projectionForSurface(surfaceId, 10_000),
+            narration:
+              requirePresent(readSurfaces().find((surface) => surface.surfaceId === surfaceId))
+                .narration ?? null,
+          }}
+        />
+      </>
+    );
+    const view = render(timeline(SURFACE_ID));
+    fireEvent.click(screen.getByRole("button", { name: "Edit narration transcript" }));
+    const newCue = () => screen.getByRole("textbox", { name: "New cue text" });
+    const submitCue = () => fireEvent.submit(requirePresent(newCue().closest("form")));
+    fireEvent.change(newCue(), { target: { value: "Unsaved from A" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "New cue end (ms)" }), {
+      target: { value: "2000" },
+    });
+    submitCue();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(
+      setPresentationSurfaceNarration({
+        editor,
+        surfaceId: SURFACE_ID,
+        narration: narrationB,
+      }).isOk(),
+    ).toBe(true);
+    view.rerender(timeline(SURFACE_ID));
+    expect(newCue()).toHaveValue("");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("Authored cue")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Edit narration transcript (stale)" }),
+    ).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Confirm for current narration" })).toBeVisible();
+
+    fireEvent.change(newCue(), { target: { value: "Unsaved on first Surface" } });
+    const surfaceNavigation = screen.getByRole("button", { name: "Surface navigation" });
+    surfaceNavigation.focus();
+    view.rerender(timeline(SECOND_SURFACE_ID));
+    expect(surfaceNavigation).toHaveFocus();
+    expect(newCue()).toHaveValue("");
+    const missingOpener = screen.getByRole("button", { name: "Add transcript cues for narration" });
+    expect(screen.getByText("No transcript cues")).toBeVisible();
+    expect(missingOpener).toHaveAttribute("aria-expanded", "true");
+    expect(missingOpener).toHaveAttribute(
+      "aria-controls",
+      screen.getByRole("complementary", { name: "Narration transcript editor" }).id,
+    );
+
+    const done = screen.getByRole("button", { name: "Done" });
+    for (let tab = 0; tab < 30 && document.activeElement !== done; tab++) await user.tab();
+    expect(done).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(missingOpener).toHaveFocus();
+    expect(missingOpener).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("textbox", { name: "New cue text" })).toBeNull();
+
+    await user.keyboard("{Enter}");
+    expect(screen.getByText(/Add cues manually below/)).toBeVisible();
+    fireEvent.change(newCue(), { target: { value: "Second Surface cue" } });
+    submitCue();
+    expect(readSurfaces()[0]?.narration).toEqual(narrationB);
+    expect(readSurfaces()[1]?.narration?.transcript?.cues).toMatchObject([
+      { text: "Second Surface cue" },
+    ]);
+    view.unmount();
+    editor.destroy();
+    controller.destroy();
+  });
+
+  it("labels settled navigation using the committed Timeline during a suspended update", async () => {
+    const pending = deferred<EditorNavigationResult>();
+    const suspension = deferred<void>();
+    const afterSurfaceSwitch = deferred<EditorNavigationResult>();
+    const navigation = new RecordingTimelineNavigation([
+      pending.promise,
+      afterSurfaceSwitch.promise,
+    ]);
+    const controller = createController(new FakeEditorNavigation(TARGET_A_ID));
+    const committed = projection();
+    const uncommitted = {
+      ...committed,
+      rows: committed.rows.map((row) =>
+        row.targetId === TARGET_A_ID ? { ...row, label: "Uncommitted label" } : row,
+      ),
+    };
+    const reachedSuspension = vi.fn();
+    function Suspend({ pending }: { pending: boolean }) {
+      if (pending) {
+        reachedSuspension();
+        throw suspension.promise;
+      }
+      return null;
+    }
+    function Harness({ surfaceId = SURFACE_ID }: { surfaceId?: EmbeddedNodeId }) {
+      const [pending, setPending] = useState(false);
+      return (
+        <>
+          <button onClick={() => startTransition(() => setPending(true))}>Suspend update</button>
+          <button onClick={() => setPending(false)}>Discard update</button>
+          <Suspense fallback={<span>Loading</span>}>
+            <PresentationTimeline
+              controller={controller}
+              navigation={navigation}
+              projection={
+                surfaceId !== SURFACE_ID
+                  ? projectionForSurface(surfaceId, 10_000)
+                  : pending
+                    ? uncommitted
+                    : committed
+              }
+            />
+            <Suspend pending={pending} />
+          </Suspense>
+        </>
+      );
+    }
+    const view = render(<Harness />);
+    fireEvent.click(screen.getByRole("button", { name: "Select First target" }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Suspend update" })));
+    expect(reachedSuspension).toHaveBeenCalled();
+    await act(async () =>
+      pending.resolve({
+        kind: "reached-owner",
+        requestedId: TARGET_B_ID,
+        ownerId: TARGET_A_ID,
+        reason: "authority-boundary",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Discard update" }));
+    expect(screen.getByRole("status")).toHaveTextContent("First target");
+
+    fireEvent.click(screen.getByRole("button", { name: "Select First target" }));
+    const request = requirePresent(navigation.calls[1]);
+    view.rerender(<Harness surfaceId={SECOND_SURFACE_ID} />);
+    expect(request.options.signal?.aborted).toBe(true);
+    await act(async () =>
+      afterSurfaceSwitch.resolve({
+        kind: "reached-owner",
+        requestedId: TARGET_B_ID,
+        ownerId: TARGET_A_ID,
+        reason: "authority-boundary",
+      }),
+    );
+    expect(screen.queryByRole("status")).toBeNull();
+    view.unmount();
+    controller.destroy();
+  });
+
+  it("shows missing cues for a language-only narration transcript", () => {
+    const controller = createController(new FakeEditorNavigation(TARGET_A_ID));
+    const source = { mode: "managed", mediaId: "audio-a" } as const;
+    const view = render(
+      <PresentationTimeline
+        controller={controller}
+        projection={{
+          ...projection(),
+          narration: { source, transcript: { source, language: "en", cues: [] } },
+        }}
+      />,
+    );
+    expect(screen.getByText("No transcript cues")).toBeVisible();
+    view.unmount();
+    controller.destroy();
+  });
+
+  it("shows stale transcript status and cue markers on the narration lane", () => {
+    const controller = createController(new FakeEditorNavigation(TARGET_A_ID));
+    const narrationProjection: PresentationTimelineProjection = {
+      ...projection(),
+      narration: {
+        source: { mode: "managed", mediaId: "audio-v2" },
+        transcript: {
+          source: { mode: "managed", mediaId: "audio-v1" },
+          language: "en",
+          cues: [
+            { id: dataId("cue-a"), startMs: 0, endMs: 2_000, text: "First stale cue" },
+            { id: dataId("cue-b"), startMs: 3_000, endMs: 5_000, text: "Second stale cue" },
+          ],
+        },
+      },
+    };
+
+    const { container } = render(
+      <PresentationTimeline controller={controller} projection={narrationProjection} />,
+    );
+
+    expect(screen.getByText("Surface audio · Stale transcript")).toBeInTheDocument();
+    const cueMarkers = container.querySelectorAll('[data-transcript-cue="true"]');
+    expect(cueMarkers).toHaveLength(2);
+    expect(cueMarkers[0]).toHaveAttribute("data-stale", "true");
+    controller.destroy();
+  });
+
+  it("navigates via explicit target row, action selection, Add effect to, and keyboard while preserving Timeline focus", async () => {
+    const user = userEvent.setup();
+    const navigation = new RecordingTimelineNavigation();
+    const controller = new PresentationTimelineController({
+      initialProjection: projection(),
+      initialSelectedTargetId: SURFACE_ID,
+      initialViewport: { durationMs: 10_000, viewportWidthPx: 500 },
+      zoomBounds: { minPixelsPerSecond: 10, maxPixelsPerSecond: 200 },
+    });
+    const composition = createCoreScaffoldAuthoringComposition();
+    const editor = new Editor({
+      extensions: createCourseDocumentAuthoringExtensions({ editable: true, composition }),
+      content: fixtureCourseDocument({
+        mode: "slideshow",
+        surfaces: [slideCoverSurfaceDefinition.createSurface({ surfaceId: SURFACE_ID })],
+      }),
+    });
+
+    const narrationProjection: PresentationTimelineProjection = {
+      ...projection(),
+      narration: {
+        source: { mode: "managed", mediaId: "audio-v1" },
+      },
+    };
+
+    render(
+      <PresentationTimeline
+        controller={controller}
+        editor={editor}
+        navigation={navigation}
+        projection={narrationProjection}
+      />,
+    );
+
+    // No passive navigation on initial mount or programmatic selection.
+    expect(navigation.calls).toEqual([]);
+    controller.selectTarget(TARGET_A_ID);
+    expect(navigation.calls).toEqual([]);
+
+    // Non-document Narration row button must not trigger document navigation.
+    const transcriptOpener = screen.getByRole("button", {
+      name: "Add transcript cues for narration",
+    });
+    for (let tab = 0; tab < 30 && document.activeElement !== transcriptOpener; tab++)
+      await user.tab();
+    expect(transcriptOpener).toHaveFocus();
+    expect(transcriptOpener).toHaveAccessibleDescription("No transcript cues");
+    await user.keyboard("{Enter}");
+    expect(transcriptOpener).toHaveAttribute("aria-expanded", "true");
+    expect(navigation.calls).toEqual([]);
+
+    // 1. Explicit target row click.
+    const firstTargetButton = await screen.findByRole("button", { name: "Select First target" });
+    await user.click(firstTargetButton);
+    expect(navigation.calls).toHaveLength(1);
+    expect(navigation.calls[0]).toEqual({
+      id: TARGET_A_ID,
+      options: {
+        origin: "presentation-timeline",
+        focusEditor: false,
+        signal: expect.any(AbortSignal),
+      },
+    });
+    expect(firstTargetButton).toHaveFocus();
+
+    // 2. Explicit action selection click.
+    const actionButton = screen.getByRole("button", {
+      name: /Reveal at 2 seconds on First target/,
+    });
+    await user.click(actionButton);
+    expect(navigation.calls).toHaveLength(2);
+    expect(requirePresent(navigation.calls[1]).id).toBe(TARGET_A_ID);
+    expect(requirePresent(navigation.calls[1]).options.origin).toBe("presentation-timeline");
+    expect(requirePresent(navigation.calls[1]).options.focusEditor).toBe(false);
+    expect(actionButton).toHaveFocus();
+
+    // 3. Explicit "Add effect to" target selection.
+    const addEffectSelect = screen.getByRole("combobox", { name: "Add effect to" });
+    await user.selectOptions(addEffectSelect, TARGET_B_ID);
+    expect(navigation.calls).toHaveLength(3);
+    expect(requirePresent(navigation.calls[2]).id).toBe(TARGET_B_ID);
+    expect(requirePresent(navigation.calls[2]).options.origin).toBe("presentation-timeline");
+    expect(requirePresent(navigation.calls[2]).options.focusEditor).toBe(false);
+    expect(controller.getSnapshot()).toMatchObject({
+      selectedTargetId: TARGET_B_ID,
+      selectedActionId: null,
+    });
+    expect(addEffectSelect).toHaveFocus();
+
+    // 4. Keyboard activation (Enter and Space) on target row and action buttons.
+    const secondTargetButton = await screen.findByRole("button", { name: "Select Second target" });
+    secondTargetButton.focus();
+    await user.keyboard("{Enter}");
+    expect(navigation.calls).toHaveLength(4);
+    expect(requirePresent(navigation.calls[3]).id).toBe(TARGET_B_ID);
+    expect(secondTargetButton).toHaveFocus();
+
+    actionButton.focus();
+    await user.keyboard(" ");
+    expect(navigation.calls).toHaveLength(5);
+    expect(requirePresent(navigation.calls[4]).id).toBe(TARGET_A_ID);
+    expect(actionButton).toHaveFocus();
+
+    editor.destroy();
+    controller.destroy();
+  });
+
+  it("does not trigger document navigation for non-document controls, surface switches, or Preview mode", async () => {
+    const user = userEvent.setup();
+    const navigation = new RecordingTimelineNavigation();
+    const controller = new PresentationTimelineController({
+      initialProjection: nestedProjection(),
+      initialSelectedTargetId: TARGET_A_ID,
+      initialViewport: { durationMs: 10_000, viewportWidthPx: 500 },
+      zoomBounds: { minPixelsPerSecond: 10, maxPixelsPerSecond: 200 },
+    });
+    const narrationProjection: PresentationTimelineProjection = {
+      ...nestedProjection(),
+      narration: {
+        source: { mode: "managed", mediaId: "audio-v1" },
+      },
+    };
+    const previewPort = new FakePreviewPort();
+    const { rerender } = render(
+      <PresentationTimeline
+        controller={controller}
+        navigation={navigation}
+        preview={{ transport: previewPort, surfaceId: SURFACE_ID, active: false }}
+        projection={narrationProjection}
+      />,
+    );
+
+    // Disclosure collapse/expand, fit, zoom, playhead, preview controls must not navigate.
+    await user.click(screen.getByRole("button", { name: "Collapse First target" }));
+    await user.click(screen.getByRole("button", { name: "Expand First target" }));
+    await user.click(screen.getByRole("button", { name: "Fit timeline" }));
+    await user.click(screen.getByRole("button", { name: "Zoom in" }));
+    await user.click(screen.getByRole("button", { name: "Play preview" }));
+    const playhead = screen.getByRole("slider", { name: "Timeline playhead" });
+    fireEvent.keyDown(playhead, { key: "ArrowRight" });
+    expect(navigation.calls).toEqual([]);
+
+    // Active preview suppresses authoring canvas navigation while preserving local selection.
+    rerender(
+      <PresentationTimeline
+        controller={controller}
+        navigation={navigation}
+        preview={{ transport: previewPort, surfaceId: SURFACE_ID, active: true }}
+        projection={narrationProjection}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Select Second target" }));
+    expect(controller.getSnapshot().selectedTargetId).toBe(TARGET_B_ID);
+    expect(navigation.calls).toEqual([]);
+
+    // Surface change cancels without triggering navigation.
+    rerender(
+      <PresentationTimeline
+        controller={controller}
+        navigation={navigation}
+        preview={{ transport: previewPort, surfaceId: SECOND_SURFACE_ID, active: false }}
+        projection={projectionForSurface(SECOND_SURFACE_ID, 10_000)}
+      />,
+    );
+    expect(navigation.calls).toEqual([]);
+
+    controller.destroy();
+  });
+
+  it("honors supersession, unmount disposal, typed refusals, and observable defects in PresentationTimeline", async () => {
+    const user = userEvent.setup();
+    const firstPending = deferred<EditorNavigationResult>();
+    const secondPending = deferred<EditorNavigationResult>();
+    const navigation = new RecordingTimelineNavigation([
+      firstPending.promise,
+      secondPending.promise,
+      {
+        kind: "reached-owner",
+        requestedId: TARGET_B_ID,
+        ownerId: TARGET_A_ID,
+        reason: "authority-boundary",
+      },
+      { kind: "missing", id: TARGET_A_ID },
+      { kind: "interrupted", id: TARGET_B_ID },
+      { kind: "reached", id: TARGET_A_ID },
+    ]);
+    const controller = new PresentationTimelineController({
+      initialProjection: projection(),
+      initialSelectedTargetId: SURFACE_ID,
+      initialViewport: { durationMs: 10_000, viewportWidthPx: 500 },
+      zoomBounds: { minPixelsPerSecond: 10, maxPixelsPerSecond: 200 },
+    });
+
+    const { unmount } = render(
+      <EditorBottomPanel
+        tabs={[
+          {
+            id: "timeline",
+            label: "Timeline",
+            content: (
+              <PresentationTimeline
+                controller={controller}
+                navigation={navigation}
+                projection={projection()}
+              />
+            ),
+          },
+        ]}
+        activeTabId="timeline"
+        onTabChange={() => undefined}
+        onClose={() => undefined}
+        tabsLabel="Surface workspace"
+      />,
+    );
+
+    const firstButton = screen.getByRole("button", { name: "Select First target" });
+    const secondButton = screen.getByRole("button", { name: "Select Second target" });
+
+    // Supersession: second click aborts first signal; late failure on first is ignored.
+    await user.click(firstButton);
+    await user.click(secondButton);
+    expect(requirePresent(navigation.calls[0]).options.signal?.aborted).toBe(true);
+    expect(requirePresent(navigation.calls[1]).options.signal?.aborted).toBe(false);
+
+    firstPending.resolve({ kind: "missing", id: TARGET_A_ID });
+    await Promise.resolve();
+    expect(screen.queryByRole("status")).toBeNull();
+
+    secondPending.resolve({ kind: "reached", id: TARGET_B_ID });
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+    expect(controller.getSnapshot().selectedTargetId).toBe(TARGET_B_ID);
+    expect(secondButton).toHaveFocus();
+
+    // Typed refusal: reached-owner portals friendly status into panel slot and keeps selection.
+    await user.click(secondButton);
+    const statusSlot = document.querySelector(".sc-editor-bottom-panel-status");
+    const reachedOwnerStatus = await screen.findByRole("status");
+    expect(statusSlot).toContainElement(reachedOwnerStatus);
+    expect(reachedOwnerStatus).toHaveTextContent(
+      "Opened the nearest available item, First target.",
+    );
+    expect(controller.getSnapshot().selectedTargetId).toBe(TARGET_B_ID);
+    expect(secondButton).toHaveFocus();
+
+    // Typed refusal: missing.
+    await user.click(firstButton);
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent("This item is no longer available."),
+    );
+
+    // Typed refusal: external interruption.
+    await user.click(secondButton);
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Navigation was interrupted. Try again.",
+      ),
+    );
+
+    // Subsequent reached clears the prior status.
+    await user.click(firstButton);
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+
+    // Unmount disposal aborts any in-flight navigation.
+    const unmountPending = deferred<EditorNavigationResult>();
+    navigation.queue(unmountPending.promise);
+    await user.click(secondButton);
+    const inFlightSignal = requirePresent(requirePresent(navigation.calls.at(-1)).options.signal);
+    expect(inFlightSignal.aborted).toBe(false);
+    unmount();
+    expect(inFlightSignal.aborted).toBe(true);
+    unmountPending.resolve({ kind: "missing", id: TARGET_B_ID });
+
+    controller.destroy();
+  });
+
+  it("does not swallow navigation defects into status or alert copy", async () => {
+    const user = userEvent.setup();
+    const defect = new Error("Timeline navigation invariant broken");
+    const unhandled: unknown[] = [];
+    const onUnhandledRejection = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    process.on("unhandledRejection", onUnhandledRejection);
+    const controller = new PresentationTimelineController({
+      initialProjection: projection(),
+      initialSelectedTargetId: SURFACE_ID,
+      initialViewport: { durationMs: 10_000, viewportWidthPx: 500 },
+      zoomBounds: { minPixelsPerSecond: 10, maxPixelsPerSecond: 200 },
+    });
+
+    try {
+      render(
+        <PresentationTimeline
+          controller={controller}
+          navigation={{
+            showTarget: async () => {
+              throw defect;
+            },
+          }}
+          projection={projection()}
+        />,
+      );
+
+      await user.click(screen.getByRole("button", { name: "Select First target" }));
+      await waitFor(() => expect(unhandled).toContain(defect));
+      expect(screen.queryByRole("status")).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+    } finally {
+      process.off("unhandledRejection", onUnhandledRejection);
+      controller.destroy();
+    }
   });
 });
 
@@ -624,6 +1423,52 @@ class FakeEditorNavigation {
   }
 }
 
+class RecordingTimelineNavigation implements PresentationTimelineEditorNavigation {
+  readonly calls: Array<{
+    readonly id: EmbeddedNodeId;
+    readonly options: EditorNavigationOptions;
+  }> = [];
+  readonly #queued: Array<EditorNavigationResult | Promise<EditorNavigationResult>>;
+
+  constructor(queued: readonly (EditorNavigationResult | Promise<EditorNavigationResult>)[] = []) {
+    this.#queued = [...queued];
+  }
+
+  queue(result: EditorNavigationResult | Promise<EditorNavigationResult>): void {
+    this.#queued.push(result);
+  }
+
+  readonly showTarget = async (
+    id: EmbeddedNodeId,
+    options: EditorNavigationOptions,
+  ): Promise<EditorNavigationResult> => {
+    this.calls.push({ id, options });
+    const next = this.#queued.shift();
+    if (next) return await next;
+    return { kind: "reached", id };
+  };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: Error) => void;
+  const promise = new Promise<T>((promiseResolve, promiseReject) => {
+    resolve = promiseResolve;
+    reject = promiseReject;
+  });
+  return { promise, resolve, reject };
+}
+
+function seekTimelineByKeyboard() {
+  fireEvent.keyDown(screen.getByRole("slider", { name: "Timeline playhead" }), {
+    key: "ArrowRight",
+  });
+}
+
+function previewSeekRefusal(): PresentationPreviewSeekResult {
+  return Result.err({ reason: "preview-not-ready", operation: "seek", status: "idle" });
+}
+
 class FakePreviewPort implements AuthorPreviewTransport {
   readonly seekCalls: number[] = [];
   playCalls = 0;
@@ -658,7 +1503,7 @@ class FakePreviewPort implements AuthorPreviewTransport {
     this.publish({ ...snapshot, phase: "paused" });
     return Result.ok();
   }
-  async seek(surfaceId: EmbeddedNodeId, timeMs: number) {
+  async seek(surfaceId: EmbeddedNodeId, timeMs: number): Promise<PresentationPreviewSeekResult> {
     const mismatch = this.surfaceMismatch("seek", surfaceId);
     if (mismatch) return mismatch;
     this.seekCalls.push(timeMs);
@@ -699,11 +1544,11 @@ class FailingPlayPort extends FakePreviewPort {
 }
 
 function nodeId(value: string): EmbeddedNodeId {
-  return value.padEnd(12, "0").slice(0, 12) as EmbeddedNodeId;
+  return EmbeddedNodeIdSchema.parse(value.padEnd(12, "0").slice(0, 12));
 }
 
 function dataId(value: string): EmbeddedDataId {
-  return value.padEnd(12, "0").slice(0, 12) as EmbeddedDataId;
+  return EmbeddedDataIdSchema.parse(value.padEnd(12, "0").slice(0, 12));
 }
 
 function requiredElement<T extends Element>(container: ParentNode, selector: string): T {

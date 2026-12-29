@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import type { Icon } from "@phosphor-icons/react";
+import { ArticleIcon } from "@phosphor-icons/react";
 import { Editor, Extension, Node, type JSONContent } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection, Plugin } from "@tiptap/pm/state";
@@ -29,7 +29,6 @@ import { createCatalogNodeChecked } from "./checked-insertion";
 import type { InsertAction } from "./insert-action";
 import { createInsertCatalog } from "./insert-catalog";
 
-const TestIcon = (() => null) as unknown as Icon;
 const coreAuthoringComposition = createCoreScaffoldAuthoringComposition();
 const editors: Editor[] = [];
 
@@ -232,7 +231,7 @@ describe("insertCatalogItemChecked", () => {
           nodeType: "test_contentful_catalog_block",
           title: "Contentful fitted block",
           description: "Test fitted contentful block selection",
-          icon: TestIcon,
+          icon: ArticleIcon,
           category: "content",
           content: () => ({
             type: "test_contentful_catalog_block",
@@ -259,7 +258,7 @@ describe("insertCatalogItemChecked", () => {
       nodeType: RESIZABLE_CATALOG_BLOCK,
       title: "Resizable alignment block",
       description: "Test inherited alignment",
-      icon: TestIcon,
+      icon: ArticleIcon,
       category: "content",
       content: () => ({
         type: RESIZABLE_CATALOG_BLOCK,
@@ -314,7 +313,7 @@ describe("insertCatalogItemChecked", () => {
       nodeType: "paragraph",
       title: "Manual catalog replace",
       description: "Test manual catalog replace",
-      icon: TestIcon,
+      icon: ArticleIcon,
       category: "content",
       content: () => ({
         type: "paragraph",
@@ -361,7 +360,7 @@ describe("insertCatalogItemChecked", () => {
         nodeType: "paragraph",
         title: "Manual invalid range",
         description: "Test manual invalid range",
-        icon: TestIcon,
+        icon: ArticleIcon,
         category: "content",
         content: () => ({ type: "paragraph" }),
       },
@@ -395,7 +394,7 @@ describe("insertCatalogItemChecked", () => {
         nodeType: "test_manual_catalog_block",
         title: "Manual catalog block",
         description: "Test manual catalog block",
-        icon: TestIcon,
+        icon: ArticleIcon,
         category: "content",
         content: () => ({ type: "test_manual_catalog_block" }),
       },
@@ -431,7 +430,7 @@ describe("insertCatalogItemChecked", () => {
           nodeType: "test_read_only_atomic_catalog_block",
           title: "Read-only atomic block",
           description: "Test read-only atomic selection fallback",
-          icon: TestIcon,
+          icon: ArticleIcon,
           category: "content",
           content: () => ({
             type: "test_read_only_atomic_catalog_block",
@@ -468,7 +467,7 @@ describe("insertCatalogItemChecked", () => {
         nodeType: "test_manual_catalog_block",
         title: "Manual root policy block",
         description: "Test root policy block",
-        icon: TestIcon,
+        icon: ArticleIcon,
         category: "content",
         content: () => ({ type: "test_manual_catalog_block" }),
       },
@@ -656,7 +655,7 @@ describe("insertCatalogItemChecked", () => {
           nodeType: "grid",
           title: "Grid",
           description: "Test bounded fill insertion",
-          icon: TestIcon,
+          icon: ArticleIcon,
           category: "layout",
           boundedPlacement: "fill",
           content,
@@ -693,7 +692,7 @@ describe("insertCatalogItemChecked", () => {
           nodeType: "grid",
           title: "Grid",
           description: "Test authored selection protection",
-          icon: TestIcon,
+          icon: ArticleIcon,
           category: "layout",
           boundedPlacement: "fill",
           content,
@@ -723,7 +722,7 @@ describe("insertCatalogItemChecked", () => {
           nodeType: "paragraph",
           title: "Filtered insertion",
           description: "Test filtered insertion result",
-          icon: TestIcon,
+          icon: ArticleIcon,
           category: "content",
           content: () => ({
             type: "paragraph",
@@ -747,7 +746,7 @@ describe("createCatalogNodeChecked", () => {
         nodeType: "paragraph",
         title: "Paragraph",
         description: "Insert a paragraph",
-        icon: TestIcon,
+        icon: ArticleIcon,
         category: "content",
         content: () => ({
           type: "paragraph",

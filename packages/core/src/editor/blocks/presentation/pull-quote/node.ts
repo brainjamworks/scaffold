@@ -10,6 +10,7 @@ export interface PullQuoteNodeOptions {
 }
 
 export function createPullQuoteNode(options: PullQuoteNodeOptions = {}) {
+  const { addNodeView } = options;
   return Node.create({
     name: "pull_quote",
     group: `block ${COURSE_BLOCK_CONTENT}`,
@@ -47,10 +48,10 @@ export function createPullQuoteNode(options: PullQuoteNodeOptions = {}) {
       return ["blockquote", mergeAttributes(HTMLAttributes, { "data-node": "pull_quote" }), 0];
     },
 
-    ...(options.addNodeView
+    ...(addNodeView
       ? {
           addNodeView() {
-            return options.addNodeView!();
+            return addNodeView();
           },
         }
       : {}),

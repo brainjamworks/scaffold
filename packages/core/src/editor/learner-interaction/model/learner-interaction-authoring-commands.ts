@@ -157,7 +157,7 @@ export function setLearnerInteractionRuleEnabled({
   );
   dispatchConfiguration(
     editor,
-    replaceGroup(prepared.value.configuration!, { ...prepared.value.group, rules }),
+    replaceGroup(prepared.value.configuration, { ...prepared.value.group, rules }),
   );
   return Result.ok();
 }
@@ -181,10 +181,10 @@ export function reorderLearnerInteractionRule({
   }
   const rules = copyNonEmptyRules(prepared.value.group.rules);
   rules[prepared.value.ruleIndex] = adjacent;
-  rules[adjacentIndex] = prepared.value.group.rules[prepared.value.ruleIndex]!;
+  rules[adjacentIndex] = prepared.value.rule;
   dispatchConfiguration(
     editor,
-    replaceGroup(prepared.value.configuration!, { ...prepared.value.group, rules }),
+    replaceGroup(prepared.value.configuration, { ...prepared.value.group, rules }),
   );
   return Result.ok();
 }
@@ -213,8 +213,8 @@ export function removeLearnerInteractionRule({
   const rules = prepared.value.group.rules.filter((rule) => rule.id !== ruleId);
   const remainingGroups =
     rules.length === 0
-      ? prepared.value.configuration!.surfaces.filter((group) => group.surfaceId !== surfaceId)
-      : prepared.value.configuration!.surfaces.map((group) =>
+      ? prepared.value.configuration.surfaces.filter((group) => group.surfaceId !== surfaceId)
+      : prepared.value.configuration.surfaces.map((group) =>
           group.surfaceId === surfaceId ? { ...group, rules } : group,
         );
   const configuration =
@@ -279,6 +279,7 @@ function prepareRuleMutation(
     readonly configuration: LearnerInteractionConfigurationV1;
     readonly group: SurfaceLearnerInteractionRulesV1;
     readonly ruleIndex: number;
+    readonly rule: LearnerInteractionRuleV1;
   }
 > {
   const prepared = prepareSurfaceMutation(editor, surfaceId);
@@ -296,13 +297,15 @@ function requireCurrentRule(
   readonly configuration: LearnerInteractionConfigurationV1;
   readonly group: SurfaceLearnerInteractionRulesV1;
   readonly ruleIndex: number;
+  readonly rule: LearnerInteractionRuleV1;
 }> {
   const group = source.configuration?.surfaces.find(
     (candidate) => candidate.surfaceId === surfaceId,
   );
   const ruleIndex = group?.rules.findIndex((rule) => rule.id === ruleId) ?? -1;
-  if (source.configuration && group && ruleIndex >= 0) {
-    return Result.ok({ configuration: source.configuration, group, ruleIndex });
+  const rule = group?.rules[ruleIndex];
+  if (source.configuration && group && rule) {
+    return Result.ok({ configuration: source.configuration, group, ruleIndex, rule });
   }
   const actualGroup = source.configuration?.surfaces.find((candidate) =>
     candidate.rules.some((rule) => rule.id === ruleId),
@@ -346,15 +349,19 @@ function saveRule(
       : [...currentGroup.rules, rule]
     : [rule];
   const group = { surfaceId, rules };
-  const groups = currentGroup
-    ? configuration!.surfaces.map((candidate) =>
-        candidate.surfaceId === surfaceId ? group : candidate,
-      )
-    : [...(configuration?.surfaces ?? []), group].sort(
-        (left, right) =>
-          courseStructure.surfaceById[left.surfaceId]!.index -
-          courseStructure.surfaceById[right.surfaceId]!.index,
-      );
+  const groups =
+    configuration && currentGroup
+      ? configuration.surfaces.map((candidate) =>
+          candidate.surfaceId === surfaceId ? group : candidate,
+        )
+      : [...(configuration?.surfaces ?? []), group].sort((left, right) => {
+          const leftSurface = courseStructure.surfaceById[left.surfaceId];
+          const rightSurface = courseStructure.surfaceById[right.surfaceId];
+          if (!leftSurface || !rightSurface) {
+            throw new Error("Cannot order rules for a Surface missing from the Course structure.");
+          }
+          return leftSurface.index - rightSurface.index;
+        });
   return LearnerInteractionConfigurationV1Schema.parse({ schemaVersion: 1, surfaces: groups });
 }
 

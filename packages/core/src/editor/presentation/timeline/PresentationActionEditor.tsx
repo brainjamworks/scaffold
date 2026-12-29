@@ -1,22 +1,27 @@
-import type {
-  PresentationEasingV1,
-  PresentationVisualCapabilityId,
-  TimelineActionV1,
-  VisibilityTransitionV1,
+import {
+  PresentationVisualCapabilityIdSchema,
+  type PresentationVisualCapabilityId,
+  type TimelineActionV1,
 } from "@scaffold/contracts";
 import type { Editor } from "@tiptap/core";
-import { useState, useSyncExternalStore, type FormEvent } from "react";
+import {
+  useCallback,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ComponentPropsWithoutRef,
+  type FormEvent,
+} from "react";
 import { Button } from "@/ui/components/Button/Button";
 
 import {
-  createPresentationAction,
-  createPresentationActions,
+  createPresentationActionDrafts,
   removePresentationAction,
   reorderPresentationAction,
   setPresentationActionEnabled,
-  type NewPresentationTimelineAction,
+  type PresentationActionDraft,
   type PresentationAuthoringCommandError,
-  updatePresentationAction,
+  updatePresentationActionDraft,
 } from "@/editor/presentation/model";
 import type {
   ControlCapabilitySetDefinition,
@@ -31,6 +36,7 @@ import type { PresentationTimelineController } from "./presentation-timeline-con
 import type { PresentationTimelineProjection } from "./presentation-timeline-projection";
 
 export interface PresentationActionEditorProps {
+  readonly onActionDeleted?: (targetId: PresentationTimelineProjection["surfaceId"]) => void;
   readonly editor: Editor;
   readonly controller: PresentationTimelineController;
   readonly projection: PresentationTimelineProjection;
@@ -40,6 +46,7 @@ export function PresentationActionEditor({
   editor,
   controller,
   projection,
+  onActionDeleted,
 }: PresentationActionEditorProps) {
   const snapshot = useSyncExternalStore(
     controller.subscribe,
@@ -86,7 +93,8 @@ export function PresentationActionEditor({
 
   return (
     <ActionForm
-      key={selectedAction ? `${selectedAction.id}:${JSON.stringify(selectedAction)}` : row.targetId}
+      key={selectedAction?.id ?? row.targetId}
+      onActionDeleted={onActionDeleted}
       editor={editor}
       controller={controller}
       projection={projection}
@@ -114,7 +122,9 @@ function ActionForm({
   allowManualWait,
   selectedAction,
   replaceTarget,
+  onActionDeleted,
 }: {
+  readonly onActionDeleted: PresentationActionEditorProps["onActionDeleted"];
   readonly editor: Editor;
   readonly controller: PresentationTimelineController;
   readonly projection: PresentationTimelineProjection;
@@ -129,9 +139,42 @@ function ActionForm({
 }) {
   const [error, setError] = useState<PresentationAuthoringCommandError | null>(null);
   const [choice, setChoice] = useState(defaultChoice);
+  const actionVersion = JSON.stringify(selectedAction);
+  const focusedFieldName = useRef<string | null>(null);
+  const restoreFieldsFocus = useCallback((fields: HTMLDivElement | null) => {
+    if (!fields) return;
+    const fieldName = focusedFieldName.current;
+    focusedFieldName.current = null;
+    const ownerDocument = fields.ownerDocument;
+    if (fieldName && ownerDocument.activeElement === ownerDocument.body) {
+      const field = fields.closest("form")?.elements.namedItem(fieldName);
+      if (
+        (field instanceof HTMLInputElement || field instanceof HTMLSelectElement) &&
+        fields.contains(field)
+      ) {
+        field.focus();
+      }
+    }
+    return () => {
+      // A new action version replaces the uncontrolled fields to load their saved values.
+      const active = ownerDocument.activeElement;
+      if (
+        (active instanceof HTMLInputElement || active instanceof HTMLSelectElement) &&
+        fields.contains(active)
+      ) {
+        focusedFieldName.current = active.name;
+      }
+    };
+  }, []);
+  const [previousActionVersion, setPreviousActionVersion] = useState(actionVersion);
   const [recipe, setRecipe] = useState(
     selectedAction ? recipeForAction(selectedAction) : recipeForChoice(defaultChoice),
   );
+  if (previousActionVersion !== actionVersion) {
+    setPreviousActionVersion(actionVersion);
+    setRecipe(recipeForAction(selectedAction));
+    setError(null);
+  }
   const controlValue = controlValueForAction(selectedAction);
   const selectedCommand = choice.startsWith("trigger:")
     ? control?.commands?.find(({ type }) => type === choice.slice("trigger:".length))
@@ -156,12 +199,20 @@ function ActionForm({
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     form.set("atMs", String(resolvePlacement(form, projection, selectedAction)));
-    const intent = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("data-intent");
+    const intent =
+      event.nativeEvent instanceof SubmitEvent
+        ? event.nativeEvent.submitter?.getAttribute("data-intent")
+        : null;
     if (intent === "replace" && replaceTarget) {
       const hide = createAction("animate:hide", targetId, form, null);
-      form.set("atMs", String(hide.atMs + durationOfNewAction(hide)));
+      form.set(
+        "atMs",
+        String(
+          hide.atMs + (form.get("recipe") === "instant" ? 0 : numberField(form, "durationMs")),
+        ),
+      );
       const reveal = createAction("animate:reveal", replaceTarget.targetId, form, null);
-      const result = createPresentationActions({
+      const result = createPresentationActionDrafts({
         editor,
         surfaceId: projection.surfaceId,
         actions: [hide, reveal],
@@ -169,13 +220,15 @@ function ActionForm({
       if (result.isErr()) setError(result.error);
       else {
         setError(null);
-        controller.selectAction(result.value[1]!, replaceTarget.targetId);
+        const [, revealId] = result.value;
+        if (!revealId) throw new Error("Creating a replacement returned no reveal action ID.");
+        controller.selectAction(revealId, replaceTarget.targetId);
       }
       return;
     }
     const action = createAction(choice, targetId, form, selectedAction);
     if (selectedAction) {
-      const result = updatePresentationAction({
+      const result = updatePresentationActionDraft({
         editor,
         surfaceId: projection.surfaceId,
         actionId: selectedAction.id,
@@ -183,11 +236,17 @@ function ActionForm({
       });
       setError(result.isErr() ? result.error : null);
     } else {
-      const result = createPresentationAction({ editor, surfaceId: projection.surfaceId, action });
+      const result = createPresentationActionDrafts({
+        editor,
+        surfaceId: projection.surfaceId,
+        actions: [action],
+      });
       if (result.isErr()) setError(result.error);
       else {
         setError(null);
-        controller.selectAction(result.value, targetId);
+        const [id] = result.value;
+        if (!id) throw new Error("Creating a Presentation action returned no ID.");
+        controller.selectAction(id, targetId);
       }
     }
   }
@@ -211,7 +270,10 @@ function ActionForm({
       actionId: selectedAction.id,
     });
     if (result.isErr()) setError(result.error);
-    else controller.clearActionSelection();
+    else {
+      controller.clearActionSelection();
+      onActionDeleted?.(targetId);
+    }
   }
 
   function reorderAction(direction: "earlier" | "later"): void {
@@ -235,7 +297,11 @@ function ActionForm({
         <strong>{targetLabel}</strong>
         <span>{selectedAction ? labelForAction(selectedAction) : "New effect"}</span>
       </header>
-      <div className="sc-presentation-action-editor-fields">
+      <div
+        key={actionVersion}
+        ref={restoreFieldsFocus}
+        className="sc-presentation-action-editor-fields"
+      >
         {selectedAction ? (
           <strong>{labelForAction(selectedAction)}</strong>
         ) : (
@@ -296,7 +362,7 @@ function ActionForm({
         {choice.startsWith("animate:") ? (
           <VisualFields
             action={selectedAction}
-            visualKind={choice.slice("animate:".length) as PresentationVisualCapabilityId}
+            visualKind={PresentationVisualCapabilityIdSchema.parse(choice.slice("animate:".length))}
             recipe={recipe}
             onRecipeChange={setRecipe}
           />
@@ -395,7 +461,7 @@ function createAction(
   targetId: PresentationTimelineProjection["surfaceId"],
   form: FormData,
   current: TimelineActionV1 | null,
-): NewPresentationTimelineAction {
+): PresentationActionDraft {
   const atMs = numberField(form, "atMs");
   if (
     choice === "trigger:navigate-surface" &&
@@ -454,8 +520,9 @@ function createAction(
       },
     };
   }
-  const visualKind = choice.slice("animate:".length) as PresentationVisualCapabilityId;
+  const visualKind = PresentationVisualCapabilityIdSchema.parse(choice.slice("animate:".length));
   if (visualKind === "emphasize") {
+    const effect = stringField(form, "effect", "outline");
     return {
       kind: "animate",
       targetId,
@@ -465,7 +532,7 @@ function createAction(
         kind: "emphasize",
         durationMs: numberField(form, "durationMs"),
         easing: readEasing(form),
-        effect: stringField(form, "effect", "outline") as "outline" | "pulse",
+        effect,
       },
     };
   }
@@ -521,32 +588,28 @@ function VisualFields({
   return (
     <>
       {visualKind === "emphasize" ? (
-        <label>
-          Effect
-          <select
-            name="effect"
-            defaultValue={visual?.kind === "emphasize" ? visual.effect : "outline"}
-          >
-            <option value="outline">Outline</option>
-            <option value="pulse">Pulse</option>
-          </select>
-        </label>
+        <VisualSelectField
+          label="Effect"
+          name="effect"
+          defaultValue={visual?.kind === "emphasize" ? visual.effect : "outline"}
+        >
+          <option value="outline">Outline</option>
+          <option value="pulse">Pulse</option>
+        </VisualSelectField>
       ) : visualKind === "reveal" || visualKind === "hide" ? (
-        <label>
-          Recipe
-          <select
-            name="recipe"
-            value={recipe}
-            onChange={(event) => onRecipeChange(event.currentTarget.value)}
-          >
-            <option value="instant">Instant</option>
-            <option value="fade">Fade</option>
-            <option value="slide">Slide</option>
-            <option value="float">Float</option>
-            <option value="scale">Scale</option>
-            <option value="wipe">Wipe</option>
-          </select>
-        </label>
+        <VisualSelectField
+          label="Recipe"
+          name="recipe"
+          value={recipe}
+          onChange={(event) => onRecipeChange(event.currentTarget.value)}
+        >
+          <option value="instant">Instant</option>
+          <option value="fade">Fade</option>
+          <option value="slide">Slide</option>
+          <option value="float">Float</option>
+          <option value="scale">Scale</option>
+          <option value="wipe">Wipe</option>
+        </VisualSelectField>
       ) : null}
       {visualKind === "emphasize" || recipe !== "instant" ? (
         <>
@@ -554,20 +617,18 @@ function VisualFields({
             Duration (ms)
             <input name="durationMs" type="number" min={1} step={1} defaultValue={durationMs} />
           </label>
-          <label>
-            Easing
-            <select
-              name="easing"
-              value={easingChoice}
-              onChange={(event) => setEasingChoice(event.currentTarget.value)}
-            >
-              <option value="linear">Linear</option>
-              <option value="ease-in">Ease in</option>
-              <option value="ease-out">Ease out</option>
-              <option value="ease-in-out">Ease in and out</option>
-              <option value="cubic-bezier">Custom curve</option>
-            </select>
-          </label>
+          <VisualSelectField
+            label="Easing"
+            name="easing"
+            value={easingChoice}
+            onChange={(event) => setEasingChoice(event.currentTarget.value)}
+          >
+            <option value="linear">Linear</option>
+            <option value="ease-in">Ease in</option>
+            <option value="ease-out">Ease out</option>
+            <option value="ease-in-out">Ease in and out</option>
+            <option value="cubic-bezier">Custom curve</option>
+          </VisualSelectField>
           {easingChoice === "cubic-bezier" ? (
             <details className="sc-presentation-action-editor-advanced" open>
               <summary>Curve details</summary>
@@ -621,17 +682,26 @@ function VisualFields({
       ) : null}
       {(visualKind === "reveal" || visualKind === "hide") &&
       (recipe === "slide" || recipe === "float" || recipe === "wipe") ? (
-        <label>
-          Direction
-          <select name="direction" defaultValue={direction}>
-            <option value="up">Up</option>
-            <option value="right">Right</option>
-            <option value="down">Down</option>
-            <option value="left">Left</option>
-          </select>
-        </label>
+        <VisualSelectField label="Direction" name="direction" defaultValue={direction}>
+          <option value="up">Up</option>
+          <option value="right">Right</option>
+          <option value="down">Down</option>
+          <option value="left">Left</option>
+        </VisualSelectField>
       ) : null}
     </>
+  );
+}
+
+function VisualSelectField({
+  label,
+  ...selectProps
+}: ComponentPropsWithoutRef<"select"> & { readonly label: string }) {
+  return (
+    <label>
+      {label}
+      <select {...selectProps} />
+    </label>
   );
 }
 
@@ -731,7 +801,7 @@ function labelForAction(action: TimelineActionV1): string {
   return action.kind === "manual-wait" ? "Manual wait" : "Learner wait";
 }
 
-function visibilityTransition(form: FormData): VisibilityTransitionV1 {
+function visibilityTransition(form: FormData) {
   const recipe = stringField(form, "recipe", "fade");
   if (recipe === "instant") return { kind: "instant" as const };
   const timed = {
@@ -742,13 +812,13 @@ function visibilityTransition(form: FormData): VisibilityTransitionV1 {
     return {
       ...timed,
       kind: recipe,
-      direction: stringField(form, "direction", "right") as "up" | "right" | "down" | "left",
+      direction: stringField(form, "direction", "right"),
     };
   }
-  return { ...timed, kind: recipe as "fade" | "scale" };
+  return { ...timed, kind: recipe };
 }
 
-function readEasing(form: FormData): PresentationEasingV1 {
+function readEasing(form: FormData) {
   const easing = stringField(form, "easing", "ease-out");
   if (easing === "cubic-bezier") {
     return {
@@ -759,10 +829,7 @@ function readEasing(form: FormData): PresentationEasingV1 {
       y2: numberField(form, "easingY2"),
     };
   }
-  return {
-    kind: "preset" as const,
-    preset: easing as "linear" | "ease-in" | "ease-out" | "ease-in-out",
-  };
+  return { kind: "preset", preset: easing };
 }
 
 function numberField(form: FormData, name: string): number {
@@ -824,14 +891,6 @@ function durationOfAction(action: TimelineActionV1): number {
   return action.visual.durationMs;
 }
 
-function durationOfNewAction(action: NewPresentationTimelineAction): number {
-  if (action.kind !== "animate") return 0;
-  if (action.visual.kind === "reveal" || action.visual.kind === "hide") {
-    return action.visual.transition.kind === "instant" ? 0 : action.visual.transition.durationMs;
-  }
-  return action.visual.durationMs;
-}
-
 export function presentPresentationAuthoringCommandError(
   error: PresentationAuthoringCommandError,
 ): string {
@@ -848,6 +907,22 @@ export function presentPresentationAuthoringCommandError(
       return `The Surface must remain at least ${error.requiredDurationMs} ms long for its actions.`;
     case "surface-duration-before-layer-switch":
       return `The Surface must remain longer than ${error.switchAtMs} ms for its Layer switches.`;
+    case "surface-duration-before-transcript-cue-end":
+      return `The Surface must remain at least ${error.requiredDurationMs} ms long for its transcript cues.`;
+    case "surface-narration-missing":
+      return "Add narration audio to this slide before editing its transcript.";
+    case "narration-transcript-missing":
+      return "This slide has no narration transcript yet.";
+    case "invalid-transcript-language":
+      return "Enter a valid BCP 47 language tag (for example, en or en-GB).";
+    case "invalid-transcript-cue":
+      return error.issues[0]?.message ?? "The transcript cue settings are invalid.";
+    case "transcript-cue-outside-surface-duration":
+      return `This transcript cue must end by ${error.surfaceDurationMs} ms.`;
+    case "transcript-cue-overlap":
+      return `This transcript cue overlaps another cue (${error.conflictingStartMs}–${error.conflictingEndMs} ms).`;
+    case "transcript-cue-not-current":
+      return "This transcript cue is no longer in the current Surface.";
     case "invalid-surface-narration":
     case "invalid-surface-transition":
     case "invalid-new-action":
@@ -914,5 +989,7 @@ function presentPresentationCompilationDiagnostic(
       return "This Layer switch selects the Layer that is already active.";
     case "layer-switch-outside-surface":
       return "This Layer switch falls outside the Surface duration.";
+    case "narration-transcript-stale":
+      return "This narration transcript belongs to a previous audio source and needs review.";
   }
 }

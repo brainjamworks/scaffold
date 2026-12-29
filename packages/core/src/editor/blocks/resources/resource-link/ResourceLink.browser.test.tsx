@@ -1,9 +1,22 @@
+import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
+import { Editor } from "@tiptap/core";
+import { EditorContent } from "@tiptap/react";
+import StarterKit from "@tiptap/starter-kit";
+import { render, within } from "@testing-library/react";
 import { useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser/context";
 
 import "@/styles/globals.css";
+
+import { createCourseDocumentInlineContentExtensions } from "@/composition/model/create-document-composition";
+import {
+  createControlBindingRegistry,
+  createControlBindingRegistryStorageExtension,
+} from "@/document/control-binding";
+import { ExtendedParagraph } from "@/editor/rich-text/model/paragraph";
+import { createTestNodeIdentityExtension } from "@/editor/testing";
 
 import { AppThemeProvider } from "@/theme/app/AppThemeProvider";
 import { CourseThemeProvider } from "@/theme/course/CourseThemeProvider";
@@ -14,6 +27,8 @@ import "@/theme/course/designs/pocket-atlas/v1/theme.css";
 import "@/theme/course/designs/scaffold-flow/v1/resource-link.css";
 import "./ResourceLinkAuthoringControls.css";
 import { ResourceLinkKindPicker } from "./ResourceLinkAuthoringView";
+import { resourceLinkControlDefinition } from "./resource-link-control-definition";
+import { ResourceLinkRuntimeExtension } from "./resource-link-runtime-extension";
 import { ResourceLinkSurface } from "./ResourceLinkSurface";
 
 const mountedRoots: Root[] = [];
@@ -21,6 +36,142 @@ const mountedRoots: Root[] = [];
 afterEach(() => {
   for (const root of mountedRoots.splice(0)) root.unmount();
   document.body.replaceChildren();
+});
+
+it("keeps authored links independent of the full-card launch in the runtime NodeView", async () => {
+  const id = EmbeddedNodeIdSchema.parse("resource0001");
+  const launchUrl = "https://example.com/resource";
+  const titleUrl = "https://example.com/title";
+  const descriptionUrl = "https://example.com/details";
+  const owner = resourceLinkControlDefinition.owner;
+  if (!owner) throw new Error("Expected Resource Link owner capabilities.");
+  const registry = createControlBindingRegistry({
+    requireOwnerControlDefinition: () => resourceLinkControlDefinition,
+    requireOwnedTargetCapabilities: () => owner,
+  });
+  const editor = new Editor({
+    editable: false,
+    enableContentCheck: true,
+    extensions: [
+      StarterKit.configure({ link: false, underline: false, paragraph: false, undoRedo: false }),
+      ExtendedParagraph,
+      createTestNodeIdentityExtension(),
+      ...createCourseDocumentInlineContentExtensions(),
+      createControlBindingRegistryStorageExtension({ getRegistry: () => registry }),
+      ResourceLinkRuntimeExtension,
+    ],
+    content: {
+      type: "doc",
+      content: [
+        {
+          type: "resource_link",
+          attrs: { id, data: { url: launchUrl, kind: "article", showDescription: true } },
+          content: [
+            {
+              type: "resource_link_title",
+              content: [
+                {
+                  type: "paragraph",
+                  content: [
+                    {
+                      type: "text",
+                      text: "Resource title",
+                      marks: [{ type: "link", attrs: { href: titleUrl } }],
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              type: "resource_link_description",
+              content: [
+                {
+                  type: "paragraph",
+                  content: [
+                    {
+                      type: "text",
+                      text: "Read the details",
+                      marks: [{ type: "link", attrs: { href: descriptionUrl } }],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  });
+  const view = render(
+    <div className="sc-course sc-course-theme-scaffold-flow-v1" style={{ width: 480 }}>
+      <button type="button">Before resource</button>
+      <EditorContent editor={editor} />
+    </div>,
+  );
+  try {
+    const card = await within(view.container).findByRole("link", {
+      name: "Resource title (Opens in new tab)",
+    });
+    const title = within(view.container).getByRole("link", { name: "Resource title" });
+    const description = within(view.container).getByRole("link", { name: "Read the details" });
+    const surface = requiredAncestor<HTMLElement>(card, ".sc-course-resource-link");
+    expect(surface.querySelector("a a")).toBeNull();
+    expect(card).toHaveAttribute("target", "_blank");
+    expect(card).toHaveAttribute("rel", "noopener noreferrer");
+    await waitForCondition(() => registry.get(id)?.eventSource);
+    const launches = vi.fn();
+    registry.get(id)?.eventSource?.subscribe(launches);
+
+    const destinations: string[] = [];
+    surface.addEventListener("click", (event) => {
+      event.preventDefault();
+      if (event.target instanceof Element) {
+        const link = event.target.closest("a");
+        if (link) destinations.push(link.href);
+      }
+    });
+
+    within(view.container).getByRole("button", { name: "Before resource" }).focus();
+    await userEvent.tab();
+    expect(card).toHaveFocus();
+    expect(getComputedStyle(surface).outlineStyle).toBe("solid");
+    await userEvent.keyboard("{Enter}");
+    await userEvent.tab();
+    expect(title).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await userEvent.tab();
+    expect(description).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    expect(destinations).toEqual([launchUrl, titleUrl, descriptionUrl]);
+    expect(launches.mock.calls).toEqual([[{ targetId: id, type: "launched" }]]);
+
+    const icon = requiredElement(surface, ".sc-course-resource-link__kind-icon");
+    const cardRect = surface.getBoundingClientRect();
+    const iconRect = icon.getBoundingClientRect();
+    await userEvent.click(surface, {
+      position: {
+        x: iconRect.left + iconRect.width / 2 - cardRect.left,
+        y: iconRect.top + iconRect.height / 2 - cardRect.top,
+      },
+    });
+    await userEvent.click(title);
+    await userEvent.click(description);
+    expect(destinations).toEqual([
+      launchUrl,
+      titleUrl,
+      descriptionUrl,
+      launchUrl,
+      titleUrl,
+      descriptionUrl,
+    ]);
+    expect(launches.mock.calls).toEqual([
+      [{ targetId: id, type: "launched" }],
+      [{ targetId: id, type: "launched" }],
+    ]);
+  } finally {
+    view.unmount();
+    editor.destroy();
+  }
 });
 
 describe("Resource Link presentation", () => {
@@ -221,8 +372,8 @@ describe("Resource Link presentation", () => {
     );
 
     await waitForCondition(() => host.querySelectorAll(".sc-course-resource-link").length === 3);
-    const link = requiredElement<HTMLAnchorElement>(host, '[data-specimen="light"]');
-    const darkLink = requiredElement<HTMLAnchorElement>(host, '[data-specimen="dark"]');
+    const link = requiredElement<HTMLElement>(host, '[data-specimen="light"]');
+    const darkLink = requiredElement<HTMLElement>(host, '[data-specimen="dark"]');
     const authoringCard = requiredElement<HTMLElement>(host, '[data-specimen="authoring"]');
     const linkNode = requiredAncestor<HTMLElement>(link, ".sc-course-resource-link-node");
     const authoringNode = requiredAncestor<HTMLElement>(
@@ -309,10 +460,7 @@ describe("Resource Link presentation", () => {
     host.style.width = "480px";
     host.style.setProperty("--sc-course-author-density", "1");
     host.style.setProperty("--heading-font-family", '"Silkscreen", monospace');
-    host.style.setProperty(
-      "--default-font-family",
-      '"Atkinson Hyperlegible", sans-serif',
-    );
+    host.style.setProperty("--default-font-family", '"Atkinson Hyperlegible", sans-serif');
     document.body.append(host);
 
     const root = createRoot(host);
@@ -328,9 +476,7 @@ describe("Resource Link presentation", () => {
         editable={false}
       >
         <div className="sc-course-resource-link__title">Pocket guide</div>
-        <div className="sc-course-resource-link__description">
-          Read before starting the course.
-        </div>
+        <div className="sc-course-resource-link__description">Read before starting the course.</div>
       </ResourceLinkSurface>,
     );
 
@@ -352,10 +498,7 @@ describe("Resource Link presentation", () => {
     host.style.width = "480px";
     host.style.setProperty("--sc-course-author-density", "1");
     host.style.setProperty("--heading-font-family", '"Silkscreen", monospace');
-    host.style.setProperty(
-      "--default-font-family",
-      '"Atkinson Hyperlegible", sans-serif',
-    );
+    host.style.setProperty("--default-font-family", '"Atkinson Hyperlegible", sans-serif');
     document.body.append(host);
 
     const root = createRoot(host);
@@ -371,18 +514,13 @@ describe("Resource Link presentation", () => {
         editable={false}
       >
         <div className="sc-course-resource-link__title">Pocket guide</div>
-        <div className="sc-course-resource-link__description">
-          Read before starting the course.
-        </div>
+        <div className="sc-course-resource-link__description">Read before starting the course.</div>
       </ResourceLinkSurface>,
     );
 
     await waitForCondition(() => host.querySelector(".sc-course-resource-link"));
     const link = requiredElement<HTMLElement>(host, ".sc-course-resource-link");
-    const description = requiredElement<HTMLElement>(
-      link,
-      ".sc-course-resource-link__description",
-    );
+    const description = requiredElement<HTMLElement>(link, ".sc-course-resource-link__description");
     const meta = requiredElement<HTMLElement>(link, ".sc-course-resource-link__meta");
     const resourceHost = requiredElement<HTMLElement>(link, ".sc-course-resource-link__host");
     const openIcon = requiredElement<HTMLElement>(link, ".sc-course-resource-link__open-icon");

@@ -1,3 +1,4 @@
+import { requirePresent } from "../drag-drop/require-present.test-helper";
 import { Editor, type JSONContent } from "@tiptap/core";
 import UniqueID from "@tiptap/extension-unique-id";
 import { EditorContent } from "@tiptap/react";
@@ -38,7 +39,7 @@ const mounted: SequencingAuthoringHarness[] = [];
 
 afterEach(async () => {
   while (mounted.length > 0) {
-    const harness = mounted.pop()!;
+    const harness = requirePresent(mounted.pop());
     await harness.rendered.unmount();
     harness.editor.destroy();
     harness.host.remove();

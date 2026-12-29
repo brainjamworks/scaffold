@@ -1,9 +1,12 @@
 import type { Editor } from "@tiptap/core";
-import type { EmbeddedNodeId } from "@scaffold/contracts";
+import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import { Fragment, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
 
-import { getScaffoldCapabilitiesForEditor } from "@/composition/extensions/scaffold-capabilities-storage";
+import {
+  getScaffoldCapabilitiesForEditor,
+  tryGetScaffoldCapabilitiesForEditor,
+} from "@/composition/extensions/scaffold-capabilities-storage";
 import { readLayerEditingContextForState } from "@/document/authoring/layers/layer-editing-boundaries";
 import {
   authorizeExplicitLayerStructuralSteps,
@@ -14,6 +17,12 @@ import {
 } from "@/document/model/layers/layer-editing-policy";
 import { createEditableTextblock } from "@/document/model/content-model/editable-region";
 import { buildGridBesideDropTransaction } from "@/editor/arrangements/grid/model/grid-drop-rules";
+import {
+  canReorderLayoutSectionAt,
+  reorderLayoutSectionAt,
+  resolveLayoutSectionReorderTargetIndex,
+} from "@/editor/arrangements/layout/model/layout-commands";
+import { canReorderLayoutSection } from "@/editor/arrangements/layout/model/layout-definition";
 import type { LayoutRegistry } from "@/editor/arrangements/layout/model/layout-registry";
 import {
   allowsBoundedContainerRootInsertionAtPosition,
@@ -26,6 +35,7 @@ import {
   canMoveSiblingNodeTo,
   moveSiblingNodeTo,
 } from "@/editor/prosemirror/move-sibling/move-sibling-node";
+import { isValidDocPos } from "@/editor/prosemirror/position/document-position";
 import {
   canInsertSurfaceStructureChild,
   canMoveSurfaceStructureNode,
@@ -94,6 +104,16 @@ export function canApplyContainedMovementIntent(
   sourcePos: number,
   intent: ContainedMoveIntent,
 ): boolean {
+  const layoutSectionMove = resolveContainedLayoutSectionMove(editor.state.doc, sourcePos, intent);
+  if (layoutSectionMove) {
+    if (!layoutSectionMove.reorder) return false;
+    return canReorderLayoutSectionAt(
+      editor,
+      sourcePos,
+      layoutSectionMove.reorder.layoutPos,
+      layoutSectionMove.reorder.targetIndex,
+    );
+  }
   return canMoveSiblingNodeTo(editor, sourcePos, intent.target.pos, containedPlacement(intent));
 }
 
@@ -102,6 +122,16 @@ export function applyContainedMovementIntent(
   sourcePos: number,
   intent: ContainedMoveIntent,
 ): boolean {
+  const layoutSectionMove = resolveContainedLayoutSectionMove(editor.state.doc, sourcePos, intent);
+  if (layoutSectionMove) {
+    if (!layoutSectionMove.reorder) return false;
+    return reorderLayoutSectionAt(
+      editor,
+      sourcePos,
+      layoutSectionMove.reorder.layoutPos,
+      layoutSectionMove.reorder.targetIndex,
+    );
+  }
   return moveSiblingNodeTo(editor, sourcePos, intent.target.pos, containedPlacement(intent));
 }
 
@@ -132,6 +162,21 @@ function buildMovementTransaction(
   if (!canMoveSurfaceStructureNode(doc, sourcePos, surfaceVariants)) return null;
   if (containsPosition(sourcePos, sourceNode, targetPos)) return null;
   if (!canApplyStructureMovementBoundary(doc, sourcePos, targetPos)) return null;
+  if (
+    sourceNode.type.name === "section" &&
+    isDirectMoveIntent(intent) &&
+    !allowsLayoutSectionMoveIntent(
+      doc,
+      sourcePos,
+      sourceNode,
+      targetNode,
+      targetPos,
+      intent,
+      layoutDefinitions ?? tryGetScaffoldCapabilitiesForEditor(editor)?.layouts.registry ?? null,
+    )
+  ) {
+    return null;
+  }
   if (layerEditingContext) {
     const sourceBoundary = validateLayerMovementEndpoint({
       ...layerEditingContext,
@@ -171,21 +216,22 @@ function buildMovementTransaction(
     }
   }
 
-  const boundedMovePlacement = isDirectMoveIntent(intent)
-    ? resolveBoundedMovePlacementForIntent(
-        editor,
-        sourceNode,
-        resolvedDirectTarget!.node,
-        resolvedDirectTarget!.pos,
-        intent,
-        blockDefinitions,
-      )
-    : true;
+  const boundedMovePlacement =
+    isDirectMoveIntent(intent) && resolvedDirectTarget
+      ? resolveBoundedMovePlacementForIntent(
+          editor,
+          sourceNode,
+          resolvedDirectTarget.node,
+          resolvedDirectTarget.pos,
+          intent,
+          blockDefinitions,
+        )
+      : true;
 
-  if (isDirectMoveIntent(intent)) {
+  if (isDirectMoveIntent(intent) && resolvedDirectTarget) {
     const destinationRange = directMoveDestinationRange(
-      resolvedDirectTarget!.node,
-      resolvedDirectTarget!.pos,
+      resolvedDirectTarget.node,
+      resolvedDirectTarget.pos,
       intent,
       sourceNode,
     );
@@ -206,27 +252,28 @@ function buildMovementTransaction(
 
   let tr: Transaction | null;
   try {
-    tr = isDirectMoveIntent(intent)
-      ? buildDirectMoveTransaction(
-          editor,
-          sourcePos,
-          sourceNode,
-          resolvedDirectTarget!.node,
-          resolvedDirectTarget!.pos,
-          intent,
-          boundedMovePlacement,
-          surfaceVariants,
-        )
-      : isSideMovementIntent(intent)
-        ? buildGridSideMovementTransaction(editor, sourcePos, sourceNode, intent, sideTarget!)
-        : null;
+    tr =
+      isDirectMoveIntent(intent) && resolvedDirectTarget
+        ? buildDirectMoveTransaction(
+            editor,
+            sourcePos,
+            sourceNode,
+            resolvedDirectTarget.node,
+            resolvedDirectTarget.pos,
+            intent,
+            boundedMovePlacement,
+            surfaceVariants,
+          )
+        : isSideMovementIntent(intent) && sideTarget
+          ? buildGridSideMovementTransaction(editor, sourcePos, sourceNode, intent, sideTarget)
+          : null;
   } catch {
     return null;
   }
   if (!tr || tr.doc.eq(editor.state.doc)) return null;
 
   tr.doc.check();
-  if (isSideMovementIntent(intent)) {
+  if (sideTarget) {
     authorizeExplicitLayerStructuralSteps(tr, {
       fromStep: 0,
       rootIds: sideMovementAuthorizationRootIds(
@@ -234,11 +281,11 @@ function buildMovementTransaction(
         tr.doc,
         sourceNode,
         sourcePos,
-        sideTarget!,
+        sideTarget,
         layoutDefinitions,
       ),
     });
-  } else if (containsLayer(sourceNode)) {
+  } else if (resolvedDirectTarget && containsLayer(sourceNode)) {
     const sourceOwnerId = layoutDefinitions
       ? resolveLayerTargetAtPosition({ doc, pos: sourcePos, layoutDefinitions })?.ownerSlot
           .logicalOwner.id
@@ -246,7 +293,7 @@ function buildMovementTransaction(
     const destinationOwnerId = layoutDefinitions
       ? resolveLayerTargetAtPosition({
           doc,
-          pos: resolvedDirectTarget!.pos,
+          pos: resolvedDirectTarget.pos,
           layoutDefinitions,
         })?.ownerSlot.logicalOwner.id
       : null;
@@ -698,8 +745,8 @@ function findAncestorAtPosition(
 function collectStableIds(doc: ProseMirrorNode): ReadonlySet<EmbeddedNodeId> {
   const ids = new Set<EmbeddedNodeId>();
   doc.descendants((node) => {
-    const id = node.attrs["id"];
-    if (typeof id === "string" && id.length > 0) ids.add(id as EmbeddedNodeId);
+    const id = EmbeddedNodeIdSchema.safeParse(node.attrs["id"]);
+    if (id.success) ids.add(id.data);
     return true;
   });
   return ids;
@@ -835,11 +882,118 @@ function containsLayer(node: ProseMirrorNode): boolean {
 }
 
 function requireStableNodeId(node: ProseMirrorNode): EmbeddedNodeId {
-  const id = node.attrs["id"];
-  if (typeof id !== "string" || id.length === 0) {
+  const id = EmbeddedNodeIdSchema.safeParse(node.attrs["id"]);
+  if (!id.success) {
     throw new Error(`Structural node "${node.type.name}" has no stable identity.`);
   }
-  return id as EmbeddedNodeId;
+  return id.data;
+}
+
+function resolveContainedLayoutSectionMove(
+  doc: ProseMirrorNode,
+  sourcePos: number,
+  intent: ContainedMoveIntent,
+): {
+  readonly reorder: { readonly layoutPos: number; readonly targetIndex: number } | null;
+} | null {
+  if (!isValidDocPos(doc, sourcePos)) return null;
+  const sourceNode = doc.nodeAt(sourcePos);
+  if (!sourceNode || sourceNode.type.name !== "section") return null;
+
+  let $source;
+  try {
+    $source = doc.resolve(sourcePos);
+  } catch {
+    return null;
+  }
+  if ($source.depth < 1 || $source.parent.type.name !== "layout") return null;
+  const sourceIndex = $source.index();
+  if (
+    sourceIndex >= $source.parent.childCount ||
+    $source.parent.child(sourceIndex) !== sourceNode
+  ) {
+    return null;
+  }
+
+  const layout = $source.parent;
+  const layoutPos = $source.before($source.depth);
+  const targetPos = intent.target.pos;
+  if (sourcePos === targetPos || !isValidDocPos(doc, targetPos)) {
+    return { reorder: null };
+  }
+  const targetNode = doc.nodeAt(targetPos);
+  if (!targetNode || targetNode.type.name !== "section" || targetNode !== intent.target.node) {
+    return { reorder: null };
+  }
+
+  let $target;
+  try {
+    $target = doc.resolve(targetPos);
+  } catch {
+    return { reorder: null };
+  }
+  if (
+    $target.depth < 1 ||
+    $target.parent !== layout ||
+    $target.before($target.depth) !== layoutPos
+  ) {
+    return { reorder: null };
+  }
+  const targetChildIndex = $target.index();
+  if (targetChildIndex >= layout.childCount || layout.child(targetChildIndex) !== targetNode) {
+    return { reorder: null };
+  }
+
+  return {
+    reorder: {
+      layoutPos,
+      targetIndex: resolveLayoutSectionReorderTargetIndex(
+        sourceIndex,
+        targetChildIndex,
+        containedPlacement(intent),
+      ),
+    },
+  };
+}
+
+function allowsLayoutSectionMoveIntent(
+  doc: ProseMirrorNode,
+  sourcePos: number,
+  sourceNode: ProseMirrorNode,
+  targetNode: ProseMirrorNode,
+  targetPos: number,
+  intent: DirectMoveIntent,
+  layoutRegistry: LayoutRegistry | null,
+): boolean {
+  if (!layoutRegistry) return true;
+  const $source = doc.resolve(sourcePos);
+  if ($source.parent.type.name !== "layout") return true;
+  const layout = $source.parent;
+  const layoutDefinition = layoutRegistry.getForNode(layout);
+  if (!layoutDefinition?.section?.policy) return true;
+
+  const sourceIndex = $source.index();
+  let targetIndex: number | null = null;
+  if (targetNode.type.name === "section") {
+    const $target = doc.resolve(targetPos);
+    if ($target.parent !== layout) return false;
+    targetIndex = resolveLayoutSectionReorderTargetIndex(
+      sourceIndex,
+      $target.index(),
+      intent instanceof InsertAfterTarget ? "after" : "before",
+    );
+  } else if (targetNode === layout && intent instanceof InsertInsideTarget) {
+    targetIndex = layout.childCount - 1;
+  }
+  if (targetIndex === null) return false;
+
+  return canReorderLayoutSection(layoutDefinition, {
+    layout,
+    section: sourceNode,
+    sectionIndex: sourceIndex,
+    sourceIndex,
+    targetIndex,
+  });
 }
 
 function documentContainsLayer(doc: ProseMirrorNode): boolean {

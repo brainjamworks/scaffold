@@ -1,18 +1,24 @@
+import { selectableChoiceBodyContent } from "@/editor/assessment/shared/model/selectable-choice-body";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import { DOMSerializer } from "@tiptap/pm/model";
 import { useMemo } from "react";
 
 import { findAncestorAssessmentBlockId } from "@/editor/assessment/shared/model/assessment-prosemirror";
 import { isAssessmentQuestionNode } from "./assessment-meta";
-import { SelectableChoiceAttrsSchema, type SelectableChoiceAttrs } from "@/schemas/shared";
+import {
+  parseSelectableChoiceMedia,
+  SelectableChoiceAttrsSchema,
+  type SelectableChoiceAttrs,
+} from "@/schemas/shared";
 
-import { createSelectableChoiceNode, selectableChoiceBodyContent } from "./selectable-choice";
+import { createSelectableChoiceNode } from "./selectable-choice";
 import { safeGetPos } from "@/editor/prosemirror/position/node-view-position";
 import { isValidEditorDocPos } from "@/editor/prosemirror/position/document-position";
 import { serializeStaticRichTextHtml } from "@/editor/rich-text/static/render-rich-text";
-import { SelectableChoiceCourseOption } from "../runtime/SelectableChoiceCourseOption";
+import { SelectableChoiceCourseOption } from "@/editor/assessment/shared/runtime/SelectableChoiceCourseOption";
+import { SelectableChoiceMedia } from "@/editor/assessment/shared/runtime/SelectableChoiceMedia";
 
-export { resolveAssessmentChoiceScrollTop } from "../runtime/SelectableChoiceCourseOption";
+export { resolveAssessmentChoiceScrollTop } from "@/editor/assessment/shared/runtime/SelectableChoiceCourseOption";
 
 export const SelectableChoiceRuntimeNode = createSelectableChoiceNode({
   addNodeView: () => ReactNodeViewRenderer(SelectableChoiceRuntimeNodeView),
@@ -21,6 +27,7 @@ export const SelectableChoiceRuntimeNode = createSelectableChoiceNode({
 function SelectableChoiceRuntimeNodeView(props: NodeViewProps) {
   const parsed = SelectableChoiceAttrsSchema.safeParse(props.node.attrs);
   const attrs: SelectableChoiceAttrs = parsed.success ? parsed.data : { id: "" };
+  const media = parseSelectableChoiceMedia(props.node.attrs["media"]);
 
   const pos = safeGetPos(props.getPos);
   const authoredBlockId = findAncestorAssessmentBlockId(
@@ -51,6 +58,12 @@ function SelectableChoiceRuntimeNodeView(props: NodeViewProps) {
         choiceId={attrs.id}
         choiceText={choiceText}
         fallbackChoiceLabel={fallbackChoiceLabel}
+        {...(media
+          ? {
+              media: <SelectableChoiceMedia media={media} variant="runtime" />,
+              ...(media.alt ? { mediaAlt: media.alt } : {}),
+            }
+          : {})}
       >
         <div dangerouslySetInnerHTML={{ __html: staticContentHtml }} />
       </SelectableChoiceCourseOption>

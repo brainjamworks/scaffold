@@ -3,31 +3,9 @@ import type { CheckedMutationResult } from "@/document/model/commands/checked-tr
 import type { ResolvedStableNode } from "@/document/model/identity/resolve-stable-node";
 import type { SettingsSheetApply } from "@/editor/configuration/settings-sheet";
 import type { Transaction } from "@tiptap/pm/state";
-import {
-  AudioBlockAttrsSchema,
-  ImageBlockAttrsSchema,
-  type AudioBlockAttrs,
-  type ImageBlockAttrs,
-} from "@scaffold/contracts";
+import { AudioBlockAttrsSchema, type AudioBlockAttrs } from "@scaffold/contracts";
 
 import { parseAudioBlockData } from "./AudioBlockModel";
-import { parseImageBlockData } from "./ImageBlockModel";
-
-export const applyImageAccessibilitySettings: SettingsSheetApply = (input) => {
-  const current = parseImageBlockData(input.target.node.attrs[input.attr]);
-  if (!current) return failure("missing_image_data", "Add an image before editing alt text.");
-
-  return writeMediaData({
-    tr: input.tr,
-    target: input.target,
-    attr: input.attr,
-    schema: ImageBlockAttrsSchema,
-    value: {
-      ...current,
-      alt: readStringProperty(input.value, "alt"),
-    },
-  });
-};
 
 export const applyAudioAccessibilitySettings: SettingsSheetApply = (input) => {
   const current = parseAudioBlockData(input.target.node.attrs[input.attr]);
@@ -55,8 +33,8 @@ function writeMediaData({
   tr: Transaction;
   target: ResolvedStableNode;
   attr: string;
-  schema: typeof ImageBlockAttrsSchema | typeof AudioBlockAttrsSchema;
-  value: ImageBlockAttrs | AudioBlockAttrs;
+  schema: typeof AudioBlockAttrsSchema;
+  value: AudioBlockAttrs;
 }) {
   const nodeId = target.node.attrs["id"];
   if (typeof nodeId !== "string") {
@@ -74,11 +52,15 @@ function writeMediaData({
 }
 
 function readStringProperty(value: unknown, name: string): string {
-  if (!value || typeof value !== "object") return "";
-  const next = (value as Record<string, unknown>)[name];
+  if (!isSettingsRecord(value)) return "";
+  const next: unknown = value[name];
   return typeof next === "string" ? next : "";
 }
 
 function failure(code: string, message: string): CheckedMutationResult<never> {
   return { ok: false, issue: { code, message } };
+}
+
+function isSettingsRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object";
 }

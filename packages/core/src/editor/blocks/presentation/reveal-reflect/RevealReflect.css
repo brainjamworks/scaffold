@@ -1,0 +1,187 @@
+@layer sc-reset, sc-base, sc-components, sc-overlays, sc-adapters;
+
+@layer sc-components {
+  .sc-course-reveal-reflect,
+  .sc-course-reveal-reflect__surface,
+  .sc-course-reveal-reflect__header,
+  .sc-course-reveal-reflect__slots,
+  .sc-course-reveal-reflect__prompt,
+  .sc-course-reveal-reflect__prompt-body,
+  .sc-course-reveal-reflect__reveal-slot,
+  .sc-course-reveal-reflect__workspace,
+  .sc-course-reveal-reflect__controls,
+  .sc-course-reveal-reflect__insight,
+  .sc-course-reveal-reflect__insight-body {
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  .sc-course-reveal-reflect {
+    position: relative;
+    container-type: inline-size;
+    container-name: sc-course-reveal-reflect;
+    max-width: 100%;
+  }
+
+  .sc-course-reveal-reflect__surface,
+  .sc-course-reveal-reflect__slots,
+  .sc-course-reveal-reflect__prompt,
+  .sc-course-reveal-reflect__reveal-slot,
+  .sc-course-reveal-reflect__workspace,
+  .sc-course-reveal-reflect__insight {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .sc-course-reveal-reflect__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .sc-course-reveal-reflect__title-group,
+  .sc-course-reveal-reflect__header-actions,
+  .sc-course-reveal-reflect__field-header,
+  .sc-course-reveal-reflect__controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .sc-course-reveal-reflect__field-header {
+    justify-content: space-between;
+  }
+
+  .sc-course-reveal-reflect__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .sc-course-reveal-reflect__textarea {
+    width: 100%;
+    max-width: 100%;
+    min-height: 5.5rem;
+    resize: vertical;
+    font: inherit;
+    box-sizing: border-box;
+  }
+
+  .sc-course-reveal-reflect__toggle,
+  .sc-course-reveal-reflect__reset,
+  .sc-course-reveal-reflect__retry {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    min-height: 2.75rem;
+    max-width: 100%;
+    cursor: pointer;
+    font: inherit;
+    box-sizing: border-box;
+  }
+
+  .sc-course-reveal-reflect__toggle[aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+
+  .sc-course-reveal-reflect__persistence {
+    box-sizing: border-box;
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 0.75rem;
+  }
+
+  .sc-course-reveal-reflect__persistence-message {
+    margin: 0;
+    min-width: 0;
+    flex: 1 1 12rem;
+    overflow-wrap: anywhere;
+  }
+
+  .sc-course-reveal-reflect__retry {
+    flex: 0 0 auto;
+  }
+
+  .sc-course-reveal-reflect__insight[hidden] {
+    display: none;
+  }
+
+  .sc-course-reveal-reflect__prompt-body,
+  .sc-course-reveal-reflect__insight-body,
+  .sc-course-reveal-reflect__hint,
+  .sc-course-reveal-reflect__gate {
+    overflow-wrap: anywhere;
+  }
+
+  .sc-course-reveal-reflect__hint,
+  .sc-course-reveal-reflect__gate {
+    margin: 0;
+  }
+
+  .sc-course-reveal-reflect__sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  @container sc-course-reveal-reflect (max-width: 24rem) {
+    .sc-course-reveal-reflect__header {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .sc-course-reveal-reflect__header-actions {
+      width: 100%;
+      justify-content: space-between;
+    }
+
+    .sc-course-reveal-reflect__controls {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .sc-course-reveal-reflect__toggle,
+    .sc-course-reveal-reflect__retry {
+      width: 100%;
+    }
+
+    .sc-course-reveal-reflect__persistence {
+      flex-direction: column;
+      align-items: stretch;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sc-course-reveal-reflect,
+  .sc-course-reveal-reflect *,
+  .sc-course
+    .sc-course-reveal-reflect
+    :is(
+      .sc-course-reveal-reflect__surface,
+      .sc-course-reveal-reflect__reset,
+      .sc-course-reveal-reflect__retry,
+      .sc-course-reveal-reflect__textarea,
+      .sc-course-reveal-reflect__toggle,
+      .sc-course-reveal-reflect__insight
+    ) {
+    animation: none;
+    transition: none;
+  }
+}

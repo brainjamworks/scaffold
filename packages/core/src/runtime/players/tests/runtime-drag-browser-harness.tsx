@@ -16,6 +16,7 @@ import {
   localAssessmentResponse,
 } from "@/runtime/assessment/test-utils";
 
+import { requirePresent } from "../../foundation/testing/require-present";
 import { PagePlayer } from "../page/PagePlayer";
 import { SlideshowPlayer } from "../slideshow/SlideshowPlayer";
 import { checkRuntimeDocumentReadiness } from "../../renderer/CourseDocumentRuntimeRenderer";
@@ -24,7 +25,6 @@ const SEQUENCING_PROBLEM_ID = "artifact:artifact-1/block:sequenc00001";
 const MATCHING_PROBLEM_ID = "artifact:artifact-1/block:matching0001";
 const CATEGORISE_PROBLEM_ID = "artifact:artifact-1/block:categorise-1";
 const RUNTIME_DRAG_SURFACE_ID = "runtime_drag";
-const coreProductAccess = { scaffoldPlusAuthorized: false } as const;
 
 export interface RuntimeDragBrowserHarnessOptions {
   readonly interaction?: "categorise" | "matching" | "sequencing";
@@ -104,7 +104,7 @@ export async function mountRuntimeDragHarness(
   ownerDocument.body.append(host);
 
   let editor: TiptapEditor | null = null;
-  let assessmentStore: Parameters<typeof localAssessmentResponse>[0] = null;
+  const assessment: { store: Parameters<typeof localAssessmentResponse>[0] } = { store: null };
   let environmentSnapshot: RuntimeDragEnvironmentSnapshot = {
     status: "pending",
     reason: "unavailable",
@@ -120,7 +120,7 @@ export async function mountRuntimeDragHarness(
   if (options.surface === "slideshow" && !slideshowStructure) {
     throw new Error("Expected projected Slideshow drag content.");
   }
-  const readiness = checkRuntimeDocumentReadiness(initialContent, composition, coreProductAccess);
+  const readiness = checkRuntimeDocumentReadiness(initialContent, composition);
   if (readiness.status !== "supported") {
     throw new Error(`Expected prepared runtime drag content, received ${readiness.status}.`);
   }
@@ -138,7 +138,7 @@ export async function mountRuntimeDragHarness(
         ) : (
           <SlideshowPlayer
             preparedDocument={readiness.preparedDocument}
-            structure={slideshowStructure!}
+            structure={requirePresent(slideshowStructure)}
             sizing="embedded"
             onRendererReady={(readyEditor) => {
               editor = readyEditor;
@@ -146,7 +146,7 @@ export async function mountRuntimeDragHarness(
           />
         ),
       onStore: (store) => {
-        assessmentStore = store;
+        assessment.store = store;
       },
     }),
   );
@@ -167,15 +167,13 @@ export async function mountRuntimeDragHarness(
 
   await waitFor(ownerWindow, () =>
     interaction === "sequencing"
-      ? responseOrder(assessmentStore).length === 3
-      : assessmentStore !== null &&
+      ? responseOrder(assessment.store).length === 3
+      : assessment.store !== null &&
         (interaction === "matching"
           ? player.querySelector("[data-matching-draggable-item][data-item-id]") !== null
           : player.querySelector("[data-interaction-drag-activation-area][data-id]") !== null),
   );
-  const responseStore = assessmentStore as NonNullable<
-    Parameters<typeof localAssessmentResponse>[0]
-  > | null;
+  const responseStore = assessment.store;
   if (!responseStore) throw new Error("Runtime drag harness did not mount its assessment store.");
   let responseRevision = 0;
   const stopResponseObservation = responseStore.subscribe((state, previousState) => {
@@ -226,9 +224,9 @@ export async function mountRuntimeDragHarness(
       player.querySelector<HTMLElement>(selector),
     getTargets: (selector = ".sc-course-sequencing__item[data-id]") =>
       Array.from(player.querySelectorAll<HTMLElement>(selector)),
-    getResponseOrder: () => responseOrder(assessmentStore),
-    getResponseMatches: () => responseMatches(assessmentStore),
-    getResponsePlacements: () => responsePlacements(assessmentStore),
+    getResponseOrder: () => responseOrder(assessment.store),
+    getResponseMatches: () => responseMatches(assessment.store),
+    getResponsePlacements: () => responsePlacements(assessment.store),
     getResponseRevision: () => responseRevision,
     getActivationAreas: () =>
       Array.from(player.querySelectorAll<HTMLElement>("[data-interaction-drag-activation-area]")),
@@ -269,8 +267,8 @@ export async function mountRuntimeDragHarness(
         ownerWindow,
         () =>
           responseRevision >= expectedRevision &&
-          responseOrder(assessmentStore).every((id, index) => id === expectedOrder[index]) &&
-          responseOrder(assessmentStore).length === expectedOrder.length,
+          responseOrder(assessment.store).every((id, index) => id === expectedOrder[index]) &&
+          responseOrder(assessment.store).length === expectedOrder.length,
       );
     },
     waitForMatches: async (expectedMatches, expectedRevision) => {
@@ -278,7 +276,7 @@ export async function mountRuntimeDragHarness(
         ownerWindow,
         () =>
           responseRevision >= expectedRevision &&
-          sameStringRecord(responseMatches(assessmentStore), expectedMatches),
+          sameStringRecord(responseMatches(assessment.store), expectedMatches),
       );
     },
     waitForPlacements: async (expectedPlacements, expectedRevision) => {
@@ -286,7 +284,7 @@ export async function mountRuntimeDragHarness(
         ownerWindow,
         () =>
           responseRevision >= expectedRevision &&
-          sameStringRecord(responsePlacements(assessmentStore), expectedPlacements),
+          sameStringRecord(responsePlacements(assessment.store), expectedPlacements),
       );
     },
     dispose: () => {
@@ -594,10 +592,10 @@ function RuntimeDragSurface({
       ownerWindow: environment.environment.ownerWindow,
       positionStrategy: environment.environment.positionStrategy,
     });
-    host.dataset.runtimeDragHarnessId = harnessId;
+    host.setAttribute("data-runtime-drag-harness-id", harnessId);
     return () => {
-      if (host.dataset.runtimeDragHarnessId === harnessId) {
-        delete host.dataset.runtimeDragHarnessId;
+      if (host.getAttribute("data-runtime-drag-harness-id") === harnessId) {
+        host.removeAttribute("data-runtime-drag-harness-id");
       }
     };
   }, [environment, harnessId, onEnvironment]);

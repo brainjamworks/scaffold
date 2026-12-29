@@ -15,6 +15,8 @@ export interface SemanticActivationRequest {
   readonly origin: SemanticInteractionOrigin;
   readonly causationId: string;
   readonly signal: AbortSignal;
+  readonly reachabilityOnly?: boolean;
+  readonly selectedLayerByOwnerId?: ReadonlyMap<EmbeddedNodeId, EmbeddedNodeId>;
 }
 
 export type SemanticActivationOutcome =

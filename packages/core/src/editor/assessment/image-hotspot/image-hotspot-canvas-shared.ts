@@ -62,13 +62,7 @@ export function createImageHotspotCanvasNode(options: ImageHotspotCanvasNodeOpti
       ];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }
 
@@ -90,7 +84,8 @@ export function findHitHotspot(
   aspectRatio: number,
 ): HotspotItem | null {
   for (let i = hotspots.length - 1; i >= 0; i -= 1) {
-    const h = hotspots[i]!;
+    const h = hotspots[i];
+    if (!h) throw new Error("Missing hotspot at canvas index.");
     const dx = x - h.centerX;
     const dy = (y - h.centerY) * aspectRatio;
     if (Math.sqrt(dx * dx + dy * dy) <= h.radius) return h;

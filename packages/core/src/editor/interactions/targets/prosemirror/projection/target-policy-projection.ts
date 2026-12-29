@@ -13,6 +13,8 @@ import {
 } from "./target-ref-projection";
 
 export interface StructuralTargetPolicyInput extends StructuralTargetRefInput {
+  supportsArrangementMenu?: boolean;
+  supportsMovement?: boolean;
   supportsSettings?: boolean;
 }
 
@@ -42,8 +44,8 @@ export function projectStructuralTargetPolicy(
     isStructuralContainer: true,
     keyboardObjectActions: false,
     objectSelectable: false,
-    supportsArrangementMenu: true,
-    supportsMovement: supportsStructuralMovement(input.kind),
+    supportsArrangementMenu: input.supportsArrangementMenu ?? true,
+    supportsMovement: input.supportsMovement ?? supportsStructuralMovement(input.kind),
     supportsOutline: supportsStructuralOutline(input.kind),
     supportsSettings: input.supportsSettings === true,
     target: projectStructuralTargetRef(input),

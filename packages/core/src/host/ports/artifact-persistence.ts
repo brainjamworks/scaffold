@@ -24,6 +24,16 @@ export interface ArtifactSaveResult {
 
 export type ArtifactPersistenceFailure =
   | {
+      readonly reason: "forbidden";
+      readonly artifactId: string;
+      readonly cause: unknown;
+    }
+  | {
+      readonly reason: "invalid-payload";
+      readonly artifactId: string;
+      readonly cause: unknown;
+    }
+  | {
       readonly reason: "storage-unavailable";
       readonly artifactId: string;
       readonly cause: unknown;

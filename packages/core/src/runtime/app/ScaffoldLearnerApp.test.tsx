@@ -1,12 +1,21 @@
 // @vitest-environment happy-dom
 
+import { slideshowResizeEntry } from "../foundation/testing/resize-observer-entry";
+import { requirePresent } from "../foundation/testing/require-present";
+
 import "@testing-library/jest-dom/vitest";
 
-import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { EmbeddedNodeIdSchema, ScaffoldDocumentContentSchema } from "@scaffold/contracts";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { JSONContent } from "@tiptap/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { prepareLearnerContent } from "@/authoring/publication/prepare-learner-content";
+import {
+  createCourseDocumentAuthoringEnvironment,
+  getCourseDocumentAuthoringEnvironmentState,
+} from "@/composition/authoring/create-authoring-composition";
+import { createCoreScaffoldAuthoringComposition } from "@/composition/authoring/scaffold-authoring-composition";
 import {
   createScaffoldApplication,
   defineScaffoldExtensionPack,
@@ -25,14 +34,9 @@ import type {
 } from "@/host/contracts";
 import type { LearningEventPort } from "@/host/ports/learning-events";
 
-import {
-  ScaffoldLearnerApp as PublicScaffoldLearnerApp,
-  type ScaffoldLearnerAppProps,
-} from "./ScaffoldLearnerApp";
+import { ScaffoldLearnerApp } from "./ScaffoldLearnerApp";
 
 const runtimeComposition = createCoreScaffoldRuntimeComposition();
-const coreProductAccess = { scaffoldPlusAuthorized: false } as const;
-const plusProductAccess = { scaffoldPlusAuthorized: true } as const;
 const LEARNER_TEXT_SURFACE_ID = EmbeddedNodeIdSchema.parse("surface00011");
 const LEARNER_MCQ_SURFACE_ID = EmbeddedNodeIdSchema.parse("surface00012");
 const LEARNER_SURFACE_ID_BY_MODE = {
@@ -40,23 +44,10 @@ const LEARNER_SURFACE_ID_BY_MODE = {
   branching: EmbeddedNodeIdSchema.parse("surface00014"),
 } as const;
 
-function ScaffoldLearnerApp(
-  props: Omit<ScaffoldLearnerAppProps, "productAccess"> & {
-    readonly productAccess?: ScaffoldLearnerAppProps["productAccess"];
-  },
-) {
-  return (
-    <PublicScaffoldLearnerApp {...props} productAccess={props.productAccess ?? coreProductAccess} />
-  );
-}
-
 class ResizeObserverStub implements ResizeObserver {
   readonly observe = vi.fn((target: Element) => {
     if (!target.matches(".sc-slideshow-player__viewport, .sc-slideshow-player__stage")) return;
-    this.callback(
-      [{ target, contentRect: { width: 1024, height: 576 } } as ResizeObserverEntry],
-      this,
-    );
+    this.callback([slideshowResizeEntry(target)], this);
   });
   readonly unobserve = vi.fn();
   readonly disconnect = vi.fn();
@@ -96,7 +87,7 @@ function learnerDocumentWithText(text: string): JSONContent {
   return content;
 }
 
-function learnerDocumentWithMcq(): JSONContent {
+function learnerDocumentWithMcq(instructions?: string): JSONContent {
   const content = createScaffoldDocumentContent({
     mode: "page",
     surfaceId: LEARNER_MCQ_SURFACE_ID,
@@ -129,7 +120,14 @@ function learnerDocumentWithMcq(): JSONContent {
       },
       content: [
         { type: "assessment_title", content: [{ type: "paragraph" }] },
-        { type: "assessment_instructions", content: [{ type: "paragraph" }] },
+        {
+          type: "assessment_instructions",
+          content: [
+            instructions === undefined
+              ? { type: "paragraph" }
+              : { type: "paragraph", content: [{ type: "text", text: instructions }] },
+          ],
+        },
         {
           type: "assessment_prompt",
           content: [
@@ -154,6 +152,42 @@ function learnerDocumentWithMcq(): JSONContent {
   return content;
 }
 
+function publishStructureFixture(content: JSONContent) {
+  normalizeLearnerFixtureIds(content);
+  const authoring = getCourseDocumentAuthoringEnvironmentState(
+    createCourseDocumentAuthoringEnvironment({
+      composition: createCoreScaffoldAuthoringComposition(),
+    }),
+  );
+  const result = prepareLearnerContent(ScaffoldDocumentContentSchema.parse(content), {
+    capabilities: authoring.capabilities,
+    authoringSchema: authoring.schema,
+  });
+  if (result.isErr()) {
+    throw new Error(`Could not prepare structure fixture: ${JSON.stringify(result.error)}`);
+  }
+  return result.value.learnerContent;
+}
+
+function authoredTableDocument(withHeaders: boolean): JSONContent {
+  const content = learnerDocumentWithText("Monthly rainfall");
+  const surface = requirePresent(content.content?.[0]?.content?.[0]);
+  surface.content?.push({
+    type: "table",
+    content: [
+      ["Month", "Rainfall (mm)"],
+      ["April", "42"],
+    ].map((row, index) => ({
+      type: "tableRow",
+      content: row.map((text) => ({
+        type: withHeaders && index === 0 ? "tableHeader" : "tableCell",
+        content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+      })),
+    })),
+  });
+  return content;
+}
+
 function selectableChoice(id: string, text: string): JSONContent {
   return {
     type: "selectable_choice",
@@ -170,6 +204,43 @@ function selectableChoice(id: string, text: string): JSONContent {
       },
     ],
   };
+}
+
+function flashcardCard(id: string, front: string, back: string): JSONContent {
+  return {
+    type: "flashcard_card",
+    attrs: { id },
+    content: [
+      {
+        type: "flashcard_card_front",
+        content: [{ type: "paragraph", content: [{ type: "text", text: front }] }],
+      },
+      {
+        type: "flashcard_card_back",
+        content: [{ type: "paragraph", content: [{ type: "text", text: back }] }],
+      },
+    ],
+  };
+}
+
+function learnerDocumentWithMcqAndFlashcard(): JSONContent {
+  const content = learnerDocumentWithMcq();
+  const surface = content.content?.[0]?.content?.[0];
+  if (!surface?.content) {
+    throw new Error("learner app test document is missing its first surface content");
+  }
+  surface.content.push({
+    type: "flashcard",
+    attrs: {
+      id: "flash0000001",
+      data: { shuffle: false },
+    },
+    content: [
+      flashcardCard("card00000001", "First front", "First back"),
+      flashcardCard("card00000002", "Second front", "Second back"),
+    ],
+  });
+  return content;
 }
 
 function learnerDocumentForMode(mode: "slideshow" | "branching"): JSONContent {
@@ -209,7 +280,7 @@ function normalizeLearnerFixtureIds(content: JSONContent): void {
   const seen = new Set<string>();
   const stack = [content];
   while (stack.length > 0) {
-    const node = stack.pop()!;
+    const node = requirePresent(stack.pop());
     if (node.type !== "doc" && node.type !== "text") {
       const id = node.attrs?.id;
       if (!EmbeddedNodeIdSchema.safeParse(id).success || seen.has(String(id))) {
@@ -262,44 +333,89 @@ function PrivateLearnerSurfaceRuntimeView(props: SurfaceRuntimeViewProps) {
 }
 
 describe("ScaffoldLearnerApp", () => {
-  it("refuses Plus-required learner content without product access", () => {
-    const learnerContent = learnerDocumentWithText("Protected learner content");
-    learnerContent.content![0]!.attrs!["requiresScaffoldPlus"] = true;
-
+  it("withholds playback when a published presentation refers to a missing destination", async () => {
+    const learnerContent = learnerDocumentForMode("slideshow");
+    requirePresent(learnerContent.content?.[0]?.attrs)["presentation"] = {
+      schemaVersion: 1,
+      autoAdvance: false,
+      allowPrevious: true,
+      surfaces: [
+        {
+          surfaceId: LEARNER_SURFACE_ID_BY_MODE.slideshow,
+          durationMs: 1000,
+          layerTracks: [],
+          actions: [
+            {
+              id: "action000001",
+              kind: "trigger",
+              isEnabled: true,
+              atMs: 100,
+              command: { kind: "navigate-surface", surfaceId: "missing00001" },
+            },
+          ],
+        },
+      ],
+    };
     render(
       <ScaffoldLearnerApp
         bootstrap={learnerBootstrap({
+          mode: "slideshow",
           publication: { status: "supported", learnerContent },
         })}
         composition={runtimeComposition}
-        productAccess={coreProductAccess}
         services={{}}
       />,
     );
-
-    expect(screen.getByTestId("scaffold-runtime-unavailable")).toHaveAttribute(
+    const mountingPlayer = screen.getByTestId("slideshow-player");
+    expect(mountingPlayer).toHaveAttribute("inert");
+    expect(mountingPlayer).not.toBeVisible();
+    expect(await screen.findByTestId("scaffold-runtime-unavailable")).toHaveAttribute(
       "data-runtime-unavailable-reason",
-      "requires-scaffold-plus",
+      "presentation-compilation-failed",
     );
-    expect(screen.queryByText("Protected learner content")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Play presentation" })).toBeNull();
   });
 
-  it("renders Plus-required learner content with product access", async () => {
-    const learnerContent = learnerDocumentWithText("Protected learner content");
-    learnerContent.content![0]!.attrs!["requiresScaffoldPlus"] = true;
+  it("refuses historical v5 and legacy-flagged learner content without rendering playback", () => {
+    for (const legacyFlag of [false, true]) {
+      const legacyV5 = learnerDocumentWithText("Historical v5 content");
+      requirePresent(legacyV5.content?.[0]?.attrs)["schemaVersion"] = 5;
+      requirePresent(legacyV5.content?.[0]?.attrs)["requiresScaffoldPlus"] = legacyFlag;
 
-    render(
-      <ScaffoldLearnerApp
-        bootstrap={learnerBootstrap({
-          publication: { status: "supported", learnerContent },
-        })}
-        composition={runtimeComposition}
-        productAccess={plusProductAccess}
-        services={{}}
-      />,
-    );
+      const v5Render = render(
+        <ScaffoldLearnerApp
+          bootstrap={learnerBootstrap({
+            publication: { status: "supported", learnerContent: legacyV5 },
+          })}
+          composition={runtimeComposition}
+          services={{}}
+        />,
+      );
+      expect(screen.getByTestId("scaffold-runtime-unavailable")).toHaveAttribute(
+        "data-runtime-unavailable-reason",
+        "unsupported-core-format",
+      );
+      expect(screen.queryByText("Historical v5 content")).toBeNull();
+      v5Render.unmount();
 
-    expect(await screen.findByText("Protected learner content")).toBeInTheDocument();
+      const legacyV6 = learnerDocumentWithText("Legacy flagged content");
+      requirePresent(legacyV6.content?.[0]?.attrs)["requiresScaffoldPlus"] = legacyFlag;
+      const v6Render = render(
+        <ScaffoldLearnerApp
+          bootstrap={learnerBootstrap({
+            publication: { status: "supported", learnerContent: legacyV6 },
+          })}
+          composition={runtimeComposition}
+          services={{}}
+        />,
+      );
+      expect(screen.getByTestId("scaffold-runtime-unavailable")).toHaveAttribute(
+        "data-runtime-unavailable-reason",
+        "invalid-learner-content",
+      );
+      expect(screen.queryByText("Legacy flagged content")).toBeNull();
+      v6Render.unmount();
+    }
   });
 
   it("renders private-pack content through the supplied runtime composition", async () => {
@@ -313,7 +429,7 @@ describe("ScaffoldLearnerApp", () => {
       ],
     });
     const learnerContent = learnerDocumentWithText("Core content replaced by private Surface");
-    learnerContent.content![0]!.content = [
+    requirePresent(learnerContent.content?.[0]).content = [
       capability.definition.createSurface({ surfaceId: createEmbeddedNodeId() }),
     ];
 
@@ -443,8 +559,8 @@ describe("ScaffoldLearnerApp", () => {
     {
       publication: {
         status: "unsupported-core-format" as const,
-        documentVersion: 5,
-        supportedVersion: 4,
+        documentVersion: 7,
+        supportedVersion: 6,
         message: "Future format.",
       },
       reason: "unsupported-core-format",
@@ -528,6 +644,112 @@ describe("ScaffoldLearnerApp", () => {
     expect(screen.queryByTestId("course-document-editor")).toBeNull();
   });
 
+  it.each([
+    { variant: "with a header row", withHeaders: true },
+    { variant: "without a header row", withHeaders: false },
+  ])("preserves a published table $variant in learner roles", async ({ withHeaders }) => {
+    const learnerContent = publishStructureFixture(authoredTableDocument(withHeaders));
+    render(
+      <ScaffoldLearnerApp
+        composition={runtimeComposition}
+        bootstrap={learnerBootstrap({ publication: { status: "supported", learnerContent } })}
+        services={{}}
+      />,
+    );
+
+    const table = await screen.findByRole("table");
+    const rows = within(table).getAllByRole("row");
+    expect(rows).toHaveLength(2);
+    const [firstRow, dataRow] = rows;
+    const firstRowQueries = within(requirePresent(firstRow));
+    const firstRowRole = withHeaders ? "columnheader" : "cell";
+    expect(firstRowQueries.getAllByRole(firstRowRole).map((cell) => cell.textContent)).toEqual([
+      "Month",
+      "Rainfall (mm)",
+    ]);
+    expect(within(table).queryAllByRole("columnheader")).toHaveLength(withHeaders ? 2 : 0);
+    expect(within(table).queryAllByRole("rowheader")).toHaveLength(0);
+    expect(
+      within(requirePresent(dataRow))
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent),
+    ).toEqual(["April", "42"]);
+  });
+
+  it.each([
+    { variant: "response instructions", instructions: "Select one letter." },
+    { variant: "an empty instruction field", instructions: undefined },
+    { variant: "location-only instructions", instructions: "Use the choices below." },
+  ])("preserves $variant in a published learner MCQ", async ({ instructions }) => {
+    const learnerContent = publishStructureFixture(learnerDocumentWithMcq(instructions));
+    const question = requirePresent(learnerContent.content?.[0]?.content?.[0]?.content?.[0]);
+    const field = requirePresent(
+      question.content?.find(({ type }) => type === "assessment_instructions"),
+    );
+    expect(field.content?.[0]?.content?.[0]?.text).toBe(instructions);
+    expect(question.attrs).not.toHaveProperty("assessment");
+
+    render(
+      <ScaffoldLearnerApp
+        composition={runtimeComposition}
+        bootstrap={learnerBootstrap({ publication: { status: "supported", learnerContent } })}
+        services={{}}
+      />,
+    );
+
+    const prompt = await screen.findByText("Which letter comes second?");
+    const choiceA = screen.getByRole("radio", { name: "A" });
+    const choiceB = screen.getByRole("radio", { name: "B" });
+    const answerGroup = requirePresent(choiceA.closest("fieldset"));
+    expect(answerGroup).toHaveRole("group");
+    expect(answerGroup).toHaveAccessibleName("Choose a letter");
+    expect(answerGroup).toContainElement(choiceB);
+    expect(prompt.compareDocumentPosition(choiceA) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      choiceA.compareDocumentPosition(choiceB) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    if (instructions === undefined) {
+      const slot = requirePresent(document.querySelector('[data-slot="assessment-instructions"]'));
+      expect(requirePresent(slot.querySelector("[data-node-view-content]")).textContent).toBe("");
+    } else {
+      const instruction = screen.getByText(instructions, { exact: true });
+      expect(
+        instruction.compareDocumentPosition(prompt) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(
+        instruction.compareDocumentPosition(choiceA) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+  });
+
+  it("keeps a flashcard flip local to the mount without persistence or reporting ports", async () => {
+    const bootstrap = learnerBootstrap({
+      publication: { status: "supported", learnerContent: learnerDocumentWithMcqAndFlashcard() },
+    });
+    const write = vi.spyOn(Storage.prototype, "setItem");
+    const openDatabase = vi.fn();
+    const fetchRequest = vi.fn();
+    vi.stubGlobal("indexedDB", { open: openDatabase });
+    vi.stubGlobal("fetch", fetchRequest);
+    const mount = () =>
+      render(
+        <ScaffoldLearnerApp composition={runtimeComposition} bootstrap={bootstrap} services={{}} />,
+      );
+    const first = mount();
+    fireEvent.click(await screen.findByRole("button", { name: /Flip card/i }));
+    expect(await screen.findByRole("button", { name: /Show front/i })).toBeVisible();
+    first.unmount();
+
+    const second = mount();
+    expect(await screen.findByRole("button", { name: /Flip card/i })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Show front/i })).toBeNull();
+    second.unmount();
+    expect(write).not.toHaveBeenCalled();
+    expect(openDatabase).not.toHaveBeenCalled();
+    expect(fetchRequest).not.toHaveBeenCalled();
+  });
+
   it("passes learner host services through the runtime provider", async () => {
     const load = vi.fn(async () => null);
     const accept = vi.fn<LearningEventPort["accept"]>(async () => undefined);
@@ -572,17 +794,28 @@ describe("ScaffoldLearnerApp", () => {
   });
 
   it("accepts a strict assessment snapshot while keeping activity state separate", async () => {
+    const submit = vi.fn();
+    const load = vi.fn(async () => null);
+    const save = vi.fn(async ({ record }) => ({
+      ...record,
+      updatedAt: "2026-07-17T08:00:00Z",
+    }));
+
     render(
       <ScaffoldLearnerApp
         composition={runtimeComposition}
         bootstrap={learnerBootstrap({
+          publication: {
+            status: "supported",
+            learnerContent: learnerDocumentWithMcqAndFlashcard(),
+          },
           initialLearnerState: {
             assessmentSnapshot: {
               snapshotVersion: 2,
               artifactId: "artifact-learner",
               problems: {
-                target000001: {
-                  response: { kind: "single-select", optionId: "option000001" },
+                mcqRuntime01: {
+                  response: { kind: "single-select", optionId: "option000002" },
                   submitted: true,
                   attemptNumber: 1,
                   hintsShown: 0,
@@ -603,7 +836,7 @@ describe("ScaffoldLearnerApp", () => {
               activities: {
                 flash0000001: {
                   activityKind: "flashcard",
-                  data: { currentCard: 2 },
+                  data: { currentCardId: "card00000002" },
                   completed: false,
                   updatedAt: null,
                 },
@@ -611,12 +844,53 @@ describe("ScaffoldLearnerApp", () => {
             },
           },
         })}
-        services={{}}
+        services={{
+          assessment: { type: "runtime", submit },
+          learnerActivity: { load, save },
+        }}
       />,
     );
 
-    await screen.findByText("Projected learner content");
+    await screen.findByText("Which letter comes second?");
     expect(screen.getByTestId("page-player")).toBeInTheDocument();
+    expect(screen.queryByTestId("learner-activity-runtime-error")).toBeNull();
+
+    const choiceA = screen.getByRole("radio", { name: "A" });
+    const choiceB = screen.getByRole("radio", { name: "B" });
+    expect(choiceA).not.toBeChecked();
+    expect(choiceB).toBeChecked();
+
+    const firstCard = document.body.querySelector(
+      '[data-node="flashcard-card"][data-id="card00000001"]',
+    );
+    const secondCard = document.body.querySelector(
+      '[data-node="flashcard-card"][data-id="card00000002"]',
+    );
+    expect(firstCard).toHaveClass("sc-course-flashcard-card--inactive");
+    expect(secondCard).toHaveClass("sc-course-flashcard-card");
+    expect(secondCard).not.toHaveClass("sc-course-flashcard-card--inactive");
+    expect(screen.getByText("2 / 2")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Flip card/i }));
+
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save).toHaveBeenCalledWith({
+      artifactId: "artifact-learner",
+      blockId: "flash0000001",
+      record: {
+        activityKind: "flashcard",
+        data: {
+          currentCardId: "card00000002",
+          flipped: { card00000002: true },
+          mastery: {},
+          total: 2,
+        },
+        completed: false,
+      },
+    });
+    expect(load).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+    expect(choiceB).toBeChecked();
   });
 
   it("passes unknown assessment input through the strict snapshot parser", () => {
@@ -642,19 +916,41 @@ describe("ScaffoldLearnerApp", () => {
 
 function installColorModePreference(initialDark: boolean) {
   let matches = initialDark;
-  const listeners = new Set<(event: MediaQueryListEvent) => void>();
-  const mediaQuery = {
+  class ColorModeChangeEvent extends Event implements MediaQueryListEvent {
+    constructor(
+      readonly matches: boolean,
+      readonly media: string,
+    ) {
+      super("change");
+    }
+  }
+
+  class ColorModeQuery extends EventTarget implements MediaQueryList {
+    private readonly legacyListeners = new Set<NonNullable<MediaQueryList["onchange"]>>();
+    readonly media = "(prefers-color-scheme: dark)";
+    onchange: MediaQueryList["onchange"] = null;
+
     get matches() {
       return matches;
-    },
-    media: "(prefers-color-scheme: dark)",
-    addEventListener: (_type: "change", listener: (event: MediaQueryListEvent) => void) => {
-      listeners.add(listener);
-    },
-    removeEventListener: (_type: "change", listener: (event: MediaQueryListEvent) => void) => {
-      listeners.delete(listener);
-    },
-  } as MediaQueryList;
+    }
+
+    addListener(listener: MediaQueryList["onchange"]) {
+      if (listener) this.legacyListeners.add(listener);
+    }
+
+    removeListener(listener: MediaQueryList["onchange"]) {
+      if (listener) this.legacyListeners.delete(listener);
+    }
+
+    notify() {
+      const event = new ColorModeChangeEvent(this.matches, this.media);
+      this.dispatchEvent(event);
+      this.onchange?.(event);
+      for (const listener of this.legacyListeners) listener.call(this, event);
+    }
+  }
+
+  const mediaQuery = new ColorModeQuery();
   vi.stubGlobal(
     "matchMedia",
     vi.fn(() => mediaQuery),
@@ -663,8 +959,7 @@ function installColorModePreference(initialDark: boolean) {
   return {
     setDark(next: boolean) {
       matches = next;
-      const event = { matches, media: mediaQuery.media } as MediaQueryListEvent;
-      for (const listener of listeners) listener(event);
+      mediaQuery.notify();
     },
   };
 }

@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 
-import type { EmbeddedNodeId, QuizAttemptState } from "@scaffold/contracts";
+import {
+  EmbeddedNodeIdSchema,
+  QuizAttemptStateSchema,
+  type QuizAttemptState,
+} from "@scaffold/contracts";
 import { Editor, Node } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { act, cleanup, render, renderHook } from "@testing-library/react";
@@ -22,10 +26,10 @@ import { SurfaceExitEnvironmentProvider } from "@/runtime/players/slideshow/Surf
 
 import { useQuizSurfaceExitGuard } from "@/editor/assessment/quiz/use-quiz-surface-exit-guard";
 
-const QUIZ_ID = "quiz00000001" as EmbeddedNodeId;
-const QUESTION_ID = "quest0000001" as EmbeddedNodeId;
-const SURFACE_1 = "surface00001" as SurfaceId;
-const SURFACE_2 = "surface00002" as SurfaceId;
+const QUIZ_ID = EmbeddedNodeIdSchema.parse("quiz00000001");
+const QUESTION_ID = EmbeddedNodeIdSchema.parse("quest0000001");
+const SURFACE_1 = EmbeddedNodeIdSchema.parse("surface00001");
+const SURFACE_2 = EmbeddedNodeIdSchema.parse("surface00002");
 const GROUP_ID = scopeAssessmentGroupId("artifact-one", QUIZ_ID);
 const editors: Editor[] = [];
 const environmentOwners: SurfaceExitEnvironmentOwner[] = [];
@@ -390,7 +394,7 @@ function setAttempt(store: AssessmentStoreApi, nextAttempt: QuizAttemptState): v
 
 function attempt(status: QuizAttemptState["status"], attemptId = "attempt-one"): QuizAttemptState {
   const completed = status === "completed" || status === "expired";
-  return {
+  return QuizAttemptStateSchema.parse({
     attemptId,
     groupId: GROUP_ID,
     status,
@@ -403,7 +407,7 @@ function attempt(status: QuizAttemptState["status"], attemptId = "attempt-one"):
     successStatus: completed ? (status === "completed" ? "passed" : "failed") : null,
     resultsByTargetId: {},
     answerReviewAuthorized: false,
-  } as QuizAttemptState;
+  });
 }
 
 function createEditor({

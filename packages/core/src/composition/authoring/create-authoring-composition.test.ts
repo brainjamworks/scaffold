@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { createLayoutAuthoringNodes } from "@/editor/arrangements/layout/authoring/layout-nodes";
 import { CircleIcon } from "@phosphor-icons/react";
 import { Editor, Extension, Node, getSchema, type JSONContent } from "@tiptap/core";
 import { GapCursor } from "@tiptap/pm/gapcursor";
@@ -25,10 +26,6 @@ import {
 import { builtInBlockAuthoringBindings } from "@/editor/blocks/authoring-block-extensions";
 import { builtInBlockRegistry } from "@/editor/blocks/built-in-block-definitions";
 import { createAuthoringMovementTestRoot } from "@/editor/movement/tests/authoring-movement-test-root";
-import {
-  LayoutAuthoringNode,
-  SectionAuthoringNode,
-} from "@/editor/arrangements/layout/authoring/layout-nodes";
 import { LayoutAddGhost } from "@/editor/arrangements/layout/authoring/layout-chrome";
 import type { LayoutComponentProps } from "@/editor/arrangements/layout/authoring/layout-view-definition";
 import * as emptyInsertionRow from "@/editor/suggestions/empty-row/EmptyInsertionRowExtension";
@@ -356,6 +353,14 @@ describe("createCourseDocumentAuthoringExtensions", () => {
   });
 
   it("uses authoring arrangement nodes", () => {
+    const { layoutNode, sectionNode } = createLayoutAuthoringNodes({
+      registry: coreAuthoringComposition.capabilities.layouts.registry,
+      authoringViews: coreAuthoringComposition.layouts.views,
+      blockDefinitions: coreAuthoringComposition.capabilities.blocks.registry,
+    });
+    expect(layoutNode.name).toBe("layout");
+    expect(sectionNode.name).toBe("section");
+
     const authoringExtensions = createCourseDocumentAuthoringExtensions({
       editable: true,
       composition: coreAuthoringComposition,
@@ -365,8 +370,6 @@ describe("createCourseDocumentAuthoringExtensions", () => {
     expect(authoringExtensions.filter((extension) => extension.name === "cell")).toHaveLength(1);
     expect(authoringExtensions.filter((extension) => extension.name === "layout")).toHaveLength(1);
     expect(authoringExtensions.filter((extension) => extension.name === "section")).toHaveLength(1);
-    expect(LayoutAuthoringNode.name).toBe("layout");
-    expect(SectionAuthoringNode.name).toBe("section");
     const layer = authoringExtensions.filter((extension) => extension.name === "layer");
     expect(layer).toHaveLength(1);
     expect(layer[0]?.config).toHaveProperty("addNodeView");
@@ -445,7 +448,9 @@ describe("createCourseDocumentAuthoringExtensions", () => {
       });
 
       fireEvent.click(
-        document.body.querySelector('[data-layout-add-ghost][aria-label="Add host section"]')!,
+        requirePresent(
+          document.body.querySelector('[data-layout-add-ghost][aria-label="Add host section"]'),
+        ),
       );
 
       await waitFor(() => {
@@ -746,12 +751,7 @@ describe("createCourseDocumentAuthoringExtensions", () => {
         ?.default,
     ).toBeNull();
     for (const [nodeType, nodeSchema] of Object.entries(schema.nodes)) {
-      if (
-        nodeType === "text" ||
-        UNAVAILABLE_CONTENT_NODE_NAMES.includes(
-          nodeType as (typeof UNAVAILABLE_CONTENT_NODE_NAMES)[number],
-        )
-      ) {
+      if (nodeType === "text" || UNAVAILABLE_CONTENT_NODE_NAMES.some((name) => name === nodeType)) {
         continue;
       }
       expect(nodeSchema.spec.attrs?.["semanticLabel"]?.default, nodeType).toBeNull();
@@ -1072,7 +1072,8 @@ function hostLayoutCapability(
       description: "Host-contributed authoring layout",
       icon: CircleIcon,
       ...(boundedPlacement ? { boundedPlacement } : {}),
-      createContent: () => persistedHostLayoutDocument(id).content[0]!.content[0]!.content[0]!,
+      createContent: () =>
+        requirePresent(persistedHostLayoutDocument(id).content[0]?.content[0]?.content[0]),
       section: {
         label: "Host section",
         addLabel: "Add host section",
@@ -1246,4 +1247,9 @@ function findNodeJsonById(editor: Editor, id: string): JSONContent | null {
   });
 
   return found;
+}
+
+function requirePresent<T>(value: T): NonNullable<T> {
+  if (value == null) throw new Error("Expected a fixture value.");
+  return value;
 }

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -146,6 +146,29 @@ function runtimeState(): unknown {
 }
 
 describe("flashcard runtime controller", () => {
+  it("cancels deferred focus when a shortcut is superseded or the deck unmounts", async () => {
+    const { learnerActivityPort } = createPort();
+    const { unmount } = renderRuntimeController(learnerActivityPort);
+    const deck = await screen.findByRole("region", { name: "Flashcard deck" });
+    deck.focus();
+
+    const requestFrame = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockReturnValueOnce(101)
+      .mockReturnValueOnce(102)
+      .mockReturnValueOnce(103);
+    const cancelFrame = vi.spyOn(window, "cancelAnimationFrame");
+    fireEvent.keyDown(deck, { key: "ArrowRight" });
+    fireEvent.keyDown(deck, { key: "ArrowLeft" });
+    expect(cancelFrame).toHaveBeenCalledWith(101);
+
+    const secondShortcut = requestFrame.mock.calls[1]?.[0];
+    if (!secondShortcut) throw new Error("Expected deferred shortcut focus.");
+    secondShortcut(0);
+    unmount();
+    expect(cancelFrame).toHaveBeenCalledWith(103);
+  });
+
   it("starts on the first authored card and persists navigation and flips", async () => {
     const user = userEvent.setup();
     const { learnerActivityPort, save } = createPort();

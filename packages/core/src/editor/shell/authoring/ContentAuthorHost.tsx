@@ -1,5 +1,5 @@
 import type { Editor as TiptapEditor, JSONContent } from "@tiptap/core";
-import { memo, useCallback, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useState, type ReactNode } from "react";
 
 import {
   CourseDocumentEditor,
@@ -13,9 +13,17 @@ import {
   type ScaffoldAgentIntegration,
   type ScaffoldAgentWorkspaceContribution,
 } from "@/editor/shell/agent/agent-integration";
-import { EditorShell, type EditorShellScrollModel } from "@/editor/shell/chrome/EditorShell";
+import {
+  EditorShell,
+  type EditorShellDockLayoutResult,
+  type EditorShellDockSide,
+  type EditorShellScrollModel,
+} from "@/editor/shell/chrome/EditorShell";
 import { ScaffoldArtifactIdentityProvider } from "@/host/providers/ScaffoldArtifactIdentityProvider";
 import type { ScaffoldColorMode } from "@/theme/state/color-mode";
+
+// Dock and workspace changes can rebuild the shell while the editor inputs stay stable.
+const AuthoringStageEditor = memo(CourseDocumentEditor);
 
 function ignoreAgentClose() {}
 
@@ -41,6 +49,12 @@ export interface ContentAuthorHostProps {
   agentOpen?: boolean;
   /** Dispatched when the agent panel's X close affordance is used. */
   onAgentClose?: () => void;
+  /** Dispatched when an overlaid left navigator dock is dismissed via Escape or backdrop click. */
+  onNavigatorDockClose?: () => void;
+  /** Preferred side if both docks are mounted while available width requires overlay layout. */
+  activeOverlayDock?: EditorShellDockSide;
+  /** Reports responsive dock layout capability changes from the shell. */
+  onDockLayoutChange?: (layout: EditorShellDockLayoutResult) => void;
   /** Scroll container model used by the editor shell. */
   scrollModel?: EditorShellScrollModel;
   /** Optional neutral workspace rendered below the central Surface viewport. */
@@ -73,6 +87,9 @@ export const ContentAuthorHost = memo(function ContentAuthorHost({
   courseAppearance,
   agentOpen = true,
   onAgentClose,
+  onNavigatorDockClose,
+  activeOverlayDock,
+  onDockLayoutChange,
   scrollModel = "page",
   bottomWorkspace,
   stagePreview,
@@ -84,26 +101,14 @@ export const ContentAuthorHost = memo(function ContentAuthorHost({
     getCourseDocumentAuthoringMountState(mount).environment,
   ).editable;
   const sessionIdentity = artifactId ?? mount;
-  const sessionRef = useRef<{
-    identity: string | CourseDocumentAuthoringMount;
-    mount: CourseDocumentAuthoringMount;
-    key: number;
-  }>({
+  const [session, setSession] = useState({
     identity: sessionIdentity,
     mount,
     key: 0,
   });
-  if (
-    !Object.is(sessionRef.current.identity, sessionIdentity) ||
-    !Object.is(sessionRef.current.mount, mount)
-  ) {
-    sessionRef.current = {
-      identity: sessionIdentity,
-      mount,
-      key: sessionRef.current.key + 1,
-    };
-  }
-  const sessionKey = sessionRef.current.key;
+  const sessionChanged = !Object.is(session.identity, sessionIdentity) || session.mount !== mount;
+  const sessionKey = sessionChanged ? session.key + 1 : session.key;
+  if (sessionChanged) setSession({ identity: sessionIdentity, mount, key: sessionKey });
   const [stageElement, setStageElement] = useState<HTMLDivElement | null>(null);
   const [editorState, setEditorState] = useState<{
     sessionKey: number;
@@ -143,7 +148,7 @@ export const ContentAuthorHost = memo(function ContentAuthorHost({
         rightRail={editor && editable && rightRail ? rightRail(editor) : null}
         stage={
           <>
-            <CourseDocumentEditor
+            <AuthoringStageEditor
               key={sessionKey}
               mount={mount}
               authoringOverlayCollisionBoundary={stageElement}
@@ -166,6 +171,10 @@ export const ContentAuthorHost = memo(function ContentAuthorHost({
           </>
         }
         dock={editor && editable && agentOpen ? contribution.dock : null}
+        {...(onNavigatorDockClose ? { onLeftNavigatorDockDismiss: onNavigatorDockClose } : {})}
+        {...(onAgentClose ? { onDockDismiss: onAgentClose } : {})}
+        {...(activeOverlayDock ? { activeOverlayDock } : {})}
+        {...(onDockLayoutChange ? { onDockLayoutChange } : {})}
       />
     );
   }

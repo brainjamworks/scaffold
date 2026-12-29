@@ -4,12 +4,12 @@ import { builtInBlockRegistry } from "@/editor/blocks/built-in-block-definitions
 import { describeLayoutContract } from "@/editor/testing";
 
 import { builtInLayoutRegistry } from "../model/built-in-layout-definitions";
-import { builtInLayoutAuthoringViewRegistry } from "../authoring/built-in-layout-views";
+import { createBuiltInLayoutAuthoringTestRegistry } from "@/editor/arrangements/layout/tests/authoring-fixtures";
 
 describeLayoutContract({
   blockDefinitions: builtInBlockRegistry,
   layoutDefinitions: builtInLayoutRegistry,
-  layoutAuthoringViews: builtInLayoutAuthoringViewRegistry,
+  layoutAuthoringViews: createBuiltInLayoutAuthoringTestRegistry(),
   layoutId: "tabs",
   expectsLayoutConfiguration: true,
   expectsSectionConfiguration: true,

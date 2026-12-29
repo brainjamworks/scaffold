@@ -1,0 +1,965 @@
+{
+  "@tiptap/core": [
+    {
+      "id": 1193728,
+      "url": "https://github.com/advisories/GHSA-j95f-988m-3j2f",
+      "title": "Tiptap: Quadratic ReDoS in block and inline Markdown attribute parsing",
+      "severity": "high",
+      "vulnerable_versions": ">=3.7.0 <3.30.5",
+      "cwe": ["CWE-400", "CWE-1333"],
+      "cvss": {
+        "score": 0,
+        "vectorString": null
+      },
+      "affectedLockedVersions": ["3.26.0"]
+    },
+    {
+      "id": 1250963,
+      "url": "https://github.com/advisories/GHSA-cp6q-959q-f8rh",
+      "title": "Tiptap: mergeAttributes() turns an own __proto__ key into inherited executable DOM attributes",
+      "severity": "moderate",
+      "vulnerable_versions": ">=3.0.0-next.0 <3.30.4",
+      "cwe": ["CWE-79", "CWE-1321"],
+      "cvss": {
+        "score": 0,
+        "vectorString": null
+      },
+      "affectedLockedVersions": ["3.26.0"]
+    }
+  ],
+  "@vitest/mocker": [
+    {
+      "id": 1193684,
+      "url": "https://github.com/advisories/GHSA-82fw-gwwq-j7x9",
+      "title": "Vitest: Path Traversal / Arbitrary File Read via @vitest/mocker Redirect Mock",
+      "severity": "moderate",
+      "vulnerable_versions": ">=2.1.0 <4.1.11",
+      "cwe": ["CWE-22"],
+      "cvss": {
+        "score": 5.9,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+      },
+      "affectedLockedVersions": ["4.1.10"]
+    },
+    {
+      "id": 1242767,
+      "url": "https://github.com/advisories/GHSA-qxg6-89mg-rqv8",
+      "title": "Vitest: Code injection via unauthenticated manual mock registration",
+      "severity": "moderate",
+      "vulnerable_versions": ">=2.1.0-beta.7 <4.1.12",
+      "cwe": ["CWE-94", "CWE-116", "CWE-306"],
+      "cvss": {
+        "score": 4.7,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:C/C:L/I:L/A:N"
+      },
+      "affectedLockedVersions": ["4.1.10"]
+    }
+  ],
+  "dompurify": [
+    {
+      "id": 1247849,
+      "url": "https://github.com/advisories/GHSA-cg2g-xh64-v4q7",
+      "title": "DOMPurify SAFE_FOR_TEMPLATES bypass: split template expressions survive in attached shadow root content on DOM output modes",
+      "severity": "low",
+      "vulnerable_versions": ">=3.4.4 <=3.4.16",
+      "cwe": ["CWE-79"],
+      "cvss": {
+        "score": 0,
+        "vectorString": null
+      },
+      "affectedLockedVersions": ["3.4.12"]
+    },
+    {
+      "id": 1138538,
+      "url": "https://github.com/advisories/GHSA-55q2-fjhq-7xh7",
+      "title": "DOMPurify: IN_PLACE hook removal leaves a detached subtree executable, causing XSS",
+      "severity": "moderate",
+      "vulnerable_versions": "<=3.4.12",
+      "cwe": ["CWE-79"],
+      "cvss": {
+        "score": 0,
+        "vectorString": null
+      },
+      "affectedLockedVersions": ["3.4.12"]
+    },
+    {
+      "id": 1241204,
+      "url": "https://github.com/advisories/GHSA-6688-9rhm-gjv2",
+      "title": "DOMPurify: IN_PLACE returns a force-removed rawtext root whose text carries attacker markup — pure HTML reparse executes",
+      "severity": "low",
+      "vulnerable_versions": "<=3.4.15",
+      "cwe": ["CWE-79"],
+      "cvss": {
+        "score": 0,
+        "vectorString": null
+      },
+      "affectedLockedVersions": ["3.4.12"]
+    },
+    {
+      "id": 1242882,
+      "url": "https://github.com/advisories/GHSA-c6gr-qvv4-5v3f",
+      "title": "DOMPurify: SMIL attributeName=href guard is skipped when PARSER_MEDIA_TYPE is application/xhtml+xml",
+      "severity": "low",
+      "vulnerable_versions": "<=3.4.16",
+      "cwe": ["CWE-79"],
+      "cvss": {
+        "score": 0,
+        "vectorString": null
+      },
+      "affectedLockedVersions": ["3.4.12"]
+    },
+    {
+      "id": 1247850,
+      "url": "https://github.com/advisories/GHSA-mrv2-3pqr-j5jr",
+      "title": "DOMPurify IN_PLACE: hook that removes a parent or sibling leaves the detached subtree's event handlers armed (incomplete fix for GHSA-p98j-92pf-mc4p)",
+      "severity": "low",
+      "vulnerable_versions": "<=3.4.16",
+      "cwe": ["CWE-79", "CWE-693"],
+      "cvss": {
+        "score": 0,
+        "vectorString": null
+      },
+      "affectedLockedVersions": ["3.4.12"]
+    },
+    {
+      "id": 1251466,
+      "url": "https://github.com/advisories/GHSA-qm7q-q8h9-jg8q",
+      "title": "DOMPurify: SAFE_FOR_TEMPLATES bypass: template expressions reassemble when sanitized output is reparsed (nested <form> and orphaned end tags)",
+      "severity": "moderate",
+      "vulnerable_versions": "<3.4.18",
+      "cwe": ["CWE-79", "CWE-1336"],
+      "cvss": {
+        "score": 6.1,
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N"
+      },
+      "affectedLockedVersions": ["3.4.12"]
+    },
+    {
+      "id": 1251537,
+      "url": "https://github.com/advisories/GHSA-hrxw-jjj6-2g2j",
+      "title": "DOMPurify SAFE_FOR_TEMPLATES bypass: nested <form> makes a template expression reassemble when sanitized output is reparsed",
+      "severity": "high",
+      "vulnerable_versions": "<3.5.0",
+      "cwe": ["CWE-79", "CWE-1336"],
+      "cvss": {
+        "score": 0,
+        "vectorString": null
+      },
+      "affectedLockedVersions": ["3.4.12"]
+    }
+  ],
+  "fast-uri": [
+    {
+      "id": 1158521,
+      "url": "https://github.com/advisories/GHSA-5jgf-p345-68v8",
+      "title": "fast-uri vulnerable to host confusion via skipped IDN canonicalization on scheme-relative references",
+      "severity": "high",
+      "vulnerable_versions": ">=3.1.3 <3.1.6",
+      "cwe": ["CWE-436"],
+      "cvss": {
+        "score": 7.5,
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:N"
+      },
+      "affectedLockedVersions": ["3.1.4"]
+    },
+    {
+      "id": 1158524,
+      "url": "https://github.com/advisories/GHSA-f65p-4m7j-42xc",
+      "title": "fast-uri vulnerable to server-side request forgery via malformed IPv6 normalization",
+      "severity": "high",
+      "vulnerable_versions": ">=3.0.0 <3.1.6",
+      "cwe": ["CWE-20", "CWE-918"],
+      "cvss": {
+        "score": 7.5,
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:N"
+      },
+      "affectedLockedVersions": ["3.1.4"]
+    },
+    {
+      "id": 1158527,
+      "url": "https://github.com/advisories/GHSA-fph4-wmhf-6fwf",
+      "title": "fast-uri vulnerable to server-side request forgery via repeated hostname percent-decoding",
+      "severity": "high",
+      "vulnerable_versions": ">=3.1.2 <3.1.6",
+      "cwe": ["CWE-174", "CWE-918"],
+      "cvss": {
+        "score": 7.5,
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:N"
+      },
+      "affectedLockedVersions": ["3.1.4"]
+    },
+    {
+      "id": 1158530,
+      "url": "https://github.com/advisories/GHSA-jqff-g426-hqxp",
+      "title": "fast-uri vulnerable to host confusion via percent-encoded scheme normalization",
+      "severity": "high",
+      "vulnerable_versions": ">=3.0.0 <3.1.6",
+      "cwe": ["CWE-177"],
+      "cvss": {
+        "score": 7.5,
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:N"
+      },
+      "affectedLockedVersions": ["3.1.4"]
+    },
+    {
+      "id": 1130720,
+      "url": "https://github.com/advisories/GHSA-7p8r-x3mc-p8w7",
+      "title": "fast-uri vulnerable to host confusion via backslash authority introducer",
+      "severity": "high",
+      "vulnerable_versions": ">=3.0.0 <3.1.5",
+      "cwe": ["CWE-436"],
+      "cvss": {
+        "score": 7.5,
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:N"
+      },
+      "affectedLockedVersions": ["3.1.4"]
+    },
+    {
+      "id": 1239943,
+      "url": "https://github.com/advisories/GHSA-qw65-cvwx-89v3",
+      "title": "fast-uri vulnerable to authority injection via an unvalidated port in serialize",
+      "severity": "high",
+      "vulnerable_versions": ">=3.0.0 <3.1.7",
+      "cwe": ["CWE-116"],
+      "cvss": {
+        "score": 7.5,
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:N"
+      },
+      "affectedLockedVersions": ["3.1.4"]
+    },
+    {
+      "id": 1240091,
+      "url": "https://github.com/advisories/GHSA-hrr3-gc8f-f4qj",
+      "title": "fast-uri vulnerable to inconsistent host case normalization via percent-encoded octets",
+      "severity": "moderate",
+      "vulnerable_versions": ">=3.0.0 <3.1.8",
+      "cwe": ["CWE-178"],
+      "cvss": {
+        "score": 4.8,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:N"
+      },
+      "affectedLockedVersions": ["3.1.4"]
+    },
+    {
+      "id": 1243098,
+      "url": "https://github.com/advisories/GHSA-w74x-v6f9-j3xg",
+      "title": "fast-uri vulnerable to URI scheme spoofing via percent-encoded scheme decoding",
+      "severity": "moderate",
+      "vulnerable_versions": ">=3.0.0 <3.1.9",
+      "cwe": ["CWE-172", "CWE-180"],
+      "cvss": {
+        "score": 6.1,
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N"
+      },
+      "affectedLockedVersions": ["3.1.4"]
+    },
+    {
+      "id": 1243101,
+      "url": "https://github.com/advisories/GHSA-xhq7-xmqj-769h",
+      "title": "fast-uri vulnerable to improper path equivalence in relative reference normalization",
+      "severity": "low",
+      "vulnerable_versions": ">=3.0.0 <3.1.9",
+      "cwe": ["CWE-41"],
+      "cvss": {
+        "score": 3.7,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:L/A:N"
+      },
+      "affectedLockedVersions": ["3.1.4"]
+    },
+    {
+      "id": 1243104,
+      "url": "https://github.com/advisories/GHSA-wjr9-j795-jxcr",
+      "title": "fast-uri vulnerable to host confusion via unchecked WHATWG host canonicalization",
+      "severity": "moderate",
+      "vulnerable_versions": ">=3.1.3 <3.1.9",
+      "cwe": ["CWE-20", "CWE-436"],
+      "cvss": {
+        "score": 4.8,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:N"
+      },
+      "affectedLockedVersions": ["3.1.4"]
+    },
+    {
+      "id": 1243107,
+      "url": "https://github.com/advisories/GHSA-333x-w4r6-6crp",
+      "title": "fast-uri vulnerable to scheme injection via an unescaped first-segment colon in suffix references",
+      "severity": "low",
+      "vulnerable_versions": ">=3.0.0 <3.1.9",
+      "cwe": ["CWE-41", "CWE-116"],
+      "cvss": {
+        "score": 3.7,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:L/A:N"
+      },
+      "affectedLockedVersions": ["3.1.4"]
+    }
+  ],
+  "happy-dom": [
+    {
+      "id": 1243658,
+      "url": "https://github.com/advisories/GHSA-5fpq-26gf-qwcr",
+      "title": "Happy DOM has cookie scope forgery: no DNS-label boundary on Domain= matching , attacker origin sets victim cookies",
+      "severity": "moderate",
+      "vulnerable_versions": "<=20.14.5",
+      "cwe": ["CWE-565"],
+      "cvss": {
+        "score": 6.5,
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:N"
+      },
+      "affectedLockedVersions": ["20.10.2"]
+    },
+    {
+      "id": 1243084,
+      "url": "https://github.com/advisories/GHSA-834v-8h66-3h79",
+      "title": "Happy DOM: Incomplete fix for CVE-2026-33943: unsanitized import alias leads to host code execution",
+      "severity": "high",
+      "vulnerable_versions": ">=17.0.0 <=21.0.3",
+      "cwe": ["CWE-94"],
+      "cvss": {
+        "score": 8.8,
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H"
+      },
+      "affectedLockedVersions": ["20.10.2"]
+    },
+    {
+      "id": 1243623,
+      "url": "https://github.com/advisories/GHSA-c8p4-j97h-3vg8",
+      "title": "Happy DOM: SSRF via iframe and link stylesheet when parsing untrusted HTML",
+      "severity": "high",
+      "vulnerable_versions": "<=20.14.6",
+      "cwe": ["CWE-918"],
+      "cvss": {
+        "score": 8.6,
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:N/A:N"
+      },
+      "affectedLockedVersions": ["20.10.2"]
+    }
+  ],
+  "katex": [
+    {
+      "id": 1241206,
+      "url": "https://github.com/advisories/GHSA-238p-pmpm-9mq7",
+      "title": "KaTeX: Existing prototype pollution can bypass trust restrictions",
+      "severity": "low",
+      "vulnerable_versions": ">=0.11.0 <0.18.2",
+      "cwe": ["CWE-807"],
+      "cvss": {
+        "score": 0,
+        "vectorString": null
+      },
+      "affectedLockedVersions": ["0.16.47"]
+    }
+  ],
+  "mathlive": [
+    {
+      "id": 1130149,
+      "url": "https://github.com/advisories/GHSA-fm7p-gw32-828p",
+      "title": "mathlive's Lack of Escaping of HTML allows for XSS",
+      "severity": "moderate",
+      "vulnerable_versions": "<=0.109.2",
+      "cwe": ["CWE-116"],
+      "cvss": {
+        "score": 6.3,
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:L/I:L/A:L"
+      },
+      "affectedLockedVersions": ["0.108.3"]
+    }
+  ],
+  "nanoid": [
+    {
+      "id": 1139427,
+      "url": "https://github.com/advisories/GHSA-2v37-7h3g-55p8",
+      "title": "nanoid: custom generators can loop indefinitely when size is zero",
+      "severity": "high",
+      "vulnerable_versions": "<3.3.18",
+      "cwe": ["CWE-835"],
+      "cvss": {
+        "score": 5.9,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:H"
+      },
+      "affectedLockedVersions": ["3.3.16"]
+    }
+  ],
+  "parse5": [
+    {
+      "id": 1253787,
+      "url": "https://github.com/advisories/GHSA-wp8c-jm64-5g84",
+      "title": "parse5: denial of service through incorrect low-surrogate pairing",
+      "severity": "high",
+      "vulnerable_versions": ">=7.0.0 <8.1.1",
+      "cwe": ["CWE-248"],
+      "cvss": {
+        "score": 7.5,
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+      },
+      "affectedLockedVersions": ["8.0.1"]
+    }
+  ],
+  "pnpm": [
+    {
+      "id": 1158509,
+      "url": "https://github.com/advisories/GHSA-c59q-g84q-2gj5",
+      "title": "pnpm: Virtual store linker path traversal via unvalidated depPath name in lockfileToDepGraph",
+      "severity": "high",
+      "vulnerable_versions": ">=11.0.0 <11.11.0",
+      "cwe": ["CWE-22"],
+      "cvss": {
+        "score": 7.1,
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:N/I:H/A:L"
+      },
+      "affectedLockedVersions": ["11.10.0"]
+    },
+    {
+      "id": 1158511,
+      "url": "https://github.com/advisories/GHSA-vq4v-j7r6-jq4m",
+      "title": "pnpm: A tarball dependency's manifest `name` escapes node_modules → arbitrary file write/overwrite on install",
+      "severity": "high",
+      "vulnerable_versions": ">=11.0.0 <11.11.0",
+      "cwe": ["CWE-22", "CWE-73", "CWE-94"],
+      "cvss": {
+        "score": 7.5,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:H/A:H"
+      },
+      "affectedLockedVersions": ["11.10.0"]
+    },
+    {
+      "id": 1153191,
+      "url": "https://github.com/advisories/GHSA-vx52-2968-3vc6",
+      "title": "pnpm: Environment secrets exfiltrated via env-placeholder expansion in proxy settings read from an untrusted pnpm-workspace.yaml",
+      "severity": "high",
+      "vulnerable_versions": ">=11.0.0 <11.11.0",
+      "cwe": ["CWE-201", "CWE-319", "CWE-522"],
+      "cvss": {
+        "score": 7.4,
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:H/I:N/A:N"
+      },
+      "affectedLockedVersions": ["11.10.0"]
+    }
+  ],
+  "prosemirror-view": [
+    {
+      "id": 1241270,
+      "url": "https://github.com/advisories/GHSA-c8x8-7fp4-3x9w",
+      "title": "ProseMirror has a XSS vulnerability in prosemirror-view's paste handling",
+      "severity": "high",
+      "vulnerable_versions": "<1.42.3",
+      "cwe": ["CWE-79"],
+      "cvss": {
+        "score": 0,
+        "vectorString": null
+      },
+      "affectedLockedVersions": ["1.41.8"]
+    }
+  ],
+  "semver": [
+    {
+      "id": 1253088,
+      "url": "https://github.com/advisories/GHSA-rfgr-cjwv-66j6",
+      "title": "node-semver has Regular Expression Denial of Service (ReDoS) in range parsing",
+      "severity": "moderate",
+      "vulnerable_versions": ">=7.0.0 <7.8.6",
+      "cwe": ["CWE-400", "CWE-770"],
+      "cvss": {
+        "score": 6.2,
+        "vectorString": "CVSS:3.1/AV:L/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+      },
+      "affectedLockedVersions": ["7.8.1"]
+    }
+  ],
+  "source-map-js": [
+    {
+      "id": 1241209,
+      "url": "https://github.com/advisories/GHSA-68fv-2mgg-jv7q",
+      "title": "source-map-js allows event-loop denial of service through indexed source-map section offsets",
+      "severity": "high",
+      "vulnerable_versions": ">=1.0.0 <1.2.2",
+      "cwe": ["CWE-1284"],
+      "cvss": {
+        "score": 7.5,
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+      },
+      "affectedLockedVersions": ["1.2.1"]
+    }
+  ],
+  "terser": [
+    {
+      "id": 1251040,
+      "url": "https://github.com/advisories/GHSA-6jpm-p5cq-9q44",
+      "title": "Terser: Input sourcemap sourcesContent leaks, revealing input source code",
+      "severity": "moderate",
+      "vulnerable_versions": ">=5.0.0 <5.51.3",
+      "cwe": ["CWE-540"],
+      "cvss": {
+        "score": 5.3,
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N"
+      },
+      "affectedLockedVersions": ["5.49.0"]
+    }
+  ],
+  "tinypool": [
+    {
+      "id": 1241260,
+      "url": "https://github.com/advisories/GHSA-5gmw-xhrv-c9v3",
+      "title": "Tinypool: Prototype Pollution gadget in worker options leads to Remote Code Execution",
+      "severity": "critical",
+      "vulnerable_versions": "<=2.1.0",
+      "cwe": ["CWE-1321"],
+      "cvss": {
+        "score": 0,
+        "vectorString": null
+      },
+      "affectedLockedVersions": ["2.1.0"]
+    },
+    {
+      "id": 1241261,
+      "url": "https://github.com/advisories/GHSA-85c8-ppgw-ccpr",
+      "title": "Tinypool: Prototype Pollution Gadget to RCE in run() options",
+      "severity": "critical",
+      "vulnerable_versions": "<2.1.2",
+      "cwe": ["CWE-94", "CWE-1321"],
+      "cvss": {
+        "score": 0,
+        "vectorString": null
+      },
+      "affectedLockedVersions": ["2.1.0"]
+    }
+  ],
+  "undici": [
+    {
+      "id": 1130715,
+      "url": "https://github.com/advisories/GHSA-8xcm-r25x-g524",
+      "title": "undici vulnerable to downstream response desynchronization via retry interceptor",
+      "severity": "moderate",
+      "vulnerable_versions": ">=7.0.0 <7.29.0",
+      "cwe": ["CWE-444"],
+      "cvss": {
+        "score": 4.8,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:N"
+      },
+      "affectedLockedVersions": ["7.28.0"]
+    },
+    {
+      "id": 1130718,
+      "url": "https://github.com/advisories/GHSA-4cwx-7wf7-3272",
+      "title": "undici vulnerable to cross-user information disclosure and parse-time crash via degenerate private cache directives",
+      "severity": "high",
+      "vulnerable_versions": ">=7.0.0 <7.29.0",
+      "cwe": ["CWE-200", "CWE-248", "CWE-525"],
+      "cvss": {
+        "score": 7.4,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:H"
+      },
+      "affectedLockedVersions": ["7.28.0"]
+    },
+    {
+      "id": 1130726,
+      "url": "https://github.com/advisories/GHSA-m8rv-5g2x-5cg5",
+      "title": "undici vulnerable to CRLF Injection via blob-like body 'type' property",
+      "severity": "moderate",
+      "vulnerable_versions": ">=7.0.0 <7.29.0",
+      "cwe": ["CWE-93"],
+      "cvss": {
+        "score": 4.2,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:L/A:N"
+      },
+      "affectedLockedVersions": ["7.28.0"]
+    },
+    {
+      "id": 1130729,
+      "url": "https://github.com/advisories/GHSA-jr45-8vmc-qm54",
+      "title": "undici vulnerable to cross-user information disclosure via whitespace around equals in Cache-Control directives",
+      "severity": "moderate",
+      "vulnerable_versions": ">=7.0.0 <7.29.0",
+      "cwe": ["CWE-436", "CWE-524"],
+      "cvss": {
+        "score": 5.9,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+      },
+      "affectedLockedVersions": ["7.28.0"]
+    },
+    {
+      "id": 1130731,
+      "url": "https://github.com/advisories/GHSA-v3r7-h72x-cjcm",
+      "title": "undici vulnerable to cookie attribute injection via unsanitized domain and unparsed setCookie fields",
+      "severity": "moderate",
+      "vulnerable_versions": ">=7.0.0 <7.29.0",
+      "cwe": ["CWE-74"],
+      "cvss": {
+        "score": 4.8,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:N"
+      },
+      "affectedLockedVersions": ["7.28.0"]
+    },
+    {
+      "id": 1239933,
+      "url": "https://github.com/advisories/GHSA-3wwx-pv8p-q78v",
+      "title": "undici vulnerable to Denial of Service via unhandled error in WebSocket permessage-deflate decompression",
+      "severity": "moderate",
+      "vulnerable_versions": ">=7.28.0 <7.29.1",
+      "cwe": ["CWE-248"],
+      "cvss": {
+        "score": 5.9,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:H"
+      },
+      "affectedLockedVersions": ["7.28.0"]
+    },
+    {
+      "id": 1240036,
+      "url": "https://github.com/advisories/GHSA-pmjh-fq2x-6v4x",
+      "title": "undici vulnerable to Denial of Service via orphaned RetryHandler response body",
+      "severity": "moderate",
+      "vulnerable_versions": ">=7.11.0 <7.29.1",
+      "cwe": ["CWE-772"],
+      "cvss": {
+        "score": 5.9,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:H"
+      },
+      "affectedLockedVersions": ["7.28.0"]
+    },
+    {
+      "id": 1240038,
+      "url": "https://github.com/advisories/GHSA-r53p-7pc4-xj5r",
+      "title": "undici vulnerable to downstream response splitting via retry interceptor",
+      "severity": "low",
+      "vulnerable_versions": ">=7.0.0 <7.29.1",
+      "cwe": ["CWE-444"],
+      "cvss": {
+        "score": 3.7,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:L/A:N"
+      },
+      "affectedLockedVersions": ["7.28.0"]
+    },
+    {
+      "id": 1240041,
+      "url": "https://github.com/advisories/GHSA-rfgv-xxqx-mfg5",
+      "title": "undici vulnerable to Denial of Service via unrequested WebSocket subprotocol",
+      "severity": "high",
+      "vulnerable_versions": ">=7.0.0 <7.29.1",
+      "cwe": ["CWE-248", "CWE-252"],
+      "cvss": {
+        "score": 7.5,
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+      },
+      "affectedLockedVersions": ["7.28.0"]
+    },
+    {
+      "id": 1240044,
+      "url": "https://github.com/advisories/GHSA-3xpg-4rpp-hhhm",
+      "title": "undici vulnerable to Denial of Service via unbounded decompression of compressed responses",
+      "severity": "moderate",
+      "vulnerable_versions": ">=7.15.0 <7.29.1",
+      "cwe": ["CWE-770"],
+      "cvss": {
+        "score": 5.9,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:H"
+      },
+      "affectedLockedVersions": ["7.28.0"]
+    },
+    {
+      "id": 1240046,
+      "url": "https://github.com/advisories/GHSA-2jfj-6hjv-fm6j",
+      "title": "undici vulnerable to cross-user cookie disclosure via Set-Cookie caching in shared caches",
+      "severity": "moderate",
+      "vulnerable_versions": ">=7.0.0 <7.29.1",
+      "cwe": ["CWE-200", "CWE-524"],
+      "cvss": {
+        "score": 6.5,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:L/A:N"
+      },
+      "affectedLockedVersions": ["7.28.0"]
+    },
+    {
+      "id": 1240048,
+      "url": "https://github.com/advisories/GHSA-2gqq-gqf2-x968",
+      "title": "undici vulnerable to response truncation via oversized chunked responses in the dump interceptor",
+      "severity": "low",
+      "vulnerable_versions": ">=7.1.0 <7.29.1",
+      "cwe": ["CWE-20", "CWE-248"],
+      "cvss": {
+        "score": 3.7,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:L/A:N"
+      },
+      "affectedLockedVersions": ["7.28.0"]
+    },
+    {
+      "id": 1240050,
+      "url": "https://github.com/advisories/GHSA-w293-vg96-wgc3",
+      "title": "undici vulnerable to TLS certificate validation bypass via dropped connect options in BalancedPool",
+      "severity": "high",
+      "vulnerable_versions": ">=7.24.1 <7.29.1",
+      "cwe": ["CWE-295"],
+      "cvss": {
+        "score": 7.4,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N"
+      },
+      "affectedLockedVersions": ["7.28.0"]
+    },
+    {
+      "id": 1240052,
+      "url": "https://github.com/advisories/GHSA-8436-99hf-9mmv",
+      "title": "undici vulnerable to caching and replay of unsafe HTTP method responses",
+      "severity": "low",
+      "vulnerable_versions": ">=7.0.0 <7.29.1",
+      "cwe": ["CWE-345"],
+      "cvss": {
+        "score": 3.7,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:L/A:N"
+      },
+      "affectedLockedVersions": ["7.28.0"]
+    },
+    {
+      "id": 1240055,
+      "url": "https://github.com/advisories/GHSA-rx4f-c7p8-82vq",
+      "title": "undici vulnerable to Denial of Service via WebSocketStream unclean close",
+      "severity": "moderate",
+      "vulnerable_versions": ">=7.0.0 <7.29.1",
+      "cwe": ["CWE-248", "CWE-754"],
+      "cvss": {
+        "score": 5.9,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:H"
+      },
+      "affectedLockedVersions": ["7.28.0"]
+    },
+    {
+      "id": 1243078,
+      "url": "https://github.com/advisories/GHSA-4qv8-2p9j-2685",
+      "title": "undici vulnerable to Denial of Service via unbounded memory in the EventSource parser",
+      "severity": "moderate",
+      "vulnerable_versions": ">=7.0.0 <7.30.1",
+      "cwe": ["CWE-770"],
+      "cvss": {
+        "score": 5.9,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:H"
+      },
+      "affectedLockedVersions": ["7.28.0"]
+    },
+    {
+      "id": 1243081,
+      "url": "https://github.com/advisories/GHSA-f72v-6w45-q472",
+      "title": "undici vulnerable to Subresource Integrity bypass via non-lowercase algorithm tokens",
+      "severity": "moderate",
+      "vulnerable_versions": ">=7.15.0 <7.30.1",
+      "cwe": ["CWE-178"],
+      "cvss": {
+        "score": 5.9,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:N"
+      },
+      "affectedLockedVersions": ["7.28.0"]
+    },
+    {
+      "id": 1243113,
+      "url": "https://github.com/advisories/GHSA-xjj6-f33q-929c",
+      "title": "undici vulnerable to Denial of Service via unhandled error on excessive content-encodings",
+      "severity": "high",
+      "vulnerable_versions": ">=7.18.0 <7.30.1",
+      "cwe": ["CWE-248", "CWE-459"],
+      "cvss": {
+        "score": 7.5,
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+      },
+      "affectedLockedVersions": ["7.28.0"]
+    },
+    {
+      "id": 1243473,
+      "url": "https://github.com/advisories/GHSA-4w7w-5xrc-9h26",
+      "title": "undici vulnerable to cache poisoning and cross-user disclosure via cross-origin redirects",
+      "severity": "high",
+      "vulnerable_versions": ">=7.0.0 <7.30.1",
+      "cwe": ["CWE-346", "CWE-524"],
+      "cvss": {
+        "score": 7.4,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N"
+      },
+      "affectedLockedVersions": ["7.28.0"]
+    },
+    {
+      "id": 1243475,
+      "url": "https://github.com/advisories/GHSA-2m5v-pch6-74hx",
+      "title": "undici vulnerable to TLS certificate validation bypass via dropped tls options in Agent",
+      "severity": "high",
+      "vulnerable_versions": ">=7.0.0 <7.30.1",
+      "cwe": ["CWE-295"],
+      "cvss": {
+        "score": 7.4,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N"
+      },
+      "affectedLockedVersions": ["7.28.0"]
+    },
+    {
+      "id": 1243478,
+      "url": "https://github.com/advisories/GHSA-qrxm-fqhp-jwvm",
+      "title": "undici vulnerable to Denial of Service via TLS 1.2 certificate-changing renegotiation",
+      "severity": "high",
+      "vulnerable_versions": ">=7.0.0 <7.30.1",
+      "cwe": ["CWE-248", "CWE-617"],
+      "cvss": {
+        "score": 7.5,
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+      },
+      "affectedLockedVersions": ["7.28.0"]
+    },
+    {
+      "id": 1243481,
+      "url": "https://github.com/advisories/GHSA-9fm3-97px-rjf6",
+      "title": "undici WebSocket client vulnerable to Denial of Service via unbounded automatic PONG buffering",
+      "severity": "moderate",
+      "vulnerable_versions": ">=7.0.0 <7.30.1",
+      "cwe": ["CWE-400", "CWE-405", "CWE-770"],
+      "cvss": {
+        "score": 5.9,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:H"
+      },
+      "affectedLockedVersions": ["7.28.0"]
+    },
+    {
+      "id": 1243484,
+      "url": "https://github.com/advisories/GHSA-55wc-3pg8-jfw6",
+      "title": "undici vulnerable to Denial of Service via unhandled exception in the decompress interceptor",
+      "severity": "moderate",
+      "vulnerable_versions": ">=7.15.0 <7.30.1",
+      "cwe": ["CWE-248"],
+      "cvss": {
+        "score": 5.9,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:H"
+      },
+      "affectedLockedVersions": ["7.28.0"]
+    }
+  ],
+  "vite-plus": [
+    {
+      "id": 1242723,
+      "url": "https://github.com/advisories/GHSA-9jrq-w75r-8gcw",
+      "title": "Vite: Cross origin script execution through Vite custom middleware",
+      "severity": "low",
+      "vulnerable_versions": "<=1.0.0",
+      "cwe": ["CWE-80"],
+      "cvss": {
+        "score": 0,
+        "vectorString": null
+      },
+      "affectedLockedVersions": ["0.2.4"]
+    },
+    {
+      "id": 1242729,
+      "url": "https://github.com/advisories/GHSA-rq7h-c2jc-7f22",
+      "title": "Vite: Files outside `server.fs.allow` could be served when project paths match system paths on non-Windows machine",
+      "severity": "moderate",
+      "vulnerable_versions": "<=1.0.0",
+      "cwe": ["CWE-22", "CWE-284"],
+      "cvss": {
+        "score": 0,
+        "vectorString": null
+      },
+      "affectedLockedVersions": ["0.2.4"]
+    },
+    {
+      "id": 1242621,
+      "url": "https://github.com/advisories/GHSA-698v-4r3x-3vcv",
+      "title": "launch-editor: escapeCmdArgs() omits % escaping on Windows",
+      "severity": "moderate",
+      "vulnerable_versions": "<=1.0.0",
+      "cwe": ["CWE-78"],
+      "cvss": {
+        "score": 0,
+        "vectorString": null
+      },
+      "affectedLockedVersions": ["0.2.4"]
+    },
+    {
+      "id": 1242650,
+      "url": "https://github.com/advisories/GHSA-r825-w8mm-5pxw",
+      "title": "launch-editor: Editor CLI flag misinterpretation causing arbitrary command execution for some editors",
+      "severity": "moderate",
+      "vulnerable_versions": "<=1.0.0",
+      "cwe": ["CWE-88"],
+      "cvss": {
+        "score": 0,
+        "vectorString": null
+      },
+      "affectedLockedVersions": ["0.2.4"]
+    },
+    {
+      "id": 1242657,
+      "url": "https://github.com/advisories/GHSA-587h-7wmj-h5pm",
+      "title": "launch-editor: `fs.existsSync()` existence check can be bypassed on Windows",
+      "severity": "high",
+      "vulnerable_versions": "<=1.0.0",
+      "cwe": ["CWE-77"],
+      "cvss": {
+        "score": 0,
+        "vectorString": null
+      },
+      "affectedLockedVersions": ["0.2.4"]
+    },
+    {
+      "id": 1250820,
+      "url": "https://github.com/advisories/GHSA-5qr3-w62x-jmwx",
+      "title": "Vite+: Code Execution via an Unverified Package Manager Download from a Repository-Named Registry",
+      "severity": "high",
+      "vulnerable_versions": "<=1.5.0",
+      "cwe": ["CWE-494", "CWE-829"],
+      "cvss": {
+        "score": 7.8,
+        "vectorString": "CVSS:3.1/AV:L/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H"
+      },
+      "affectedLockedVersions": ["0.2.4"]
+    },
+    {
+      "id": 1253285,
+      "url": "https://github.com/advisories/GHSA-p4f5-76q4-ffq7",
+      "title": "Vite: Network-exposed development server permits remote code execution",
+      "severity": "critical",
+      "vulnerable_versions": "<1.5.1",
+      "cwe": ["CWE-116"],
+      "cvss": {
+        "score": 0,
+        "vectorString": null
+      },
+      "affectedLockedVersions": ["0.2.4"]
+    }
+  ],
+  "vitest": [
+    {
+      "id": 1193683,
+      "url": "https://github.com/advisories/GHSA-82fw-gwwq-j7x9",
+      "title": "Vitest: Path Traversal / Arbitrary File Read via @vitest/mocker Redirect Mock",
+      "severity": "moderate",
+      "vulnerable_versions": ">=2.1.0 <4.1.11",
+      "cwe": ["CWE-22"],
+      "cvss": {
+        "score": 5.9,
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+      },
+      "affectedLockedVersions": ["4.1.10"]
+    }
+  ],
+  "ws": [
+    {
+      "id": 1251030,
+      "url": "https://github.com/advisories/GHSA-37g9-w4hg-h9qr",
+      "title": "ws: Memory exhaustion DoS via unbounded automatic pong responses",
+      "severity": "high",
+      "vulnerable_versions": ">=8.0.0 <8.23.0",
+      "cwe": ["CWE-400", "CWE-770"],
+      "cvss": {
+        "score": 7.5,
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+      },
+      "affectedLockedVersions": ["8.21.0"]
+    }
+  ],
+  "zod": [
+    {
+      "id": 1243066,
+      "url": "https://github.com/advisories/GHSA-mrhx-c7xc-m3w5",
+      "title": "Zod can exhaust memory while validating oversized constrained collections",
+      "severity": "high",
+      "vulnerable_versions": "<4.6.6",
+      "cwe": ["CWE-770"],
+      "cvss": {
+        "score": 7.5,
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+      },
+      "affectedLockedVersions": ["3.25.76"]
+    }
+  ]
+}

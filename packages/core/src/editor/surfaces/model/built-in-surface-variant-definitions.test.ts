@@ -13,6 +13,7 @@ import {
 
 const BUILT_IN_SURFACE_VARIANT_IDS = [
   "page-default",
+  "page-activity",
   "slide-cover",
   "slide-content",
   "slide-two-columns",
@@ -73,7 +74,7 @@ const BUILT_IN_SLIDESHOW_CATALOGUE_IDS = [
 ] as const;
 
 describe("built-in surface variant definitions", () => {
-  it("assembles the exact deterministic 28-variant production set", () => {
+  it("assembles the exact deterministic 29-variant production set", () => {
     expect(builtInSurfaceVariantDefinitions.map(({ id }) => id)).toEqual(
       BUILT_IN_SURFACE_VARIANT_IDS,
     );
@@ -137,6 +138,7 @@ describe("built-in surface variant definitions", () => {
   it("keeps specialized declarations as pure unregistered values", () => {
     const specializedIds = new Set([
       "page-default",
+      "page-activity",
       "slide-cover",
       "slide-image-cover",
       "slide-image-band",

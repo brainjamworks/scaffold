@@ -1,12 +1,16 @@
 import { TrashIcon as Trash } from "@phosphor-icons/react";
-import type { RoadmapData, RoadmapMilestoneStatus } from "@scaffold/contracts";
+import {
+  RoadmapDataSchema,
+  type RoadmapData,
+  type RoadmapMilestoneStatus,
+} from "@scaffold/contracts";
 import {
   NodeViewContent,
   NodeViewWrapper,
   useEditorState,
   type NodeViewProps,
 } from "@tiptap/react";
-import { useId, useMemo, useRef } from "react";
+import { useCallback, useId, useMemo, useState } from "react";
 
 import { containedMovementTargetAttributes } from "@/editor/movement/view/movement-dom";
 import { ContainedMovementHandle } from "@/editor/movement/view/ContainedMovementHandle";
@@ -19,7 +23,7 @@ import { isValidEditorDocPos } from "@/editor/prosemirror/position/document-posi
 import { IconRenderer } from "@/ui/icons/IconRenderer";
 
 import { ROADMAP_MILESTONE_NODE, ROADMAP_NODE } from "./content";
-import { normalizeRoadmapData, parseRoadmapData } from "./RoadmapModel";
+import { parseRoadmapData } from "./RoadmapModel";
 import { createRoadmapAuthoringReorderProjection } from "./roadmap-authoring-reorder-projection";
 import {
   MARKER_ICON_FALLBACK,
@@ -47,7 +51,8 @@ function nextMilestoneStatus(current: RoadmapMilestoneStatus): RoadmapMilestoneS
 }
 
 export function RoadmapMilestoneAuthoringView(props: NodeViewProps) {
-  const presentationRef = useRef<HTMLDivElement | null>(null);
+  const [presentationElement, setPresentationElement] = useState<HTMLDivElement | null>(null);
+  const getPresentationElement = useCallback(() => presentationElement, [presentationElement]);
   const editable = useEditorState({
     editor: props.editor,
     selector: ({ editor }) => editor.isEditable,
@@ -59,12 +64,8 @@ export function RoadmapMilestoneAuthoringView(props: NodeViewProps) {
   });
   const roadmapData = parseRoadmapData(roadmapDataAttribute);
   const reorderProjection = useMemo(
-    () =>
-      createRoadmapAuthoringReorderProjection(
-        () => presentationRef.current,
-        roadmapData.orientation,
-      ),
-    [roadmapData.orientation],
+    () => createRoadmapAuthoringReorderProjection(getPresentationElement, roadmapData.orientation),
+    [getPresentationElement, roadmapData.orientation],
   );
   const status = readMilestoneStatus(props.node);
   const courseState = courseStateForRoadmapStatus(status);
@@ -96,7 +97,7 @@ export function RoadmapMilestoneAuthoringView(props: NodeViewProps) {
   return (
     <NodeViewWrapper
       role="listitem"
-      ref={presentationRef}
+      ref={setPresentationElement}
       data-node="roadmap-milestone"
       data-roadmap-milestone-id={milestoneId}
       aria-current={status === "current" ? "step" : undefined}
@@ -111,7 +112,7 @@ export function RoadmapMilestoneAuthoringView(props: NodeViewProps) {
           <div contentEditable={false} className="sc-app-roadmap-milestone-chrome">
             <ContainedMovementHandle
               axis={roadmapData.orientation}
-              getPresentationElement={() => presentationRef.current}
+              getPresentationElement={getPresentationElement}
               label="roadmap milestone"
               projection={reorderProjection}
               sourcePos={sourcePos}
@@ -202,12 +203,9 @@ function updateParentRoadmapData(props: NodeViewProps, next: Partial<RoadmapData
   const pos = readNodePos(props);
   if (!isValidEditorDocPos(props.editor, pos)) return;
 
-  let parsed: RoadmapData;
-  try {
-    parsed = normalizeRoadmapData(next);
-  } catch {
-    return;
-  }
+  const result = RoadmapDataSchema.safeParse(next);
+  if (!result.success) return;
+  const parsed = result.data;
 
   const $pos = props.editor.state.doc.resolve(pos);
   for (let depth = $pos.depth; depth >= 0; depth -= 1) {

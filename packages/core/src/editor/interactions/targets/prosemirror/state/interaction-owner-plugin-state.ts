@@ -225,9 +225,9 @@ function normalizeOwnerRefForTransaction(
     return resolveOwnerRefInDocument(ref, tr.doc, blockDefinitions);
   }
 
-  if (!Number.isInteger(ref.pos)) return null;
+  if (typeof ref.pos !== "number" || !Number.isInteger(ref.pos)) return null;
 
-  const mapped = tr.mapping.mapResult(ref.pos as number);
+  const mapped = tr.mapping.mapResult(ref.pos);
   if (mapped.deleted) return null;
 
   const node = tr.doc.nodeAt(mapped.pos);
@@ -251,9 +251,9 @@ function resolveOwnerRefInDocument(
     });
   }
 
-  if (!Number.isInteger(ref.pos)) return null;
+  if (typeof ref.pos !== "number" || !Number.isInteger(ref.pos)) return null;
 
-  const pos = ref.pos as number;
+  const pos = ref.pos;
   const node = doc.nodeAt(pos);
   if (!node || !nodeMatchesTargetKind(node, ref.kind, blockDefinitions)) return null;
 

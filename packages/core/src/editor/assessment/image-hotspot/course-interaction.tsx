@@ -62,11 +62,11 @@ function clampPercent(value: number) {
   return Math.min(100, Math.max(0, value));
 }
 
-function edgeSafeMarkerStyle(x: number, y: number) {
+function edgeSafeMarkerStyle(x: number, y: number): CSSProperties & Record<`--${string}`, string> {
   return {
     "--sc-image-hotspot-marker-x": `${x}%`,
     "--sc-image-hotspot-marker-y": `${y}%`,
-  } as CSSProperties;
+  };
 }
 
 function readSpatialHotspotReveal(answers: unknown) {
@@ -155,10 +155,6 @@ export function ImageHotspotCourseInteraction({
   const assessment = useAssessmentRuntimeById(assessmentTargetId, "spatial-hotspot");
   const problem = assessment?.interaction ?? null;
   const runtimeProblem = assessment?.problem ?? null;
-  const [resolvedManagedSrc, setResolvedManagedSrc] = useState<{
-    mediaId: string;
-    url: string;
-  } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const fitStageRef = useRef<HTMLDivElement>(null);
   const workspaceKey = nodeViewUiStateKey({
@@ -169,7 +165,6 @@ export function ImageHotspotCourseInteraction({
   const [workspaceOpen, setWorkspaceOpen] = useNodeViewOpenState(workspaceKey);
   const [announcement, setAnnouncement] = useState("");
   const [keyboardCursor, setKeyboardCursor] = useState({ x: 50, y: 50 });
-  const [mediaStatus, setMediaStatus] = useState<"idle" | "loading" | "error">("idle");
   const [imageError, setImageError] = useState(false);
   const surfaceDescriptionId = useId();
   const keyboardInstructionsId = useId();
@@ -185,44 +180,47 @@ export function ImageHotspotCourseInteraction({
   const externalSrc = image?.mode === "external" ? image.src : null;
   const managedMediaId = image?.mode === "managed" ? image.mediaId : null;
 
+  const [mediaRequest, setMediaRequest] = useState({ managedMediaId, mediaPort });
+  const [mediaResult, setMediaResult] = useState<
+    ({ request: typeof mediaRequest } & ({ url: string } | { error: true })) | null
+  >(null);
+  if (mediaRequest.managedMediaId !== managedMediaId || mediaRequest.mediaPort !== mediaPort) {
+    setMediaRequest({ managedMediaId, mediaPort });
+  }
+
   useEffect(() => {
-    if (!managedMediaId) {
-      setMediaStatus("idle");
-      return undefined;
-    }
+    const { managedMediaId, mediaPort } = mediaRequest;
+    if (!managedMediaId || !mediaPort) return undefined;
     let cancelled = false;
-    setMediaStatus("loading");
     void (async () => {
       try {
-        if (!mediaPort) {
-          throw new Error("No media port configured.");
-        }
         const url = await mediaPort.resolve(managedMediaId);
-        if (!cancelled) {
-          setResolvedManagedSrc({ mediaId: managedMediaId, url });
-          setMediaStatus("idle");
-        }
+        if (!cancelled) setMediaResult({ request: mediaRequest, url });
       } catch {
-        if (!cancelled) {
-          setResolvedManagedSrc(null);
-          setMediaStatus("error");
-        }
+        if (!cancelled) setMediaResult({ request: mediaRequest, error: true });
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [managedMediaId, mediaPort]);
+  }, [mediaRequest]);
 
+  const managedResult = mediaResult?.request === mediaRequest ? mediaResult : null;
+
+  const mediaStatus = !managedMediaId
+    ? "idle"
+    : !mediaPort || (managedResult && "error" in managedResult)
+      ? "error"
+      : managedResult
+        ? "idle"
+        : "loading";
   const resolvedSrc =
-    externalSrc ??
-    (managedMediaId && resolvedManagedSrc?.mediaId === managedMediaId
-      ? resolvedManagedSrc.url
-      : null);
-
-  useEffect(() => {
+    externalSrc ?? (managedResult && "url" in managedResult ? managedResult.url : null);
+  const [previousSrc, setPreviousSrc] = useState(resolvedSrc);
+  if (previousSrc !== resolvedSrc) {
+    setPreviousSrc(resolvedSrc);
     setImageError(false);
-  }, [resolvedSrc]);
+  }
 
   const submitted = runtimeProblem?.state.submitted ?? false;
   const answerKeyVisible = runtimeProblem?.answerKeyVisible ?? false;
@@ -245,15 +243,21 @@ export function ImageHotspotCourseInteraction({
     !problem || submitted || hasRevealPayload || Boolean(runtimeProblem?.exhausted);
   const disabled = responseLocked || capped;
 
+  const verdict = answerKeyVisible
+    ? "Answer revealed."
+    : submitted
+      ? feedbackResult?.isCorrect
+        ? "Answer submitted. Correct."
+        : "Answer submitted. Incorrect."
+      : null;
+  const [previousVerdict, setPreviousVerdict] = useState<string | null>(null);
+  if (verdict !== previousVerdict) {
+    setPreviousVerdict(verdict);
+    if (verdict && !onAnnounce) setAnnouncement(verdict);
+  }
   useEffect(() => {
-    if (answerKeyVisible) {
-      announce("Answer revealed.");
-    } else if (submitted) {
-      announce(
-        feedbackResult?.isCorrect ? "Answer submitted. Correct." : "Answer submitted. Incorrect.",
-      );
-    }
-  }, [announce, answerKeyVisible, feedbackResult?.isCorrect, submitted]);
+    if (verdict) onAnnounce?.(verdict);
+  }, [onAnnounce, verdict]);
 
   const announceAddResult = (
     status: ImageHotspotClickChangeStatus,

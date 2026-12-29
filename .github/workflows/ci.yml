@@ -48,6 +48,11 @@ jobs:
             exit 0
           fi
 
+          # A failed process substitution would otherwise leave a partial path list.
+          paths="$(mktemp "$RUNNER_TEMP/scaffold-paths.XXXXXX")"
+          trap 'rm -f "$paths"' EXIT
+          git diff --no-renames --name-only -z "$base_sha" "$HEAD_SHA" > "$paths" || exit $?
+
           code=false
           docs=false
           while IFS= read -r -d '' path; do
@@ -56,7 +61,15 @@ jobs:
                 code=true
                 docs=true
                 ;;
-              *.md|documentation/*|.github/readme/*|.github/ISSUE_TEMPLATE/*)
+              documentation/engineering/css-policy.md|.github/actions/*|.github/workflows/*|patches/*|*/vite.config.*|*/vitest.config.*|*/tsconfig*.json|*/.gitignore|*/.ignore|*/.oxlint*|*/.eslint*)
+                code=true
+                docs=true
+                ;;
+              *.md|documentation/engineering/dependencies/direct-reference-scan.json|documentation/engineering/dependencies/host-dependencies.json|documentation/engineering/dependencies/npm-advisories.json|documentation/engineering/dependencies/npm-lock-inventory.json)
+                docs=true
+                ;;
+              documentation/*|.github/readme/*|.github/ISSUE_TEMPLATE/*)
+                code=true
                 docs=true
                 ;;
               LICENSE)
@@ -66,7 +79,7 @@ jobs:
                 code=true
                 ;;
             esac
-          done < <(git diff --name-only -z "$base_sha" "$HEAD_SHA")
+          done < "$paths"
 
           if [[ "$code" == false && "$docs" == false ]]; then
             code=true
@@ -88,11 +101,12 @@ jobs:
       - name: Setup Vite+
         uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
         with:
-          node-version: "24"
+          node-version: "24.24.0"
+          run-install: false
           cache: true
 
       - name: Install
-        run: vp install
+        run: vp install --frozen-lockfile
 
       - name: Check documentation
         run: vp run verify:docs
@@ -110,17 +124,21 @@ jobs:
       - name: Setup Vite+
         uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
         with:
-          node-version: "24"
+          node-version: "24.24.0"
+          run-install: false
           cache: true
 
       - name: Install
-        run: vp install
+        run: vp install --frozen-lockfile
 
       - name: Doctor
         run: vp run doctor
 
       - name: Build
         run: vp run verify:build
+
+      - name: Check frontend asset budgets
+        run: vp run --ignore-depends-on verify:assets
 
       - name: Package Moodle plugin candidate
         run: python3 adapters/moodle/scripts/package.py
@@ -136,6 +154,17 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+      - name: Archive browser consumer bundles
+        run: tar -czf browser-consumer-bundles.tgz apps/playground/dist adapters/moodle/scaffold/public adapters/xblock/scaffold_xblock/public
+
+      - name: Upload browser consumer bundles
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: browser-consumer-bundles
+          path: browser-consumer-bundles.tgz
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Upload Moodle plugin candidate
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -146,24 +175,59 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  guard_review:
+    name: Read guard review metadata
+    needs: classify
+    if: ${{ needs.classify.outputs.code == 'true' && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      pull-requests: read
+    outputs:
+      metadata: ${{ steps.reviews.outputs.metadata }}
+    steps:
+      - name: Read independent PR reviews
+        id: reviews
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          endpoint="repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER"
+          gh api --paginate --slurp "$endpoint/reviews?per_page=100" > "$RUNNER_TEMP/guard-reviews.json"
+          gh api --paginate --slurp "$endpoint/commits?per_page=100" > "$RUNNER_TEMP/guard-commits.json"
+          gh api "$endpoint" > "$RUNNER_TEMP/guard-pull.json"
+          metadata="$(jq -cn --slurpfile pull "$RUNNER_TEMP/guard-pull.json" \
+            --slurpfile reviews "$RUNNER_TEMP/guard-reviews.json" \
+            --slurpfile commits "$RUNNER_TEMP/guard-commits.json" \
+            '{
+              pull: ($pull[0] | {state, user: {id: .user.id}, commits, head: {sha: .head.sha}, base: {sha: .base.sha}}),
+              reviews: ($reviews[0] | add | map({state, commit_id, author_association, user: {id: .user.id, type: .user.type}})),
+              commits: ($commits[0] | add | map({sha, author: {id: .author.id}}))
+            }')"
+          echo "metadata=$metadata" >> "$GITHUB_OUTPUT"
+
   static:
     name: Format, lint, and types
-    needs: [classify, build]
-    if: ${{ needs.classify.outputs.code == 'true' }}
+    needs: [classify, build, guard_review]
+    if: ${{ !cancelled() && needs.classify.outputs.code == 'true' && needs.build.result == 'success' && (needs.guard_review.result == 'success' || needs.guard_review.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Vite+
         uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
         with:
-          node-version: "24"
+          node-version: "24.24.0"
+          run-install: false
           cache: true
 
       - name: Install
-        run: vp install
+        run: vp install --frozen-lockfile
 
       - name: Download package outputs
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
@@ -176,6 +240,13 @@ jobs:
 
       - name: Static checks
         run: vp run --ignore-depends-on verify:static
+
+      - name: Check guard policy and debt
+        if: ${{ !cancelled() }}
+        env:
+          GUARD_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.sha) }}
+          GUARD_PR_REVIEW: ${{ needs.guard_review.outputs.metadata }}
+        run: vp run check:guards
 
   architecture:
     name: Architecture
@@ -190,11 +261,12 @@ jobs:
       - name: Setup Vite+
         uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
         with:
-          node-version: "24"
+          node-version: "24.24.0"
+          run-install: false
           cache: true
 
       - name: Install
-        run: vp install
+        run: vp install --frozen-lockfile
 
       - name: Check dependency boundaries
         run: vp run verify:architecture
@@ -212,11 +284,12 @@ jobs:
       - name: Setup Vite+
         uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
         with:
-          node-version: "24"
+          node-version: "24.24.0"
+          run-install: false
           cache: true
 
       - name: Install
-        run: vp install
+        run: vp install --frozen-lockfile
 
       - name: Check generated artifacts
         run: vp run verify:artifacts
@@ -234,11 +307,12 @@ jobs:
       - name: Setup Vite+
         uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
         with:
-          node-version: "24"
+          node-version: "24.24.0"
+          run-install: false
           cache: true
 
       - name: Install
-        run: vp install
+        run: vp install --frozen-lockfile
 
       - name: Test repository tooling
         run: vp run verify:tooling
@@ -260,11 +334,12 @@ jobs:
       - name: Setup Vite+
         uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
         with:
-          node-version: "24"
+          node-version: "24.24.0"
+          run-install: false
           cache: true
 
       - name: Install
-        run: vp install
+        run: vp install --frozen-lockfile
 
       - name: Download package outputs
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
@@ -295,11 +370,12 @@ jobs:
       - name: Setup Vite+
         uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
         with:
-          node-version: "24"
+          node-version: "24.24.0"
+          run-install: false
           cache: true
 
       - name: Install
-        run: vp install
+        run: vp install --frozen-lockfile
 
       - name: Download package outputs
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
@@ -310,11 +386,47 @@ jobs:
       - name: Restore package outputs
         run: tar -xzf .tmp/package-builds/package-builds.tgz
 
+      - name: Download browser consumer bundles
+        if: ${{ matrix.shard == '1/2' }}
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: browser-consumer-bundles
+          path: .tmp/browser-consumer-bundles
+
+      - name: Restore browser consumer bundles
+        if: ${{ matrix.shard == '1/2' }}
+        run: tar -xzf .tmp/browser-consumer-bundles/browser-consumer-bundles.tgz
+
       - name: Install Chromium
         run: vp exec --filter @scaffold/core -- playwright install --with-deps chromium
 
       - name: Test Core browser shard in Chromium
         run: vp exec --filter @scaffold/core -- vp test run --project browser --shard "${{ matrix.shard }}"
+
+      - name: Test LMS learner bundles in Chromium
+        if: ${{ matrix.shard == '1/2' }}
+        run: node --test scripts/lms-learner-bundle.browser.test.mjs
+
+      - name: Test authoring and Playground bundles in Chromium
+        if: ${{ matrix.shard == '1/2' }}
+        run: node --test scripts/lms-authoring-bundle.browser.test.mjs scripts/playground-bundle.browser.test.mjs
+
+      - name: Test built PDF decoders in Chromium
+        if: ${{ matrix.shard == '1/2' }}
+        run: node --test scripts/pdf-decoder-bundle.browser.test.mjs
+
+      - name: Install Firefox and WebKit
+        if: ${{ matrix.shard == '2/2' }}
+        run: vp exec --filter @scaffold/core -- playwright install --with-deps firefox webkit
+
+      - name: Test Core component matrix
+        if: ${{ matrix.shard == '2/2' }}
+        working-directory: packages/core
+        env:
+          SCAFFOLD_REQUIRE_BROWSER_MATRIX: "1"
+        run: |
+          vp exec tsc --noEmit -p browser-matrix/tsconfig.json
+          vp test run --config browser-matrix/vite.config.ts --retry=0
 
   workspace-tests:
     name: Workspace tests
@@ -329,11 +441,12 @@ jobs:
       - name: Setup Vite+
         uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
         with:
-          node-version: "24"
+          node-version: "24.24.0"
+          run-install: false
           cache: true
 
       - name: Install
-        run: vp install
+        run: vp install --frozen-lockfile
 
       - name: Download package outputs
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
@@ -373,18 +486,48 @@ jobs:
           python-version: ${{ matrix.python }}
 
       - name: Install XBlock runtime boundary
-        run: python -m pip install "XBlock==${{ matrix.xblock }}"
+        # The distribution test installs the sdist without build isolation.
+        run: python -m pip install "XBlock==${{ matrix.xblock }}" "build==1.5.0" "setuptools==83.0.0"
 
       - name: Test Scaffold XBlock runtime
-        run: >-
-          PYTHONPATH=adapters/xblock python -m unittest
-          adapters.xblock.tests.test_assessment_contracts
-          adapters.xblock.tests.test_grade_delivery
-          adapters.xblock.tests.test_grade_projection
-          adapters.xblock.tests.test_grading_conformance
-          adapters.xblock.tests.test_learner_activity
-          adapters.xblock.tests.test_learner_activity_contracts
-          adapters.xblock.tests.test_scaffold_projection
+        env:
+          PYTHONPATH: adapters/xblock
+        run: |
+          python - <<'PY'
+          import sys
+          import unittest
+
+          suite = unittest.defaultTestLoader.loadTestsFromNames([
+              "adapters.xblock.tests.test_assessment_contracts",
+              "adapters.xblock.tests.test_grade_delivery",
+              "adapters.xblock.tests.test_grade_projection",
+              "adapters.xblock.tests.test_grading_conformance",
+              "adapters.xblock.tests.test_learner_activity",
+              "adapters.xblock.tests.test_learner_activity_contracts",
+              "adapters.xblock.tests.test_scaffold_projection",
+          ])
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if result.skipped or not result.wasSuccessful():
+              sys.exit(1)
+          PY
+
+      - name: Test Page Activity isolation and document format parity
+        env:
+          PYTHONPATH: adapters/xblock
+        run: |
+          python - <<'PY'
+          import sys
+          import unittest
+
+          # The real XBlock probes launch fresh interpreters without the test stubs.
+          suite = unittest.defaultTestLoader.loadTestsFromNames([
+              "adapters.xblock.tests.test_document_format_v5",
+              "adapters.xblock.tests.test_page_activity_lifecycle",
+          ])
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if result.skipped or not result.wasSuccessful():
+              sys.exit(1)
+          PY
 
       - name: Install and load Scaffold entry point
         run: |
@@ -623,6 +766,7 @@ jobs:
       - docs
       - build
       - static
+      - guard_review
       - architecture
       - artifacts
       - tooling
@@ -634,9 +778,31 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Fail when a required job failed or was cancelled
-        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
-        run: exit 1
-
-      - name: Confirm required jobs
-        run: echo "All required CI jobs passed or were intentionally skipped."
+      - name: Verify required jobs for the selected changes
+        env:
+          JOBS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
+        shell: bash
+        run: |
+          node <<'NODE'
+          const jobs = JSON.parse(process.env.JOBS);
+          const { code, docs } = jobs.classify?.outputs ?? {};
+          const required = new Set(["classify"]);
+          if (code === "true") {
+            for (const job of ["build", "static", "architecture", "artifacts", "tooling",
+              "core-unit", "core-browser", "workspace-tests", "xblock-runtime", "moodle-phpunit"]) {
+              required.add(job);
+            }
+            if (process.env.EVENT === "pull_request") required.add("guard_review");
+          }
+          if (docs === "true") required.add("docs");
+          if (![code, docs].every(value => value === "true" || value === "false") || required.size === 1) {
+            throw new Error("classify did not select a valid set of CI jobs");
+          }
+          for (const name of new Set([...required, ...Object.keys(jobs)])) {
+            const result = jobs[name]?.result;
+            if (result === "success" || (result === "skipped" && !required.has(name))) continue;
+            console.error(`${name} reported ${result ?? "no result"}`);
+            process.exitCode = 1;
+          }
+          NODE

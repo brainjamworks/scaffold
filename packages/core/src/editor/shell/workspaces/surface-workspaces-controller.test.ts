@@ -2,7 +2,7 @@ import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { ProjectedSlideshowCourseStructure } from "@/document/model/course-structure";
-import type { LearnerInteractionWorkspaceController } from "@/editor/learner-interaction/workspace";
+import type { LearnerInteractionContextChange } from "@/editor/learner-interaction/workspace";
 
 import {
   SurfaceWorkspacesController,
@@ -12,9 +12,7 @@ import {
 const FIRST = EmbeddedNodeIdSchema.parse("workspace001");
 const SECOND = EmbeddedNodeIdSchema.parse("workspace002");
 
-type GuardRequest =
-  | { readonly kind: "workspace"; readonly workspace: "timeline" | "interactions" }
-  | { readonly kind: "surface"; readonly surfaceId: unknown };
+type GuardRequest = LearnerInteractionContextChange;
 
 class FakeInteractionController {
   dirty = false;
@@ -68,12 +66,29 @@ class FakeInteractionController {
 }
 
 function stubStructure(...ids: (typeof FIRST)[]): ProjectedSlideshowCourseStructure {
+  const sectionId = EmbeddedNodeIdSchema.parse("worksection1");
+  const surfaces = ids.map((id, index) => ({
+    id,
+    index,
+    courseSectionId: sectionId,
+    courseSectionSurfaceIndex: index,
+  }));
+  const section = {
+    id: sectionId,
+    title: "Workspace",
+    index: 0,
+    surfaceIds: ids,
+    firstSurfaceId: ids[0] ?? null,
+  };
   return {
     kind: "slideshow",
+    mode: "slideshow",
     surfaceIds: ids,
-    surfaceById: Object.fromEntries(ids.map((id) => [id, { id }])),
-    courseSectionById: {},
-  } as unknown as ProjectedSlideshowCourseStructure;
+    surfaces,
+    surfaceById: Object.fromEntries(surfaces.map((surface) => [surface.id, surface])),
+    courseSections: [section],
+    courseSectionById: { [sectionId]: section },
+  };
 }
 
 function setup(options?: {
@@ -87,7 +102,7 @@ function setup(options?: {
   let structure = stubStructure(FIRST, SECOND);
   const controller = new SurfaceWorkspacesController(
     {
-      interactionController: interaction as unknown as LearnerInteractionWorkspaceController,
+      interactionController: interaction,
       courseStructure: () => structure,
       onSurfaceChanged,
       onClosed,

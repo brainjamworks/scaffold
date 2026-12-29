@@ -28,6 +28,7 @@ export function CodeBlockAuthoringView(props: NodeViewProps) {
 
   return (
     <CodeBlockSurface
+      preserveEditorSelection
       data={data}
       code={props.node.textContent}
       languageControl={
@@ -40,7 +41,7 @@ export function CodeBlockAuthoringView(props: NodeViewProps) {
           <Combobox
             aria-label="Code language"
             value={data.language}
-            onChange={(value) => updateLanguage(value as CodeBlockLanguage)}
+            onChange={(value) => updateLanguage(CodeBlockLanguageSchema.parse(value))}
             options={LANGUAGE_OPTIONS}
             searchPlaceholder="Search languages"
             className="sc-app-code-block__language-trigger"

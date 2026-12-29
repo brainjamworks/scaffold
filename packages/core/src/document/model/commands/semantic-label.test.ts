@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-
 import { Editor, type JSONContent } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -15,7 +14,7 @@ import { setSemanticLabelChecked } from "./semantic-label";
 const editors: Editor[] = [];
 
 afterEach(() => {
-  while (editors.length > 0) editors.pop()!.destroy();
+  for (const editor of editors.splice(0).reverse()) editor.destroy();
 });
 
 describe("setSemanticLabelChecked", () => {

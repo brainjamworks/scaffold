@@ -4,6 +4,8 @@ import { page, userEvent } from "vite-plus/test/browser/context";
 
 import "@/styles/globals.css";
 
+import { requirePresent } from "../foundation/testing/require-present";
+
 import {
   mountRuntimeDragHarness,
   type RuntimeDragBrowserHarness,
@@ -97,28 +99,33 @@ describe("Sequencing shared drag runtime", () => {
       expect(harness.getResponseRevision()).toBe(0);
       assertActivationGeometry(harness, activators, handles, targetClientSize);
 
-      const sourceRect = targets[0]!.getBoundingClientRect();
+      const sourceRect = requirePresent(targets[0]).getBoundingClientRect();
       const drag = await startPointerDrag(
         harness,
-        activators[0]!,
-        centerOf(targets[2]!.getBoundingClientRect()),
+        requirePresent(activators[0]),
+        centerOf(requirePresent(targets[2]).getBoundingClientRect()),
         scale === 0.5 ? "touch" : "mouse",
       );
 
       const placeholder = harness.getPlaceholder();
       expect(placeholder).toBe(targets[0]);
-      expect(harness.ownerWindow.getComputedStyle(placeholder!).visibility).toBe("visible");
-      expect(harness.ownerWindow.getComputedStyle(placeholder!).pointerEvents).toBe("none");
+      const checkedPlaceholder = requirePresent(placeholder);
+      expect(harness.ownerWindow.getComputedStyle(checkedPlaceholder).visibility).toBe("visible");
+      expect(harness.ownerWindow.getComputedStyle(checkedPlaceholder).pointerEvents).toBe("none");
       expect(
         harness.ownerWindow.getComputedStyle(
-          placeholder!.querySelector<HTMLElement>(".sc-course-sequencing__item-content")!,
+          requirePresent(
+            checkedPlaceholder.querySelector<HTMLElement>(".sc-course-sequencing__item-content"),
+          ),
         ).visibility,
       ).toBe("hidden");
-      const placeholderHandle = placeholder!.querySelector<HTMLElement>(
+      const placeholderHandle = checkedPlaceholder.querySelector<HTMLElement>(
         "[data-runtime-sequencing-handle]",
       );
       expect(placeholderHandle).not.toBeNull();
-      expect(harness.ownerWindow.getComputedStyle(placeholderHandle!).visibility).toBe("visible");
+      expect(
+        harness.ownerWindow.getComputedStyle(requirePresent(placeholderHandle)).visibility,
+      ).toBe("visible");
 
       const overlay = requiredOverlay(harness);
       expect(overlay.hasAttribute("inert")).toBe(true);
@@ -131,7 +138,7 @@ describe("Sequencing shared drag runtime", () => {
       const expectedOverlayTop = drag.pointer.y - (drag.start.y - sourceRect.top);
       expectClose(overlayRect.top, expectedOverlayTop, 3);
 
-      const expected = [...before.slice(1), before[0]!];
+      const expected = [...before.slice(1), requirePresent(before[0])];
       await finishPointerDrag(harness, drag.pointer, drag.pointerType);
       await harness.waitForResponse(expected, 1);
       await harness.waitForIdle();
@@ -148,30 +155,37 @@ describe("Sequencing shared drag runtime", () => {
     mounted.push(harness);
 
     const before = harness.getResponseOrder();
-    const source = harness.getActivationAreas()[0]!;
+    const source = requirePresent(harness.getActivationAreas()[0]);
+    const expectedFirstLabel = sequencingItemLabel(requirePresent(before[0]));
+    const expectedHandleLabel = `Reorder ${expectedFirstLabel}, position 1 of 3`;
+    expect(source).toHaveAttribute("aria-label", expectedHandleLabel);
     source.focus();
     fireEvent.keyDown(source, { code: "Space", key: " " });
     await animationFrames(harness, 2);
     expect(harness.getPlaceholder()).not.toBeNull();
     expect(requiredOverlay(harness)).not.toBeNull();
     expect(harness.getAnnouncements().join(" ")).toContain(
-      "Drag sequencing item 1 moved to position 1.",
+      `${expectedHandleLabel} moved to position 1.`,
     );
 
     fireEvent.keyDown(source, { code: "ArrowDown", key: "ArrowDown" });
     await animationFrames(harness, 2);
     expect(harness.getAnnouncements().join(" ")).toContain(
-      "Drag sequencing item 1 moved to position 2.",
+      `${expectedHandleLabel} moved to position 2.`,
     );
     expect(harness.getTargets().every((target) => target.style.transition === "")).toBe(true);
 
     fireEvent.keyDown(source, { code: "Space", key: " " });
-    const expected = [before[1]!, before[0]!, before[2]!];
+    const expected = [
+      requirePresent(before[1]),
+      requirePresent(before[0]),
+      requirePresent(before[2]),
+    ];
     await harness.waitForResponse(expected, 1);
     await harness.waitForIdle();
     expect(harness.getResponseOrder()).toEqual(expected);
     expect(harness.getResponseRevision()).toBe(1);
-    expect(harness.getAnnouncements().join(" ")).toContain("Dropped Drag sequencing item 1");
+    expect(harness.getAnnouncements().join(" ")).toContain(`Dropped ${expectedHandleLabel}`);
     expect(harness.ownerDocument.activeElement).toHaveAttribute("data-runtime-sequencing-handle");
   });
 
@@ -179,13 +193,15 @@ describe("Sequencing shared drag runtime", () => {
     await page.viewport(1024, 768);
     const harness = await mountRuntimeDragHarness({ surface: "page" });
     mounted.push(harness);
-    const source = harness.getActivationAreas()[0]!;
+    const source = requirePresent(harness.getActivationAreas()[0]);
     const before = harness.getResponseOrder();
+    const expectedHandleLabel = `Reorder ${sequencingItemLabel(requirePresent(before[0]))}, position 1 of 3`;
+    expect(source).toHaveAttribute("aria-label", expectedHandleLabel);
     source.focus();
     await startPointerDrag(
       harness,
       source,
-      centerOf(harness.getTargets()[2]!.getBoundingClientRect()),
+      centerOf(requirePresent(harness.getTargets()[2]).getBoundingClientRect()),
       "mouse",
     );
     expect(harness.getPlaceholder()).not.toBeNull();
@@ -197,7 +213,7 @@ describe("Sequencing shared drag runtime", () => {
     expect(harness.getResponseRevision()).toBe(0);
     expect(harness.ownerDocument.activeElement).toBe(source);
     expect(harness.getAnnouncements().join(" ")).toContain(
-      "Cancelled moving Drag sequencing item 1.",
+      `Cancelled moving ${expectedHandleLabel}.`,
     );
   });
 
@@ -210,7 +226,7 @@ describe("Sequencing shared drag runtime", () => {
       );
       const harness = await mountRuntimeDragHarness({ surface, scale });
       mounted.push(harness);
-      const source = harness.getActivationAreas()[0]!;
+      const source = requirePresent(harness.getActivationAreas()[0]);
       const sourceRect = source.getBoundingClientRect();
       const before = harness.getResponseOrder();
       const drag = await startPointerDrag(
@@ -250,23 +266,34 @@ describe("Sequencing shared drag runtime", () => {
 
     const before = harness.getResponseOrder();
     const targets = harness.getTargets();
-    const source = harness.getActivationAreas()[0]!;
+    const source = requirePresent(harness.getActivationAreas()[0]);
     const targetRects = targets.map((target) => target.getBoundingClientRect());
-    const drag = await startPointerDrag(harness, source, centerOf(targetRects[1]!), "mouse");
+    const drag = await startPointerDrag(
+      harness,
+      source,
+      centerOf(requirePresent(targetRects[1])),
+      "mouse",
+    );
     const overlayBeforeScroll = requiredOverlay(harness).getBoundingClientRect();
     const overlayHost = harness.getOverlayHost();
     expect(overlayHost).not.toBeNull();
     expect(overlayHost).toHaveClass("sc-course", "sc-course-theme-scaffold-flow-v1");
     expect(overlayHost?.ownerDocument).toBe(harness.ownerDocument);
     expect(
-      harness.ownerWindow.getComputedStyle(overlayHost!).getPropertyValue("--color-background"),
+      harness.ownerWindow
+        .getComputedStyle(requirePresent(overlayHost))
+        .getPropertyValue("--color-background"),
     ).not.toBe("");
     expect(requiredOverlay(harness).ownerDocument).toBe(harness.ownerDocument);
     expect(harness.getEnvironment().positionStrategy).toBe("fixed");
     expect(harness.getCanvas()).toBeNull();
 
-    const initialExpected = [before[1]!, before[0]!, before[2]!];
-    const rowPitch = targetRects[2]!.top - targetRects[1]!.top;
+    const initialExpected = [
+      requirePresent(before[1]),
+      requirePresent(before[0]),
+      requirePresent(before[2]),
+    ];
+    const rowPitch = requirePresent(targetRects[2]).top - requirePresent(targetRects[1]).top;
     expect(rowPitch).toBeGreaterThan(0);
 
     harness.host.scrollTop = rowPitch;
@@ -315,11 +342,12 @@ describe("Matching connector coordinate gate", () => {
     expect(matrix?.a).toBeCloseTo(harness.getCanvasRect().width / 1024, 2);
     expect(matrix?.d).toBeCloseTo(harness.getCanvasRect().height / 576, 2);
 
-    const local = connectorSvg!.createSVGPoint();
+    const svg = requirePresent(connectorSvg);
+    const local = svg.createSVGPoint();
     local.x = 0;
     local.y = 0;
-    const client = local.matrixTransform(matrix!);
-    const rect = connectorSvg!.getBoundingClientRect();
+    const client = local.matrixTransform(requirePresent(matrix));
+    const rect = svg.getBoundingClientRect();
     expectClose(client.x, rect.left, 0.5);
     expectClose(client.y, rect.top, 0.5);
   });
@@ -335,11 +363,12 @@ describe("Matching shared drag runtime", () => {
     });
     mounted.push(harness);
     await animationFrames(harness, 2);
-    const columns = Array.from(
-      harness.player.querySelectorAll<HTMLElement>(".sc-course-matching__column"),
-    );
+    const columns = Array.from(harness.player.querySelectorAll(".sc-course-matching__column"));
     expect(columns).toHaveLength(2);
-    const [items, targets] = columns as [HTMLElement, HTMLElement];
+    const [items, targets] = columns;
+    if (!(items instanceof HTMLElement) || !(targets instanceof HTMLElement)) {
+      throw new Error("Expected matching item and target columns.");
+    }
     const itemsRect = items.getBoundingClientRect();
     const targetsRect = targets.getBoundingClientRect();
 
@@ -358,11 +387,12 @@ describe("Matching shared drag runtime", () => {
     });
     mounted.push(harness);
     await animationFrames(harness, 2);
-    const columns = Array.from(
-      harness.player.querySelectorAll<HTMLElement>(".sc-course-matching__column"),
-    );
+    const columns = Array.from(harness.player.querySelectorAll(".sc-course-matching__column"));
     expect(columns).toHaveLength(2);
-    const [items, targets] = columns as [HTMLElement, HTMLElement];
+    const [items, targets] = columns;
+    if (!(items instanceof HTMLElement) || !(targets instanceof HTMLElement)) {
+      throw new Error("Expected matching item and target columns.");
+    }
     const itemsRect = items.getBoundingClientRect();
     const targetsRect = targets.getBoundingClientRect();
 
@@ -379,7 +409,10 @@ describe("Matching shared drag runtime", () => {
     { label: "Slideshow 1", surface: "slideshow" as const, scale: 1 },
     { label: "Slideshow 2", surface: "slideshow" as const, scale: 2 },
   ])("pairs once with aligned connector geometry on $label", async ({ surface, scale }) => {
-    await page.viewport(Math.max(1024, Math.ceil(scale * 1024 + 100)), 900);
+    await page.viewport(
+      Math.max(1024, Math.ceil(scale * 1024 + 100)),
+      Math.max(900, Math.ceil(scale * 576 + 100)),
+    );
     const harness = await mountRuntimeDragHarness({ interaction: "matching", surface, scale });
     mounted.push(harness);
     const source = matchingSource(harness, "matchitem001");
@@ -399,10 +432,13 @@ describe("Matching shared drag runtime", () => {
     );
     const placeholder = harness.getPlaceholder();
     expect(placeholder).toBe(source);
-    expect(harness.ownerWindow.getComputedStyle(placeholder!).pointerEvents).toBe("none");
+    const checkedPlaceholder = requirePresent(placeholder);
+    expect(harness.ownerWindow.getComputedStyle(checkedPlaceholder).pointerEvents).toBe("none");
     expect(
       harness.ownerWindow.getComputedStyle(
-        placeholder!.querySelector<HTMLElement>("[data-runtime-matching-handle]")!,
+        requirePresent(
+          checkedPlaceholder.querySelector<HTMLElement>("[data-runtime-matching-handle]"),
+        ),
       ).visibility,
     ).toBe("hidden");
     const overlay = requiredOverlay(harness);
@@ -504,7 +540,9 @@ describe("Matching shared drag runtime", () => {
     await animationFrames(harness, 4);
     assertMatchingConnectorAligned(harness, "matchitem001", "matchtarg001");
 
-    const scrollLane = harness.player.querySelector<HTMLElement>(".sc-course-matching__scroll")!;
+    const scrollLane = requirePresent(
+      harness.player.querySelector<HTMLElement>(".sc-course-matching__scroll"),
+    );
     scrollLane.style.height = "180px";
     scrollLane.style.overflow = "auto";
     await animationFrames(harness, 2);
@@ -524,7 +562,7 @@ describe("Matching shared drag runtime", () => {
     const canvasBeforeFullscreen = harness.getCanvasRect();
     const enterFullscreen = harness.getFullscreenControl();
     expect(enterFullscreen).toHaveAttribute("aria-label", "Enter fullscreen");
-    enterFullscreen!.click();
+    requirePresent(enterFullscreen).click();
     await animationFrames(harness, 4);
     expect(harness.ownerDocument.fullscreenElement).not.toBeNull();
     const canvasInFullscreen = harness.getCanvasRect();
@@ -533,7 +571,7 @@ describe("Matching shared drag runtime", () => {
 
     const exitFullscreen = harness.getFullscreenControl();
     expect(exitFullscreen).toHaveAttribute("aria-label", "Exit fullscreen");
-    exitFullscreen!.click();
+    requirePresent(exitFullscreen).click();
     await animationFrames(harness, 4);
     expect(harness.ownerDocument.fullscreenElement).toBeNull();
     const canvasAfterFullscreen = harness.getCanvasRect();
@@ -544,7 +582,7 @@ describe("Matching shared drag runtime", () => {
       'button[aria-label^="Remove match"]',
     );
     expect(remove).not.toBeNull();
-    remove!.click();
+    requirePresent(remove).click();
     await harness.waitForMatches({}, 2);
     await animationFrames(harness, 2);
     expect(harness.player.querySelector("[data-matching-connector-item-id]")).toBeNull();
@@ -581,10 +619,10 @@ describe("Categorise shared drag runtime", () => {
         scale,
       });
       mounted.push(harness);
-      const source = harness.getActivationAreas()[0]!;
-      const itemId = source.dataset.id;
+      const source = categoriseCurrentItem(harness);
+      const itemId = requirePresent(source.dataset.id);
       expect(itemId).toBeTruthy();
-      const target = categoriseCategory(harness, "catbirds0001");
+      const target = categoriseCategoryChoice(harness, "catbirds0001");
       assertCategoriseActivationGeometry(harness, targetClientSize);
       expect(harness.getResponsePlacements()).toEqual({});
 
@@ -598,7 +636,8 @@ describe("Categorise shared drag runtime", () => {
       );
       const placeholder = harness.getPlaceholder();
       expect(placeholder).toBe(source);
-      expect(harness.ownerWindow.getComputedStyle(placeholder!).pointerEvents).toBe("none");
+      const checkedPlaceholder = requirePresent(placeholder);
+      expect(harness.ownerWindow.getComputedStyle(checkedPlaceholder).pointerEvents).toBe("none");
       const overlay = requiredOverlay(harness);
       expect(overlay.hasAttribute("inert")).toBe(true);
       expect(overlay.querySelector("button, [data-interaction-drag-activation-area]")).toBeNull();
@@ -606,11 +645,19 @@ describe("Categorise shared drag runtime", () => {
       expectClose(overlay.getBoundingClientRect().height, sourceRect.height, 1);
 
       await finishPointerDrag(harness, drag.pointer, drag.pointerType);
-      await harness.waitForPlacements({ [itemId!]: "catbirds0001" }, 1);
+      await harness.waitForPlacements({ [itemId]: "catbirds0001" }, 1);
       await harness.waitForIdle();
-      expect(harness.getResponsePlacements()).toEqual({ [itemId!]: "catbirds0001" });
+      expect(harness.getResponsePlacements()).toEqual({ [itemId]: "catbirds0001" });
       expect(harness.getResponseRevision()).toBe(1);
-      expect(target.querySelector(`[data-placed-item-id="${itemId}"]`)).not.toBeNull();
+      expect(
+        categoriseCategoryTarget(harness, "catbirds0001").querySelector(
+          ".sc-course-categorise__category-choice-count",
+        ),
+      ).toHaveTextContent("1 item");
+      categoriseCategoryReviewButton(harness, "catbirds0001").click();
+      await animationFrames(harness, 2);
+      const reviewDialog = categoriseReviewDialog(harness, "Birds");
+      expect(reviewDialog.querySelector(`[data-placed-item-id="${itemId}"]`)).not.toBeNull();
       expect(harness.getAnnouncements()).toEqual([]);
     },
   );
@@ -622,12 +669,12 @@ describe("Categorise shared drag runtime", () => {
       surface: "page",
     });
     mounted.push(harness);
-    const source = harness.getActivationAreas()[0]!;
+    const source = categoriseCurrentItem(harness);
     source.focus();
     await startPointerDrag(
       harness,
       source,
-      centerOf(categoriseCategory(harness, "catbirds0001").getBoundingClientRect()),
+      centerOf(categoriseCategoryChoice(harness, "catbirds0001").getBoundingClientRect()),
       "mouse",
       centerOf(source.getBoundingClientRect()),
     );
@@ -651,7 +698,7 @@ describe("Categorise shared drag runtime", () => {
         scale,
       });
       mounted.push(harness);
-      const source = harness.getActivationAreas()[0]!;
+      const source = categoriseCurrentItem(harness);
       const invalid = await startPointerDrag(
         harness,
         source,
@@ -674,128 +721,216 @@ describe("Categorise shared drag runtime", () => {
       surface: "page",
     });
     mounted.push(harness);
-    const source = harness.getActivationAreas()[0]!;
-    const itemId = source.dataset.id!;
-    const target = categoriseCategory(harness, "catfish00001");
+    const source = categoriseCurrentItem(harness);
+    const itemId = requirePresent(source.dataset.id);
+    const target = categoriseCategoryChoice(harness, "catfish00001");
     expect(source).not.toHaveAttribute("aria-roledescription");
     expect(source).not.toHaveAttribute("aria-description");
+    expect(target).toBeDisabled();
 
-    fireEvent.keyDown(source, { code: "Enter", key: "Enter" });
+    source.focus();
+    await userEvent.keyboard("{Enter}");
     await animationFrames(harness, 1);
-    fireEvent.keyDown(target, { code: "Space", key: " " });
+    expect(source).toHaveAttribute("aria-pressed", "true");
+    expect(target).toBeEnabled();
+    target.focus();
+    await userEvent.keyboard("{Space}");
     await harness.waitForPlacements({ [itemId]: "catfish00001" }, 1);
     expect(harness.getResponseRevision()).toBe(1);
     expect(harness.getAnnouncements()).toEqual([]);
   });
 
-  it("moves an already placed item directly between categories with one response write", async () => {
+  it("reassigns an already placed item via review removal and pointer drag", async () => {
     await page.viewport(1024, 768);
     const harness = await mountRuntimeDragHarness({
       interaction: "categorise",
       surface: "page",
     });
     mounted.push(harness);
-    const source = harness.getActivationAreas()[0]!;
-    const itemId = source.dataset.id!;
+    const source = categoriseCurrentItem(harness);
+    const itemId = requirePresent(source.dataset.id);
     source.click();
     await animationFrames(harness, 1);
-    categoriseCategory(harness, "catbirds0001").click();
+    categoriseCategoryChoice(harness, "catbirds0001").click();
     await harness.waitForPlacements({ [itemId]: "catbirds0001" }, 1);
-    const placed = harness.player.querySelector<HTMLElement>(`[data-placed-item-id="${itemId}"]`);
-    const handle = placed?.querySelector<HTMLElement>("[data-categorise-placed-item-drag-handle]");
-    expect(placed).not.toBeNull();
-    expect(handle).not.toBeNull();
+    await animationFrames(harness, 2);
 
+    categoriseCategoryReviewButton(harness, "catbirds0001").click();
+    await animationFrames(harness, 2);
+    const reviewDialog = categoriseReviewDialog(harness, "Birds");
+    const placed = reviewDialog.querySelector<HTMLElement>(`[data-placed-item-id="${itemId}"]`);
+    const removeAction = placed?.querySelector<HTMLButtonElement>(
+      ".sc-course-categorise__remove-action",
+    );
+    expect(placed).not.toBeNull();
+    expect(removeAction).not.toBeNull();
+    requirePresent(removeAction).click();
+    await harness.waitForPlacements({}, 2);
+    await userEvent.keyboard("{Escape}");
+    await animationFrames(harness, 2);
+
+    const returnedItem = categoriseCurrentItem(harness);
+    expect(returnedItem.dataset.id).toBe(itemId);
     const destination = centerOf(
-      categoriseCategory(harness, "catfish00001").getBoundingClientRect(),
+      categoriseCategoryChoice(harness, "catfish00001").getBoundingClientRect(),
     );
     const drag = await startPointerDrag(
       harness,
-      handle!,
+      returnedItem,
       destination,
       "mouse",
-      centerOf(handle!.getBoundingClientRect()),
+      centerOf(returnedItem.getBoundingClientRect()),
     );
 
-    expect(harness.getResponsePlacements()).toEqual({ [itemId]: "catbirds0001" });
-    expect(harness.getResponseRevision()).toBe(1);
-    expect(harness.getPlaceholder()).toBe(placed);
+    expect(harness.getResponsePlacements()).toEqual({});
+    expect(harness.getResponseRevision()).toBe(2);
+    expect(harness.getPlaceholder()).toBe(returnedItem);
     expect(requiredOverlay(harness).hasAttribute("inert")).toBe(true);
 
     await finishPointerDrag(harness, drag.pointer, drag.pointerType);
-    await harness.waitForPlacements({ [itemId]: "catfish00001" }, 2);
+    await harness.waitForPlacements({ [itemId]: "catfish00001" }, 3);
     await harness.waitForIdle();
 
     expect(harness.getResponsePlacements()).toEqual({ [itemId]: "catfish00001" });
-    expect(harness.getResponseRevision()).toBe(2);
+    expect(harness.getResponseRevision()).toBe(3);
   });
 
-  it("keeps the selection alternative available for an already placed item", async () => {
+  it("keeps the keyboard selection alternative available after removing a placed item", async () => {
     await page.viewport(1024, 768);
     const harness = await mountRuntimeDragHarness({
       interaction: "categorise",
       surface: "page",
     });
     mounted.push(harness);
-    const source = harness.getActivationAreas()[0]!;
-    const itemId = source.dataset.id!;
+    const source = categoriseCurrentItem(harness);
+    const itemId = requirePresent(source.dataset.id);
     source.click();
     await animationFrames(harness, 1);
-    categoriseCategory(harness, "catbirds0001").click();
+    categoriseCategoryChoice(harness, "catbirds0001").click();
     await harness.waitForPlacements({ [itemId]: "catbirds0001" }, 1);
-    const handle = harness.player.querySelector<HTMLButtonElement>(
-      `[data-categorise-placed-item-drag-handle][data-id="${itemId}"]`,
-    );
-    expect(handle).not.toBeNull();
+    await animationFrames(harness, 2);
 
-    handle!.focus();
+    const reviewButton = categoriseCategoryReviewButton(harness, "catbirds0001");
+    reviewButton.focus();
+    await userEvent.keyboard("{Enter}");
+    await animationFrames(harness, 2);
+    const reviewDialog = categoriseReviewDialog(harness, "Birds");
+    const removeAction = reviewDialog.querySelector<HTMLButtonElement>(
+      `[data-placed-item-id="${itemId}"] .sc-course-categorise__remove-action`,
+    );
+    expect(removeAction).not.toBeNull();
+    requirePresent(removeAction).focus();
+    await userEvent.keyboard("{Enter}");
+    await harness.waitForPlacements({}, 2);
+    await userEvent.keyboard("{Escape}");
+    await animationFrames(harness, 2);
+
+    const returnedItem = categoriseCurrentItem(harness);
+    expect(returnedItem.dataset.id).toBe(itemId);
+    returnedItem.focus();
     await userEvent.keyboard("{Enter}");
     await animationFrames(harness, 1);
-    expect(handle).toHaveAttribute("aria-pressed", "true");
-    const target = categoriseCategory(harness, "catfish00001");
+    expect(returnedItem).toHaveAttribute("aria-pressed", "true");
+    const target = categoriseCategoryChoice(harness, "catfish00001");
+    expect(target).toBeEnabled();
     target.focus();
     await userEvent.keyboard("{Space}");
-    await harness.waitForPlacements({ [itemId]: "catfish00001" }, 2);
+    await harness.waitForPlacements({ [itemId]: "catfish00001" }, 3);
 
     expect(harness.getResponsePlacements()).toEqual({ [itemId]: "catfish00001" });
-    expect(harness.getResponseRevision()).toBe(2);
+    expect(harness.getResponseRevision()).toBe(3);
     expect(harness.getAnnouncements()).toEqual([]);
   });
 });
 
-function categoriseCategory(harness: RuntimeDragBrowserHarness, categoryId: string): HTMLElement {
+function sequencingItemLabel(itemId: string): string {
+  const labels: Record<string, string> = {
+    seqitem00001: "A",
+    seqitem00002: "B",
+    seqitem00003: "C",
+  };
+  const label = labels[itemId];
+  if (!label) throw new Error(`Unexpected Sequencing item ${itemId}.`);
+  return label;
+}
+
+function categoriseCurrentItem(harness: RuntimeDragBrowserHarness): HTMLButtonElement {
+  const item = harness.player.querySelector<HTMLButtonElement>(
+    ".sc-course-categorise__source-item[data-current-item][data-interaction-drag-activation-area]",
+  );
+  if (!item) throw new Error("Expected current Categorise item.");
+  return item;
+}
+
+function categoriseCategoryTarget(
+  harness: RuntimeDragBrowserHarness,
+  categoryId: string,
+): HTMLElement {
   const category = harness.player.querySelector<HTMLElement>(
-    `.sc-course-categorise__runtime-bin[data-id="${categoryId}"]`,
+    `.sc-course-categorise__category-target[data-id="${categoryId}"]`,
   );
   if (!category) throw new Error(`Expected Categorise category ${categoryId}.`);
   return category;
+}
+
+function categoriseCategoryChoice(
+  harness: RuntimeDragBrowserHarness,
+  categoryId: string,
+): HTMLButtonElement {
+  const choice = categoriseCategoryTarget(harness, categoryId).querySelector<HTMLButtonElement>(
+    ".sc-course-categorise__category-choice",
+  );
+  if (!choice) throw new Error(`Expected Categorise category choice ${categoryId}.`);
+  return choice;
+}
+
+function categoriseCategoryReviewButton(
+  harness: RuntimeDragBrowserHarness,
+  categoryId: string,
+): HTMLButtonElement {
+  const button = categoriseCategoryTarget(harness, categoryId).querySelector<HTMLButtonElement>(
+    ".sc-course-categorise__category-review-action",
+  );
+  if (!button) throw new Error(`Expected Categorise review action ${categoryId}.`);
+  return button;
+}
+
+function categoriseReviewDialog(
+  harness: RuntimeDragBrowserHarness,
+  categoryLabel: string,
+): HTMLElement {
+  const dialog = harness.ownerDocument.querySelector<HTMLElement>(
+    `[role="dialog"][aria-label="Items in ${categoryLabel}"]`,
+  );
+  if (!dialog) throw new Error(`Expected Categorise review dialog for ${categoryLabel}.`);
+  return dialog;
 }
 
 function assertCategoriseActivationGeometry(
   harness: RuntimeDragBrowserHarness,
   targetClientSize: number,
 ) {
-  const activators = harness.getActivationAreas();
-  expect(activators).toHaveLength(2);
-  const sourceRects = activators.map((activator, index) => {
+  const currentItem = categoriseCurrentItem(harness);
+  const categoryChoices = ["catbirds0001", "catfish00001"].map((id) =>
+    categoriseCategoryChoice(harness, id),
+  );
+  const activators = [currentItem, ...categoryChoices];
+  expect(harness.getActivationAreas()).toEqual(activators);
+  const rects = activators.map((activator) => {
     expect(activator.tagName).toBe("BUTTON");
     const rect = activator.getBoundingClientRect();
     expect(rect.height).toBeGreaterThanOrEqual(targetClientSize - 0.75);
-    if (index === 0) {
-      const hit = harness.ownerDocument.elementFromPoint(
-        rect.left + rect.width / 2,
-        rect.top + rect.height / 2,
-      );
-      expect(hit).not.toBeNull();
-      expect(activator.contains(hit)).toBe(true);
-    }
+    const hit = harness.ownerDocument.elementFromPoint(
+      rect.left + rect.width / 2,
+      rect.top + rect.height / 2,
+    );
+    expect(hit).not.toBeNull();
+    expect(activator.contains(hit)).toBe(true);
     return rect;
   });
-  expect(rectanglesOverlap(sourceRects[0]!, sourceRects[1]!)).toBe(false);
-  const categoryRects = ["catbirds0001", "catfish00001"].map((id) =>
-    categoriseCategory(harness, id).getBoundingClientRect(),
-  );
-  expect(rectanglesOverlap(categoryRects[0]!, categoryRects[1]!)).toBe(false);
+  expect(rectanglesOverlap(requirePresent(rects[0]), requirePresent(rects[1]))).toBe(false);
+  expect(rectanglesOverlap(requirePresent(rects[0]), requirePresent(rects[2]))).toBe(false);
+  expect(rectanglesOverlap(requirePresent(rects[1]), requirePresent(rects[2]))).toBe(false);
 }
 
 function rectanglesOverlap(a: DOMRect, b: DOMRect): boolean {
@@ -874,26 +1009,34 @@ async function revealMatchingDropTarget(
   if (!destination) {
     throw new Error("Matching drop target never became reachable in the scroll lane.");
   }
-  const release = { x: destination.x, y: destination.y + 2 };
-  fireEvent.pointerMove(harness.ownerDocument, {
-    button: 0,
-    buttons: 1,
-    clientX: destination.x,
-    clientY: destination.y,
-    isPrimary: true,
-    pointerId: 1,
-    pointerType,
-  });
-  fireEvent.pointerMove(harness.ownerDocument, {
-    button: 0,
-    buttons: 1,
-    clientX: release.x,
-    clientY: release.y,
-    isPrimary: true,
-    pointerId: 1,
-    pointerType,
-  });
-  await animationFrames(harness, 2);
+  let release = { x: destination.x, y: destination.y + 2 };
+  for (let settleStep = 0; settleStep < 20; settleStep += 1) {
+    const current = usableMatchingDropPoint(harness, target);
+    if (current) {
+      destination = current;
+      release = { x: destination.x, y: destination.y + 2 };
+    }
+    fireEvent.pointerMove(harness.ownerDocument, {
+      button: 0,
+      buttons: 1,
+      clientX: destination.x,
+      clientY: destination.y,
+      isPrimary: true,
+      pointerId: 1,
+      pointerType,
+    });
+    fireEvent.pointerMove(harness.ownerDocument, {
+      button: 0,
+      buttons: 1,
+      clientX: release.x,
+      clientY: release.y,
+      isPrimary: true,
+      pointerId: 1,
+      pointerType,
+    });
+    await animationFrames(harness, 2);
+    if (target.dataset.active === "true") break;
+  }
   const hit = harness.ownerDocument.elementFromPoint(release.x, release.y);
   if (!(hit instanceof Element) || !target.contains(hit)) {
     throw new Error("Matching drop release point did not resolve to the target.");
@@ -929,7 +1072,7 @@ function assertMatchingActivationGeometry(
     }
     return rect;
   });
-  expect(rects[0]!.bottom).toBeLessThanOrEqual(rects[1]!.top);
+  expect(requirePresent(rects[0]).bottom).toBeLessThanOrEqual(requirePresent(rects[1]).top);
 }
 
 function assertMatchingConnectorAligned(
@@ -941,23 +1084,27 @@ function assertMatchingConnectorAligned(
     `[data-matching-connector-item-id="${itemId}"][data-matching-connector-target-id="${targetId}"]`,
   );
   expect(group).not.toBeNull();
-  const svg = group!.ownerSVGElement!;
-  const matrix = svg.getScreenCTM();
-  expect(matrix).not.toBeNull();
-  const start = group!.querySelector<SVGCircleElement>(
-    '[data-matching-connector-endpoint="start"]',
-  )!;
-  const end = group!.querySelector<SVGCircleElement>('[data-matching-connector-endpoint="end"]')!;
+  const checkedGroup = requirePresent(group);
+  const svg = requirePresent(checkedGroup.ownerSVGElement);
+  const screenMatrix = svg.getScreenCTM();
+  expect(screenMatrix).not.toBeNull();
+  const matrix = requirePresent(screenMatrix);
+  const start = requirePresent(
+    checkedGroup.querySelector<SVGCircleElement>('[data-matching-connector-endpoint="start"]'),
+  );
+  const end = requirePresent(
+    checkedGroup.querySelector<SVGCircleElement>('[data-matching-connector-endpoint="end"]'),
+  );
   expect(start).not.toBeNull();
   expect(end).not.toBeNull();
   const startClient = svg.createSVGPoint();
   startClient.x = start.cx.baseVal.value - start.r.baseVal.value;
   startClient.y = start.cy.baseVal.value;
-  const startEdge = startClient.matrixTransform(matrix!);
+  const startEdge = startClient.matrixTransform(matrix);
   const endClient = svg.createSVGPoint();
   endClient.x = end.cx.baseVal.value + end.r.baseVal.value;
   endClient.y = end.cy.baseVal.value;
-  const endEdge = endClient.matrixTransform(matrix!);
+  const endEdge = endClient.matrixTransform(matrix);
   const itemRect = matchingSource(harness, itemId).getBoundingClientRect();
   const targetRect = matchingTarget(harness, targetId).getBoundingClientRect();
   expectClose(startEdge.x, itemRect.right, 1);
@@ -988,7 +1135,9 @@ function assertActivationGeometry(
     return rect;
   });
   for (let index = 1; index < rects.length; index += 1) {
-    expect(rects[index - 1]!.bottom).toBeLessThanOrEqual(rects[index]!.top);
+    expect(requirePresent(rects[index - 1]).bottom).toBeLessThanOrEqual(
+      requirePresent(rects[index]).top,
+    );
   }
 }
 
@@ -1116,7 +1265,10 @@ function emulateReducedMotionPreference(): () => void {
   };
 }
 
-function installFullscreenHarness(ownerDocument: Document, ownerWindow: Window): () => void {
+function installFullscreenHarness(
+  ownerDocument: Document,
+  ownerWindow: Window & typeof globalThis,
+): () => void {
   const fullscreenEnabledDescriptor = Object.getOwnPropertyDescriptor(
     ownerDocument,
     "fullscreenEnabled",
@@ -1126,12 +1278,11 @@ function installFullscreenHarness(ownerDocument: Document, ownerWindow: Window):
     "fullscreenElement",
   );
   const exitFullscreenDescriptor = Object.getOwnPropertyDescriptor(ownerDocument, "exitFullscreen");
-  const OwnerHTMLElement = (ownerWindow as Window & typeof globalThis).HTMLElement;
+  const OwnerHTMLElement = ownerWindow.HTMLElement;
   const requestFullscreenDescriptor = Object.getOwnPropertyDescriptor(
     OwnerHTMLElement.prototype,
     "requestFullscreen",
   );
-  let fullscreenElement: Element | null = null;
   let fullscreenSize: Readonly<{ element: HTMLElement; height: string; width: string }> | undefined;
   const restoreFullscreenSize = () => {
     if (!fullscreenSize) return;
@@ -1141,12 +1292,11 @@ function installFullscreenHarness(ownerDocument: Document, ownerWindow: Window):
   };
   Object.defineProperties(ownerDocument, {
     fullscreenEnabled: { configurable: true, value: true },
-    fullscreenElement: { configurable: true, get: () => fullscreenElement },
+    fullscreenElement: { configurable: true, get: () => fullscreenSize?.element ?? null },
     exitFullscreen: {
       configurable: true,
       value: async () => {
         restoreFullscreenSize();
-        fullscreenElement = null;
         ownerDocument.dispatchEvent(new Event("fullscreenchange"));
       },
     },
@@ -1162,7 +1312,6 @@ function installFullscreenHarness(ownerDocument: Document, ownerWindow: Window):
       };
       this.style.width = `${ownerWindow.innerWidth}px`;
       this.style.height = `${ownerWindow.innerHeight}px`;
-      fullscreenElement = this;
       ownerDocument.dispatchEvent(new Event("fullscreenchange"));
     },
   });

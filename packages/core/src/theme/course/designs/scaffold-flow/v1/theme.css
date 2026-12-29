@@ -34,6 +34,7 @@
 @import "./roadmap.css";
 @import "./process-flow.css";
 @import "./flashcard.css";
+@import "./reveal-reflect.css";
 @import "./image-block.css";
 @import "./audio-block.css";
 @import "./chart.css";
@@ -63,6 +64,8 @@
 @import "./tabs.css";
 @import "./accordion.css";
 @import "./paginated.css";
+@import "./editorial-lead.css";
+@import "./illustrated-explanation.css";
 
 .sc-course.sc-course-theme-scaffold-flow-v1 {
   --sc-container-flow-gap: calc(0.75rem * var(--sc-course-author-density));

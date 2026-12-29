@@ -18,7 +18,8 @@ export const SlideSideTitleSurfaceSettingsSchema = z.preprocess(
 
 function omitLegacyProportion(value: unknown): unknown {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return value;
-  const { proportion: _legacyProportion, ...settings } = value as Record<string, unknown>;
+  const { proportion: _legacyProportion, ...settings } =
+    "proportion" in value ? value : { ...value, proportion: undefined };
   return settings;
 }
 

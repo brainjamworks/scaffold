@@ -18,12 +18,38 @@
     color: var(--color-text-primary);
   }
 
+  .sc-editor-bottom-panel-sizing {
+    display: flex;
+    flex: none;
+    align-items: stretch;
+  }
+
+  .sc-editor-bottom-panel-size {
+    min-width: 0;
+    min-height: 28px;
+    max-width: 55%;
+    border: 0;
+    padding-inline: 0.25rem;
+    background: var(--color-background);
+    color: inherit;
+    font: inherit;
+    font-size: 0.75rem;
+  }
+
+  .sc-editor-bottom-panel-content:not([hidden]) {
+    display: flex;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
   .sc-editor-bottom-panel-resize-handle {
     position: relative;
-    width: 100%;
-    height: 28px;
+    min-width: 0;
     min-height: 28px;
-    flex: 0 0 28px;
+    flex: 1 1 auto;
     padding: 0;
     border: 0;
     background: transparent;
@@ -45,7 +71,8 @@
     transform: translate(-50%, -50%);
   }
 
-  .sc-editor-bottom-panel-resize-handle:focus-visible {
+  .sc-editor-bottom-panel-resize-handle:focus-visible,
+  .sc-editor-bottom-panel-size:focus-visible {
     outline: 2px solid var(--color-focus-ring);
     outline-offset: -2px;
   }
@@ -65,6 +92,7 @@
 
   .sc-editor-bottom-panel-tablist {
     display: flex;
+    flex-wrap: wrap;
     align-self: stretch;
     align-items: stretch;
     gap: 0.25rem;
@@ -79,8 +107,15 @@
     row-gap: 0.5rem;
   }
 
+  .sc-editor-bottom-panel-header-actions > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
   .sc-surface-workspace-slide-picker {
     display: inline-flex;
+    max-width: 100%;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.375rem;
     color: var(--color-text-secondary);
@@ -90,6 +125,7 @@
 
   .sc-surface-workspace-slide-picker select {
     min-height: 1.75rem;
+    max-width: 100%;
     border: 1px solid var(--color-border);
     border-radius: var(--sc-app-radius-control);
     padding-inline: 0.5rem;
@@ -165,11 +201,10 @@
 
   .sc-editor-bottom-panel-scroll {
     min-width: 0;
-    min-height: 0;
+    min-height: min(5rem, 80px);
     flex: 1 1 auto;
     overflow-x: hidden;
     overflow-y: auto;
-    overscroll-behavior: contain;
     scrollbar-gutter: stable;
   }
 
@@ -178,7 +213,6 @@
     height: 100%;
     min-height: 0;
     flex-direction: column;
-    overflow: hidden;
   }
 
   .sc-editor-bottom-panel-tabpanel > * {

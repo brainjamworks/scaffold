@@ -26,6 +26,7 @@ import {
   builtInSurfaceVariantDefinitions,
 } from "@/editor/surfaces/model/built-in-surface-variant-definitions";
 import { validateSurfaceVariantFactories } from "@/editor/surfaces/model/surface-variant-registry";
+import { createCourseThemeRegistries, type CourseThemeRegistries } from "@/theme/course/registries";
 
 import { createScaffoldAuthoringCatalogues } from "./scaffold-authoring-catalogues";
 
@@ -44,6 +45,7 @@ export interface ScaffoldAuthoringSurfaceComposition {
 
 export interface ScaffoldAuthoringComposition {
   readonly capabilities: ResolvedScaffoldCapabilities;
+  readonly courseThemes: CourseThemeRegistries;
   readonly documentTree: DocumentTreeDefinitionLookup;
   readonly blocks: ScaffoldAuthoringBlockComposition;
   readonly layouts: ScaffoldAuthoringLayoutComposition;
@@ -56,6 +58,7 @@ export function createScaffoldAuthoringComposition(
   blockExtensions: readonly AnyExtension[],
   layoutViews: readonly LayoutViewRegistration[],
   surfaceViews: readonly SurfaceAuthoringViewBinding[],
+  courseThemes: CourseThemeRegistries = createCourseThemeRegistries(),
 ): ScaffoldAuthoringComposition {
   const views = createSurfaceAuthoringViewMap({
     registry: capabilities.surfaces.registry,
@@ -64,6 +67,7 @@ export function createScaffoldAuthoringComposition(
 
   return Object.freeze({
     capabilities,
+    courseThemes,
     documentTree: capabilities.documentTree,
     blocks: Object.freeze({
       extensions: Object.freeze([...blockExtensions]),

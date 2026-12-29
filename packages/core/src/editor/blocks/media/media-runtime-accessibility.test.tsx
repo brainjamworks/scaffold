@@ -42,6 +42,29 @@ describe("media runtime accessibility", () => {
     expect(image.closest('[data-node="image_block"]')).toHaveClass("sc-course-image-block");
   });
 
+  it.each([undefined, "", "   "])(
+    "renders alt %j as a presentational learner image",
+    async (alt) => {
+      renderRuntimeMedia({
+        type: "image_block",
+        attrs: {
+          id: "image-without-description",
+          data: {
+            mode: "external",
+            src: "https://example.com/course-map.jpg",
+            ...(alt === undefined ? {} : { alt }),
+          },
+        },
+      });
+
+      const image = await screen.findByRole("presentation");
+      expect(image).toHaveAttribute("alt", "");
+      expect(image).toHaveAttribute("src", "https://example.com/course-map.jpg");
+      expect(screen.queryByRole("img")).toBeNull();
+      expect(screen.queryByRole("button", { name: /image alt text/ })).toBeNull();
+    },
+  );
+
   it("renders audio metadata as the player label", async () => {
     renderRuntimeMedia({
       type: "audio_block",

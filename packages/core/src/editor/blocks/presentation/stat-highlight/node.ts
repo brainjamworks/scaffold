@@ -10,6 +10,7 @@ export interface StatHighlightNodeOptions {
 }
 
 export function createStatHighlightNode(options: StatHighlightNodeOptions = {}) {
+  const { addNodeView } = options;
   return Node.create({
     name: "stat_highlight",
     group: `block ${COURSE_BLOCK_CONTENT}`,
@@ -47,10 +48,10 @@ export function createStatHighlightNode(options: StatHighlightNodeOptions = {}) 
       return ["div", mergeAttributes(HTMLAttributes, { "data-node": "stat_highlight" }), 0];
     },
 
-    ...(options.addNodeView
+    ...(addNodeView
       ? {
           addNodeView() {
-            return options.addNodeView!();
+            return addNodeView();
           },
         }
       : {}),

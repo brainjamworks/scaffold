@@ -1,8 +1,14 @@
 // @vitest-environment jsdom
 
+import { requirePresent } from "../test-support/require-present";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { createMoodleAjaxRequest, createMoodleBridgeLifecycleMessage } from "../bridge/protocol";
+import {
+  createMoodleAjaxRequest,
+  createMoodleBridgeLifecycleMessage,
+  SCAFFOLD_MOODLE_BRIDGE_CHANNEL,
+  SCAFFOLD_MOODLE_BRIDGE_PROTOCOL_VERSION,
+} from "../bridge/protocol";
 import { createIsolatedScaffoldFrame } from "./create-isolated-scaffold-frame";
 import type { MoodleOuterBootstrapConfig } from "../types";
 
@@ -63,6 +69,31 @@ describe("createIsolatedScaffoldFrame", () => {
     author.destroy();
     expect(container.children).toHaveLength(0);
   });
+
+  it.each([authoringConfig, learnerConfig])(
+    "includes host locale candidates in the init for $surface",
+    (config) => {
+      const lang = vi.spyOn(document.documentElement, "lang", "get").mockReturnValue("fr");
+      const languages = vi.spyOn(navigator, "languages", "get").mockReturnValue(["de", "it"]);
+      const language = vi.spyOn(navigator, "language", "get").mockReturnValue("es");
+      try {
+        const { frame, sessionId, innerOrigin, postMessage } = createFrame({
+          ...config,
+          uiLocale: "en-GB",
+        });
+        dispatchLifecycle(frame.iframe, innerOrigin, sessionId, "inner.ready", {});
+
+        expect(postMessage.mock.calls[0]?.[0]).toMatchObject({
+          payload: { config: { uiLocaleCandidates: ["en-GB", "fr", "de", "it", "es"] } },
+        });
+        frame.destroy();
+      } finally {
+        lang.mockRestore();
+        languages.mockRestore();
+        language.mockRestore();
+      }
+    },
+  );
 
   it("initializes only after a validated ready message and excludes asset URLs", () => {
     const { container, frame, sessionId, innerOrigin, postMessage } = createFrame(authoringConfig);
@@ -198,6 +229,81 @@ describe("createIsolatedScaffoldFrame", () => {
     frame.destroy();
   });
 
+  it.each(["detach", "replace", "reinitialize"])(
+    "ends the old bridge lifetime on %s",
+    async (transition) => {
+      const added = vi.spyOn(window, "addEventListener");
+      const removed = vi.spyOn(window, "removeEventListener");
+      const success = deferred<unknown>();
+      const failure = deferred<unknown>();
+      const callMoodle = vi
+        .fn()
+        .mockReturnValueOnce(success.promise)
+        .mockReturnValueOnce(failure.promise);
+      const { mountMoodle } = await import("../moodle-entry");
+      const container = document.createElement("div");
+      const host = document.createElement("section");
+      host.append(container);
+      document.body.append(host);
+      mountMoodle(container, learnerConfig, callMoodle);
+      const iframe = requirePresent(container.querySelector("iframe"));
+      const source = requirePresent(iframe.contentWindow);
+      // Keep the old WindowProxy observable after removal to count attempted replies.
+      const contentWindow = vi.spyOn(iframe, "contentWindow", "get").mockReturnValue(source);
+      const postMessage = vi.spyOn(source, "postMessage").mockImplementation(() => undefined);
+      const url = new URL(iframe.src);
+      const sessionId = requirePresent(url.searchParams.get("sessionId"));
+      dispatchRequest(iframe, url.origin, sessionId, "pending-success");
+      dispatchRequest(iframe, url.origin, sessionId, "pending-failure");
+      expect(callMoodle).toHaveBeenCalledTimes(2);
+
+      if (transition === "detach") {
+        host.remove();
+      } else if (transition === "replace") {
+        const replacement = document.createElement("div");
+        container.replaceWith(replacement);
+        mountMoodle(replacement, learnerConfig, vi.fn());
+      } else {
+        mountMoodle(container, learnerConfig, vi.fn());
+      }
+
+      dispatchRequest(iframe, url.origin, sessionId, "late-immediate");
+      await Promise.resolve();
+      dispatchRequest(iframe, url.origin, sessionId, "late-after-observer");
+      dispatchLifecycle(iframe, url.origin, sessionId, "inner.fatalError", { message: "obsolete" });
+      success.resolve({ success: true });
+      failure.reject(new Error("deferred failure"));
+      await Promise.resolve();
+
+      const counts = {
+        listeners:
+          added.mock.calls.filter(([type]) => type === "message").length -
+          removed.mock.calls.filter(([type]) => type === "message").length,
+        frames: document.querySelectorAll("iframe").length,
+        retainedOldFrame: Number(iframe.parentNode === container),
+        dispatches: callMoodle.mock.calls.length - 2,
+        replies: postMessage.mock.calls.length,
+        alerts: container.querySelectorAll('[role="alert"]').length,
+      };
+      contentWindow.mockRestore();
+      postMessage.mockRestore();
+      added.mockRestore();
+      removed.mockRestore();
+      host.remove();
+      await Promise.resolve();
+
+      const current = transition === "detach" ? 0 : 1;
+      expect(counts).toEqual({
+        listeners: current,
+        frames: current,
+        retainedOldFrame: 0,
+        dispatches: 0,
+        replies: 0,
+        alerts: 0,
+      });
+    },
+  );
+
   it("shows fatal errors accessibly and removes listeners during cleanup", () => {
     const { container, frame, sessionId, innerOrigin } = createFrame(learnerConfig);
 
@@ -215,15 +321,89 @@ describe("createIsolatedScaffoldFrame", () => {
     });
     expect(container.querySelector('[role="alert"]')).toBeNull();
   });
+
+  it.each(["same", "replaced"])(
+    "handles synchronous ancestor reinsertion with a %s browsing context",
+    async (transition) => {
+      const pending = deferred<unknown>();
+      const callMoodle = vi.fn().mockReturnValueOnce(pending.promise).mockResolvedValue("new");
+      const host = document.createElement("section");
+      document.body.append(host);
+      const { container, frame, sessionId, innerOrigin, postMessage } = createFrame(
+        learnerConfig,
+        callMoodle,
+        host,
+      );
+      const source = requirePresent(frame.iframe.contentWindow);
+      const contentWindow = vi.spyOn(frame.iframe, "contentWindow", "get").mockReturnValue(source);
+      const replacementFrame = document.createElement("iframe");
+      document.body.append(replacementFrame);
+      const replacement = requirePresent(replacementFrame.contentWindow);
+      const replacementPost = vi.spyOn(replacement, "postMessage");
+
+      try {
+        dispatchLifecycle(frame.iframe, innerOrigin, sessionId, "inner.ready", {});
+        dispatchRequest(frame.iframe, innerOrigin, sessionId, "pending");
+        expect(callMoodle).toHaveBeenCalledTimes(1);
+        expect(postMessage).toHaveBeenCalledTimes(1);
+
+        host.remove();
+        document.body.append(host);
+        if (transition === "replaced") {
+          contentWindow.mockReturnValue(replacement);
+          dispatchRequest(frame.iframe, innerOrigin, sessionId, "stale", source);
+        }
+        dispatchLifecycle(frame.iframe, innerOrigin, sessionId, "inner.ready", {});
+        dispatchLifecycle(frame.iframe, innerOrigin, sessionId, "inner.ready", {});
+        pending.resolve("original");
+        await Promise.resolve();
+
+        expect(callMoodle).toHaveBeenCalledTimes(1);
+        expect(frame.iframe.parentNode).toBe(container);
+        if (transition === "same") {
+          expect(replacementPost).not.toHaveBeenCalled();
+          expect(postMessage).toHaveBeenCalledTimes(2);
+          expect(postMessage).toHaveBeenLastCalledWith(
+            expect.objectContaining({ kind: "response", requestId: "pending" }),
+            innerOrigin,
+          );
+        } else {
+          expect(postMessage).toHaveBeenCalledTimes(1);
+          expect(replacementPost).toHaveBeenCalledTimes(1);
+          expect(replacementPost).toHaveBeenLastCalledWith(
+            expect.objectContaining({ messageType: "outer.init", sessionId }),
+            innerOrigin,
+          );
+          dispatchRequest(frame.iframe, innerOrigin, sessionId, "pending");
+          await Promise.resolve();
+          expect(callMoodle).toHaveBeenCalledTimes(2);
+          expect(replacementPost).toHaveBeenCalledTimes(2);
+          expect(replacementPost).toHaveBeenLastCalledWith(
+            expect.objectContaining({ kind: "response", requestId: "pending", result: "new" }),
+            innerOrigin,
+          );
+        }
+      } finally {
+        frame.destroy();
+        contentWindow.mockRestore();
+        postMessage.mockRestore();
+        replacementPost.mockRestore();
+      }
+    },
+  );
 });
 
-function createFrame(config: MoodleOuterBootstrapConfig, callMoodle = vi.fn()) {
+function createFrame(
+  config: MoodleOuterBootstrapConfig,
+  callMoodle = vi.fn(),
+  parent: HTMLElement = document.body,
+) {
   const container = document.createElement("div");
-  document.body.append(container);
+  parent.append(container);
   const frame = createIsolatedScaffoldFrame({ container, config, callMoodle });
   const url = new URL(frame.iframe.src);
   const sessionId = url.searchParams.get("sessionId") ?? "";
-  const postMessage = vi.spyOn(frame.iframe.contentWindow!, "postMessage");
+  const postMessage = vi.spyOn(requirePresent(frame.iframe.contentWindow), "postMessage");
   return { container, frame, sessionId, innerOrigin: url.origin, postMessage };
 }
 
@@ -236,7 +416,14 @@ function dispatchLifecycle(
 ): void {
   window.dispatchEvent(
     new MessageEvent("message", {
-      data: createMoodleBridgeLifecycleMessage({ sessionId, messageType, payload } as never),
+      data: {
+        channel: SCAFFOLD_MOODLE_BRIDGE_CHANNEL,
+        protocolVersion: SCAFFOLD_MOODLE_BRIDGE_PROTOCOL_VERSION,
+        kind: "lifecycle",
+        sessionId,
+        messageType,
+        payload,
+      },
       origin,
       source: iframe.contentWindow,
     }),
@@ -248,6 +435,7 @@ function dispatchRequest(
   origin: string,
   sessionId: string,
   requestId: string,
+  source = iframe.contentWindow,
 ): void {
   window.dispatchEvent(
     new MessageEvent("message", {
@@ -258,7 +446,17 @@ function dispatchRequest(
         args: { cmid: 42, purpose: "learner" },
       }),
       origin,
-      source: iframe.contentWindow,
+      source,
     }),
   );
+}
+
+function deferred<T>() {
+  let resolve: ((value: T) => void) | undefined;
+  let reject: ((reason: Error) => void) | undefined;
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+  return { promise, resolve: requirePresent(resolve), reject: requirePresent(reject) };
 }

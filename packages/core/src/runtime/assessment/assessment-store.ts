@@ -15,6 +15,8 @@ import {
 import {
   AssessmentProblemCommandOutcomeSchema,
   AssessmentQuizCommandOutcomeSchema,
+  QuizQuestionNotDispatchedError,
+  type QuizSubmitQuestionRequest,
 } from "../../host/ports/assessment";
 import type { LearningEventSessionAccessor } from "../learning-events/LearningEventRuntimeProvider";
 import type {
@@ -29,6 +31,7 @@ import type {
   AssessmentCommittedOperation,
   AssessmentCommittedOperationListener,
   AssessmentRequestOperation,
+  AssessmentRequestFailure,
   AssessmentScopedId,
   AssessmentStore,
   AssessmentStoreApi,
@@ -115,36 +118,70 @@ function validatedHydratedResponseReady(
     );
   }
 
-  try {
-    const localResponse = registration.response.fromContractResponse(problem.response);
-    const parsedLocalResponse = registration.response.schema.safeParse(localResponse);
-    if (!parsedLocalResponse.success) {
-      throw new Error("decoded response failed the local response schema");
-    }
-    return registration.response.hasResponse(parsedLocalResponse.data);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+  const localResponse = registration.response.fromContractResponse(problem.response);
+  const parsedLocalResponse = registration.response.schema.safeParse(localResponse);
+  if (!parsedLocalResponse.success) {
     throw new Error(
-      `Hydrated assessment response failed registered capability validation: ${message}`,
+      "Hydrated assessment response failed registered capability validation: decoded response failed the local response schema",
     );
   }
+  return registration.response.hasResponse(parsedLocalResponse.data);
+}
+
+class AssessmentTransportFailure {
+  constructor(readonly cause: unknown) {}
+}
+
+class InvalidAssessmentHostResponse extends Error {}
+
+async function invokeAssessmentHost<Port, Request, Response>(
+  port: Port,
+  method: (this: Port, request: Request) => Promise<Response>,
+  request: Request,
+): Promise<Response> {
+  try {
+    return await method.call(port, request);
+  } catch (cause) {
+    throw new AssessmentTransportFailure(cause);
+  }
+}
+
+function validatedHostResponse<T>(
+  result: { success: true; data: T } | { success: false; error: Error },
+): T {
+  if (!result.success) throw new InvalidAssessmentHostResponse(result.error.message);
+  return result.data;
+}
+
+function expectedHostFailure(
+  error: unknown,
+): AssessmentTransportFailure | InvalidAssessmentHostResponse {
+  if (
+    error instanceof AssessmentTransportFailure ||
+    error instanceof InvalidAssessmentHostResponse
+  ) {
+    return error;
+  }
+  throw error;
 }
 
 function validatedProblemOutcome(
   value: unknown,
   registration: AssessmentRegistration,
 ): { problem: AssessmentProblemSnapshot } {
-  const outcome = AssessmentProblemCommandOutcomeSchema.parse(value);
+  const outcome = validatedHostResponse(AssessmentProblemCommandOutcomeSchema.safeParse(value));
   if (
     outcome.problem.response !== null &&
     outcome.problem.response.kind !== registration.interactionKind
   ) {
-    throw new Error(
+    throw new InvalidAssessmentHostResponse(
       `Assessment host response kind ${outcome.problem.response.kind} does not match registration interactionKind ${registration.interactionKind}`,
     );
   }
   if (outcome.problem.submitted && outcome.problem.attemptNumber <= 0) {
-    throw new Error("Submitted assessment host response attemptNumber must be positive");
+    throw new InvalidAssessmentHostResponse(
+      "Submitted assessment host response attemptNumber must be positive",
+    );
   }
   return outcome;
 }
@@ -184,32 +221,42 @@ function validatedQuizAttempt(
   previousAttempt: QuizAttemptState | undefined,
   expectedAttemptId?: string,
 ): QuizAttemptState {
-  const attempt = QuizAttemptStateSchema.parse(value);
+  const attempt = validatedHostResponse(QuizAttemptStateSchema.safeParse(value));
   if (attempt.groupId !== registration.groupId) {
-    throw new Error("Quiz host response groupId does not match the registered group");
+    throw new InvalidAssessmentHostResponse(
+      "Quiz host response groupId does not match the registered group",
+    );
   }
   if (expectedAttemptId !== undefined && attempt.attemptId !== expectedAttemptId) {
-    throw new Error("Quiz host response attemptId does not match the current attempt");
+    throw new InvalidAssessmentHostResponse(
+      "Quiz host response attemptId does not match the current attempt",
+    );
   }
   const registeredTargets = new Set(registration.targetIds);
   if (attempt.currentTargetId !== null && !registeredTargets.has(attempt.currentTargetId)) {
-    throw new Error("Quiz host response currentTargetId is not registered");
+    throw new InvalidAssessmentHostResponse("Quiz host response currentTargetId is not registered");
   }
   for (const targetId of attempt.submittedTargetIds) {
     if (!registeredTargets.has(targetId)) {
-      throw new Error("Quiz host response contains an unregistered submitted target");
+      throw new InvalidAssessmentHostResponse(
+        "Quiz host response contains an unregistered submitted target",
+      );
     }
   }
   for (const targetId of Object.keys(attempt.resultsByTargetId)) {
     if (!registeredTargets.has(targetId)) {
-      throw new Error("Quiz host response contains an unregistered result target");
+      throw new InvalidAssessmentHostResponse(
+        "Quiz host response contains an unregistered result target",
+      );
     }
   }
   if (attempt.status !== "in_progress") {
     const passingScore = registration.settings.passingScore;
     if (passingScore === null) {
       if (attempt.successStatus !== null) {
-        throw new Error("Quiz host response successStatus requires passingScore");
+        throw new InvalidAssessmentHostResponse(
+          "Quiz host response successStatus requires passingScore",
+        );
       }
     } else {
       const newlyTerminal =
@@ -217,12 +264,16 @@ function validatedQuizAttempt(
         previousAttempt.status === "in_progress";
       if (attempt.successStatus === null) {
         if (newlyTerminal) {
-          throw new Error("Quiz host response newly terminal successStatus is required");
+          throw new InvalidAssessmentHostResponse(
+            "Quiz host response newly terminal successStatus is required",
+          );
         }
       } else {
         const expectedSuccess = attempt.score.scaled >= passingScore ? "passed" : "failed";
         if (attempt.successStatus !== expectedSuccess) {
-          throw new Error("Quiz host response successStatus does not match passingScore");
+          throw new InvalidAssessmentHostResponse(
+            "Quiz host response successStatus does not match passingScore",
+          );
         }
       }
     }
@@ -235,11 +286,12 @@ function validatedQuizOutcome(
   registration: AssessmentQuizRegistration,
   state: AssessmentStore,
   expectedAttemptId?: string,
+  registrations = state.registrations,
 ): {
   quizAttempt: QuizAttemptState;
   problems: Record<AssessmentProblemId, AssessmentProblemSnapshot>;
 } {
-  const outcome = AssessmentQuizCommandOutcomeSchema.parse(value);
+  const outcome = validatedHostResponse(AssessmentQuizCommandOutcomeSchema.safeParse(value));
   const quizAttempt = validatedQuizAttempt(
     outcome.quizAttempt,
     registration,
@@ -249,27 +301,60 @@ function validatedQuizOutcome(
   const problems: Record<AssessmentProblemId, AssessmentProblemSnapshot> = {};
   for (const [targetId, problem] of Object.entries(outcome.problemsByTargetId)) {
     if (!registration.targetIds.includes(targetId)) {
-      throw new Error("Quiz host response contains an unregistered problem target");
+      throw new InvalidAssessmentHostResponse(
+        "Quiz host response contains an unregistered problem target",
+      );
     }
-    const problemRegistrations = Object.values(state.registrations).filter(
+    const problemRegistrations = Object.values(registrations).filter(
       (candidate) => candidate.targetId === targetId,
     );
     if (problemRegistrations.length !== 1) {
-      throw new Error("Quiz host response problem target does not have one registration");
+      throw new InvalidAssessmentHostResponse(
+        "Quiz host response problem target does not have one registration",
+      );
     }
     const problemRegistration = problemRegistrations[0];
     if (!problemRegistration) {
       throw new Error("Quiz host response problem target does not have one registration");
     }
     if (
+      registrations !== state.registrations &&
+      Object.values(state.registrations).some(
+        (live) =>
+          (live.targetId === targetId || live.problemId === problemRegistration.problemId) &&
+          (live.problemId !== problemRegistration.problemId ||
+            live.targetId !== targetId ||
+            live.interactionKind !== problemRegistration.interactionKind),
+      )
+    ) {
+      throw new InvalidAssessmentHostResponse(
+        "Quiz host response problem conflicts with a remounted registration",
+      );
+    }
+    if (
       problem.response !== null &&
       problem.response.kind !== problemRegistration.interactionKind
     ) {
-      throw new Error("Quiz host response problem kind does not match its registration");
+      throw new InvalidAssessmentHostResponse(
+        "Quiz host response problem kind does not match its registration",
+      );
     }
     problems[problemRegistration.problemId] = problem;
   }
   return { quizAttempt, problems };
+}
+
+function quizResponseMatches(
+  actual: AssessmentResponseValue | null,
+  expected: AssessmentResponseValue | null,
+): boolean {
+  const orderedJson = (response: AssessmentResponseValue | null) =>
+    JSON.stringify(response, (_key, value: unknown) =>
+      value && typeof value === "object" && !Array.isArray(value)
+        ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
+        : value,
+    );
+  return orderedJson(actual) === orderedJson(expected);
 }
 
 export function redactQuizResult(
@@ -312,11 +397,16 @@ export function createAssessmentStore({
     if (firstDefect !== undefined) throw firstDefect;
   };
 
-  class CommittedOperationDeliveryDefect {
-    constructor(readonly cause: unknown) {}
-  }
+  const readLearningEventSession: LearningEventSessionAccessor = () => {
+    try {
+      return getLearningEventSession?.() ?? null;
+    } catch (error) {
+      console.error("Could not access the Learning Event session for assessment.", error);
+      return null;
+    }
+  };
 
-  const store = createStore<AssessmentStore>((set, get) => {
+  const store = createStore<AssessmentStore>((set, get, api) => {
     let requestSequence = 0;
 
     const recordStandaloneAnswer = (
@@ -325,7 +415,7 @@ export function createAssessmentStore({
     ): void => {
       if (!problem.submitted) return;
       try {
-        const session = getLearningEventSession?.();
+        const session = readLearningEventSession();
         if (!session) return;
         session.record({
           type: "assessment.answered",
@@ -333,8 +423,8 @@ export function createAssessmentStore({
           definition: registration.config.learningEventDefinition,
           response: problem.response,
           result: {
-            isCorrect: problem.submissionResult!.isCorrect,
-            score: problem.submissionResult!.score,
+            isCorrect: problem.submissionResult.isCorrect,
+            score: problem.submissionResult.score,
           },
           attemptNumber: problem.attemptNumber,
         });
@@ -350,7 +440,7 @@ export function createAssessmentStore({
     ): void => {
       if (problem.hintsShown <= previousProblem.hintsShown) return;
       try {
-        const session = getLearningEventSession?.();
+        const session = readLearningEventSession();
         if (!session) return;
         session.record({
           type: "assessment.hint-interacted",
@@ -369,6 +459,7 @@ export function createAssessmentStore({
       previousDurable: AssessmentDurableState,
       currentDurable: AssessmentDurableState,
       attempt: QuizAttemptState,
+      registrations: AssessmentStore["registrations"],
     ): void => {
       const previousAttempt = previousDurable.quizzes[registration.groupId];
       if (operation === "quiz-start") {
@@ -376,7 +467,7 @@ export function createAssessmentStore({
           return;
         }
         try {
-          const session = getLearningEventSession?.();
+          const session = readLearningEventSession();
           if (!session) return;
           session.record({
             type: "quiz.attempted",
@@ -391,6 +482,7 @@ export function createAssessmentStore({
 
       if (
         operation !== "quiz-submit-question" &&
+        operation !== "quiz-read-attempt" &&
         operation !== "quiz-finish" &&
         operation !== "quiz-expire"
       ) {
@@ -402,7 +494,7 @@ export function createAssessmentStore({
         previousAttempt.status === "in_progress" &&
         (attempt.status === "completed" || attempt.status === "expired");
       const answers = registration.targetIds.flatMap((targetId) => {
-        const problemRegistrations = Object.values(get().registrations).filter(
+        const problemRegistrations = Object.values(registrations).filter(
           (candidate) => candidate.targetId === targetId,
         );
         if (problemRegistrations.length !== 1) return [];
@@ -421,12 +513,7 @@ export function createAssessmentStore({
       });
       if (answers.length === 0 && !newlyTerminal) return;
 
-      let session: ReturnType<LearningEventSessionAccessor>;
-      try {
-        session = getLearningEventSession?.() ?? null;
-      } catch {
-        return;
-      }
+      const session = readLearningEventSession();
       if (!session) return;
 
       for (const { problemRegistration, problem } of answers) {
@@ -437,8 +524,8 @@ export function createAssessmentStore({
             definition: problemRegistration.config.learningEventDefinition,
             response: problem.response,
             result: {
-              isCorrect: problem.submissionResult!.isCorrect,
-              score: problem.submissionResult!.score,
+              isCorrect: problem.submissionResult.isCorrect,
+              score: problem.submissionResult.score,
             },
             attemptNumber: problem.attemptNumber,
             quiz: {
@@ -477,37 +564,136 @@ export function createAssessmentStore({
       }
     };
 
+    // Canonical replies can redact the grade while retaining the submitted response.
+    type ConfirmedAnswer = Pick<AssessmentProblemSnapshot, "attemptNumber" | "response">;
+    const confirmedQuizAnswers = new Map<
+      AssessmentGroupId,
+      { attemptId: string; answers: Map<string, ConfirmedAnswer> }
+    >();
+    const quizConfirmations = (groupId: AssessmentGroupId, attempt: QuizAttemptState) => {
+      const evidence = confirmedQuizAnswers.get(groupId);
+      return evidence?.attemptId === attempt.attemptId ? evidence.answers : undefined;
+    };
+    const confirmQuizAnswer = (
+      groupId: AssessmentGroupId,
+      request: QuizSubmitQuestionRequest,
+      problem: AssessmentProblemSnapshot,
+    ) => {
+      const { attemptId, targetId } = request;
+      const evidence = confirmedQuizAnswers.get(groupId);
+      const answers =
+        evidence?.attemptId === attemptId ? evidence.answers : new Map<string, ConfirmedAnswer>();
+      answers.set(targetId, { attemptNumber: problem.attemptNumber, response: problem.response });
+      confirmedQuizAnswers.set(groupId, { attemptId, answers });
+    };
+    interface QuizCommandContext {
+      attempt: QuizAttemptState;
+      registration: AssessmentQuizRegistration;
+      problemRegistrations: AssessmentStore["registrations"];
+    }
+    interface QuizAnswerRecovery extends QuizCommandContext {
+      lockedAnswer: QuizSubmitQuestionRequest;
+      unmountedDrafts: Map<AssessmentProblemId, AssessmentProblemSnapshot>;
+    }
+    const uncertainQuizAnswers = new Map<AssessmentGroupId, QuizAnswerRecovery>();
+    const quizExpiry = new Map<
+      AssessmentGroupId,
+      QuizCommandContext & {
+        responses: Record<string, AssessmentResponseValue>;
+        lockedAnswer: QuizSubmitQuestionRequest | null;
+        answerDelivery: "not_dispatched" | "confirmed" | "unconfirmed";
+      }
+    >();
+    const isEndingQuiz = (groupId: AssessmentGroupId): boolean => {
+      const { durable, quizRegistrations, requests } = get();
+      const attempt = durable.quizzes[groupId];
+      const request = requests[groupId];
+      if (!attempt) return false;
+      return (
+        quizExpiry.get(groupId)?.attempt.attemptId === attempt.attemptId ||
+        uncertainQuizAnswers.get(groupId)?.attempt.attemptId === attempt.attemptId ||
+        (quizRegistrations[groupId]?.settings.timer.enabled === true &&
+          request?.operation === "quiz-submit-question" &&
+          request.status === "pending" &&
+          request.attemptId === attempt.attemptId) ||
+        (attempt.status === "in_progress" &&
+          quizRegistrations[groupId]?.settings.timer.enabled === true &&
+          attempt.expiresAt !== null &&
+          Date.parse(attempt.expiresAt) <= Date.now())
+      );
+    };
+
     const beginRequest = (
       ownerId: AssessmentScopedId,
       operation: AssessmentRequestOperation,
+      attemptId?: string,
     ): string => {
       const requestId = `${operation}:${++requestSequence}`;
       set((state) => ({
         requests: {
           ...state.requests,
-          [ownerId]: { ownerId, requestId, operation, status: "pending", error: null },
+          [ownerId]: {
+            ownerId,
+            requestId,
+            operation,
+            status: "pending",
+            error: null,
+            ...(attemptId === undefined ? {} : { attemptId }),
+          },
         },
       }));
       return requestId;
     };
 
-    const failCurrentRequest = (ownerId: AssessmentScopedId, requestId: string, error: unknown) => {
+    const failCurrentRequest = (
+      ownerId: AssessmentScopedId,
+      requestId: string,
+      error: string | AssessmentTransportFailure | InvalidAssessmentHostResponse,
+      answerDeliveryUnconfirmed = false,
+      localFailureKind: "unavailable" | "superseded-response" = "unavailable",
+    ) => {
       if (get().requests[ownerId]?.requestId !== requestId) return;
-      const message = error instanceof Error ? error.message : String(error);
+      const failure: AssessmentRequestFailure =
+        typeof error === "string"
+          ? { kind: localFailureKind }
+          : error instanceof AssessmentTransportFailure
+            ? { kind: "transport", cause: error.cause }
+            : { kind: "invalid-response" };
+      const detail = error instanceof AssessmentTransportFailure ? error.cause : error;
+      const message =
+        detail instanceof Error
+          ? detail.message
+          : typeof detail === "string"
+            ? detail
+            : "Assessment request failed";
       set((state) => {
         const current = state.requests[ownerId];
         if (!current || current.requestId !== requestId) return state;
         return {
           requests: {
             ...state.requests,
-            [ownerId]: { ...current, status: "error", error: message },
+            [ownerId]: {
+              ...current,
+              status: "error",
+              error: message,
+              failure,
+              ...(answerDeliveryUnconfirmed ? { answerDeliveryUnconfirmed: true } : {}),
+            },
           },
         };
       });
     };
 
+    const quizProblemRegistrations = (registration: AssessmentQuizRegistration) =>
+      Object.fromEntries(
+        Object.entries(get().registrations).filter(([, candidate]) =>
+          registration.targetIds.includes(candidate.targetId),
+        ),
+      );
+
     const quizResponses = (
       registration: AssessmentQuizRegistration,
+      recovery?: QuizAnswerRecovery,
     ): Record<string, AssessmentResponseValue> => {
       const state = get();
       const responses: Record<string, AssessmentResponseValue> = {};
@@ -515,10 +701,19 @@ export function createAssessmentStore({
         const problemRegistration = Object.values(state.registrations).find(
           (candidate) => candidate.targetId === targetId,
         );
-        if (!problemRegistration) continue;
-        const response = state.durable.problems[problemRegistration.problemId]?.response;
-        if (response && state.transient.responseReady[problemRegistration.problemId]) {
-          responses[targetId] = response;
+        if (problemRegistration) {
+          const { problemId } = problemRegistration;
+          const response = state.durable.problems[problemId]?.response;
+          if (response && state.transient.responseReady[problemId]) responses[targetId] = response;
+          continue;
+        }
+        const unmounted = Object.values(recovery?.problemRegistrations ?? {}).find(
+          (candidate) => candidate.targetId === targetId,
+        );
+        if (!unmounted || !recovery) continue;
+        const draft = recovery.unmountedDrafts.get(unmounted.problemId);
+        if (draft?.response && state.durable.problems[unmounted.problemId] === draft) {
+          responses[targetId] = draft.response;
         }
       }
       return responses;
@@ -533,6 +728,7 @@ export function createAssessmentStore({
       },
       clearRequest: boolean,
       lifecycleBaseline?: QuizAttemptState | null,
+      problemRegistrations = get().registrations,
     ): boolean => {
       const groupId = registration.groupId;
       const previousDurable = get().durable;
@@ -541,8 +737,38 @@ export function createAssessmentStore({
       set((state) => {
         if (state.requests[groupId]?.requestId !== requestId) return state;
         committed = true;
+        if (
+          operation === "quiz-start" ||
+          (clearRequest && outcome.quizAttempt.status !== "in_progress")
+        ) {
+          confirmedQuizAnswers.delete(groupId);
+        }
+        const problems = { ...state.durable.problems, ...outcome.problems };
+        if (
+          registration.settings.reviewTiming === "after_each_answer" &&
+          (operation === "quiz-read-attempt" || operation === "quiz-expire")
+        ) {
+          for (const { problemId, targetId } of Object.values(problemRegistrations)) {
+            const current = state.durable.problems[problemId];
+            const incoming = outcome.problems[problemId];
+            if (
+              incoming?.response === null &&
+              !incoming.submitted &&
+              incoming.checkResult === null &&
+              incoming.submissionResult === null &&
+              current?.response &&
+              !current.submitted &&
+              current.checkResult === null &&
+              current.submissionResult === null &&
+              current.attemptNumber === incoming.attemptNumber &&
+              !outcome.quizAttempt.submittedTargetIds.includes(targetId)
+            ) {
+              problems[problemId] = { ...incoming, response: current.response };
+            }
+          }
+        }
         const durable = {
-          problems: { ...state.durable.problems, ...outcome.problems },
+          problems,
           quizzes: { ...state.durable.quizzes, [groupId]: outcome.quizAttempt },
         };
         const answerViews =
@@ -567,6 +793,7 @@ export function createAssessmentStore({
           previousDurable,
           get().durable,
           outcome.quizAttempt,
+          problemRegistrations,
         );
         const previousAttempt =
           lifecycleBaseline === undefined
@@ -584,19 +811,20 @@ export function createAssessmentStore({
               ? { operation: "quiz-finished", groupId }
               : null;
         if (lifecycleCommit) {
-          try {
-            publishCommittedOperation(Object.freeze(lifecycleCommit));
-          } catch (error) {
-            throw new CommittedOperationDeliveryDefect(error);
-          }
+          publishCommittedOperation(Object.freeze(lifecycleCommit));
         }
       }
       return committed;
     };
 
-    const rethrowCommittedOperationDeliveryDefect = (error: unknown): void => {
-      if (error instanceof CommittedOperationDeliveryDefect) throw error.cause;
-    };
+    api.subscribe((state, previous) => {
+      if (state.durable.quizzes === previous.durable.quizzes) return;
+      for (const [groupId, evidence] of confirmedQuizAnswers) {
+        if (state.durable.quizzes[groupId]?.attemptId !== evidence.attemptId) {
+          confirmedQuizAnswers.delete(groupId);
+        }
+      }
+    });
 
     return {
       artifactId: normalizedArtifactId,
@@ -691,6 +919,23 @@ export function createAssessmentStore({
           ...identity,
           targetId: identity.targetId.trim(),
         });
+        const { durable, transient } = get();
+        for (const [groupId, recovery] of uncertainQuizAnswers) {
+          if (
+            recovery.registration.settings.reviewTiming !== "after_each_answer" ||
+            durable.quizzes[groupId]?.attemptId !== recovery.attempt.attemptId ||
+            !recovery.problemRegistrations[problemId]
+          ) {
+            continue;
+          }
+          // Unregistering clears readiness. Keep it only for this exact durable snapshot.
+          const draft = durable.problems[problemId];
+          if (draft?.response && transient.responseReady[problemId]) {
+            recovery.unmountedDrafts.set(problemId, draft);
+          } else {
+            recovery.unmountedDrafts.delete(problemId);
+          }
+        }
         set((state) => {
           const registrations = { ...state.registrations };
           delete registrations[problemId];
@@ -732,7 +977,18 @@ export function createAssessmentStore({
           const quizRegistrations = { ...state.quizRegistrations };
           delete quizRegistrations[groupId];
           const requests = { ...state.requests };
-          delete requests[groupId];
+          // Expiry belongs to the attempt and can outlive the question view.
+          const operation = requests[groupId]?.operation;
+          if (
+            operation !== "quiz-expire" &&
+            operation !== "quiz-read-attempt" &&
+            !(
+              operation === "quiz-submit-question" &&
+              state.quizRegistrations[groupId]?.settings.timer.enabled
+            )
+          ) {
+            delete requests[groupId];
+          }
           return { quizRegistrations, requests };
         });
         return true;
@@ -741,6 +997,13 @@ export function createAssessmentStore({
         const problemId = scopeAssessmentProblemId(normalizedArtifactId, identity.authoredBlockId);
         const registration = get().registrations[problemId];
         if (!registration) return false;
+        const endingQuiz = Object.values(get().quizRegistrations).some(
+          (quiz) =>
+            quiz.targetIds.includes(registration.targetId) &&
+            (isEndingQuiz(quiz.groupId) ||
+              get().durable.quizzes[quiz.groupId]?.status === "expired"),
+        );
+        if (endingQuiz) return false;
         const normalizedIdentity = { ...identity, targetId: identity.targetId.trim() };
         try {
           assertRegistrationIdentity(registration, normalizedIdentity);
@@ -751,58 +1014,54 @@ export function createAssessmentStore({
         const parsedLocalResponse = registration.response.schema.safeParse(localResponse);
         if (!parsedLocalResponse.success) return false;
 
-        try {
-          const parsedContractResponse = AssessmentResponseValueSchema.safeParse(
-            registration.response.toContractResponse(parsedLocalResponse.data),
-          );
-          if (
-            !parsedContractResponse.success ||
-            parsedContractResponse.data.kind !== registration.interactionKind
-          ) {
-            return false;
-          }
-
-          const current = get().durable.problems[problemId] ?? emptyProblem();
-          const maxAttempts = effectiveProblemMaxAttempts(get().quizRegistrations, registration);
-          const exhausted = maxAttempts !== null && current.attemptNumber >= maxAttempts;
-          if (current.submitted || exhausted) return false;
-
-          set((state) => {
-            const requests = { ...state.requests };
-            delete requests[problemId];
-            const revealedAnswers = { ...state.transient.revealedAnswers };
-            delete revealedAnswers[problemId];
-            const answerViews = { ...state.transient.answerViews };
-            delete answerViews[problemId];
-            return {
-              durable: {
-                ...state.durable,
-                problems: {
-                  ...state.durable.problems,
-                  [problemId]: {
-                    ...current,
-                    response: parsedContractResponse.data,
-                    checkResult: null,
-                    submissionResult: null,
-                  },
-                },
-              },
-              requests,
-              transient: {
-                ...state.transient,
-                responseReady: {
-                  ...state.transient.responseReady,
-                  [problemId]: registration.response.hasResponse(parsedLocalResponse.data),
-                },
-                revealedAnswers,
-                answerViews,
-              },
-            };
-          });
-          return true;
-        } catch {
+        const parsedContractResponse = AssessmentResponseValueSchema.safeParse(
+          registration.response.toContractResponse(parsedLocalResponse.data),
+        );
+        if (
+          !parsedContractResponse.success ||
+          parsedContractResponse.data.kind !== registration.interactionKind
+        ) {
           return false;
         }
+
+        const current = get().durable.problems[problemId] ?? emptyProblem();
+        const maxAttempts = effectiveProblemMaxAttempts(get().quizRegistrations, registration);
+        const exhausted = maxAttempts !== null && current.attemptNumber >= maxAttempts;
+        if (current.submitted || exhausted) return false;
+
+        set((state) => {
+          const requests = { ...state.requests };
+          delete requests[problemId];
+          const revealedAnswers = { ...state.transient.revealedAnswers };
+          delete revealedAnswers[problemId];
+          const answerViews = { ...state.transient.answerViews };
+          delete answerViews[problemId];
+          return {
+            durable: {
+              ...state.durable,
+              problems: {
+                ...state.durable.problems,
+                [problemId]: {
+                  ...current,
+                  response: parsedContractResponse.data,
+                  checkResult: null,
+                  submissionResult: null,
+                },
+              },
+            },
+            requests,
+            transient: {
+              ...state.transient,
+              responseReady: {
+                ...state.transient.responseReady,
+                [problemId]: registration.response.hasResponse(parsedLocalResponse.data),
+              },
+              revealedAnswers,
+              answerViews,
+            },
+          };
+        });
+        return true;
       },
       check: async (identity) => {
         const problemId = scopeAssessmentProblemId(normalizedArtifactId, identity.authoredBlockId);
@@ -833,17 +1092,15 @@ export function createAssessmentStore({
 
         let committed = false;
         try {
-          const outcome = validatedProblemOutcome(
-            await assessmentPort.check({
-              problemId,
-              targetId: registration.targetId,
-              interactionKind: registration.interactionKind,
-              response: problem.response,
-              expectedAttemptNumber: problem.attemptNumber,
-            }),
-            registration,
-          );
+          const response = await invokeAssessmentHost(assessmentPort, assessmentPort.check, {
+            problemId,
+            targetId: registration.targetId,
+            interactionKind: registration.interactionKind,
+            response: problem.response,
+            expectedAttemptNumber: problem.attemptNumber,
+          });
           if (get().requests[problemId]?.requestId !== requestId) return null;
+          const outcome = validatedProblemOutcome(response, registration);
           set((state) => {
             if (state.requests[problemId]?.requestId !== requestId) return state;
             committed = true;
@@ -861,7 +1118,8 @@ export function createAssessmentStore({
             };
           });
         } catch (error) {
-          failCurrentRequest(problemId, requestId, error);
+          const failure = expectedHostFailure(error);
+          failCurrentRequest(problemId, requestId, failure);
           return null;
         }
         if (!committed) return null;
@@ -902,17 +1160,15 @@ export function createAssessmentStore({
 
         let committedProblem: AssessmentProblemSnapshot | null = null;
         try {
-          const outcome = validatedProblemOutcome(
-            await assessmentPort.submit({
-              problemId,
-              targetId: registration.targetId,
-              interactionKind: registration.interactionKind,
-              response: problem.response,
-              expectedAttemptNumber: problem.attemptNumber,
-            }),
-            registration,
-          );
+          const response = await invokeAssessmentHost(assessmentPort, assessmentPort.submit, {
+            problemId,
+            targetId: registration.targetId,
+            interactionKind: registration.interactionKind,
+            response: problem.response,
+            expectedAttemptNumber: problem.attemptNumber,
+          });
           if (get().requests[problemId]?.requestId !== requestId) return null;
+          const outcome = validatedProblemOutcome(response, registration);
           let committed = false;
           set((state) => {
             if (state.requests[problemId]?.requestId !== requestId) return state;
@@ -933,7 +1189,8 @@ export function createAssessmentStore({
           if (!committed) return null;
           committedProblem = outcome.problem;
         } catch (error) {
-          failCurrentRequest(problemId, requestId, error);
+          const failure = expectedHostFailure(error);
+          failCurrentRequest(problemId, requestId, failure);
           return null;
         }
         recordStandaloneAnswer(registration, committedProblem);
@@ -1025,16 +1282,14 @@ export function createAssessmentStore({
 
         const requestId = beginRequest(problemId, "reveal-hint");
         try {
-          const outcome = validatedProblemOutcome(
-            await assessmentPort.revealHint({
-              problemId,
-              targetId: registration.targetId,
-              interactionKind: registration.interactionKind,
-              hintsShown: problem.hintsShown + 1,
-            }),
-            registration,
-          );
+          const response = await invokeAssessmentHost(assessmentPort, assessmentPort.revealHint, {
+            problemId,
+            targetId: registration.targetId,
+            interactionKind: registration.interactionKind,
+            hintsShown: problem.hintsShown + 1,
+          });
           if (get().requests[problemId]?.requestId !== requestId) return false;
+          const outcome = validatedProblemOutcome(response, registration);
           let committed = false;
           set((state) => {
             if (state.requests[problemId]?.requestId !== requestId) return state;
@@ -1056,7 +1311,8 @@ export function createAssessmentStore({
           recordPersistedHint(registration, problem, outcome.problem);
           return true;
         } catch (error) {
-          failCurrentRequest(problemId, requestId, error);
+          const failure = expectedHostFailure(error);
+          failCurrentRequest(problemId, requestId, failure);
           return false;
         }
       },
@@ -1087,15 +1343,14 @@ export function createAssessmentStore({
           return null;
         }
         try {
-          const reveal = AnswerRevealSchema.parse(
-            await assessmentPort.revealAnswer({
-              problemId,
-              targetId: registration.targetId,
-              interactionKind: registration.interactionKind,
-              response: problem.response,
-            }),
-          );
+          const response = await invokeAssessmentHost(assessmentPort, assessmentPort.revealAnswer, {
+            problemId,
+            targetId: registration.targetId,
+            interactionKind: registration.interactionKind,
+            response: problem.response,
+          });
           if (get().requests[problemId]?.requestId !== requestId) return null;
+          const reveal = validatedHostResponse(AnswerRevealSchema.safeParse(response));
           set((state) => {
             if (state.requests[problemId]?.requestId !== requestId) return state;
             const requests = { ...state.requests };
@@ -1113,7 +1368,8 @@ export function createAssessmentStore({
           });
           return reveal;
         } catch (error) {
-          failCurrentRequest(problemId, requestId, error);
+          const failure = expectedHostFailure(error);
+          failCurrentRequest(problemId, requestId, failure);
           return null;
         }
       },
@@ -1140,25 +1396,28 @@ export function createAssessmentStore({
       startQuizAttempt: async (identity) => {
         const groupId = scopeAssessmentGroupId(normalizedArtifactId, identity.groupId);
         const registration = get().quizRegistrations[groupId];
-        if (!registration) return null;
+        if (!registration || isEndingQuiz(groupId)) return null;
         const requestId = beginRequest(groupId, "quiz-start");
         if (!assessmentPort?.quiz) {
           failCurrentRequest(groupId, requestId, "Quiz start is unavailable");
           return null;
         }
         try {
-          const outcome = validatedQuizOutcome(
-            await assessmentPort.quiz.startAttempt({ groupId }),
-            registration,
-            get(),
+          const response = await invokeAssessmentHost(
+            assessmentPort.quiz,
+            assessmentPort.quiz.startAttempt,
+            {
+              groupId,
+            },
           );
           if (get().requests[groupId]?.requestId !== requestId) return null;
+          const outcome = validatedQuizOutcome(response, registration, get());
           return commitQuizOutcome(registration, requestId, outcome, true)
             ? outcome.quizAttempt
             : null;
         } catch (error) {
-          rethrowCommittedOperationDeliveryDefect(error);
-          failCurrentRequest(groupId, requestId, error);
+          const failure = expectedHostFailure(error);
+          failCurrentRequest(groupId, requestId, failure);
           return null;
         }
       },
@@ -1166,7 +1425,13 @@ export function createAssessmentStore({
         const groupId = scopeAssessmentGroupId(normalizedArtifactId, quizIdentity.groupId);
         const quizRegistration = get().quizRegistrations[groupId];
         const attempt = get().durable.quizzes[groupId];
-        if (!quizRegistration || !attempt || attempt.status !== "in_progress") return null;
+        if (
+          !quizRegistration ||
+          !attempt ||
+          attempt.status !== "in_progress" ||
+          isEndingQuiz(groupId)
+        )
+          return null;
 
         const problemId = scopeAssessmentProblemId(
           normalizedArtifactId,
@@ -1192,39 +1457,262 @@ export function createAssessmentStore({
         const problem = get().durable.problems[problemId];
         if (!problem?.response || !get().transient.responseReady[problemId]) return null;
 
-        const requestId = beginRequest(groupId, "quiz-submit-question");
+        const problemRegistrations = quizProblemRegistrations(quizRegistration);
+        const lockedAnswer = {
+          attemptId: attempt.attemptId,
+          groupId,
+          targetId: problemRegistration.targetId,
+          response: problem.response,
+          expectedAttemptNumber: problem.attemptNumber,
+        };
+        const requestId = beginRequest(groupId, "quiz-submit-question", attempt.attemptId);
+        const isCurrentSubmission = () =>
+          get().requests[groupId]?.requestId === requestId &&
+          get().durable.quizzes[groupId]?.attemptId === attempt.attemptId;
         if (!assessmentPort?.quiz) {
           failCurrentRequest(groupId, requestId, "Quiz question submission is unavailable");
           return null;
         }
+        const recovery = {
+          attempt,
+          registration: quizRegistration,
+          problemRegistrations,
+          lockedAnswer,
+          unmountedDrafts: new Map<AssessmentProblemId, AssessmentProblemSnapshot>(),
+        };
+        if (quizRegistration.settings.timer.enabled) uncertainQuizAnswers.set(groupId, recovery);
+        let uncertain = false;
         try {
+          const submission = await invokeAssessmentHost(
+            assessmentPort.quiz,
+            assessmentPort.quiz.submitQuestion,
+            lockedAnswer,
+          );
+          if (!isCurrentSubmission()) return null;
           const outcome = validatedQuizOutcome(
-            await assessmentPort.quiz.submitQuestion({
-              attemptId: attempt.attemptId,
-              groupId,
-              targetId: problemRegistration.targetId,
-              response: problem.response,
-              expectedAttemptNumber: problem.attemptNumber,
-            }),
+            submission,
             quizRegistration,
             get(),
             attempt.attemptId,
+            problemRegistrations,
           );
-          if (get().requests[groupId]?.requestId !== requestId) return null;
-          return commitQuizOutcome(quizRegistration, requestId, outcome, true)
+          const answeredProblem = outcome.problems[problemId];
+          if (answeredProblem && answeredProblem.attemptNumber > 0) {
+            confirmQuizAnswer(groupId, lockedAnswer, answeredProblem);
+          }
+          if (uncertainQuizAnswers.get(groupId) === recovery) uncertainQuizAnswers.delete(groupId);
+          return commitQuizOutcome(
+            quizRegistration,
+            requestId,
+            outcome,
+            true,
+            undefined,
+            problemRegistrations,
+          )
             ? outcome.quizAttempt
             : null;
         } catch (error) {
-          rethrowCommittedOperationDeliveryDefect(error);
-          failCurrentRequest(groupId, requestId, error);
+          const failure = expectedHostFailure(error);
+          if (isCurrentSubmission()) {
+            uncertain =
+              quizRegistration.settings.timer.enabled &&
+              !(
+                failure instanceof AssessmentTransportFailure &&
+                failure.cause instanceof QuizQuestionNotDispatchedError
+              );
+            if (!uncertain && uncertainQuizAnswers.get(groupId) === recovery) {
+              uncertainQuizAnswers.delete(groupId);
+            }
+            failCurrentRequest(groupId, requestId, failure, uncertain);
+          }
           return null;
+        } finally {
+          if (!uncertain && uncertainQuizAnswers.get(groupId) === recovery) {
+            uncertainQuizAnswers.delete(groupId);
+          }
+        }
+      },
+      readQuizAttempt: async (identity) => {
+        const groupId = scopeAssessmentGroupId(normalizedArtifactId, identity.groupId);
+        const attempt = get().durable.quizzes[groupId];
+        const request = get().requests[groupId];
+        const quizPort = assessmentPort?.quiz;
+        if (
+          !quizPort?.readAttempt ||
+          attempt?.status !== "in_progress" ||
+          request?.status !== "error" ||
+          !request.answerDeliveryUnconfirmed ||
+          request.attemptId !== attempt.attemptId
+        ) {
+          return null;
+        }
+        const storedExpiry = quizExpiry.get(groupId);
+        const expiry =
+          storedExpiry?.attempt.attemptId === attempt.attemptId ? storedExpiry : undefined;
+        const ordinary = uncertainQuizAnswers.get(groupId);
+        const context = ordinary?.attempt.attemptId === attempt.attemptId ? ordinary : expiry;
+        if (context?.attempt.attemptId !== attempt.attemptId || !context.lockedAnswer) return null;
+
+        const requestId = beginRequest(groupId, "quiz-read-attempt", attempt.attemptId);
+        const isCurrentRead = () =>
+          get().requests[groupId]?.requestId === requestId &&
+          get().durable.quizzes[groupId] === attempt;
+        try {
+          const snapshot = await invokeAssessmentHost(quizPort, quizPort.readAttempt, {
+            groupId,
+            attemptId: attempt.attemptId,
+          });
+          if (!isCurrentRead()) return null;
+          const liveRegistration = get().quizRegistrations[groupId];
+          if (
+            liveRegistration &&
+            (liveRegistration.targetIds.length !== context.registration.targetIds.length ||
+              liveRegistration.targetIds.some(
+                (targetId, index) => targetId !== context.registration.targetIds[index],
+              ))
+          ) {
+            throw new InvalidAssessmentHostResponse(
+              "Quiz status conflicts with the remounted quiz targets",
+            );
+          }
+          const outcome = validatedQuizOutcome(
+            snapshot,
+            context.registration,
+            get(),
+            attempt.attemptId,
+            context.problemRegistrations,
+          );
+          const next = outcome.quizAttempt;
+          if (
+            next.startedAt !== attempt.startedAt ||
+            next.expiresAt !== attempt.expiresAt ||
+            attempt.submittedTargetIds.some(
+              (targetId) => !next.submittedTargetIds.includes(targetId),
+            ) ||
+            Object.values(context.problemRegistrations).some(({ problemId }) => {
+              const currentProblem = get().durable.problems[problemId];
+              const nextProblem = outcome.problems[problemId];
+              return (
+                currentProblem &&
+                nextProblem &&
+                nextProblem.attemptNumber < currentProblem.attemptNumber
+              );
+            })
+          ) {
+            throw new InvalidAssessmentHostResponse(
+              "Quiz status is older than the current attempt",
+            );
+          }
+
+          const confirmations = quizConfirmations(groupId, attempt);
+          for (const { problemId, targetId } of Object.values(context.problemRegistrations)) {
+            const currentProblem = get().durable.problems[problemId];
+            const nextProblem = outcome.problems[problemId];
+            const previousAnswer =
+              confirmations?.get(targetId) ??
+              (currentProblem &&
+              (currentProblem.submitted ||
+                currentProblem.checkResult !== null ||
+                currentProblem.submissionResult !== null)
+                ? currentProblem
+                : undefined);
+            if (
+              previousAnswer &&
+              nextProblem &&
+              (nextProblem.attemptNumber < previousAnswer.attemptNumber ||
+                (nextProblem.attemptNumber === previousAnswer.attemptNumber &&
+                  !quizResponseMatches(nextProblem.response, previousAnswer.response)))
+            ) {
+              throw new InvalidAssessmentHostResponse(
+                "Quiz status conflicts with a previously confirmed answer",
+              );
+            }
+          }
+
+          const { targetId, expectedAttemptNumber, response } = context.lockedAnswer;
+          const problemRegistration = Object.values(context.problemRegistrations).find(
+            (candidate) => candidate.targetId === targetId,
+          );
+          const answer = problemRegistration && outcome.problems[problemRegistration.problemId];
+          const confirmed =
+            answer !== undefined &&
+            answer.attemptNumber === expectedAttemptNumber + 1 &&
+            quizResponseMatches(answer.response, response);
+          if (
+            !confirmed &&
+            (next.status !== "expired" || (answer && answer.attemptNumber > expectedAttemptNumber))
+          ) {
+            throw new InvalidAssessmentHostResponse(
+              "Quiz status does not confirm the submitted answer",
+            );
+          }
+
+          if (confirmed) confirmQuizAnswer(groupId, context.lockedAnswer, answer);
+          uncertainQuizAnswers.delete(groupId);
+          const deadlineReached =
+            attempt.expiresAt !== null && Date.parse(attempt.expiresAt) <= Date.now();
+          const needsFinish =
+            next.status === "in_progress" && (expiry !== undefined || deadlineReached);
+          if (needsFinish) {
+            quizExpiry.set(groupId, {
+              ...context,
+              responses:
+                expiry?.responses ??
+                (context.registration.settings.reviewTiming === "after_each_answer"
+                  ? quizResponses(context.registration, context === ordinary ? ordinary : undefined)
+                  : {}),
+              answerDelivery: "confirmed",
+            });
+          } else {
+            quizExpiry.delete(groupId);
+          }
+          if (
+            !commitQuizOutcome(
+              context.registration,
+              requestId,
+              outcome,
+              true,
+              undefined,
+              context.problemRegistrations,
+            )
+          ) {
+            return null;
+          }
+          return needsFinish ? get().expireQuizAttempt(identity) : next;
+        } catch (error) {
+          const failure = expectedHostFailure(error);
+          if (isCurrentRead()) failCurrentRequest(groupId, requestId, failure, true);
+          return null;
+        } finally {
+          const current = get().durable.quizzes[groupId];
+          if (current !== attempt && get().requests[groupId]?.requestId === requestId) {
+            if (current?.attemptId === attempt.attemptId && current.status === "in_progress") {
+              failCurrentRequest(
+                groupId,
+                requestId,
+                "Quiz changed while checking submission status",
+                true,
+                "superseded-response",
+              );
+            } else {
+              if (uncertainQuizAnswers.get(groupId) === context)
+                uncertainQuizAnswers.delete(groupId);
+              if (quizExpiry.get(groupId) === context) quizExpiry.delete(groupId);
+              set((state) => {
+                const requests = { ...state.requests };
+                delete requests[groupId];
+                return { requests };
+              });
+            }
+          }
         }
       },
       finishQuizAttempt: async (identity) => {
         const groupId = scopeAssessmentGroupId(normalizedArtifactId, identity.groupId);
         const registration = get().quizRegistrations[groupId];
         const attempt = get().durable.quizzes[groupId];
-        if (!registration || !attempt || attempt.status !== "in_progress") return null;
+        if (!registration || !attempt || attempt.status !== "in_progress" || isEndingQuiz(groupId))
+          return null;
         const responsesByTargetId = quizResponses(registration);
         if (Object.keys(responsesByTargetId).length !== registration.targetIds.length) return null;
 
@@ -1234,98 +1722,228 @@ export function createAssessmentStore({
           return null;
         }
         try {
-          const outcome = validatedQuizOutcome(
-            await assessmentPort.quiz.finishAttempt({
+          const response = await invokeAssessmentHost(
+            assessmentPort.quiz,
+            assessmentPort.quiz.finishAttempt,
+            {
               attemptId: attempt.attemptId,
               groupId,
               responsesByTargetId,
-            }),
-            registration,
-            get(),
-            attempt.attemptId,
+            },
           );
-          if (outcome.quizAttempt.status === "in_progress") {
-            throw new Error("Quiz finish must return a terminal attempt");
-          }
           if (get().requests[groupId]?.requestId !== requestId) return null;
+          const outcome = validatedQuizOutcome(response, registration, get(), attempt.attemptId);
+          if (outcome.quizAttempt.status === "in_progress") {
+            throw new InvalidAssessmentHostResponse("Quiz finish must return a terminal attempt");
+          }
           return commitQuizOutcome(registration, requestId, outcome, true)
             ? outcome.quizAttempt
             : null;
         } catch (error) {
-          rethrowCommittedOperationDeliveryDefect(error);
-          failCurrentRequest(groupId, requestId, error);
+          const failure = expectedHostFailure(error);
+          failCurrentRequest(groupId, requestId, failure);
           return null;
         }
       },
-      expireQuizAttempt: async (identity) => {
+      expireQuizAttempt: async (identity, retry) => {
         const groupId = scopeAssessmentGroupId(normalizedArtifactId, identity.groupId);
-        const registration = get().quizRegistrations[groupId];
         const initialAttempt = get().durable.quizzes[groupId];
-        if (!registration || !initialAttempt || initialAttempt.status !== "in_progress")
+        if (!initialAttempt) return null;
+        const previousExpiry = quizExpiry.get(groupId);
+        const resuming = previousExpiry?.attempt.attemptId === initialAttempt.attemptId;
+        const registration = get().quizRegistrations[groupId];
+        if (
+          !registration ||
+          uncertainQuizAnswers.get(groupId)?.attempt.attemptId === initialAttempt.attemptId ||
+          (resuming && previousExpiry.answerDelivery === "unconfirmed")
+        )
           return null;
 
-        const requestId = beginRequest(groupId, "quiz-expire");
+        const request = get().requests[groupId];
+        const expiryRequest =
+          request?.operation === "quiz-expire" && request.attemptId === initialAttempt.attemptId
+            ? request
+            : null;
+        if (retry) {
+          if (
+            retry.attemptId !== initialAttempt.attemptId ||
+            expiryRequest?.status !== "error" ||
+            expiryRequest.answerDeliveryUnconfirmed ||
+            expiryRequest.requestId !== retry.requestId
+          )
+            return null;
+        } else if (
+          initialAttempt.status !== "in_progress" ||
+          expiryRequest ||
+          (request?.status === "pending" &&
+            (request.attemptId === undefined || request.attemptId === initialAttempt.attemptId))
+        ) {
+          return null;
+        }
+
+        const { registrations, durable } = get();
+        const responses = resuming ? previousExpiry.responses : quizResponses(registration);
+        const targetId = initialAttempt.currentTargetId;
+        const response = targetId ? responses[targetId] : undefined;
+        const problemRegistration = Object.values(registrations).find(
+          (candidate) => candidate.targetId === targetId,
+        );
+        const problem = problemRegistration && durable.problems[problemRegistration.problemId];
+        const confirmedAnswer = targetId
+          ? quizConfirmations(groupId, initialAttempt)?.get(targetId)
+          : undefined;
+        const lockedAnswer =
+          registration.settings.reviewTiming === "after_each_answer" &&
+          targetId &&
+          response &&
+          problem &&
+          (!confirmedAnswer || !quizResponseMatches(response, confirmedAnswer.response)) &&
+          !initialAttempt.submittedTargetIds.includes(targetId) &&
+          problem.checkResult === null &&
+          problem.submissionResult === null
+            ? {
+                attemptId: initialAttempt.attemptId,
+                groupId,
+                targetId,
+                response,
+                expectedAttemptNumber: problem.attemptNumber,
+              }
+            : null;
+        const expiry = resuming
+          ? previousExpiry
+          : {
+              attempt: initialAttempt,
+              registration,
+              problemRegistrations: quizProblemRegistrations(registration),
+              responses,
+              lockedAnswer,
+              answerDelivery: "not_dispatched" as const,
+            };
+        quizExpiry.set(groupId, expiry);
+        const requestId = beginRequest(groupId, "quiz-expire", initialAttempt.attemptId);
+        const isCurrentExpiry = () =>
+          get().requests[groupId]?.requestId === requestId &&
+          get().durable.quizzes[groupId]?.attemptId === initialAttempt.attemptId;
         if (!assessmentPort?.quiz) {
           failCurrentRequest(groupId, requestId, "Quiz expiry is unavailable");
           return null;
         }
         try {
-          let currentAttempt: QuizAttemptState = initialAttempt;
-          const initialResponses = quizResponses(registration);
-          const currentTargetId = initialAttempt.currentTargetId;
-          const currentResponse = currentTargetId ? initialResponses[currentTargetId] : undefined;
-          if (
-            registration.settings.reviewTiming === "after_each_answer" &&
-            currentTargetId !== null &&
-            currentResponse
-          ) {
-            const problemRegistration = Object.values(get().registrations).find(
-              (candidate) => candidate.targetId === currentTargetId,
+          if (!isCurrentExpiry()) return null;
+          if (expiry.lockedAnswer && expiry.answerDelivery === "not_dispatched") {
+            expiry.answerDelivery = "unconfirmed";
+            const submission = await invokeAssessmentHost(
+              assessmentPort.quiz,
+              assessmentPort.quiz.submitQuestion,
+              expiry.lockedAnswer,
             );
-            const problem = problemRegistration
-              ? get().durable.problems[problemRegistration.problemId]
-              : undefined;
-            if (!problem) return null;
+            if (!isCurrentExpiry()) return null;
             const submittedOutcome = validatedQuizOutcome(
-              await assessmentPort.quiz.submitQuestion({
-                attemptId: initialAttempt.attemptId,
-                groupId,
-                targetId: currentTargetId,
-                response: currentResponse,
-                expectedAttemptNumber: problem.attemptNumber,
-              }),
-              registration,
+              submission,
+              expiry.registration,
               get(),
               initialAttempt.attemptId,
+              expiry.problemRegistrations,
             );
-            if (get().requests[groupId]?.requestId !== requestId) return null;
-            if (!commitQuizOutcome(registration, requestId, submittedOutcome, false, null)) {
-              return null;
+            const { targetId: answeredTargetId } = expiry.lockedAnswer;
+            const answeredRegistration = Object.values(expiry.problemRegistrations).find(
+              (candidate) => candidate.targetId === answeredTargetId,
+            );
+            const answeredProblem =
+              answeredRegistration && submittedOutcome.problems[answeredRegistration.problemId];
+            if (answeredProblem && answeredProblem.attemptNumber > 0) {
+              confirmQuizAnswer(groupId, expiry.lockedAnswer, answeredProblem);
             }
-            currentAttempt = submittedOutcome.quizAttempt;
+            expiry.answerDelivery = "confirmed";
+            if (
+              !commitQuizOutcome(
+                expiry.registration,
+                requestId,
+                submittedOutcome,
+                false,
+                null,
+                expiry.problemRegistrations,
+              ) ||
+              !isCurrentExpiry()
+            )
+              return null;
           }
 
-          const expiredOutcome = validatedQuizOutcome(
-            await assessmentPort.quiz.finishAttempt({
-              attemptId: currentAttempt.attemptId,
-              groupId,
-              responsesByTargetId: quizResponses(registration),
-            }),
-            registration,
-            get(),
-            currentAttempt.attemptId,
-          );
-          if (expiredOutcome.quizAttempt.status !== "expired") {
-            throw new Error("Quiz expiry must return an expired attempt");
+          const currentAttempt = get().durable.quizzes[groupId];
+          if (expiry.registration.settings.reviewTiming === "after_each_answer") {
+            const confirmedTargets = new Set(currentAttempt?.submittedTargetIds);
+            for (const targetId of quizConfirmations(groupId, initialAttempt)?.keys() ?? []) {
+              confirmedTargets.add(targetId);
+            }
+            if (expiry.answerDelivery === "confirmed" && expiry.lockedAnswer) {
+              confirmedTargets.add(expiry.lockedAnswer.targetId);
+            }
+            expiry.responses = Object.fromEntries(
+              Object.entries(expiry.responses).filter(
+                ([targetId]) => !confirmedTargets.has(targetId),
+              ),
+            );
           }
-          if (get().requests[groupId]?.requestId !== requestId) return null;
-          return commitQuizOutcome(registration, requestId, expiredOutcome, true, initialAttempt)
-            ? expiredOutcome.quizAttempt
-            : null;
+          const finalization = await invokeAssessmentHost(
+            assessmentPort.quiz,
+            assessmentPort.quiz.finishAttempt,
+            {
+              attemptId: initialAttempt.attemptId,
+              groupId,
+              responsesByTargetId: expiry.responses,
+            },
+          );
+          if (!isCurrentExpiry()) return null;
+          const terminalOutcome = validatedQuizOutcome(
+            finalization,
+            expiry.registration,
+            get(),
+            initialAttempt.attemptId,
+            expiry.problemRegistrations,
+          );
+          if (terminalOutcome.quizAttempt.status === "in_progress") {
+            throw new InvalidAssessmentHostResponse("Quiz expiry must return a terminal attempt");
+          }
+          if (
+            !commitQuizOutcome(
+              expiry.registration,
+              requestId,
+              terminalOutcome,
+              true,
+              expiry.attempt,
+              expiry.problemRegistrations,
+            )
+          )
+            return null;
+          return terminalOutcome.quizAttempt;
         } catch (error) {
-          rethrowCommittedOperationDeliveryDefect(error);
-          failCurrentRequest(groupId, requestId, error);
+          const failure = expectedHostFailure(error);
+          if (
+            expiry.answerDelivery === "unconfirmed" &&
+            failure instanceof AssessmentTransportFailure &&
+            failure.cause instanceof QuizQuestionNotDispatchedError
+          ) {
+            expiry.answerDelivery = "not_dispatched";
+          }
+          if (isCurrentExpiry()) {
+            failCurrentRequest(
+              groupId,
+              requestId,
+              failure,
+              expiry.answerDelivery === "unconfirmed",
+            );
+          }
           return null;
+        } finally {
+          if (!isCurrentExpiry() && quizExpiry.get(groupId) === expiry) {
+            quizExpiry.delete(groupId);
+            set((state) => {
+              if (state.requests[groupId]?.requestId !== requestId) return state;
+              const requests = { ...state.requests };
+              delete requests[groupId];
+              return { requests };
+            });
+          }
         }
       },
       revealQuizAnswers: async (identity) => {
@@ -1336,6 +1954,7 @@ export function createAssessmentStore({
           !registration ||
           !attempt ||
           attempt.status !== "completed" ||
+          isEndingQuiz(groupId) ||
           registration.settings.reviewDetail !== "full_review"
         ) {
           return null;
@@ -1346,25 +1965,30 @@ export function createAssessmentStore({
           return null;
         }
         try {
-          const outcome = validatedQuizOutcome(
-            await assessmentPort.quiz.revealAnswers({ attemptId: attempt.attemptId, groupId }),
-            registration,
-            get(),
-            attempt.attemptId,
+          const response = await invokeAssessmentHost(
+            assessmentPort.quiz,
+            assessmentPort.quiz.revealAnswers,
+            {
+              attemptId: attempt.attemptId,
+              groupId,
+            },
           );
+          if (get().requests[groupId]?.requestId !== requestId) return null;
+          const outcome = validatedQuizOutcome(response, registration, get(), attempt.attemptId);
           if (
             outcome.quizAttempt.status !== "completed" ||
             !outcome.quizAttempt.answerReviewAuthorized
           ) {
-            throw new Error("Quiz answer reveal must return an authorized completed attempt");
+            throw new InvalidAssessmentHostResponse(
+              "Quiz answer reveal must return an authorized completed attempt",
+            );
           }
-          if (get().requests[groupId]?.requestId !== requestId) return null;
           return commitQuizOutcome(registration, requestId, outcome, true)
             ? outcome.quizAttempt
             : null;
         } catch (error) {
-          rethrowCommittedOperationDeliveryDefect(error);
-          failCurrentRequest(groupId, requestId, error);
+          const failure = expectedHostFailure(error);
+          failCurrentRequest(groupId, requestId, failure);
           return null;
         }
       },

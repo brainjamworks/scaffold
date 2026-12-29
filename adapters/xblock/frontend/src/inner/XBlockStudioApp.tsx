@@ -12,7 +12,7 @@ import {
 import { notifyXBlockDone, notifyXBlockSaveEnd, notifyXBlockSaveStart } from "./xblock-host";
 
 const scaffoldApplication = createScaffoldApplication();
-const freeProductAccess = Object.freeze({ scaffoldPlusAuthorized: false });
+const xblockCreationCapabilities = Object.freeze({ activityCreation: true });
 
 interface XBlockStudioAppProps {
   data: ScaffoldXBlockInnerInitPayload;
@@ -25,15 +25,16 @@ export function XBlockStudioApp({ data, bridge }: XBlockStudioAppProps) {
       "Supported XBlock Studio payload must include an artifact and publication status.",
     );
   }
+  const { publicationStatus } = data;
   const artifact: ScaffoldAuthoringArtifact | null =
     data.artifact.content === null ? null : { ...data.artifact, content: data.artifact.content };
   const authoringServices = useMemo(
     () =>
       createXBlockAuthoringHostServices(bridge, {
-        publicationStatus: data.publicationStatus!,
+        publicationStatus,
         resolvedMedia: data.resolvedMedia,
       }),
-    [bridge, data.publicationStatus, data.resolvedMedia],
+    [bridge, publicationStatus, data.resolvedMedia],
   );
   const previewServices = useMemo(
     () =>
@@ -47,38 +48,43 @@ export function XBlockStudioApp({ data, bridge }: XBlockStudioAppProps) {
   return (
     <div className="sc-xblock-root sc-xblock-studio-shell">
       <ScaffoldAuthoringEntry
+        uiLocale={data.uiLocale ?? "en"}
         application={scaffoldApplication}
         artifact={artifact}
-        productAccess={freeProductAccess}
+        creationCapabilities={xblockCreationCapabilities}
         services={authoringServices}
         createPreviewServices={() => previewServices}
         className="sc-xblock-authoring-app"
-        hostHeaderActions={(context) => ({
-          beforePublish: (
-            <XBlockStudioAction
-              action="save"
-              busy={context.saveState === "saving"}
-              onActivate={() => {
-                void saveWithHostNotification(bridge, context.saveNow, manualSaveInFlightRef).catch(
-                  () => undefined,
-                );
-              }}
-            />
-          ),
-          afterPublish: (
-            <XBlockStudioAction
-              action="done"
-              busy={context.saveState === "saving"}
-              onActivate={() => {
-                void saveWithHostNotification(bridge, context.saveNow, manualSaveInFlightRef)
-                  .then(async (saved) => {
-                    if (saved?.isOk()) await notifyXBlockDone(bridge);
-                  })
-                  .catch(() => undefined);
-              }}
-            />
-          ),
-        })}
+        hostHeaderActions={(context) => {
+          const activate = (action: "save" | "done") => {
+            void saveWithHostNotification(
+              bridge,
+              context.saveNow,
+              manualSaveInFlightRef,
+              action,
+            ).catch((error: unknown) => console.error("Scaffold Studio action failed", error));
+          };
+          return {
+            beforePublish: (
+              <XBlockStudioAction
+                action="save"
+                busy={context.saveState === "saving"}
+                onActivate={() => {
+                  activate("save");
+                }}
+              />
+            ),
+            afterPublish: (
+              <XBlockStudioAction
+                action="done"
+                busy={context.saveState === "saving"}
+                onActivate={() => {
+                  activate("done");
+                }}
+              />
+            ),
+          };
+        }}
         scrollModel="contained"
         mainClassName="sc-xblock-editor-scroll"
       />
@@ -90,16 +96,28 @@ async function saveWithHostNotification(
   bridge: XBlockInnerBridge,
   saveNow: () => Promise<AuthoringSaveResult>,
   inFlightRef: { current: boolean },
-): Promise<AuthoringSaveResult | null> {
-  if (inFlightRef.current) return null;
+  action: "save" | "done",
+): Promise<void> {
+  if (inFlightRef.current) return;
   inFlightRef.current = true;
   try {
     await notifyXBlockSaveStart(bridge);
+    let saved: AuthoringSaveResult;
     try {
-      return await saveNow();
-    } finally {
-      await notifyXBlockSaveEnd(bridge);
+      saved = await saveNow();
+    } catch (saveError) {
+      try {
+        await notifyXBlockSaveEnd(bridge);
+      } catch (notificationError) {
+        throw new AggregateError(
+          [saveError, notificationError],
+          "Scaffold Save and save-end notification failed",
+        );
+      }
+      throw saveError;
     }
+    await notifyXBlockSaveEnd(bridge);
+    if (action === "done" && saved.isOk()) await notifyXBlockDone(bridge);
   } finally {
     inFlightRef.current = false;
   }

@@ -1,5 +1,8 @@
 // @vitest-environment happy-dom
 
+import { reportMalformedBlockEvent } from "./malformed-learning-event-inputs.mjs";
+import { requirePresent } from "../foundation/testing/require-present";
+
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { StrictMode, useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -170,10 +173,6 @@ function ReportingBoundaryProbe({
   return null;
 }
 
-function invokePublicReporter(reporter: LearningEventReporter, input: unknown): unknown {
-  return (reporter.report as (input: unknown) => void)(input);
-}
-
 describe("LearningEventRuntimeProvider", () => {
   it("retains one started session when unrelated service identities change", async () => {
     const port = {
@@ -201,9 +200,11 @@ describe("LearningEventRuntimeProvider", () => {
     if (!session) throw new Error("expected a started Learning Event session");
 
     const secondServices = createUnrelatedPorts();
-    rerender(root({ ...firstServices, assessment: secondServices.assessment! }));
-    rerender(root({ ...firstServices, learnerActivity: secondServices.learnerActivity! }));
-    rerender(root({ ...firstServices, media: secondServices.media! }));
+    rerender(root({ ...firstServices, assessment: requirePresent(secondServices.assessment) }));
+    rerender(
+      root({ ...firstServices, learnerActivity: requirePresent(secondServices.learnerActivity) }),
+    );
+    rerender(root({ ...firstServices, media: requirePresent(secondServices.media) }));
     await flushPromises();
 
     expect(observations.at(-1)?.session).toBe(session);
@@ -322,7 +323,7 @@ describe("LearningEventRuntimeProvider", () => {
     if (!observation?.session) throw new Error("expected a Learning Event session");
     let result: unknown;
     expect(() => {
-      result = invokePublicReporter(observation.reporter, input);
+      result = reportMalformedBlockEvent(observation.reporter, input);
     }).not.toThrow();
     expect(result).toBeUndefined();
     await flushPromises();
@@ -333,7 +334,7 @@ describe("LearningEventRuntimeProvider", () => {
       startedAt: null,
       acceptance: "failed",
     });
-    invokePublicReporter(observation.reporter, {
+    observation.reporter.report({
       type: "surface.experienced",
       surfaceId: "surface00001",
       surfaceKind: "page",
@@ -368,7 +369,7 @@ describe("LearningEventRuntimeProvider", () => {
     await waitFor(() => expect(observations).toHaveLength(1));
     const observation = observations[0];
     if (!observation?.session) throw new Error("expected a Learning Event session");
-    expect(() => invokePublicReporter(observation.reporter, input)).not.toThrow();
+    expect(() => reportMalformedBlockEvent(observation.reporter, input)).not.toThrow();
     await flushPromises();
 
     expect(port.accept).not.toHaveBeenCalled();
@@ -417,7 +418,7 @@ describe("LearningEventRuntimeProvider", () => {
     await waitFor(() => expect(observations).toHaveLength(1));
     const observation = observations[0];
     if (!observation?.session) throw new Error("expected a Learning Event session");
-    expect(() => invokePublicReporter(observation.reporter, input)).not.toThrow();
+    expect(() => reportMalformedBlockEvent(observation.reporter, input)).not.toThrow();
     await flushPromises();
 
     expect(port.accept).not.toHaveBeenCalled();
@@ -427,7 +428,7 @@ describe("LearningEventRuntimeProvider", () => {
       acceptance: "failed",
     });
     expect(() =>
-      invokePublicReporter(observation.reporter, {
+      observation.reporter.report({
         type: "resource.launched",
         resourceId: "resource-1",
         resourceKind: "article",

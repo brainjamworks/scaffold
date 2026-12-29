@@ -16,7 +16,6 @@ import { createEmbeddedNodeId } from "@/document/model/identity/stable-ids";
 import { builtInSurfaceVariantRegistry } from "@/editor/surfaces/model/built-in-surface-variant-definitions";
 
 interface CreateScaffoldDocumentContentOptions {
-  requiresScaffoldPlus?: boolean;
   surfaceSize?: SurfaceSize;
   overflowMode?: OverflowMode;
   surfaceId?: string;
@@ -43,7 +42,6 @@ export function createScaffoldDocumentContent(
   const courseDocumentId = createEmbeddedNodeId();
   const attrs = CourseDocumentAttrsSchema.parse({
     schemaVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION,
-    requiresScaffoldPlus: input.requiresScaffoldPlus ?? false,
     mode: defaults.mode,
     surfaceSize: input.surfaceSize ?? defaults.surfaceSize,
     overflowMode: input.overflowMode ?? defaults.overflowMode,
@@ -87,8 +85,7 @@ export function createScaffoldDocumentContent(
 
 function assignCreatedNodeIds(root: JSONContent): void {
   const stack = [root];
-  while (stack.length > 0) {
-    const node = stack.pop()!;
+  for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
     if (node.type !== "doc" && node.type !== "text") {
       node.attrs = { ...node.attrs, id: node.attrs?.["id"] ?? createEmbeddedNodeId() };
     }
@@ -119,7 +116,6 @@ export function createScaffoldArtifact({
   id,
   title,
   mode,
-  requiresScaffoldPlus,
   surfaceSize,
   overflowMode,
   surfaceId,
@@ -131,7 +127,6 @@ export function createScaffoldArtifact({
     mode,
     content: createScaffoldDocumentContent({
       ...(mode === "slideshow" ? { mode, initialCourseSectionTitle } : { mode }),
-      ...(requiresScaffoldPlus === undefined ? {} : { requiresScaffoldPlus }),
       ...(surfaceSize ? { surfaceSize } : {}),
       ...(overflowMode ? { overflowMode } : {}),
       ...(surfaceId !== undefined ? { surfaceId } : {}),

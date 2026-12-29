@@ -1,3 +1,4 @@
+import { requirePresent } from "../require-present.test-helper";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { page } from "vite-plus/test/browser/context";
 
@@ -12,7 +13,7 @@ const performanceIt = performanceEnabled ? it : it.skip;
 const mounted: ArtificialLargeMovementFixture[] = [];
 
 afterEach(() => {
-  while (mounted.length > 0) mounted.pop()!.dispose();
+  while (mounted.length > 0) requirePresent(mounted.pop()).dispose();
 });
 
 describe("movement target index stable-runner budget", () => {
@@ -30,13 +31,13 @@ describe("movement target index stable-runner budget", () => {
         fixture.pointForBlock(1 + ((index * 7) % (ARTIFICIAL_MOVEMENT_BLOCK_COUNT - 1))),
       );
       for (let index = 0; index < 100; index += 1) {
-        fixture.controller.updatePoint(points[index % points.length]!);
+        fixture.controller.updatePoint(requirePresent(points[index % points.length]));
       }
 
       const lookupDurations: number[] = [];
       for (let index = 0; index < 2_000; index += 1) {
         const startedAt = performance.now();
-        fixture.controller.updatePoint(points[index % points.length]!);
+        fixture.controller.updatePoint(requirePresent(points[index % points.length]));
         lookupDurations.push(performance.now() - startedAt);
       }
       const lookupP95Ms = percentile(lookupDurations, 0.95);
@@ -140,7 +141,7 @@ async function measureAutoScroll(
   for (const entry of observer.takeRecords()) longTasks.push(entry.duration);
   observer.disconnect();
 
-  const elapsed = timestamps.at(-1)! - timestamps[0]!;
+  const elapsed = requirePresent(timestamps.at(-1)) - requirePresent(timestamps[0]);
   return {
     backwardCandidateMoves,
     candidateQueries: fixture.counts.candidateQueries - queryCountBeforeScroll,

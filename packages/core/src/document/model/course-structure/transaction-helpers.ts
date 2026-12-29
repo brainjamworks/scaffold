@@ -95,5 +95,12 @@ export function sameChildren(
   before: readonly ProseMirrorNode[],
   after: readonly ProseMirrorNode[],
 ): boolean {
-  return before.length === after.length && before.every((node, index) => node.eq(after[index]!));
+  return (
+    before.length === after.length &&
+    before.every((node, index) => {
+      const counterpart = after[index];
+      if (!counterpart) throw new Error("The corresponding Course Document child is missing.");
+      return node.eq(counterpart);
+    })
+  );
 }

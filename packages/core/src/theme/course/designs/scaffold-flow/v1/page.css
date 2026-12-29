@@ -1,11 +1,11 @@
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
   :is(.sc-page-player, .scaffold-runtime-surface-view[data-course-mode="page"]) {
   --sc-course-page-content-inset: clamp(var(--space-4), 8cqi, var(--space-9));
   --sc-surface-flow-gap: var(--space-5);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .scaffold-runtime-surface-view[data-course-mode="page"]
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  :where(.scaffold-runtime-surface-view)[data-course-mode="page"]
   .sc-page-default-surface-view {
   padding: 0;
   border: 0;
@@ -14,9 +14,9 @@
   box-shadow: none;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .scaffold-runtime-surface-view[data-course-mode="page"]
-  .sc-page-default-surface-view
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  :where(.scaffold-runtime-surface-view)[data-course-mode="page"]
+  :where(.sc-page-default-surface-view)
   > [data-surface-content] {
   box-sizing: border-box;
   display: block;
@@ -25,16 +25,16 @@
   padding: var(--sc-course-page-content-inset);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .scaffold-runtime-surface-view[data-course-mode="page"]
-  .sc-page-default-surface-view
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  :where(.scaffold-runtime-surface-view)[data-course-mode="page"]
+  :where(.sc-page-default-surface-view)
   [data-slot="surface-header"] {
   margin-block-end: var(--sc-surface-flow-gap);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .scaffold-runtime-surface-view[data-course-mode="page"]
-  .sc-page-default-surface-view
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  :where(.scaffold-runtime-surface-view)[data-course-mode="page"]
+  :where(.sc-page-default-surface-view)
   [data-slot="surface-footer"] {
   margin-block-start: calc(var(--sc-surface-flow-gap) + var(--space-1));
 }

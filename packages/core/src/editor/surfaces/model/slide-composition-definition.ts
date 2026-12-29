@@ -22,11 +22,31 @@ import {
 import {
   SlideCompositionCatalogueStagingSchema,
   SlideCompositionMetadataSchema,
+  SlideTitleVisibilitySchema,
   type RegisteredSurfaceCatalogue,
   type SlideCompositionMetadata,
+  type SlideTitleMode,
   type SurfaceCatalogueInput,
 } from "./slide-composition-schema";
 import { createSurfaceDocumentTree } from "./surface-document-tree";
+
+const HIDDEN_SLIDE_TITLE_PRESENTATION = Object.freeze({
+  actionIds: Object.freeze([]),
+});
+
+export function isSlideCompositionTitleVisible(
+  titleMode: SlideTitleMode,
+  settings: unknown,
+): boolean {
+  if (titleMode === "required") return true;
+  if (typeof settings === "object" && settings !== null && !Array.isArray(settings)) {
+    const parsed = SlideTitleVisibilitySchema.safeParse(
+      "slideTitle" in settings ? settings.slideTitle : undefined,
+    );
+    if (parsed.success) return parsed.data.enabled;
+  }
+  return titleMode === "optional-default-on";
+}
 
 export type SlideCompositionStructurePolicy = {
   readonly fixedChildren: readonly FixedSurfaceChild[];
@@ -129,7 +149,14 @@ export function defineSlideCompositionSurface(
     createSurface,
     documentTree:
       definition.documentTree ??
-      createSurfaceDocumentTree({ ownedRichTextNodeTypes: ["slide_title"] }),
+      createSurfaceDocumentTree({
+        ownedRichTextNodeTypes: ["slide_title"],
+        ownedRichTextPresentation: ({ owner, node }) =>
+          node.type.name === "slide_title" &&
+          !isSlideCompositionTitleVisible(slideComposition.title, owner.attrs["settings"])
+            ? HIDDEN_SLIDE_TITLE_PRESENTATION
+            : undefined,
+      }),
     slideComposition,
     modes: SLIDESHOW_MODES,
     settingsSchema,

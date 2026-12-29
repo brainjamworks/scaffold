@@ -46,12 +46,11 @@ export function LearnerInteractionRuleEditor({
   const [conditionsOpen, setConditionsOpen] = useState(false);
   const structuralDiagnostics = validateLearnerInteractionRuleDraft(draft);
   const saveError = controller.getSnapshot().saveError;
+  if (focusSource?.startsWith("condition-") && !conditionsOpen) {
+    setConditionsOpen(true);
+  }
   useLayoutEffect(() => {
     if (!focusSource) return;
-    if (focusSource.startsWith("condition-") && !conditionsOpen) {
-      setConditionsOpen(true);
-      return;
-    }
     const source = regionRef.current?.querySelector<HTMLElement>(
       `[data-learner-interaction-source="${focusSource}"]`,
     );
@@ -187,12 +186,13 @@ export function LearnerInteractionRuleEditor({
                     <Select
                       aria-label={`Condition ${index + 1} comparison`}
                       value={condition.operator}
-                      onChange={(next) =>
+                      onChange={(next) => {
+                        if (next !== "equals" && next !== "not-equals") return;
                         replaceCondition(controller, draft, index, {
                           ...condition,
-                          operator: next as "equals" | "not-equals",
-                        })
-                      }
+                          operator: next,
+                        });
+                      }}
                       options={[
                         { value: "equals", label: "equals" },
                         { value: "not-equals", label: "does not equal" },
@@ -369,12 +369,10 @@ function CommandRow({
         aria-label={`Command ${index + 1} reveal target`}
         triggerProps={{ "data-learner-interaction-source": `command-${index}` }}
         value={command.targetId}
-        onChange={(next) =>
-          replace({
-            kind: "reveal-target",
-            targetId: next as typeof command.targetId,
-          })
-        }
+        onChange={(next) => {
+          const option = projection.revealTargets.find(({ targetId }) => targetId === next);
+          if (option) replace({ kind: "reveal-target", targetId: option.targetId });
+        }}
         options={[
           ...(savedOption?.availability === "unavailable"
             ? [
@@ -398,12 +396,10 @@ function CommandRow({
         aria-label={`Command ${index + 1} navigation target`}
         triggerProps={{ "data-learner-interaction-source": `command-${index}` }}
         value={command.surfaceId}
-        onChange={(next) =>
-          replace({
-            kind: "navigate-surface",
-            surfaceId: next as typeof command.surfaceId,
-          })
-        }
+        onChange={(next) => {
+          const option = projection.navigationSurfaces.find(({ surfaceId }) => surfaceId === next);
+          if (option) replace({ kind: "navigate-surface", surfaceId: option.surfaceId });
+        }}
         options={[
           ...(savedOption?.availability === "unavailable"
             ? [
@@ -687,8 +683,9 @@ function moveCommand(
 ) {
   const commands = [...draft.commands];
   const adjacent = commands[index + offset];
-  if (!adjacent) return;
-  commands[index + offset] = commands[index]!;
+  const current = commands[index];
+  if (!adjacent || !current) return;
+  commands[index + offset] = current;
   commands[index] = adjacent;
   controller.updateDraft({ ...draft, commands });
 }

@@ -27,6 +27,11 @@ import type {
 } from "../model/surface-variant-definition";
 import { applySurfaceSettings } from "./commands/surface-settings-command";
 
+export type AssessmentSurfaceDraftDefinition = Pick<
+  RegisteredSurfaceVariantDefinition,
+  "id" | "settingsSchema" | "structurePolicy"
+>;
+
 export const SURFACE_REGIONS_SECTION_ID = "surface-regions";
 
 export const ASSESSMENT_SURFACE_REGION_CONTROLS = [
@@ -58,7 +63,7 @@ export function readAssessmentSurfaceDraft({
   expectedQuestion,
   target,
 }: {
-  surfaceDefinition: RegisteredSurfaceVariantDefinition;
+  surfaceDefinition: AssessmentSurfaceDraftDefinition;
   questionConfiguration: ConfigurationDefinition;
   expectedQuestion: FixedSurfaceChild;
   target: ResolvedStableNode;
@@ -91,7 +96,7 @@ export function applyAssessmentSurfaceDraft({
   target,
   value,
 }: {
-  surfaceDefinition: RegisteredSurfaceVariantDefinition;
+  surfaceDefinition: AssessmentSurfaceDraftDefinition;
   questionConfiguration: ConfigurationDefinition;
   expectedQuestion: FixedSurfaceChild;
   editSchema: z.ZodTypeAny;
@@ -147,15 +152,16 @@ export function applyAssessmentSurfaceDraft({
 }
 
 export function requireFixedQuestionDefinition(
-  surfaceDefinition: RegisteredSurfaceVariantDefinition,
+  surfaceDefinition: AssessmentSurfaceDraftDefinition,
 ): FixedSurfaceChild {
   const fixedChildren = surfaceDefinition.structurePolicy?.fixedChildren;
-  if (fixedChildren?.length !== 1) {
+  const fixedChild = fixedChildren?.[0];
+  if (fixedChildren?.length !== 1 || !fixedChild) {
     throw new Error(
       `Assessment Surface "${surfaceDefinition.id}" must register exactly one fixed question child.`,
     );
   }
-  return fixedChildren[0]!;
+  return fixedChild;
 }
 
 function resolveFixedQuestionTarget({
@@ -163,7 +169,7 @@ function resolveFixedQuestionTarget({
   expectedQuestion,
   target,
 }: {
-  surfaceDefinition: RegisteredSurfaceVariantDefinition;
+  surfaceDefinition: AssessmentSurfaceDraftDefinition;
   expectedQuestion: FixedSurfaceChild;
   target: ResolvedStableNode;
 }): ResolvedStableNode {
@@ -201,7 +207,7 @@ function resolveFixedQuestionTarget({
 }
 
 function assertExpectedSurfaceOwner(
-  surfaceDefinition: RegisteredSurfaceVariantDefinition,
+  surfaceDefinition: AssessmentSurfaceDraftDefinition,
   node: ProseMirrorNode,
 ): void {
   if (node.type.name !== "surface") {

@@ -32,7 +32,13 @@ import {
 
 export const MultiselectResponseSchema = z
   .object({
-    choices: z.array(EmbeddedNodeIdSchema).default([]),
+    choices: z
+      .array(EmbeddedNodeIdSchema)
+      .refine(
+        (ids) => new Set(ids).size === ids.length,
+        "Multi-select response option ids must be unique.",
+      )
+      .default([]),
   })
   .strict();
 export type MultiselectResponse = z.infer<typeof MultiselectResponseSchema>;
@@ -118,7 +124,6 @@ function assertUniqueOptionIds(optionIds: readonly string[]): void {
 
 export function toMultiselectContractResponse(response: unknown) {
   const local = MultiselectResponseSchema.parse(response);
-  assertUniqueOptionIds(local.choices);
   return MultiSelectResponseSchema.parse({ kind: "multi-select", optionIds: local.choices });
 }
 

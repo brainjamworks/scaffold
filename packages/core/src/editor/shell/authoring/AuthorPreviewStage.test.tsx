@@ -9,15 +9,21 @@ import { createScaffoldDocumentContent } from "@/format/artifact";
 import type { ActiveAuthorPreview } from "./author-preview-session-controller";
 import { AuthorPreviewStage } from "./AuthorPreviewStage";
 
-const runtimeProps: Record<string, unknown>[] = [];
+import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
+import { createScaffoldApplication } from "@/composition/application/create-scaffold-application";
+import { requirePresent } from "@/document/authoring/testing/require-present";
+import type { ScaffoldAuthorPreviewAppProps } from "@/runtime/app/ScaffoldAuthorPreviewApp";
+
+const composition = createScaffoldApplication().runtime;
+const runtimeProps: ScaffoldAuthorPreviewAppProps[] = [];
 const mounts: number[] = [];
 const unmounts: number[] = [];
 
 vi.mock("@/runtime/app/ScaffoldAuthorPreviewApp", () => ({
   createSlideshowRuntimeProgramSource: vi.fn(),
-  ScaffoldAuthorPreviewApp(props: Record<string, unknown>) {
+  ScaffoldAuthorPreviewApp(props: ScaffoldAuthorPreviewAppProps) {
     runtimeProps.push(props);
-    const entryId = (props.bootstrap as { title: string }).title === "Entry two" ? 2 : 1;
+    const entryId = props.bootstrap.title === "Entry two" ? 2 : 1;
     useEffect(() => {
       mounts.push(entryId);
       return () => {
@@ -51,23 +57,18 @@ describe("AuthorPreviewStage", () => {
         artifactId="artifact-preview"
         title="Entry one"
         mode="page"
-        composition={{} as never}
+        composition={composition}
         hostColorMode="light"
-        productAccess={{} as never}
         session={session}
       />,
     );
     await screen.findByTestId("author-preview-runtime");
     expect(mounts).toEqual([1]);
-    const firstMount = runtimeProps.at(-1)?.["authorPreviewRuntimeMount"] as {
-      executionEnabled: boolean;
-      onSurfaceChangeRequest(surfaceId: string): void;
-      onPresentationPlaybackPortChange(port: unknown): void;
-    };
+    const firstMount = requirePresent(runtimeProps.at(-1)?.["authorPreviewRuntimeMount"]);
     expect(firstMount.executionEnabled).toBe(true);
-    firstMount.onSurfaceChangeRequest("surface00002");
+    requirePresent(firstMount.onSurfaceChangeRequest)(EmbeddedNodeIdSchema.parse("surface00002"));
     expect(session.showSurface).toHaveBeenCalledWith("surface00002");
-    firstMount.onPresentationPlaybackPortChange(null);
+    requirePresent(firstMount.onPresentationPlaybackPortChange)(null);
     expect(connectPresentationPlayback).toHaveBeenLastCalledWith(1, null);
 
     rendered.rerender(
@@ -77,20 +78,16 @@ describe("AuthorPreviewStage", () => {
         artifactId="artifact-preview"
         title="Entry one"
         mode="page"
-        composition={{} as never}
+        composition={composition}
         hostColorMode="light"
-        productAccess={{} as never}
         session={session}
       />,
     );
     expect(mounts).toEqual([1]);
     expect(unmounts).toEqual([]);
-    const refreshedMount = runtimeProps.at(-1)?.["authorPreviewRuntimeMount"] as {
-      executionEnabled: boolean;
-      onLearnerInteractionReportsPortChange(port: unknown): void;
-    };
+    const refreshedMount = requirePresent(runtimeProps.at(-1)?.["authorPreviewRuntimeMount"]);
     expect(refreshedMount.executionEnabled).toBe(false);
-    refreshedMount.onLearnerInteractionReportsPortChange(null);
+    requirePresent(refreshedMount.onLearnerInteractionReportsPortChange)(null);
     expect(connectLearnerInteractionReports).toHaveBeenLastCalledWith(2, null);
   });
 
@@ -107,9 +104,8 @@ describe("AuthorPreviewStage", () => {
         artifactId="artifact-preview"
         title="Entry one"
         mode="page"
-        composition={{} as never}
+        composition={composition}
         hostColorMode="light"
-        productAccess={{} as never}
         session={session}
       />,
     );
@@ -121,9 +117,8 @@ describe("AuthorPreviewStage", () => {
         artifactId="artifact-preview"
         title="Entry two"
         mode="page"
-        composition={{} as never}
+        composition={composition}
         hostColorMode="light"
-        productAccess={{} as never}
         session={session}
       />,
     );
@@ -136,13 +131,13 @@ function active(entryId: number, runtimeGeneration: number): ActiveAuthorPreview
   return {
     entryId,
     runtimeGeneration,
-    surfaceId: "surface00001" as ActiveAuthorPreview["surfaceId"],
+    surfaceId: EmbeddedNodeIdSchema.parse("surface00001"),
     content: {
       learnerContent: createScaffoldDocumentContent({ mode: "page", surfaceId: "surface00001" }),
       assessmentGroups: [],
       assessmentTargets: [],
     },
-    services: {} as ActiveAuthorPreview["services"],
+    services: { media: null },
     program: null,
   };
 }

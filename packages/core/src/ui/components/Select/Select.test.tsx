@@ -17,6 +17,7 @@ afterEach(() => {
 
 function createOwnerDocumentBoundary() {
   const frame = document.createElement("iframe");
+  frame.srcdoc = "<!doctype html><html><body></body></html>";
   frame.dataset.testOwnerDocument = "";
   document.body.append(frame);
 
@@ -142,9 +143,7 @@ describe("Select", () => {
       />,
     );
 
-    expect(screen.getByRole("combobox", { name: "Chart type" })).toHaveClass(
-      "sc-select-trigger",
-    );
+    expect(screen.getByRole("combobox", { name: "Chart type" })).toHaveClass("sc-select-trigger");
   });
 
   it("passes data hooks through triggerProps to the trigger", async () => {

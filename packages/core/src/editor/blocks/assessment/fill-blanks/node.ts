@@ -74,13 +74,7 @@ export function createFillBlanksNode(options: FillBlanksNodeOptions = {}) {
       return ["div", mergeAttributes(HTMLAttributes, { "data-node": "fill_blanks" }), 0];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }
 

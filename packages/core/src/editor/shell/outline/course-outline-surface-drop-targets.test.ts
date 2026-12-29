@@ -1,4 +1,4 @@
-import type { EmbeddedNodeId } from "@scaffold/contracts";
+import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { DocumentTreeItem } from "@/document/model/document-tree";
@@ -32,13 +32,23 @@ describe("Course Outline Surface drop targets", () => {
     });
   });
 
-  it("does not produce same-position destinations or targets for non-Surface rows", () => {
+  it("preserves adjacent destinations across Section boundaries", () => {
     const roots = [section("one", [surface("a")]), section("two", [surface("b")])];
 
     expect(deriveCourseOutlineSurfaceDropTargets(roots, id("missing"))).toEqual([]);
     expect(deriveCourseOutlineSurfaceDropTargets(roots, id("a"))).toEqual([
+      { targetSurfaceId: id("b"), destination: { beforeSurfaceId: id("b") } },
       { targetSurfaceId: id("b"), destination: { afterSurfaceId: id("b") } },
     ]);
+  });
+
+  it("preserves the adjacent boundary between an unsectioned Surface and a Section", () => {
+    const roots = [surface("a"), section("two", [surface("b")])];
+
+    expect(deriveCourseOutlineSurfaceDropTargets(roots, id("b"))).toContainEqual({
+      targetSurfaceId: id("a"),
+      destination: { afterSurfaceId: id("a") },
+    });
   });
 
   it("emits explicit destinations for adjacent and trailing empty Course Sections", () => {
@@ -60,7 +70,7 @@ describe("Course Outline Surface drop targets", () => {
 });
 
 function id(value: string): EmbeddedNodeId {
-  return value.padEnd(12, "0") as EmbeddedNodeId;
+  return EmbeddedNodeIdSchema.parse(value.padEnd(12, "0"));
 }
 
 function surface(value: string): DocumentTreeItem {

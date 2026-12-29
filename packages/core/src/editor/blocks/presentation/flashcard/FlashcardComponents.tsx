@@ -31,6 +31,10 @@ import {
 
 import "./flashcard.css";
 
+export type FlashcardPersistenceFeedback =
+  | { readonly status: "error"; readonly canRetry: boolean }
+  | { readonly status: "retrying" };
+
 export interface FlashcardDeckController extends FlashcardDeckViewState {
   deck: FlashcardActivityData;
   cardSummaries: FlashcardCardSummary[];
@@ -44,6 +48,8 @@ export interface FlashcardDeckController extends FlashcardDeckViewState {
   goPrev: () => void;
   rateCurrent: (status: FlashcardMasteryStatus) => void;
   handleKeyDown?: (event: KeyboardEvent<HTMLElement>) => void;
+  persistenceFeedback?: FlashcardPersistenceFeedback | null;
+  retrySave?: () => void;
 }
 
 export interface FlashcardCardController {
@@ -381,6 +387,48 @@ export function MasteredState({ onReset, children }: { onReset: () => void; chil
   );
 }
 
+function FlashcardPersistenceNotice({
+  feedback,
+  onRetry,
+}: {
+  feedback: FlashcardPersistenceFeedback | null | undefined;
+  onRetry: (() => void) | undefined;
+}) {
+  if (!feedback) return null;
+  const isError = feedback.status === "error";
+
+  return (
+    <div
+      className="sc-course-flashcard-persistence-feedback"
+      data-course-state={isError ? "error" : "info"}
+      data-flashcard-persistence-status={feedback.status}
+      data-scaffold-card-no-flip=""
+      contentEditable={false}
+    >
+      <p
+        className="sc-course-flashcard-persistence-feedback__message"
+        role={isError ? "alert" : "status"}
+        aria-live={isError ? undefined : "polite"}
+        aria-atomic="true"
+      >
+        {isError
+          ? "Couldn’t save your progress. Your local progress is kept here."
+          : "Saving progress…"}
+      </p>
+      {isError && feedback.canRetry && onRetry ? (
+        <CourseButton
+          type="button"
+          emphasis="outlined"
+          onClick={onRetry}
+          className="sc-course-flashcard-persistence-feedback__retry"
+        >
+          Retry save
+        </CourseButton>
+      ) : null}
+    </div>
+  );
+}
+
 export function FlashcardDeckReader({
   controller,
   renderContent,
@@ -445,6 +493,10 @@ export function FlashcardDeckReader({
           />
         </>
       )}
+      <FlashcardPersistenceNotice
+        feedback={controller.persistenceFeedback}
+        onRetry={controller.retrySave}
+      />
     </section>
   );
 }

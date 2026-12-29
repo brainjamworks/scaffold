@@ -1,15 +1,17 @@
 import type { ReactNode } from "react";
 import type { Icon } from "@phosphor-icons/react";
-import type { Transaction } from "@tiptap/pm/state";
 import type { FieldPath, FieldValues } from "react-hook-form";
 import type { ZodTypeAny } from "zod";
 
-import type { CheckedMutationResult } from "@/document/model/commands/checked-transactions";
-import type { ResolvedStableNode } from "@/document/model/identity/resolve-stable-node";
 import type { ButtonVariant } from "@/ui/components/Button/Button";
 import type { PillVariant } from "@/ui/components/app/Pill/Pill";
 
-import type { ConfigurationRead } from "./configuration-access";
+import type { ConfigurationApply, ConfigurationRead } from "./configuration-access";
+
+export type {
+  ConfigurationApply as SettingsSheetApply,
+  ConfigurationApplyInput as SettingsSheetApplyInput,
+} from "./configuration-access";
 
 export type SettingsSheetAttrSurface = "data" | "settings" | "options";
 export type SettingsSheetFieldName = FieldPath<FieldValues>;
@@ -48,21 +50,6 @@ export interface SettingsSheetDataGridColumnsOptionSource {
 }
 
 export type SettingsSheetOptionSource = SettingsSheetDataGridColumnsOptionSource;
-
-export interface SettingsSheetApplyInput {
-  tr: Transaction;
-  target: ResolvedStableNode;
-  attr: SettingsSheetAttrSurface;
-  /** Persisted schema for the configured node attr. */
-  schema: ZodTypeAny;
-  /** Optional form draft schema when it differs from the persisted attr. */
-  editSchema?: ZodTypeAny;
-  value: unknown;
-}
-
-export type SettingsSheetApply = (
-  input: SettingsSheetApplyInput,
-) => CheckedMutationResult<Transaction>;
 
 export type SettingsSheetDraftTransform = (raw: unknown) => unknown;
 
@@ -229,7 +216,7 @@ export interface SettingsSheetDefinition {
   createInitialDraft?: () => unknown;
   toDraft?: SettingsSheetDraftTransform;
   read?: ConfigurationRead;
-  apply?: SettingsSheetApply;
+  apply?: ConfigurationApply;
   title: string;
   description?: string;
   sections: readonly SettingsSheetSection[];

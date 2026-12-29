@@ -1,7 +1,9 @@
 @layer sc-reset, sc-base, sc-components, sc-overlays, sc-adapters;
 
 @layer sc-components {
-  [data-full-slide-question-family="image-hotspot"] [data-slot="assessment-prompt"] {
+  :where(.sc-assessment-slide-surface-view, .sc-slide-quiz-surface-view)
+    [data-full-slide-question-family="image-hotspot"]
+    [data-slot="assessment-prompt"] {
     max-block-size: 7rem;
     overflow-x: hidden;
     overflow-y: auto;
@@ -9,13 +11,15 @@
     scrollbar-gutter: stable;
   }
 
-  .sc-assessment-slide-surface-runtime-view
+  :where(.sc-assessment-slide-surface-runtime-view)
     [data-full-slide-question-family="image-hotspot"]
     [data-slot="assessment-prompt"][data-assessment-prompt-empty="true"] {
     display: none;
   }
 
-  [data-full-slide-question-family="image-hotspot"] [data-assessment-interaction-content] {
+  :where(.sc-assessment-slide-surface-view, .sc-slide-quiz-surface-view)
+    [data-full-slide-question-family="image-hotspot"]
+    [data-assessment-interaction-content] {
     display: grid;
     box-sizing: border-box;
     block-size: 100%;
@@ -26,7 +30,9 @@
     padding: clamp(0.75rem, 2cqw, 1.25rem) clamp(1rem, 5cqw, 3rem);
   }
 
-  [data-full-slide-question-family="image-hotspot"] [data-surface-owned-image-hotspot-canvas] {
+  :where(.sc-assessment-slide-surface-view, .sc-slide-quiz-surface-view)
+    [data-full-slide-question-family="image-hotspot"]
+    [data-surface-owned-image-hotspot-canvas] {
     grid-column: 1 / -1;
     grid-row: 3;
     min-inline-size: 0;

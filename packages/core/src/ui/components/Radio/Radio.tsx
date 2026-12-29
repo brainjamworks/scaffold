@@ -31,14 +31,13 @@ export interface RadioItemProps extends ComponentPropsWithoutRef<typeof RadixRad
   showIndicator?: boolean;
 }
 
-export const RadioItem = forwardRef<
-  ComponentRef<typeof RadixRadio.Item>,
-  RadioItemProps
->(function RadioItem({ children, className, showIndicator = true, ...rest }, ref) {
-  return (
-    <RadixRadio.Item ref={ref} className={cn("sc-radio-item", className)} {...rest}>
-      {children}
-      {showIndicator ? <RadixRadio.Indicator className="sc-radio-indicator" /> : null}
-    </RadixRadio.Item>
-  );
-});
+export const RadioItem = forwardRef<ComponentRef<typeof RadixRadio.Item>, RadioItemProps>(
+  function RadioItem({ children, className, showIndicator = true, ...rest }, ref) {
+    return (
+      <RadixRadio.Item ref={ref} className={cn("sc-radio-item", className)} {...rest}>
+        {children}
+        {showIndicator ? <RadixRadio.Indicator className="sc-radio-indicator" /> : null}
+      </RadixRadio.Item>
+    );
+  },
+);

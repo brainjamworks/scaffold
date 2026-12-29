@@ -54,12 +54,12 @@ function ErrorObserver({
   onError,
 }: {
   children: React.ReactNode;
-  onError: (error: Error) => void;
+  onError: (event: React.SyntheticEvent) => void;
 }) {
   return (
     <div
       onErrorCapture={(event) => {
-        onError((event as unknown as { error: Error }).error);
+        onError(event);
       }}
     >
       {children}

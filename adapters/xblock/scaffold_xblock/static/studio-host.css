@@ -1,24 +1,27 @@
+/* Native Studio rules are unlayered and can be inserted after this fragment. */
 .modal-type-scaffold .modal-header,
 .modal-type-scaffold .modal-actions,
 .modal-type-scaffold .xblock-actions {
-  display: none !important;
+  display: none;
 }
 
 .modal-type-scaffold.sc-xblock-host-modal.sc-xblock-host-modal-fallback {
-  position: fixed !important;
+  position: fixed;
+  /* Teak BaseModal.resize writes inline top and left on every window resize. */
   top: 50% !important;
   left: 50% !important;
-  z-index: 1001 !important;
-  display: flex !important;
-  width: 100vw !important;
-  height: 100vh !important;
-  max-width: none !important;
-  max-height: none !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  overflow: hidden !important;
-  transform: translate(-50%, -50%) !important;
-  flex-direction: column !important;
+  /* Local to Studio's native modal stack. Keep the fallback above its backdrop. */
+  z-index: 1001;
+  display: flex;
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  transform: translate(-50%, -50%);
+  flex-direction: column;
 }
 
 .modal-type-scaffold.sc-xblock-host-modal .edit-xblock-modal,
@@ -26,31 +29,27 @@
 .modal-type-scaffold.sc-xblock-host-modal .xblock-editor,
 .modal-type-scaffold.sc-xblock-host-modal .xblock,
 .modal-type-scaffold.sc-xblock-host-modal .xblock-studio_view,
-.modal-type-scaffold.sc-xblock-host-modal .scaffold-xblock.scaffold-studio {
-  display: flex !important;
-  min-height: 0 !important;
-  flex: 1 1 auto !important;
-  flex-direction: column !important;
-  overflow: hidden !important;
+.modal-type-scaffold.sc-xblock-host-modal .scaffold-xblock:where(.scaffold-studio) {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  overflow: hidden;
 }
 
-.modal-type-scaffold.sc-xblock-host-modal .edit-xblock-modal .modal-content {
-  height: 100% !important;
-  max-height: none !important;
+.modal-type-scaffold.sc-xblock-host-modal :where(.edit-xblock-modal) .modal-content {
+  flex-basis: 0;
+  max-height: none;
 }
 
 .modal-type-scaffold.sc-xblock-host-modal .xblock-editor,
 .modal-type-scaffold.sc-xblock-host-modal .xblock,
 .modal-type-scaffold.sc-xblock-host-modal .xblock-studio_view,
-.modal-type-scaffold.sc-xblock-host-modal .scaffold-xblock.scaffold-studio {
-  width: 100% !important;
+.modal-type-scaffold.sc-xblock-host-modal .scaffold-xblock:where(.scaffold-studio) {
+  width: 100%;
 }
 
 .modal-type-scaffold.sc-xblock-host-modal .sc-xblock-isolated-frame {
-  display: block !important;
-  width: 100% !important;
-  min-height: 0 !important;
-  height: auto !important;
-  flex: 1 1 auto !important;
-  border: 0 !important;
+  --sc-xblock-frame-min-height: 0px;
+  flex: 1 1 0px;
 }

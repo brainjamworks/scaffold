@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createElement } from "react";
 import { expect, it, vi } from "vite-plus/test";
 
 import { builtInBlockRegistry } from "@/editor/blocks/built-in-block-definitions";
 import { describeBlockContract } from "@/editor/testing";
+import { useResolvedTextWrapImageSource } from "./TextWrapImageModel";
 import "./text-wrap-image-definition";
 import { emptyTextWrapImageData } from "./content";
 import { TextWrapImageMediaSurface } from "./TextWrapImageSurface";
@@ -127,4 +128,179 @@ it("uses an action instead of a status for empty editable wrapped images", async
 
   expect(add).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole("status")).toBeNull();
+});
+
+it("invalidates mounted managed media on port and source replacement", async () => {
+  const initial = deferredMedia();
+  const obsolete = deferredMedia();
+  const replacement = deferredMedia();
+  const firstPort = {
+    resolve: vi.fn().mockReturnValueOnce(initial.promise).mockReturnValueOnce(replacement.promise),
+  };
+  const secondPort = { resolve: vi.fn().mockReturnValueOnce(obsolete.promise) };
+  function Media({
+    port,
+    mediaId,
+  }: {
+    port: { resolve: (id: string) => Promise<string> };
+    mediaId: string;
+  }) {
+    const data = emptyTextWrapImageData({
+      alt: "Managed diagram",
+      source: { mode: "managed", mediaId },
+    });
+    const { resolvedUrl, errorMessage } = useResolvedTextWrapImageSource(data, port);
+    return createElement(TextWrapImageMediaSurface, {
+      data,
+      fileUrl: resolvedUrl,
+      errorMessage,
+    });
+  }
+  const show = (port: typeof firstPort, mediaId = "image-a") =>
+    createElement(Media, { port, mediaId });
+  const { rerender } = render(show(firstPort));
+  await act(async () => {
+    initial.resolve("https://example.com/old.jpg");
+    await initial.promise;
+  });
+  expect(screen.getByRole("img", { name: "Managed diagram" })).toHaveAttribute(
+    "src",
+    "https://example.com/old.jpg",
+  );
+
+  rerender(show(secondPort));
+  expect(screen.queryByRole("img", { name: "Managed diagram" })).toBeNull();
+  expect(secondPort.resolve).toHaveBeenCalledWith("image-a");
+
+  rerender(show(firstPort));
+  expect(screen.queryByRole("img", { name: "Managed diagram" })).toBeNull();
+  await act(async () => {
+    obsolete.reject(new Error("Obsolete port error"));
+    await obsolete.promise.catch(() => undefined);
+  });
+  expect(screen.queryByRole("alert")).toBeNull();
+
+  await act(async () => {
+    replacement.resolve("https://example.com/new.jpg");
+    await replacement.promise;
+  });
+  expect(screen.getByRole("img", { name: "Managed diagram" })).toHaveAttribute(
+    "src",
+    "https://example.com/new.jpg",
+  );
+
+  const intervening = deferredMedia();
+  const again = deferredMedia();
+  firstPort.resolve.mockReturnValueOnce(intervening.promise).mockReturnValueOnce(again.promise);
+  rerender(show(firstPort, "image-b"));
+  rerender(show(firstPort));
+  expect(screen.queryByRole("img", { name: "Managed diagram" })).toBeNull();
+  await act(async () => {
+    intervening.resolve("https://example.com/obsolete.jpg");
+    await intervening.promise;
+  });
+  expect(screen.queryByRole("img", { name: "Managed diagram" })).toBeNull();
+  await act(async () => {
+    again.reject(new Error("Current port error"));
+    await again.promise.catch(() => undefined);
+  });
+  expect(screen.getByRole("alert")).toHaveTextContent("Image unavailable");
+  expect(screen.queryByText("Current port error")).toBeNull();
+});
+
+function deferredMedia() {
+  let resolve!: (url: string) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<string>((complete, fail) => {
+    resolve = complete;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
+it("preserves wrapped text focus and retries a native image failure", () => {
+  const data = emptyTextWrapImageData({
+    source: { mode: "external", src: "https://example.com/wrapped.jpg" },
+    alt: "Course pathway diagram",
+  });
+  render(
+    createElement(
+      "div",
+      null,
+      createElement(TextWrapImageMediaSurface, {
+        data,
+        fileUrl: "https://example.com/wrapped.jpg",
+        recoverNativeFailure: true,
+      }),
+      createElement("a", { href: "#pathway" }, "Read the pathway"),
+    ),
+  );
+
+  const link = screen.getByRole("link");
+  const image = screen.getByRole("img", { name: data.alt });
+  link.focus();
+  fireEvent.error(image);
+  expect(screen.getByRole("alert")).toHaveTextContent("Image unavailable");
+  expect(screen.getByText(data.alt)).toBeVisible();
+  expect(link).toHaveFocus();
+
+  const retry = screen.getByRole("button", { name: "Retry loading image" });
+  retry.focus();
+  fireEvent.click(retry);
+  const retriedImage = screen.getByRole("img", { name: data.alt });
+  expect(retriedImage).not.toBe(image);
+  expect(retriedImage.parentElement).toHaveFocus();
+  fireEvent.error(retriedImage);
+  expect(screen.getByRole("button", { name: "Retry loading image" })).toHaveFocus();
+});
+
+it("keeps the original failed lookup for diagnosis without exposing it to learners", async () => {
+  const data = emptyTextWrapImageData({ source: { mode: "managed", mediaId: "diagram" } });
+  const cause = new Error("Private host details");
+  const port = { resolve: vi.fn().mockRejectedValue(cause) };
+  const { result } = renderHook(() => useResolvedTextWrapImageSource(data, port));
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(result.current.errorMessage).toBe("Image unavailable");
+  const failure = result.current.failure;
+  expect(failure).toMatchObject({ reason: "resolve-rejected", mediaId: "diagram" });
+  expect(failure && "cause" in failure && failure.cause).toBe(cause);
+});
+
+it("refreshes an expired wrapped image and keeps keyboard position across failed lookups", async () => {
+  const user = userEvent.setup();
+  const data = emptyTextWrapImageData({ alt: "Map", source: { mode: "managed", mediaId: "map" } });
+  const port = {
+    resolve: vi
+      .fn()
+      .mockResolvedValueOnce("https://example.com/expired")
+      .mockRejectedValueOnce(new Error("private failure"))
+      .mockResolvedValueOnce("https://example.com/refreshed"),
+  };
+  function Media() {
+    const { resolvedUrl, errorMessage, retry } = useResolvedTextWrapImageSource(data, port);
+    return createElement(TextWrapImageMediaSurface, {
+      data,
+      fileUrl: resolvedUrl,
+      errorMessage,
+      onRetry: retry,
+      recoverNativeFailure: true,
+    });
+  }
+  render(createElement(Media));
+  fireEvent.error(await screen.findByRole("img", { name: "Map" }));
+  const retry = () => screen.getByRole("button", { name: "Retry loading image" });
+  retry().focus();
+  await user.keyboard("{Enter}");
+  expect(screen.getByRole("alert")).toHaveTextContent("Image unavailable");
+  expect(screen.queryByText("private failure")).toBeNull();
+  expect(screen.getByText("Map")).toBeVisible();
+  expect(retry()).toHaveFocus();
+  await user.keyboard("{Enter}");
+  expect(await screen.findByRole("img", { name: "Map" })).toHaveAttribute(
+    "src",
+    "https://example.com/refreshed",
+  );
+  expect(port.resolve.mock.calls).toEqual([["map"], ["map"], ["map"]]);
 });

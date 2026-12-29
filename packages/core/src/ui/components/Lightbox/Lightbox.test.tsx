@@ -141,6 +141,19 @@ describe("Lightbox", () => {
     });
   });
 
+  it("keeps the active image when another item becomes available", () => {
+    const onOpenChange = vi.fn();
+    const { rerender } = render(
+      <Lightbox open items={ITEMS.slice(1)} initialIndex={0} onOpenChange={onOpenChange} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Next image" }));
+
+    rerender(<Lightbox open items={ITEMS} initialIndex={1} onOpenChange={onOpenChange} />);
+
+    expect(screen.getByRole("img", { name: "Third image" })).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Image 3 of 3" })).toBeInTheDocument();
+  });
+
   it("labels navigation and announces the active image position", async () => {
     render(<ControlledLightbox />);
 
@@ -327,6 +340,7 @@ describe("Lightbox", () => {
 
 function createOwnerDocumentMount() {
   const frame = document.createElement("iframe");
+  frame.srcdoc = "<!doctype html><html><body></body></html>";
   frame.dataset.testLightboxOwnerDocument = "";
   document.body.append(frame);
 

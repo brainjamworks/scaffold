@@ -1,3 +1,4 @@
+import { requireSurfaceFixtureValue } from "../../testing/surface-fixture-values";
 import { Fragment } from "@tiptap/pm/model";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -16,8 +17,8 @@ const authoringSchema = getCourseDocumentAuthoringEnvironmentState(
   }),
 ).schema;
 
-const surfaceType = authoringSchema.nodes["surface"]!;
-const regionType = authoringSchema.nodes["region"]!;
+const surfaceType = requireSurfaceFixtureValue(authoringSchema.nodes["surface"]);
+const regionType = requireSurfaceFixtureValue(authoringSchema.nodes["region"]);
 
 const questionNodeNames = Object.keys(authoringSchema.nodes).filter((name) =>
   name.endsWith("_question"),
@@ -29,12 +30,12 @@ describe("surface question placement", () => {
   });
 
   it.each(questionNodeNames)("rejects %s inside a region", (nodeName) => {
-    const question = authoringSchema.nodes[nodeName]!.create();
+    const question = requireSurfaceFixtureValue(authoringSchema.nodes[nodeName]).create();
     expect(regionType.validContent(Fragment.from(question))).toBe(false);
   });
 
   it.each(questionNodeNames)("accepts %s as a direct surface child", (nodeName) => {
-    const question = authoringSchema.nodes[nodeName]!.create();
+    const question = requireSurfaceFixtureValue(authoringSchema.nodes[nodeName]).create();
     expect(surfaceType.validContent(Fragment.from(question))).toBe(true);
   });
 

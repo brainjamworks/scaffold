@@ -5,7 +5,7 @@ import {
   useEditorState,
   type NodeViewProps,
 } from "@tiptap/react";
-import { useId, useMemo, useRef } from "react";
+import { useCallback, useId, useMemo, useState } from "react";
 
 import { createEmbeddedNodeId } from "@/document/model/identity/stable-ids";
 import { containedMovementTargetAttributes } from "@/editor/movement/view/movement-dom";
@@ -59,7 +59,8 @@ export function ProcessFlowAuthoringView(props: NodeViewProps) {
 }
 
 export function ProcessFlowStepAuthoringView(props: NodeViewProps) {
-  const presentationRef = useRef<HTMLElement | null>(null);
+  const [presentationElement, setPresentationElement] = useState<HTMLElement | null>(null);
+  const getPresentationElement = useCallback(() => presentationElement, [presentationElement]);
   const { count, index } = useEditorState({
     editor: props.editor,
     selector: () => readProcessFlowStepPosition(props),
@@ -69,9 +70,8 @@ export function ProcessFlowStepAuthoringView(props: NodeViewProps) {
     selector: () => resolveProcessFlowData(props),
   });
   const reorderProjection = useMemo(
-    () =>
-      createProcessFlowAuthoringReorderProjection(() => presentationRef.current, data.orientation),
-    [data.orientation],
+    () => createProcessFlowAuthoringReorderProjection(getPresentationElement, data.orientation),
+    [data.orientation, getPresentationElement],
   );
   const stepId = readRequiredProcessFlowStepId(props.node.attrs["id"]);
   const stepPos = readProcessFlowNodePos(props);
@@ -96,7 +96,7 @@ export function ProcessFlowStepAuthoringView(props: NodeViewProps) {
       <ContainedMovementHandle
         axis={data.orientation}
         className="sc-app-process-flow-move"
-        getPresentationElement={() => presentationRef.current}
+        getPresentationElement={getPresentationElement}
         getSourcePos={() => readProcessFlowNodePos(props) ?? null}
         label="process flow step"
         projection={reorderProjection}
@@ -125,20 +125,24 @@ export function ProcessFlowStepAuthoringView(props: NodeViewProps) {
 
   return (
     <NodeViewWrapper
-      role="listitem"
-      ref={presentationRef}
-      data-node="process-flow-step"
-      data-process-flow-step-id={stepId}
       {...containedMovementTargetAttributes(data.orientation)}
-      className="sc-course-process-flow__step"
+      className="sc-course-process-flow__step-slot"
     >
-      <ProcessFlowStepCard
-        chrome={chrome}
-        number={data.showNumbers ? index : null}
-        surfaceProps={authoringMovementSilhouetteSurfaceAttributes()}
+      <div
+        role="listitem"
+        ref={setPresentationElement}
+        data-node="process-flow-step"
+        data-process-flow-step-id={stepId}
+        className="sc-course-process-flow__step"
       >
-        <NodeViewContent />
-      </ProcessFlowStepCard>
+        <ProcessFlowStepCard
+          chrome={chrome}
+          number={data.showNumbers ? index : null}
+          surfaceProps={authoringMovementSilhouetteSurfaceAttributes()}
+        >
+          <NodeViewContent />
+        </ProcessFlowStepCard>
+      </div>
     </NodeViewWrapper>
   );
 }

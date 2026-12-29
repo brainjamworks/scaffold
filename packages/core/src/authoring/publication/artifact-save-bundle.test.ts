@@ -1,3 +1,4 @@
+import { AssessmentTargetContractSchema } from "@scaffold/contracts";
 import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -58,14 +59,37 @@ describe("artifact persistence and publication payload boundaries", () => {
   });
 
   it("validates assessment payloads independently from canonical persistence", () => {
+    const target = AssessmentTargetContractSchema.parse({
+      schemaVersion: 2,
+      targetId: "assess000001",
+      blockType: "mcq",
+      blockId: "assess000001",
+      interaction: {
+        kind: "single-select",
+        options: [
+          {
+            id: "option000001",
+            label: "x".repeat(ARTIFACT_SAVE_PAYLOAD_LIMITS.assessmentTargetsBytes),
+          },
+        ],
+      },
+      assessment: {
+        kind: "single-select",
+        correctOptionId: "option000001",
+        feedbackByOptionId: {},
+      },
+      settings: {
+        feedbackMode: "immediate",
+        isGraded: true,
+        showAnswer: false,
+        points: 1,
+        maxAttempts: null,
+      },
+    });
     const publication: LearnerPublicationProjection = {
       status: "supported",
       learnerContent: { type: "doc" },
-      assessmentTargets: [
-        {
-          padding: "x".repeat(ARTIFACT_SAVE_PAYLOAD_LIMITS.assessmentTargetsBytes),
-        } as never,
-      ],
+      assessmentTargets: [target],
       assessmentGroups: [],
       warnings: [],
     };

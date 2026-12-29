@@ -3,6 +3,7 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import type { Decoration, DecorationSource, NodeView, ViewMutationRecord } from "@tiptap/pm/view";
 import {
   ReactNodeView,
+  ReactNodeViewRenderer,
   type ReactNodeViewProps,
   type ReactNodeViewRendererOptions,
 } from "@tiptap/react";
@@ -30,9 +31,10 @@ export function createRuntimeBlockNodeView<T = HTMLElement>(
   Component: ComponentType<ReactNodeViewProps<T>>,
   options: RuntimeBlockNodeViewOptions = {},
 ): NodeViewRenderer {
+  const renderDefaultNodeView = ReactNodeViewRenderer(Component, options.react);
   return (props) => {
     if (!hasReactContentComponent(props.editor)) {
-      return {} as NodeView;
+      return renderDefaultNodeView(props);
     }
 
     return new ScaffoldRuntimeBlockNodeView(Component, props, options);

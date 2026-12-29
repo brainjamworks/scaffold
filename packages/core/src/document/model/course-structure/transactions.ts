@@ -6,7 +6,7 @@ import {
   type SurfacePresentationTimelineV1,
 } from "@scaffold/contracts";
 import { Fragment, type Node as ProseMirrorNode } from "@tiptap/pm/model";
-import type { EditorState, Transaction } from "@tiptap/pm/state";
+import { EditorState, type Transaction } from "@tiptap/pm/state";
 
 import type { ContentIdentityRewriteLookup } from "@/document/model/identity/clone-with-new-ids";
 import { isNodeSelection } from "@/editor/selection/selection-facts";
@@ -32,9 +32,8 @@ import {
 } from "./transaction-helpers";
 import type { CourseSectionId, CourseStructureCommand, SurfaceId } from "./types";
 
-interface ApplyCourseStructureCommandInput {
+interface PrepareCourseStructureCommandInput {
   readonly identityRewrites?: ContentIdentityRewriteLookup;
-  readonly state: EditorState;
   readonly tr: Transaction;
   readonly command: CourseStructureCommand;
   readonly createId: () => string;
@@ -61,27 +60,29 @@ type LogicalSelection =
       readonly headOffset: number;
     };
 
-export function applyCourseStructureCommandToTransaction({
+export function prepareCourseStructureCommand({
   identityRewrites,
-  state,
-  tr,
+  tr: caller,
   command,
   createId,
-}: ApplyCourseStructureCommandInput): boolean {
-  const courseDocument = state.doc.firstChild;
+}: PrepareCourseStructureCommandInput): Transaction | null {
+  const courseDocument = caller.doc.firstChild;
   const mode = courseDocument?.attrs["mode"];
-  if (mode !== "slideshow" || !courseDocument) return false;
+  if (mode !== "slideshow" || !courseDocument) return null;
 
   const children = directChildren(courseDocument);
   const context: CommandBuildContext = {
     children,
-    createId,
-    schema: state.schema,
+    createId: () => EmbeddedNodeIdSchema.parse(createId()),
+    schema: caller.doc.type.schema,
   };
-  const logicalSelection = captureLogicalSelection(state);
   const candidate = buildCandidate(command, context, identityRewrites);
-  if (!candidate || sameChildren(children, candidate.children)) return false;
-  if (resolveCourseStructureRefusal(candidate.children)) return false;
+  if (!candidate || sameChildren(children, candidate.children)) return null;
+  if (resolveCourseStructureRefusal(candidate.children)) return null;
+
+  // Build against the current chain document without applying editor plugins.
+  const tr = EditorState.create({ doc: caller.doc, selection: caller.selection }).tr;
+  const logicalSelection = captureLogicalSelection(tr);
 
   applyLocalChange({
     tr,
@@ -98,7 +99,7 @@ export function applyCourseStructureCommandToTransaction({
       ? { kind: "surface", id: candidate.selectionSurfaceId }
       : logicalSelection,
   );
-  return true;
+  return tr;
 }
 
 /** Why a Course Structure command is refused before it touches the document. */
@@ -110,8 +111,7 @@ export type CourseStructureRefusalReason = "last-surface";
  * so a command that would empty the document is refused here rather than left
  * to blow up inside the reconcilers as an unhandled schema exception.
  *
- * This inspects the candidate children the command already produced, so no
- * transaction is dry-run and no exception is used as control flow.
+ * This inspects the candidate children before preparing any steps.
  */
 export function resolveCourseStructureRefusal(
   children: readonly ProseMirrorNode[],
@@ -213,21 +213,16 @@ function buildCandidate(
     }
     return buildSurfaceDuplicateCandidate(command, context, identityRewrites);
   }
-  return command.type.startsWith("course-section.")
-    ? buildCourseSectionCandidate(
-        command as Exclude<
-          Extract<CourseStructureCommand, { type: `course-section.${string}` }>,
-          { type: "course-section.duplicate" }
-        >,
-        context,
-      )
-    : buildSurfaceCandidate(
-        command as Exclude<
-          Extract<CourseStructureCommand, { type: `surface.${string}` }>,
-          { type: "surface.duplicate" }
-        >,
-        context,
-      );
+  switch (command.type) {
+    case "course-section.create":
+    case "course-section.rename":
+    case "course-section.delete":
+      return buildCourseSectionCandidate(command, context);
+    case "surface.insert":
+    case "surface.delete":
+    case "surface.move":
+      return buildSurfaceCandidate(command, context);
+  }
 }
 
 function applyLocalChange({
@@ -282,17 +277,20 @@ function insertNewRuns(
   const insertions: Array<{ readonly pos: number; readonly nodes: readonly ProseMirrorNode[] }> =
     [];
 
-  for (let index = 0; index < afterChildren.length; ) {
-    if (existing.has(afterChildren[index]!)) {
-      index += 1;
+  let newNodes: ProseMirrorNode[] = [];
+  for (const node of afterChildren) {
+    if (!existing.has(node)) {
+      newNodes.push(node);
       continue;
     }
-    const start = index;
-    while (index < afterChildren.length && !existing.has(afterChildren[index]!)) index += 1;
-    const nextExisting = afterChildren.slice(index).find((node) => existing.has(node));
-    const pos = nextExisting ? refByNode.get(nextExisting)?.pos : courseDocumentEnd - 1;
-    if (pos === undefined) throw new Error("A Course Structure insertion anchor is missing.");
-    insertions.push({ pos, nodes: afterChildren.slice(start, index) });
+    if (newNodes.length === 0) continue;
+    const anchor = refByNode.get(node);
+    if (!anchor) throw new Error("A Course Structure insertion anchor is missing.");
+    insertions.push({ pos: anchor.pos, nodes: newNodes });
+    newNodes = [];
+  }
+  if (newNodes.length > 0) {
+    insertions.push({ pos: courseDocumentEnd - 1, nodes: newNodes });
   }
 
   const mappingStart = tr.mapping.maps.length;
@@ -385,7 +383,7 @@ function requireCourseSurfaceRef(refs: readonly DirectChildRef[], id: string): D
   return ref;
 }
 
-function captureLogicalSelection(state: EditorState): LogicalSelection | null {
+function captureLogicalSelection(state: Transaction): LogicalSelection | null {
   const refs = directChildRefs(state.doc.firstChild);
   const { selection } = state;
   if (isNodeSelection(selection)) {

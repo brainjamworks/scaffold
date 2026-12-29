@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { movementNodeFixture } from "../testing/movement-node-fixture";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Editor, Node, type JSONContent } from "@tiptap/core";
 import { NodeSelection } from "@tiptap/pm/state";
@@ -10,10 +11,7 @@ import {
   CellAuthoringNode,
   GridAuthoringNode,
 } from "@/editor/arrangements/grid/authoring/grid-nodes";
-import {
-  LayoutAuthoringNode,
-  SectionAuthoringNode,
-} from "@/editor/arrangements/layout/authoring/layout-nodes";
+import { createBuiltInLayoutAuthoringTestNodes } from "@/editor/arrangements/layout/tests/authoring-fixtures";
 import { AUTHORING_CHROME_ATTR } from "@/editor/interactions/dom/authoring-chrome";
 import { courseBlockAuthoringFrameAttributes } from "@/editor/interactions/dom/authoring-frame";
 import {
@@ -68,6 +66,9 @@ import { movementSurfaceDropdownQuestionSchemaExtensions } from "../testing/move
 import type { MovementCandidate } from "./movement-candidate";
 import { RegionNode } from "@/editor/surfaces/model/nodes/region-node";
 import { SurfaceNode } from "@/editor/surfaces/model/nodes/surface-node";
+
+const { layoutNode: LayoutAuthoringNode, sectionNode: SectionAuthoringNode } =
+  createBuiltInLayoutAuthoringTestNodes();
 
 const floatingUiMock = vi.hoisted(() => {
   const computePositionFromAnchor = (reference: {
@@ -556,8 +557,8 @@ function movementCandidate(
   const context = {
     ancestors: [],
     index: 0,
-    node: {} as MovementNodeContext["node"],
-    nodeType: { name: "test" } as MovementNodeContext["nodeType"],
+    node: movementNodeFixture("test"),
+    nodeType: movementNodeFixture("test").type,
     parent: null,
     parentPos: null,
     parentType: null,
@@ -577,13 +578,11 @@ function containedMovementCandidate(rect: MovementTargetRect): MovementCandidate
   const context = {
     ancestors: [],
     index: 1,
-    node: {} as MovementNodeContext["node"],
-    nodeType: { name: "selectable_choice" } as MovementNodeContext["nodeType"],
-    parent: {} as MovementNodeContext["parent"],
+    node: movementNodeFixture("selectable_choice"),
+    nodeType: movementNodeFixture("selectable_choice").type,
+    parent: movementNodeFixture("assessment_choices_group"),
     parentPos: 8,
-    parentType: {
-      name: "assessment_choices_group",
-    } as MovementNodeContext["parentType"],
+    parentType: movementNodeFixture("assessment_choices_group").type,
     pos: 24,
   };
   const target = new ContainedMovementTarget(context, rect);
@@ -701,11 +700,15 @@ describe("EditorMovementLayer", () => {
     expect(floatingContent?.className).toContain("sc-editor-floating-content");
     await waitFor(() => {
       expect(floatingUiMock.offset).toHaveBeenCalledWith(8);
-      expect((floatingContent as HTMLElement | null)?.style.left).toBe("151px");
-      expect((floatingContent as HTMLElement | null)?.style.top).toBe("242px");
+      expect(
+        (floatingContent instanceof HTMLElement ? floatingContent.style : undefined)?.left,
+      ).toBe("151px");
+      expect(
+        (floatingContent instanceof HTMLElement ? floatingContent.style : undefined)?.top,
+      ).toBe("242px");
     });
-    expect((handle as HTMLElement | null)?.style.left).toBe("");
-    expect((handle as HTMLElement | null)?.style.top).toBe("");
+    expect((handle instanceof HTMLElement ? handle.style : undefined)?.left).toBe("");
+    expect((handle instanceof HTMLElement ? handle.style : undefined)?.top).toBe("");
 
     const mouseDown = new MouseEvent("mousedown", {
       bubbles: true,
@@ -1349,8 +1352,12 @@ describe("EditorMovementLayer", () => {
     const floatingContent = handle.parentElement;
     expect(floatingContent?.className).toContain("sc-editor-floating-content");
     await waitFor(() => {
-      expect((floatingContent as HTMLElement | null)?.style.left).toBe("151px");
-      expect((floatingContent as HTMLElement | null)?.style.top).toBe("242px");
+      expect(
+        (floatingContent instanceof HTMLElement ? floatingContent.style : undefined)?.left,
+      ).toBe("151px");
+      expect(
+        (floatingContent instanceof HTMLElement ? floatingContent.style : undefined)?.top,
+      ).toBe("242px");
     });
     expect(handle.style.left).toBe("");
     expect(handle.style.top).toBe("");
@@ -1375,8 +1382,12 @@ describe("EditorMovementLayer", () => {
     });
 
     await waitFor(() => {
-      expect((floatingContent as HTMLElement | null)?.style.left).toBe("191px");
-      expect((floatingContent as HTMLElement | null)?.style.top).toBe("262px");
+      expect(
+        (floatingContent instanceof HTMLElement ? floatingContent.style : undefined)?.left,
+      ).toBe("191px");
+      expect(
+        (floatingContent instanceof HTMLElement ? floatingContent.style : undefined)?.top,
+      ).toBe("262px");
     });
     editor.destroy();
   });

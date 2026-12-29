@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { requirePresent } from "./require-present.test-helper";
 
 import { Editor } from "@tiptap/core";
 import UniqueID from "@tiptap/extension-unique-id";
@@ -29,7 +30,10 @@ import {
   setDragDropMarkerFeedbackChecked,
   updateDragDropMarkerChecked,
 } from "./drag-drop-authoring-commands";
-import { createDragDropCanvasNode, defaultDragDropCanvasData } from "@/editor/assessment/drag-drop/drag-drop-canvas-shared";
+import {
+  createDragDropCanvasNode,
+  defaultDragDropCanvasData,
+} from "@/editor/assessment/drag-drop/drag-drop-canvas-shared";
 import { createDragDropNode } from "./node";
 
 const editors: Editor[] = [];
@@ -49,7 +53,7 @@ describe("Drag and Drop checked authoring commands", () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    const model = modelFrom(result.tr.doc.nodeAt(0)!, 0);
+    const model = modelFrom(requirePresent(result.tr.doc.nodeAt(0)), 0);
     expect(model.data.image).toEqual(managedImage());
     expect(model.data.imageAspectRatio).toBeCloseTo(16 / 9);
     expect(result.tr.steps).toHaveLength(1);
@@ -84,7 +88,7 @@ describe("Drag and Drop checked authoring commands", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.markerId).toBe("marker000001");
-    const model = modelFrom(result.tr.doc.nodeAt(0)!, 0);
+    const model = modelFrom(requirePresent(result.tr.doc.nodeAt(0)), 0);
     expect(model.data.markers).toEqual([
       { id: "marker000001", label: "London", visualOverride: { kind: "preset", preset: "pin" } },
     ]);
@@ -110,7 +114,7 @@ describe("Drag and Drop checked authoring commands", () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(modelFrom(result.tr.doc.nodeAt(0)!, 0).data.defaultMarkerVisual).toEqual({
+    expect(modelFrom(requirePresent(result.tr.doc.nodeAt(0)), 0).data.defaultMarkerVisual).toEqual({
       kind: "custom",
       source: { mode: "managed", mediaId: "default-marker-icon" },
     });
@@ -131,7 +135,7 @@ describe("Drag and Drop checked authoring commands", () => {
 
     const reordered = reorderDragDropMarkersChecked({
       tr: renamed.tr,
-      target: targetFrom(renamed.tr.doc.nodeAt(0)!, 0),
+      target: targetFrom(requirePresent(renamed.tr.doc.nodeAt(0)), 0),
       markerIds: ["marker000002", "marker000001"],
     });
     expect(reordered.ok).toBe(true);
@@ -139,7 +143,7 @@ describe("Drag and Drop checked authoring commands", () => {
 
     const moved = setDragDropCorrectPlacementChecked({
       tr: reordered.tr,
-      target: targetFrom(reordered.tr.doc.nodeAt(0)!, 0),
+      target: targetFrom(requirePresent(reordered.tr.doc.nodeAt(0)), 0),
       markerId: "marker000001",
       geometry: { kind: "circle", centerX: 99, centerY: 1, radius: 2 },
     });
@@ -148,7 +152,7 @@ describe("Drag and Drop checked authoring commands", () => {
 
     const feedback = setDragDropMarkerFeedbackChecked({
       tr: moved.tr,
-      target: targetFrom(moved.tr.doc.nodeAt(0)!, 0),
+      target: targetFrom(requirePresent(moved.tr.doc.nodeAt(0)), 0),
       markerId: "marker000001",
       feedback: richFeedback("Try again"),
     });
@@ -157,12 +161,12 @@ describe("Drag and Drop checked authoring commands", () => {
 
     const deleted = deleteDragDropMarkerChecked({
       tr: feedback.tr,
-      target: targetFrom(feedback.tr.doc.nodeAt(0)!, 0),
+      target: targetFrom(requirePresent(feedback.tr.doc.nodeAt(0)), 0),
       markerId: "marker000001",
     });
     expect(deleted.ok).toBe(true);
     if (!deleted.ok) return;
-    const model = modelFrom(deleted.tr.doc.nodeAt(0)!, 0);
+    const model = modelFrom(requirePresent(deleted.tr.doc.nodeAt(0)), 0);
     expect(model.data.markers.map(({ id }) => id)).toEqual(["marker000002"]);
     expect(model.assessment.correctPlacements.map(({ markerId }) => markerId)).toEqual([
       "marker000002",

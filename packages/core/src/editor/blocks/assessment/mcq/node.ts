@@ -60,9 +60,14 @@ export function createMcqNode(options: McqNodeOptions = {}) {
       return {
         settings: {
           ...makeAttr("data-mcq-settings", settingsDefault, McqSettingsSchema),
-          renderHTML: (attrs: { settings: McqSettings }) => ({
-            "data-mcq-settings": JSON.stringify(attrs.settings),
-          }),
+          renderHTML: (attrs: { settings: McqSettings }) => {
+            const parsed = McqSettingsSchema.safeParse(attrs.settings ?? {});
+            const settings = parsed.success ? parsed.data : settingsDefault;
+            return {
+              "data-mcq-settings": JSON.stringify(settings),
+              "data-mcq-choice-layout": settings.choiceLayout,
+            };
+          },
         },
         assessment: {
           ...makeAttr("data-mcq-assessment", assessmentDefault, McqPrivateAssessmentSchema),
@@ -79,13 +84,7 @@ export function createMcqNode(options: McqNodeOptions = {}) {
       return ["div", mergeAttributes(HTMLAttributes, { "data-node": "mcq" }), 0];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }
 

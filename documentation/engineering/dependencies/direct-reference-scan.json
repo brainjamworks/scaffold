@@ -1,0 +1,1070 @@
+{
+  ".": {
+    "@types/node": {
+      "literalFileCount": 1,
+      "examplePaths": ["pnpm-workspace.yaml"]
+    },
+    "dependency-cruiser": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "postcss": {
+      "literalFileCount": 1,
+      "examplePaths": ["scripts/report-xblock-css.mjs"]
+    },
+    "typescript": {
+      "literalFileCount": 7,
+      "examplePaths": [
+        "vite.config.ts",
+        "packages/contracts/src/code-block.ts",
+        "packages/contracts/src/code-block.test.ts",
+        "scripts/product-boundary.test.mjs"
+      ]
+    },
+    "vite": {
+      "literalFileCount": 7,
+      "examplePaths": [
+        "apps/playground/tsconfig.json",
+        "packages/core/tsconfig.json",
+        "scripts/repository-metadata.test.mjs",
+        "adapters/moodle/tsconfig.json"
+      ]
+    },
+    "vite-plus": {
+      "literalFileCount": 976,
+      "examplePaths": [
+        "apps/playground/src/ports/createBrowserPersistencePort.test.ts",
+        "apps/playground/src/ports/createLocalAssessmentPort.test.ts",
+        "apps/playground/src/ports/createBrowserLearnerPublicationPort.failures.test.ts",
+        "apps/playground/src/ports/createLocalAssessmentPort.integration.test.tsx"
+      ]
+    },
+    "yaml": {
+      "literalFileCount": 8,
+      "examplePaths": [
+        "packages/contracts/src/code-block.ts",
+        "packages/contracts/src/code-block.test.ts",
+        "scripts/product-boundary.test.mjs",
+        "scripts/repository-metadata.test.mjs"
+      ]
+    }
+  },
+  "adapters/moodle": {
+    "@scaffold/contracts": {
+      "literalFileCount": 9,
+      "examplePaths": [
+        "adapters/moodle/frontend/src/MoodleApp.test.tsx",
+        "adapters/moodle/frontend/src/test-support/activity-fixture.ts",
+        "adapters/moodle/frontend/src/moodle-payload.ts",
+        "adapters/moodle/frontend/src/learner-activity-port.ts"
+      ]
+    },
+    "@scaffold/core": {
+      "literalFileCount": 24,
+      "examplePaths": [
+        "adapters/moodle/README.md",
+        "adapters/moodle/frontend/src/learner-activity-port.test.ts",
+        "adapters/moodle/frontend/src/learner-publication-port.ts",
+        "adapters/moodle/frontend/src/authoring-ports.ts"
+      ]
+    },
+    "@testing-library/jest-dom": {
+      "literalFileCount": 1,
+      "examplePaths": ["adapters/moodle/vitest.setup.ts"]
+    },
+    "@testing-library/react": {
+      "literalFileCount": 5,
+      "examplePaths": [
+        "adapters/moodle/vitest.setup.ts",
+        "adapters/moodle/frontend/src/MoodleApp.test.tsx",
+        "adapters/moodle/frontend/src/mount.test.tsx",
+        "adapters/moodle/frontend/src/document-format-parity.test.tsx"
+      ]
+    },
+    "@testing-library/user-event": {
+      "literalFileCount": 4,
+      "examplePaths": [
+        "adapters/moodle/frontend/src/MoodleApp.test.tsx",
+        "adapters/moodle/frontend/src/mount.test.tsx",
+        "adapters/moodle/frontend/src/document-format-parity.test.tsx",
+        "adapters/moodle/frontend/src/page-activity-lifecycle.test.tsx"
+      ]
+    },
+    "@types/node": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "@types/react": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "@types/react-dom": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "@vitejs/plugin-react": {
+      "literalFileCount": 1,
+      "examplePaths": ["adapters/moodle/vite.config.ts"]
+    },
+    "happy-dom": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "katex": {
+      "literalFileCount": 3,
+      "examplePaths": [
+        "adapters/moodle/tests/third-party-libraries.node.mjs",
+        "adapters/moodle/frontend/src/inner/moodle-inner-entry.tsx",
+        "adapters/moodle/frontend/src/inner/moodle-learner-inner-entry.tsx"
+      ]
+    },
+    "react": {
+      "literalFileCount": 6,
+      "examplePaths": [
+        "adapters/moodle/tests/third-party-libraries.node.mjs",
+        "adapters/moodle/frontend/src/MoodleApp.test.tsx",
+        "adapters/moodle/frontend/src/mount.test.tsx",
+        "adapters/moodle/frontend/src/moodle-payload.ts"
+      ]
+    },
+    "react-dom": {
+      "literalFileCount": 3,
+      "examplePaths": [
+        "adapters/moodle/frontend/src/mount.test.tsx",
+        "adapters/moodle/frontend/src/mount-learner.tsx",
+        "adapters/moodle/frontend/src/mount.tsx"
+      ]
+    },
+    "typescript": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "vite": {
+      "literalFileCount": 1,
+      "examplePaths": ["adapters/moodle/tsconfig.json"]
+    },
+    "vite-plus": {
+      "literalFileCount": 17,
+      "examplePaths": [
+        "adapters/moodle/vitest.setup.ts",
+        "adapters/moodle/vite.config.ts",
+        "adapters/moodle/scripts/sync-third-party-libraries.mjs",
+        "adapters/moodle/frontend/src/learner-activity-port.test.ts"
+      ]
+    }
+  },
+  "adapters/xblock": {
+    "@scaffold/contracts": {
+      "literalFileCount": 8,
+      "examplePaths": [
+        "adapters/xblock/frontend/src/test-support/activity-fixture.ts",
+        "adapters/xblock/frontend/src/types.ts",
+        "adapters/xblock/frontend/src/document-format-parity.test.ts",
+        "adapters/xblock/frontend/src/entry-handler-element.test.ts"
+      ]
+    },
+    "@scaffold/core": {
+      "literalFileCount": 23,
+      "examplePaths": [
+        "adapters/xblock/README.md",
+        "adapters/xblock/frontend/src/test-support/activity-fixture.ts",
+        "adapters/xblock/frontend/src/layout.test.ts",
+        "adapters/xblock/frontend/src/types.ts"
+      ]
+    },
+    "@tiptap/react": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "@types/node": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "@types/react": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "@types/react-dom": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "@vitejs/plugin-react": {
+      "literalFileCount": 1,
+      "examplePaths": ["adapters/xblock/vite.config.ts"]
+    },
+    "katex": {
+      "literalFileCount": 2,
+      "examplePaths": [
+        "adapters/xblock/frontend/src/inner/studio-inner-entry.tsx",
+        "adapters/xblock/frontend/src/inner/student-inner-entry.tsx"
+      ]
+    },
+    "nanoid": {
+      "literalFileCount": 1,
+      "examplePaths": ["adapters/xblock/frontend/src/xblock-ids.ts"]
+    },
+    "react": {
+      "literalFileCount": 5,
+      "examplePaths": [
+        "adapters/xblock/frontend/src/layout.test.ts",
+        "adapters/xblock/frontend/src/inner/mount-inner-lifecycle.test.ts",
+        "adapters/xblock/frontend/src/inner/XBlockStudioApp.tsx",
+        "adapters/xblock/frontend/src/inner/page-activity-lifecycle.test.tsx"
+      ]
+    },
+    "react-dom": {
+      "literalFileCount": 5,
+      "examplePaths": [
+        "adapters/xblock/frontend/src/layout.test.ts",
+        "adapters/xblock/frontend/src/inner/mount-inner-lifecycle.test.ts",
+        "adapters/xblock/frontend/src/inner/page-activity-lifecycle.test.tsx",
+        "adapters/xblock/frontend/src/inner/mount-studio.tsx"
+      ]
+    },
+    "rollup-plugin-visualizer": {
+      "literalFileCount": 1,
+      "examplePaths": ["adapters/xblock/vite.config.ts"]
+    },
+    "typescript": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "vite": {
+      "literalFileCount": 2,
+      "examplePaths": ["adapters/xblock/vite.config.ts", "adapters/xblock/tsconfig.json"]
+    },
+    "vite-plus": {
+      "literalFileCount": 14,
+      "examplePaths": [
+        "adapters/xblock/vite.config.ts",
+        "adapters/xblock/frontend/src/layout.test.ts",
+        "adapters/xblock/frontend/src/document-format-parity.test.ts",
+        "adapters/xblock/frontend/src/outer/create-isolated-scaffold-frame.test.ts"
+      ]
+    }
+  },
+  "apps/playground": {
+    "@phosphor-icons/react": {
+      "literalFileCount": 1,
+      "examplePaths": ["apps/playground/src/PlaygroundResetButton.tsx"]
+    },
+    "@scaffold/contracts": {
+      "literalFileCount": 5,
+      "examplePaths": [
+        "apps/playground/src/ports/localAssessmentProjection.test-fixture.ts",
+        "apps/playground/src/ports/createLocalAssessmentPort.ts",
+        "apps/playground/src/activityFixture.test.ts",
+        "apps/playground/src/interactionsFixture.test.ts"
+      ]
+    },
+    "@scaffold/core": {
+      "literalFileCount": 17,
+      "examplePaths": [
+        "apps/playground/src/ports/createBrowserPersistencePort.test.ts",
+        "apps/playground/src/ports/createBrowserLearnerPublicationPort.ts",
+        "apps/playground/src/ports/browserStorageDb.ts",
+        "apps/playground/src/ports/createLocalAssessmentPort.ts"
+      ]
+    },
+    "@scaffold/grading": {
+      "literalFileCount": 2,
+      "examplePaths": [
+        "apps/playground/src/ports/createLocalAssessmentPort.test.ts",
+        "apps/playground/src/ports/createLocalAssessmentPort.ts"
+      ]
+    },
+    "@testing-library/jest-dom": {
+      "literalFileCount": 1,
+      "examplePaths": ["apps/playground/vitest.setup.ts"]
+    },
+    "@testing-library/react": {
+      "literalFileCount": 5,
+      "examplePaths": [
+        "apps/playground/src/ports/createLocalAssessmentPort.integration.test.tsx",
+        "apps/playground/src/PlaygroundApp.test.tsx",
+        "apps/playground/src/PlaygroundResetButton.test.tsx",
+        "apps/playground/src/activityFixture.authoring.test.tsx"
+      ]
+    },
+    "@testing-library/user-event": {
+      "literalFileCount": 3,
+      "examplePaths": [
+        "apps/playground/src/ports/createLocalAssessmentPort.integration.test.tsx",
+        "apps/playground/src/PlaygroundApp.test.tsx",
+        "apps/playground/src/PlaygroundResetButton.test.tsx"
+      ]
+    },
+    "@tiptap/core": {
+      "literalFileCount": 4,
+      "examplePaths": [
+        "apps/playground/src/ports/createLocalAssessmentPort.integration.test.tsx",
+        "apps/playground/src/PlaygroundApp.test.tsx",
+        "apps/playground/src/activityFixture.ts",
+        "apps/playground/vite.config.ts"
+      ]
+    },
+    "@tiptap/react": {
+      "literalFileCount": 1,
+      "examplePaths": ["apps/playground/vite.config.ts"]
+    },
+    "@types/node": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "@types/react": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "@types/react-dom": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "@vitejs/plugin-react": {
+      "literalFileCount": 1,
+      "examplePaths": ["apps/playground/vite.config.ts"]
+    },
+    "fake-indexeddb": {
+      "literalFileCount": 4,
+      "examplePaths": [
+        "apps/playground/src/ports/createBrowserPersistencePort.test.ts",
+        "apps/playground/src/ports/createBrowserMediaPort.test.ts",
+        "apps/playground/src/ports/createBrowserLearnerPublicationPort.test.ts",
+        "apps/playground/src/activityFixture.authoring.test.tsx"
+      ]
+    },
+    "happy-dom": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "idb": {
+      "literalFileCount": 1,
+      "examplePaths": ["apps/playground/src/ports/browserStorageDb.ts"]
+    },
+    "katex": {
+      "literalFileCount": 1,
+      "examplePaths": ["apps/playground/src/styles.css"]
+    },
+    "react": {
+      "literalFileCount": 4,
+      "examplePaths": [
+        "apps/playground/src/PlaygroundApp.test.tsx",
+        "apps/playground/src/PlaygroundApp.tsx",
+        "apps/playground/src/main.tsx",
+        "apps/playground/vite.config.ts"
+      ]
+    },
+    "react-dom": {
+      "literalFileCount": 2,
+      "examplePaths": ["apps/playground/src/main.tsx", "apps/playground/vite.config.ts"]
+    },
+    "typescript": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "vite": {
+      "literalFileCount": 1,
+      "examplePaths": ["apps/playground/tsconfig.json"]
+    },
+    "vite-plus": {
+      "literalFileCount": 13,
+      "examplePaths": [
+        "apps/playground/src/ports/createBrowserPersistencePort.test.ts",
+        "apps/playground/src/ports/createLocalAssessmentPort.test.ts",
+        "apps/playground/src/ports/createBrowserLearnerPublicationPort.failures.test.ts",
+        "apps/playground/src/ports/createLocalAssessmentPort.integration.test.tsx"
+      ]
+    }
+  },
+  "packages/contracts": {
+    "@types/node": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "ajv": {
+      "literalFileCount": 2,
+      "examplePaths": [
+        "packages/contracts/src/generated-learner-activity-schema.test.ts",
+        "packages/contracts/src/generated-assessment-schema.test.ts"
+      ]
+    },
+    "ajv-formats": {
+      "literalFileCount": 2,
+      "examplePaths": [
+        "packages/contracts/src/generated-learner-activity-schema.test.ts",
+        "packages/contracts/src/generated-assessment-schema.test.ts"
+      ]
+    },
+    "typescript": {
+      "literalFileCount": 2,
+      "examplePaths": [
+        "packages/contracts/src/code-block.ts",
+        "packages/contracts/src/code-block.test.ts"
+      ]
+    },
+    "vite": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "vite-plus": {
+      "literalFileCount": 47,
+      "examplePaths": [
+        "packages/contracts/src/marginalia.test.ts",
+        "packages/contracts/src/sidebar.test.ts",
+        "packages/contracts/src/comparison.test.ts",
+        "packages/contracts/src/reveal-reflect.test.ts"
+      ]
+    },
+    "zod": {
+      "literalFileCount": 50,
+      "examplePaths": [
+        "packages/contracts/src/pdf-embed.ts",
+        "packages/contracts/src/pull-quote.ts",
+        "packages/contracts/src/sidebar.ts",
+        "packages/contracts/src/assessment.ts"
+      ]
+    },
+    "zod-to-json-schema": {
+      "literalFileCount": 2,
+      "examplePaths": [
+        "packages/contracts/scripts/generate-assessment-schema.mjs",
+        "packages/contracts/scripts/generate-learner-activity-schema.mjs"
+      ]
+    }
+  },
+  "packages/core": {
+    "@dnd-kit/abstract": {
+      "literalFileCount": 1,
+      "examplePaths": [
+        "packages/core/src/editor/interactions/drag/react/InteractionDragSession.tsx"
+      ]
+    },
+    "@dnd-kit/collision": {
+      "literalFileCount": 1,
+      "examplePaths": [
+        "packages/core/src/editor/interactions/drag/react/InteractionDragSession.tsx"
+      ]
+    },
+    "@dnd-kit/dom": {
+      "literalFileCount": 1,
+      "examplePaths": [
+        "packages/core/src/editor/interactions/drag/react/InteractionDragSession.tsx"
+      ]
+    },
+    "@dnd-kit/react": {
+      "literalFileCount": 4,
+      "examplePaths": [
+        "packages/core/src/editor/interactions/drag/react/use-interaction-sortable.ts",
+        "packages/core/src/editor/interactions/drag/react/use-interaction-drag-source.ts",
+        "packages/core/src/editor/interactions/drag/react/InteractionDragSession.tsx",
+        "packages/core/src/editor/interactions/drag/react/use-interaction-drop-target.ts"
+      ]
+    },
+    "@floating-ui/dom": {
+      "literalFileCount": 9,
+      "examplePaths": [
+        "packages/core/src/editor/interactions/floating/structural-floating-geometry.ts",
+        "packages/core/src/editor/interactions/floating/useAuthoringOverlayEnvironment.ts",
+        "packages/core/src/editor/interactions/floating/overlay-floating-positioner.ts",
+        "packages/core/src/editor/interactions/floating/useEditorFloatingPosition.test.tsx"
+      ]
+    },
+    "@fontsource-variable/jetbrains-mono": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/styles/globals.css"]
+    },
+    "@fontsource/atkinson-hyperlegible": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/styles/globals.css"]
+    },
+    "@fontsource/inter": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/styles/globals.css"]
+    },
+    "@fontsource/poppins": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/styles/globals.css"]
+    },
+    "@fontsource/silkscreen": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/styles/globals.css"]
+    },
+    "@fontsource/source-serif-4": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/styles/globals.css"]
+    },
+    "@hookform/resolvers": {
+      "literalFileCount": 1,
+      "examplePaths": [
+        "packages/core/src/editor/shell/settings/sheets/ConfigurationSettingsSheet.tsx"
+      ]
+    },
+    "@phosphor-icons/react": {
+      "literalFileCount": 244,
+      "examplePaths": [
+        "packages/core/src/editor/media/presentation/MediaExpandButton.tsx",
+        "packages/core/src/editor/media/presentation/MediaExpandButton.test.tsx",
+        "packages/core/src/editor/media/authoring/icon-picker/IconPicker.tsx",
+        "packages/core/src/editor/media/authoring/picker/file-picker-modal.tsx"
+      ]
+    },
+    "@radix-ui/react-accordion": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/ui/components/Accordion/Accordion.tsx"]
+    },
+    "@radix-ui/react-checkbox": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/ui/components/Checkbox/Checkbox.tsx"]
+    },
+    "@radix-ui/react-dialog": {
+      "literalFileCount": 3,
+      "examplePaths": [
+        "packages/core/src/ui/components/app/Sheet/Sheet.tsx",
+        "packages/core/src/ui/components/Dialog/Dialog.tsx",
+        "packages/core/src/ui/components/Lightbox/Lightbox.tsx"
+      ]
+    },
+    "@radix-ui/react-dropdown-menu": {
+      "literalFileCount": 2,
+      "examplePaths": [
+        "packages/core/src/ui/components/DropdownMenu/DropdownMenu.tsx",
+        "packages/core/src/ui/components/DropdownMenu/DropdownMenu.test.tsx"
+      ]
+    },
+    "@radix-ui/react-focus-scope": {
+      "literalFileCount": 3,
+      "examplePaths": [
+        "packages/core/src/ui/components/WorkspaceDialog/WorkspaceDialog.tsx",
+        "packages/core/src/ui/components/FocusScope/FocusScope.ts",
+        "packages/core/src/ui/components/app/Sheet/Sheet.tsx"
+      ]
+    },
+    "@radix-ui/react-popover": {
+      "literalFileCount": 2,
+      "examplePaths": [
+        "packages/core/src/ui/components/Popover/Popover.test.tsx",
+        "packages/core/src/ui/components/Popover/Popover.tsx"
+      ]
+    },
+    "@radix-ui/react-portal": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "@radix-ui/react-radio-group": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/ui/components/Radio/Radio.tsx"]
+    },
+    "@radix-ui/react-select": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/ui/components/Select/SelectMenu.tsx"]
+    },
+    "@radix-ui/react-slot": {
+      "literalFileCount": 2,
+      "examplePaths": [
+        "packages/core/src/ui/components/Slot/Slot.ts",
+        "packages/core/src/ui/components/Button/Button.tsx"
+      ]
+    },
+    "@radix-ui/react-switch": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/ui/components/Switch/Switch.tsx"]
+    },
+    "@radix-ui/react-tabs": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/ui/components/Tabs/Tabs.ts"]
+    },
+    "@radix-ui/react-toggle": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "@radix-ui/react-toggle-group": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/ui/components/ToggleGroup/ToggleGroup.ts"]
+    },
+    "@radix-ui/react-toolbar": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/ui/components/Toolbar/Toolbar.ts"]
+    },
+    "@radix-ui/react-tooltip": {
+      "literalFileCount": 10,
+      "examplePaths": [
+        "packages/core/src/editor/surfaces/testing/assessment-surface-authoring.browser.test.tsx",
+        "packages/core/src/editor/surfaces/authoring/chrome/actions/CopySurface.test.tsx",
+        "packages/core/src/editor/surfaces/authoring/chrome/surface-bubble-controls.test.tsx",
+        "packages/core/src/document/authoring/activity-copy.browser.test.tsx"
+      ]
+    },
+    "@radix-ui/react-visually-hidden": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/ui/components/VisuallyHidden/VisuallyHidden.ts"]
+    },
+    "@radix-ui/themes": {
+      "literalFileCount": 15,
+      "examplePaths": [
+        "packages/core/src/ui/components/Theme/Theme.ts",
+        "packages/core/src/ui/components/WorkspaceDialog/WorkspaceDialog.tsx",
+        "packages/core/src/theme/course/styles.css",
+        "packages/core/src/ui/components/app/MediaReplaceButton/MediaReplaceButton.tsx"
+      ]
+    },
+    "@revolist/react-datagrid": {
+      "literalFileCount": 1,
+      "examplePaths": [
+        "packages/core/src/editor/shell/settings/controls/fields/data-grid/DataGridEditor.tsx"
+      ]
+    },
+    "@scaffold/contracts": {
+      "literalFileCount": 808,
+      "examplePaths": [
+        "packages/core/src/editor/presentation/timeline/PresentationNarrationLane.test.tsx",
+        "packages/core/src/editor/presentation/timeline/presentation-timeline-controller.ts",
+        "packages/core/src/editor/presentation/timeline/presentation-timeline-projection.test.ts",
+        "packages/core/src/editor/presentation/timeline/PresentationTimeline.test.tsx"
+      ]
+    },
+    "@testing-library/jest-dom": {
+      "literalFileCount": 9,
+      "examplePaths": [
+        "packages/core/src/entrypoints/extensions.consumer.test.tsx",
+        "packages/core/vitest.setup.ts",
+        "packages/core/src/runtime/scene/scene-media-resolution.test.tsx",
+        "packages/core/src/runtime/app/ScaffoldLearnerApp.test.tsx"
+      ]
+    },
+    "@testing-library/react": {
+      "literalFileCount": 322,
+      "examplePaths": [
+        "packages/core/src/editor/media/presentation/MediaExpandButton.test.tsx",
+        "packages/core/src/editor/media/presentation/MediaWorkspace.test.tsx",
+        "packages/core/src/editor/media/authoring/icon-picker/IconPicker.test.tsx",
+        "packages/core/src/editor/media/authoring/picker/file-picker-modal.test.tsx"
+      ]
+    },
+    "@testing-library/user-event": {
+      "literalFileCount": 130,
+      "examplePaths": [
+        "packages/core/src/editor/media/presentation/MediaExpandButton.test.tsx",
+        "packages/core/src/editor/media/authoring/icon-picker/IconPicker.test.tsx",
+        "packages/core/src/editor/presentation/timeline/PresentationTimeline.test.tsx",
+        "packages/core/src/editor/presentation/timeline/PresentationActionEditor.test.tsx"
+      ]
+    },
+    "@tiptap/core": {
+      "literalFileCount": 850,
+      "examplePaths": [
+        "packages/core/src/editor/media/authoring/icon-picker/IconPicker.browser.test.tsx",
+        "packages/core/src/editor/presentation/timeline/presentation-timeline-projection.test.ts",
+        "packages/core/src/editor/presentation/timeline/PresentationTimeline.test.tsx",
+        "packages/core/src/editor/presentation/timeline/PresentationTimeline.tsx"
+      ]
+    },
+    "@tiptap/extension-blockquote": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/editor/rich-text/model/rich-text-blocks.ts"]
+    },
+    "@tiptap/extension-code-block": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/editor/rich-text/model/rich-text-blocks.ts"]
+    },
+    "@tiptap/extension-heading": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/editor/rich-text/model/rich-text-blocks.ts"]
+    },
+    "@tiptap/extension-highlight": {
+      "literalFileCount": 4,
+      "examplePaths": [
+        "packages/core/src/composition/model/create-document-composition.ts",
+        "packages/core/src/editor/rich-text/authoring/extensions.ts",
+        "packages/core/src/editor/blocks/figure-composition/annotated-figure/annotated-figure-caption-editor.ts",
+        "packages/core/src/editor/shell/bubbles/rich-text/RichTextBubbleMenu.test.tsx"
+      ]
+    },
+    "@tiptap/extension-horizontal-rule": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/editor/rich-text/model/rich-text-blocks.ts"]
+    },
+    "@tiptap/extension-link": {
+      "literalFileCount": 4,
+      "examplePaths": [
+        "packages/core/src/composition/model/create-document-composition.ts",
+        "packages/core/src/editor/rich-text/authoring/extensions.ts",
+        "packages/core/src/editor/blocks/figure-composition/annotated-figure/annotated-figure-caption-editor.ts",
+        "packages/core/src/editor/shell/bubbles/rich-text/RichTextBubbleMenu.test.tsx"
+      ]
+    },
+    "@tiptap/extension-list": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/editor/rich-text/model/rich-text-blocks.ts"]
+    },
+    "@tiptap/extension-mathematics": {
+      "literalFileCount": 4,
+      "examplePaths": [
+        "packages/core/src/composition/model/create-document-composition.ts",
+        "packages/core/src/editor/rich-text/math/runtime/MathInlineRuntime.ts",
+        "packages/core/src/editor/rich-text/math/model/MathBlock.ts",
+        "packages/core/src/editor/rich-text/math/authoring/MathInlineNodeView.tsx"
+      ]
+    },
+    "@tiptap/extension-paragraph": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/editor/rich-text/model/paragraph.ts"]
+    },
+    "@tiptap/extension-subscript": {
+      "literalFileCount": 5,
+      "examplePaths": [
+        "packages/core/src/composition/model/create-document-composition.ts",
+        "packages/core/src/editor/rich-text/authoring/extensions.ts",
+        "packages/core/src/editor/blocks/figure-composition/annotated-figure/annotated-figure-caption-editor.ts",
+        "packages/core/src/editor/shell/bubbles/rich-text/RichTextBubbleMenu.test.tsx"
+      ]
+    },
+    "@tiptap/extension-superscript": {
+      "literalFileCount": 5,
+      "examplePaths": [
+        "packages/core/src/composition/model/create-document-composition.ts",
+        "packages/core/src/editor/rich-text/authoring/extensions.ts",
+        "packages/core/src/editor/blocks/figure-composition/annotated-figure/annotated-figure-caption-editor.ts",
+        "packages/core/src/editor/shell/bubbles/rich-text/RichTextBubbleMenu.test.tsx"
+      ]
+    },
+    "@tiptap/extension-table": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/editor/blocks/structured-content/table/extensions.ts"]
+    },
+    "@tiptap/extension-table-cell": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/editor/blocks/structured-content/table/extensions.ts"]
+    },
+    "@tiptap/extension-table-header": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/editor/blocks/structured-content/table/extensions.ts"]
+    },
+    "@tiptap/extension-table-row": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/editor/blocks/structured-content/table/extensions.ts"]
+    },
+    "@tiptap/extension-text-align": {
+      "literalFileCount": 2,
+      "examplePaths": [
+        "packages/core/src/editor/rich-text/model/text-alignment.ts",
+        "packages/core/src/editor/shell/bubbles/rich-text/RichTextBubbleMenu.test.tsx"
+      ]
+    },
+    "@tiptap/extension-text-style": {
+      "literalFileCount": 4,
+      "examplePaths": [
+        "packages/core/src/composition/model/create-document-composition.ts",
+        "packages/core/src/editor/rich-text/authoring/extensions.ts",
+        "packages/core/src/editor/blocks/figure-composition/annotated-figure/annotated-figure-caption-editor.ts",
+        "packages/core/src/editor/shell/bubbles/rich-text/RichTextBubbleMenu.test.tsx"
+      ]
+    },
+    "@tiptap/extension-underline": {
+      "literalFileCount": 5,
+      "examplePaths": [
+        "packages/core/src/composition/model/create-document-composition.ts",
+        "packages/core/src/editor/rich-text/authoring/extensions.ts",
+        "packages/core/src/editor/blocks/figure-composition/annotated-figure/annotated-figure-caption-editor.ts",
+        "packages/core/src/editor/shell/bubbles/rich-text/RichTextBubbleMenu.test.tsx"
+      ]
+    },
+    "@tiptap/extension-unique-id": {
+      "literalFileCount": 55,
+      "examplePaths": [
+        "packages/core/src/editor/surfaces/model/commands/surface-settings-command.test.ts",
+        "packages/core/src/editor/surfaces/model/nodes/surface-node.test.ts",
+        "packages/core/src/editor/surfaces/authoring/nodes/surface-authoring-node.test.tsx",
+        "packages/core/src/editor/surfaces/authoring/SurfaceTemplatePickerHost.test.tsx"
+      ]
+    },
+    "@tiptap/extensions": {
+      "literalFileCount": 21,
+      "examplePaths": [
+        "packages/core/src/editor/presentation/timeline/PresentationTimeline.browser.test.tsx",
+        "packages/core/src/editor/presentation/model/presentation-authoring-commands.test.ts",
+        "packages/core/src/editor/surfaces/authoring/commands/surface-document-commands.test.ts",
+        "packages/core/src/document/authoring/flow-layouts-clipboard.test.ts"
+      ]
+    },
+    "@tiptap/html": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "@tiptap/pm": {
+      "literalFileCount": 397,
+      "examplePaths": [
+        "packages/core/src/editor/presentation/model/presentation-authoring-commands.checked-edits.test.ts",
+        "packages/core/src/editor/surfaces/model/region-vertical-position.ts",
+        "packages/core/src/editor/surfaces/model/commands/surface-settings-command.ts",
+        "packages/core/src/editor/surfaces/model/commands/header-footer-commands.ts"
+      ]
+    },
+    "@tiptap/react": {
+      "literalFileCount": 364,
+      "examplePaths": [
+        "packages/core/src/editor/surfaces/runtime/views/SurfaceRuntimeFrame.tsx",
+        "packages/core/src/editor/surfaces/runtime/nodes/surface-runtime-node.test.tsx",
+        "packages/core/src/editor/surfaces/runtime/nodes/surface-runtime-node.tsx",
+        "packages/core/src/editor/surfaces/shared/surface-view-props.ts"
+      ]
+    },
+    "@tiptap/starter-kit": {
+      "literalFileCount": 206,
+      "examplePaths": [
+        "packages/core/src/editor/surfaces/model/region-vertical-position.test.ts",
+        "packages/core/src/editor/surfaces/model/surface-variant-definition.test.ts",
+        "packages/core/src/editor/surfaces/model/commands/surface-settings-command.test.ts",
+        "packages/core/src/editor/surfaces/runtime/nodes/surface-runtime-node.test.tsx"
+      ]
+    },
+    "@tiptap/suggestion": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/editor/suggestions/slash/SlashCommand.ts"]
+    },
+    "@types/katex": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "@types/node": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "@types/react": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "@types/react-dom": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "@vitejs/plugin-react": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/vite.config.ts"]
+    },
+    "@vitest/browser-playwright": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "animejs": {
+      "literalFileCount": 1,
+      "examplePaths": [
+        "packages/core/src/runtime/presentation/visual/anime-visual-animation-driver.ts"
+      ]
+    },
+    "aria-hidden": {
+      "literalFileCount": 78,
+      "examplePaths": [
+        "packages/core/src/editor/media/authoring/picker/file-picker-modal.tsx",
+        "packages/core/src/editor/media/authoring/picker/file-picker-modal.test.tsx",
+        "packages/core/src/editor/assessment/image-hotspot/ImageHotspotCourseWorkspace.tsx",
+        "packages/core/src/editor/surfaces/model/nodes/region-node.ts"
+      ]
+    },
+    "better-result": {
+      "literalFileCount": 96,
+      "examplePaths": [
+        "packages/core/src/editor/presentation/timeline/PresentationTimeline.test.tsx",
+        "packages/core/src/editor/presentation/timeline/PresentationActionEditor.test.tsx",
+        "packages/core/src/editor/presentation/timeline/PresentationTimeline.browser.test.tsx",
+        "packages/core/src/editor/presentation/timeline/PresentationTimeline.authoring-navigation.browser.test.tsx"
+      ]
+    },
+    "class-variance-authority": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "clsx": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/lib/cn.ts"]
+    },
+    "dompurify": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/editor/rich-text/static/sanitize-html.ts"]
+    },
+    "echarts": {
+      "literalFileCount": 3,
+      "examplePaths": [
+        "packages/core/src/editor/blocks/media/chart/chart-renderer-theme.test.tsx",
+        "packages/core/src/editor/blocks/media/chart/chart-renderer.tsx",
+        "packages/core/src/editor/blocks/media/chart/chart-definition.ts"
+      ]
+    },
+    "happy-dom": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "jsdom": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "katex": {
+      "literalFileCount": 5,
+      "examplePaths": [
+        "packages/core/src/editor/blocks/assessment/shared/nodes/shared-composite-children.test.ts",
+        "packages/core/src/editor/rich-text/math/view/math-rendering.ts",
+        "packages/core/src/editor/rich-text/math/model/katex-options.ts",
+        "packages/core/src/editor/rich-text/runtime/render-rich-text.tsx"
+      ]
+    },
+    "lowlight": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/editor/blocks/code/code-block/node.ts"]
+    },
+    "mathlive": {
+      "literalFileCount": 2,
+      "examplePaths": [
+        "packages/core/src/types/mathlive-jsx.d.ts",
+        "packages/core/src/editor/rich-text/math/authoring/MathInlineEditor.tsx"
+      ]
+    },
+    "nanoid": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/document/model/identity/stable-ids.ts"]
+    },
+    "pdfjs-dist": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/editor/blocks/resources/pdf-embed/PdfEmbedSurface.tsx"]
+    },
+    "playwright": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "react": {
+      "literalFileCount": 592,
+      "examplePaths": [
+        "packages/core/src/editor/media/presentation/MediaExpandButton.tsx",
+        "packages/core/src/editor/media/presentation/MediaWorkspace.tsx",
+        "packages/core/src/editor/media/presentation/MediaWorkspace.test.tsx",
+        "packages/core/src/editor/media/authoring/icon-picker/IconPicker.tsx"
+      ]
+    },
+    "react-aria-components": {
+      "literalFileCount": 2,
+      "examplePaths": [
+        "packages/core/src/ui/components/ColorPicker/ColorPicker.tsx",
+        "packages/core/src/editor/shell/settings/controls/fields/ColorField.tsx"
+      ]
+    },
+    "react-dom": {
+      "literalFileCount": 118,
+      "examplePaths": [
+        "packages/core/src/editor/media/presentation/MediaWorkspace.browser.test.tsx",
+        "packages/core/src/editor/presentation/timeline/PresentationTimeline.tsx",
+        "packages/core/src/editor/presentation/timeline/PresentationTimeline.browser.test.tsx",
+        "packages/core/src/editor/assessment/drag-drop/use-spatial-marker-pointer-drag.tsx"
+      ]
+    },
+    "react-hook-form": {
+      "literalFileCount": 26,
+      "examplePaths": [
+        "packages/core/src/theme/authoring/CourseThemePanel.tsx",
+        "packages/core/src/editor/configuration/settings-sheet.ts",
+        "packages/core/src/editor/configuration/quick-menu.ts",
+        "packages/core/src/editor/configuration/definition.ts"
+      ]
+    },
+    "react-pdf": {
+      "literalFileCount": 5,
+      "examplePaths": [
+        "packages/core/src/theme/course/designs/pocket-atlas/v1/pdf-embed.browser.test.tsx",
+        "packages/core/src/editor/blocks/resources/pdf-embed/runtime-view.test.tsx",
+        "packages/core/src/editor/blocks/resources/pdf-embed/PdfEmbedSurface.tsx",
+        "packages/core/src/editor/blocks/resources/pdf-embed/PdfEmbed.browser.test.tsx"
+      ]
+    },
+    "react-remove-scroll": {
+      "literalFileCount": 4,
+      "examplePaths": [
+        "packages/core/src/editor/media/authoring/picker/file-picker-modal.tsx",
+        "packages/core/src/editor/assessment/image-hotspot/ImageHotspotCourseWorkspace.tsx",
+        "packages/core/src/ui/components/WorkspaceDialog/WorkspaceDialog.tsx",
+        "packages/core/src/ui/components/app/Sheet/Sheet.tsx"
+      ]
+    },
+    "sonner": {
+      "literalFileCount": 2,
+      "examplePaths": [
+        "packages/core/src/ui/components/app/AppNotifications/AppNotifications.test.tsx",
+        "packages/core/src/ui/components/app/AppNotifications/AppNotifications.tsx"
+      ]
+    },
+    "typescript": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "vite": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/tsconfig.json"]
+    },
+    "vite-plus": {
+      "literalFileCount": 880,
+      "examplePaths": [
+        "packages/core/src/editor/media/presentation/MediaExpandButton.test.tsx",
+        "packages/core/src/editor/media/presentation/MediaWorkspace.test.tsx",
+        "packages/core/src/editor/media/presentation/MediaWorkspace.browser.test.tsx",
+        "packages/core/src/editor/media/model/media-fit-size.test.ts"
+      ]
+    },
+    "vitest-browser-react": {
+      "literalFileCount": 44,
+      "examplePaths": [
+        "packages/core/src/editor/media/authoring/icon-picker/IconPicker.browser.test.tsx",
+        "packages/core/src/editor/presentation/timeline/PresentationTimeline.authoring-navigation.browser.test.tsx",
+        "packages/core/src/editor/surfaces/testing/assessment-surface-authoring.browser.test.tsx",
+        "packages/core/src/entrypoints/extensions.consumer.browser.test.tsx"
+      ]
+    },
+    "xstate": {
+      "literalFileCount": 1,
+      "examplePaths": ["packages/core/src/runtime/presentation/presentation-playback-machine.ts"]
+    },
+    "zod": {
+      "literalFileCount": 109,
+      "examplePaths": [
+        "packages/core/src/editor/surfaces/model/slide-composition-definition.ts",
+        "packages/core/src/editor/surfaces/model/slide-composition-validation.ts",
+        "packages/core/src/editor/assessment/image-hotspot/assessment.ts",
+        "packages/core/src/editor/surfaces/model/commands/surface-settings-command.ts"
+      ]
+    },
+    "zustand": {
+      "literalFileCount": 15,
+      "examplePaths": [
+        "packages/core/src/runtime/assessment/types.ts",
+        "packages/core/src/runtime/assessment/assessment-store.ts",
+        "packages/core/src/runtime/assessment/AssessmentRuntimeProvider.tsx",
+        "packages/core/src/runtime/learner-activity/store.ts"
+      ]
+    }
+  },
+  "packages/grading": {
+    "@scaffold/contracts": {
+      "literalFileCount": 4,
+      "examplePaths": [
+        "packages/grading/src/index.ts",
+        "packages/grading/scripts/copy-assessment-grading-corpus.mjs",
+        "packages/grading/__tests__/grading-conformance.test.ts",
+        "packages/grading/__tests__/grading.test.ts"
+      ]
+    },
+    "@types/node": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "typescript": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "vite": {
+      "literalFileCount": 0,
+      "examplePaths": []
+    },
+    "vite-plus": {
+      "literalFileCount": 3,
+      "examplePaths": [
+        "packages/grading/vite.config.ts",
+        "packages/grading/__tests__/grading-conformance.test.ts",
+        "packages/grading/__tests__/grading.test.ts"
+      ]
+    }
+  }
+}

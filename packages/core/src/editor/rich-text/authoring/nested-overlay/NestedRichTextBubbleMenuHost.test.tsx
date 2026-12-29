@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { RichTextBubbleMenuProps } from "@/editor/shell/bubbles/rich-text/RichTextBubbleMenu";
 
+import { incompleteEditorHost } from "./incomplete-editor-host.mjs";
 import { NestedRichTextBubbleMenuHost } from "./NestedRichTextBubbleMenuHost";
 
 const richTextBubbleMenuMock = vi.hoisted(() => ({
@@ -104,34 +105,11 @@ describe("NestedRichTextBubbleMenuHost", () => {
     expect(screen.queryByTestId("rich-text-bubble-menu")).toBeNull();
   });
 
-  it("renders nothing when the editor lacks a schema or view", () => {
-    const schemaSourceEditor = makeEditor();
-    const missingViewEditor = {
-      isDestroyed: false,
-      schema: schemaSourceEditor.schema,
-    } as unknown as Editor;
-    const missingSchemaEditor = {
-      isDestroyed: false,
-      view: schemaSourceEditor.view,
-    } as unknown as Editor;
-    const { rerender } = render(
-      <NestedRichTextBubbleMenuHost
-        editor={missingViewEditor}
-        pluginKey="nested-rich-text-bubble"
-        appendTo={() => document.body}
-      />,
-    );
-
+  it("rejects editors lacking a schema or view", () => {
+    const editor = makeEditor();
+    const { rerender } = render(incompleteEditorHost(editor, "view"));
     expect(screen.queryByTestId("rich-text-bubble-menu")).toBeNull();
-
-    rerender(
-      <NestedRichTextBubbleMenuHost
-        editor={missingSchemaEditor}
-        pluginKey="nested-rich-text-bubble"
-        appendTo={() => document.body}
-      />,
-    );
-
+    rerender(incompleteEditorHost(editor, "schema"));
     expect(screen.queryByTestId("rich-text-bubble-menu")).toBeNull();
   });
 

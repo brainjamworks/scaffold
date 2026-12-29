@@ -1,11 +1,16 @@
 import { Editor, Extension, type Extensions, type JSONContent } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import type { EditorState, Selection, Transaction } from "@tiptap/pm/state";
 
 import {
   ScaffoldRichTextDocumentSchema,
   EmptyScaffoldRichTextDocument,
+  isScaffoldRichTextDocumentEmpty,
   type ScaffoldRichTextDocument,
 } from "@/schemas/rich-text";
+
+import { isValidDocPos } from "../position/document-position";
+import { readNodeViewPosition } from "../position/node-view-position";
 
 import {
   mapInnerTransactionToOuter,
@@ -21,8 +26,10 @@ export interface NestedRichTextContentTarget {
 
 export interface NestedRichTextAttrTarget {
   kind: "attr";
+  // Reads the committed value synchronously, including immediately after write.
   read: () => ScaffoldRichTextDocument | null | undefined;
-  write: (nextDoc: ScaffoldRichTextDocument) => void;
+  // Submit the intended root through dispatch, at most once and synchronously.
+  write: (nextDoc: ScaffoldRichTextDocument, dispatch: (transaction: Transaction) => void) => void;
 }
 
 export type NestedRichTextEditorTarget = NestedRichTextContentTarget | NestedRichTextAttrTarget;
@@ -100,24 +107,53 @@ function createContentTargetEditor({
     dispatchTransaction({ transaction, next }) {
       if (destroyed || !editor || editor.isDestroyed) return;
 
-      const result = mapInnerTransactionToOuter({
-        getPos: target.getPos,
-        innerTransaction: transaction,
-        outerState: outerEditor.state,
-      });
-
-      if (result.status === "mapped") {
-        outerEditor.view.dispatch(result.transaction);
+      const currentEditor = editor;
+      if (transaction.getMeta(NESTED_RICH_TEXT_EXTERNAL_SYNC_META) || !transaction.docChanged) {
         next(transaction);
         return;
       }
 
-      if (result.status === "failed") {
-        onMappingFailure?.(result);
-        return;
-      }
+      dispatchNestedEdit(
+        currentEditor,
+        transaction,
+        next,
+        (candidate, before) => {
+          // Preserve the root steps and include any document changes from inner append hooks.
+          let innerTransaction = transaction;
+          if (!transaction.doc.eq(candidate.doc)) {
+            innerTransaction = before.tr;
+            for (const step of transaction.steps) innerTransaction.step(step);
+            innerTransaction.replaceWith(0, transaction.doc.content.size, candidate.doc.content);
+          }
+          const result = mapInnerTransactionToOuter({
+            getPos: target.getPos,
+            innerTransaction,
+            outerState: outerEditor.state,
+          });
+          if (result.status === "failed") {
+            onMappingFailure?.(result);
+            return { status: "refused" };
+          }
+          if (result.status !== "mapped") return { status: "refused" };
 
-      next(transaction);
+          return observeOuterWrite(
+            outerEditor,
+            (dispatch) => dispatch(result.transaction),
+            () => {
+              const position = readNodeViewPosition(target.getPos);
+              const document = outerEditor.state.doc;
+              const node =
+                position.status === "resolved" && isValidDocPos(document, position.pos)
+                  ? document.nodeAt(position.pos)
+                  : null;
+              return node?.type === target.node.type
+                ? currentEditor.schema.nodeFromJSON(contentDocFromNode(node))
+                : null;
+            },
+          );
+        },
+        true,
+      );
     },
   });
 
@@ -166,18 +202,31 @@ function createAttrTargetEditor({
     dispatchTransaction({ transaction, next }) {
       if (destroyed || !editor || editor.isDestroyed) return;
 
-      const isExternalSync = transaction.getMeta(NESTED_RICH_TEXT_EXTERNAL_SYNC_META);
-      next(transaction);
-
-      if (isExternalSync || !transaction.docChanged) return;
+      if (transaction.getMeta(NESTED_RICH_TEXT_EXTERNAL_SYNC_META) || !transaction.docChanged) {
+        next(transaction);
+        return;
+      }
 
       const currentEditor = editor;
-      if (!currentEditor) return;
+      dispatchNestedEdit(currentEditor, transaction, next, (candidate) => {
+        const parsed = ScaffoldRichTextDocumentSchema.safeParse(candidate.doc.toJSON());
+        if (!parsed.success) return { status: "refused" };
 
-      const parsed = ScaffoldRichTextDocumentSchema.safeParse(currentEditor.getJSON());
-      if (parsed.success) {
-        target.write(parsed.data);
-      }
+        return observeOuterWrite(
+          outerEditor,
+          (dispatch) => target.write(parsed.data, dispatch),
+          () => {
+            const document = readAttrDocument(target);
+            const committed = currentEditor.schema.nodeFromJSON(document);
+            // Feedback writers persist empty drafts as null. Keep the draft's
+            // whitespace and structure for typing while the stored field is empty.
+            return committed.eq(currentEditor.schema.nodeFromJSON(EmptyScaffoldRichTextDocument)) &&
+              isScaffoldRichTextDocumentEmpty(parsed.data)
+              ? candidate.doc
+              : committed;
+          },
+        );
+      });
     },
   });
 
@@ -208,31 +257,216 @@ function createAttrTargetEditor({
   };
 }
 
-function syncContentFromNode(editor: Editor, node: ProseMirrorNode): void {
-  const nextDoc = editor.schema.nodeFromJSON(contentDocFromNode(node));
-  if (editor.state.doc.eq(nextDoc)) return;
+type OuterWrite =
+  | { status: "refused" }
+  | {
+      status: "committed";
+      document: ProseMirrorNode | null;
+      superseded: boolean;
+      defect?: { cause: unknown };
+    };
 
-  const transaction = editor.state.tr
-    .replaceWith(0, editor.state.doc.content.size, nextDoc.content)
-    .setMeta(NESTED_RICH_TEXT_EXTERNAL_SYNC_META, true);
-  editor.view.dispatch(transaction);
+function dispatchNestedEdit(
+  editor: Editor,
+  transaction: Transaction,
+  next: (transaction: Transaction) => void,
+  publish: (candidate: EditorState, before: EditorState) => OuterWrite,
+  allowLocalContent = false,
+): void {
+  const before = editor.state;
+  const refused = Symbol("nested rich-text write refused");
+  let reconcile: ProseMirrorNode | null = null;
+  let defect: { cause: unknown } | undefined;
+  let selectionToRestore: { selection: Selection; candidate: EditorState } | undefined;
+  let appended: readonly Transaction[] = [];
+
+  // Tiptap exposes the actual filtered and appended candidate before updating
+  // the view. The sentinel vetoes only this dispatch without rerunning plugins.
+  const onBeforeTransaction = ({
+    transaction: root,
+    nextState,
+  }: {
+    transaction: Transaction;
+    nextState: EditorState;
+  }) => {
+    if (root !== transaction || nextState === before) return;
+
+    const result = publish(nextState, before);
+    if (result.status === "refused") throw refused;
+    defect = result.defect;
+
+    if (editor.isDestroyed || !result.document) throw refused;
+    // A content editor can have an editor-local trailing block from setup.
+    // Reconcile if the owner changed or a reentrant edit changed the inner document.
+    const current = editor.state;
+    if (
+      current.doc !== before.doc ||
+      ((!allowLocalContent || defect || result.superseded) && !result.document.eq(nextState.doc))
+    ) {
+      reconcile = result.document;
+      throw refused;
+    }
+
+    // Let Tiptap install the prepared candidate. Map any reentrant selection
+    // through its already-applied steps without issuing another document edit.
+    if (!current.selection.eq(before.selection)) {
+      selectionToRestore = { selection: current.selection, candidate: nextState };
+    }
+  };
+  const onTransaction = ({
+    transaction: root,
+    appendedTransactions,
+  }: {
+    transaction: Transaction;
+    appendedTransactions: Transaction[];
+  }) => {
+    if (root === transaction) appended = appendedTransactions;
+  };
+
+  editor.on("beforeTransaction", onBeforeTransaction);
+  editor.on("transaction", onTransaction);
+  try {
+    try {
+      next(transaction);
+    } catch (cause) {
+      if (cause !== refused) throw cause;
+    } finally {
+      editor.off("beforeTransaction", onBeforeTransaction);
+      editor.off("transaction", onTransaction);
+    }
+
+    if (!editor.isDestroyed) {
+      if (reconcile) {
+        syncDocument(editor, reconcile, true);
+      } else if (selectionToRestore && editor.state === selectionToRestore.candidate) {
+        let selection = selectionToRestore.selection.map(transaction.doc, transaction.mapping);
+        for (const tr of appended) selection = selection.map(tr.doc, tr.mapping);
+        if (!selection.eq(editor.state.selection)) {
+          editor.view.dispatch(editor.state.tr.setSelection(selection));
+        }
+      }
+    }
+  } catch (cause) {
+    if (defect) {
+      throw new AggregateError(
+        [defect.cause, cause],
+        "Outer write and nested reconciliation failed",
+      );
+    }
+    throw cause;
+  }
+  if (defect) throw defect.cause;
+}
+
+function observeOuterWrite(
+  editor: Editor,
+  write: (dispatch: (transaction: Transaction) => void) => void,
+  read: () => ProseMirrorNode | null,
+): OuterWrite {
+  let expectedRoot: Transaction | undefined;
+  let initialDocument: ProseMirrorNode | undefined;
+  let candidate: { root: Transaction; document: ProseMirrorNode } | undefined;
+  let committed = false;
+  let defect: { cause: unknown } | undefined;
+
+  const onBeforeTransaction = ({
+    transaction,
+    nextState,
+  }: {
+    transaction: Transaction;
+    nextState: EditorState;
+  }) => {
+    // A subsequent dispatch can witness installation even if an earlier
+    // transaction listener prevented our transaction callback from running.
+    if (
+      candidate &&
+      candidate.document !== initialDocument &&
+      editor.state.doc === candidate.document
+    ) {
+      committed = true;
+    }
+
+    if (transaction === expectedRoot && transaction.docChanged) {
+      candidate = { root: transaction, document: nextState.doc };
+    }
+  };
+  const onTransaction = ({ transaction }: { transaction: Transaction }) => {
+    if (transaction === candidate?.root) committed = true;
+  };
+
+  editor.on("beforeTransaction", onBeforeTransaction);
+  editor.on("transaction", onTransaction);
+  try {
+    write((transaction) => {
+      if (expectedRoot) throw new Error("Nested rich-text writer dispatched more than one root");
+      expectedRoot = transaction;
+      initialDocument = editor.state.doc;
+      editor.view.dispatch(transaction);
+    });
+  } catch (cause) {
+    defect = { cause };
+  } finally {
+    editor.off("beforeTransaction", onBeforeTransaction);
+    editor.off("transaction", onTransaction);
+  }
+
+  const currentDocument = editor.state.doc;
+  if (
+    candidate &&
+    (committed ||
+      (candidate.document !== initialDocument && candidate.document === currentDocument))
+  ) {
+    return {
+      status: "committed",
+      document: editor.isDestroyed ? null : read(),
+      superseded: candidate.document !== currentDocument,
+      ...(defect && { defect }),
+    };
+  }
+  if (defect) throw defect.cause;
+  return { status: "refused" };
+}
+
+function syncContentFromNode(editor: Editor, node: ProseMirrorNode): void {
+  syncDocument(editor, editor.schema.nodeFromJSON(contentDocFromNode(node)));
 }
 
 function syncAttrFromTarget(editor: Editor, target: NestedRichTextAttrTarget): void {
-  const nextDoc = editor.schema.nodeFromJSON(readAttrDocument(target));
-  if (editor.state.doc.eq(nextDoc)) return;
+  syncDocument(editor, editor.schema.nodeFromJSON(readAttrDocument(target)));
+}
 
-  const transaction = editor.state.tr
-    .replaceWith(0, editor.state.doc.content.size, nextDoc.content)
-    .setMeta(NESTED_RICH_TEXT_EXTERNAL_SYNC_META, true);
-  editor.view.dispatch(transaction);
+function syncDocument(editor: Editor, nextDoc: ProseMirrorNode, preserveSelection = false): void {
+  const state = editor.state;
+  if (state.doc.eq(nextDoc)) return;
+
+  const transaction =
+    (preserveSelection ? changeDocumentContent(state.tr, nextDoc) : null) ??
+    state.tr.replaceWith(0, state.doc.content.size, nextDoc.content);
+  editor.view.dispatch(transaction.setMeta(NESTED_RICH_TEXT_EXTERNAL_SYNC_META, true));
+}
+
+function changeDocumentContent(
+  transaction: Transaction,
+  nextDoc: ProseMirrorNode,
+): Transaction | null {
+  const current = transaction.doc.content;
+  const next = nextDoc.content;
+  const start = current.findDiffStart(next);
+  const end = current.findDiffEnd(next);
+  if (start === null || !end) return null;
+
+  // The matching prefix and suffix can overlap when repeated text was inserted.
+  const overlap = Math.max(0, start - Math.min(end.a, end.b));
+  transaction.replace(start, end.a + overlap, nextDoc.slice(start, end.b + overlap));
+  // ProseMirror can fit a replacement by opening or wrapping structural nodes.
+  return transaction.doc.eq(nextDoc) ? transaction : null;
 }
 
 function contentDocFromNode(node: ProseMirrorNode): JSONContent {
-  return {
+  return ScaffoldRichTextDocumentSchema.parse({
     type: "doc",
-    content: node.content.toJSON() as JSONContent[],
-  };
+    content: node.content.toJSON(),
+  });
 }
 
 function readAttrDocument(target: NestedRichTextAttrTarget): ScaffoldRichTextDocument {

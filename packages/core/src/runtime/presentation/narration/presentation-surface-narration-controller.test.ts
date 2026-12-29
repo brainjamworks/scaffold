@@ -295,7 +295,14 @@ describe("PresentationSurfaceNarrationController", () => {
     await vi.waitFor(() => expect(media.audio.src).toBe(externalSource.src));
     media.confirmMetadata(10);
     await loading;
-    media.native.error = { code: 3 } as MediaError;
+    media.native.error = {
+      code: 3,
+      message: "",
+      MEDIA_ERR_ABORTED: 1,
+      MEDIA_ERR_NETWORK: 2,
+      MEDIA_ERR_DECODE: 3,
+      MEDIA_ERR_SRC_NOT_SUPPORTED: 4,
+    };
     media.audio.dispatchEvent(new Event("error"));
 
     const result = await controller.seek(1_000);

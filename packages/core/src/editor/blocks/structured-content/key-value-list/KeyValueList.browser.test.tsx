@@ -1,6 +1,7 @@
+import { requirePresent } from "../require-present.test-helper";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import { page } from "vite-plus/test/browser/context";
+import { page, userEvent } from "vite-plus/test/browser/context";
 
 import "@/styles/globals.css";
 
@@ -133,11 +134,17 @@ describe("Key-Value List presentation", () => {
     );
     const addButtons = host.querySelectorAll<HTMLElement>(".sc-app-key-value-list-add");
 
-    expect(getComputedStyle(keys[0]!).color).not.toBe(getComputedStyle(keys[2]!).color);
-    expect(getComputedStyle(placeholders[0]!, "::before").color).toBe(
-      getComputedStyle(placeholders[1]!, "::before").color,
+    // Compare both Add controls in the same resting state.
+    await userEvent.hover(requirePresent(keys[0], "keys[0]"));
+    expect(getComputedStyle(requirePresent(keys[0], "keys[0]")).color).not.toBe(
+      getComputedStyle(requirePresent(keys[2], "keys[2]")).color,
     );
-    expect(getComputedStyle(addButtons[0]!).color).toBe(getComputedStyle(addButtons[1]!).color);
+    expect(
+      getComputedStyle(requirePresent(placeholders[0], "placeholders[0]"), "::before").color,
+    ).toBe(getComputedStyle(requirePresent(placeholders[1], "placeholders[1]"), "::before").color);
+    expect(getComputedStyle(requirePresent(addButtons[0], "addButtons[0]")).color).toBe(
+      getComputedStyle(requirePresent(addButtons[1], "addButtons[1]")).color,
+    );
   });
 
   it("preserves authored key widths and narrow collapse in Pocket Atlas", async () => {

@@ -4,7 +4,10 @@ import { fileURLToPath } from "node:url";
 
 import { zodToJsonSchema } from "zod-to-json-schema";
 
-import {
+import { loadContractsSource } from "./load-contracts-source.mjs";
+
+const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const {
   AnswerRevealSchema,
   AssessmentFeedbackContentSchema,
   AssessmentGradeProjectionSchema,
@@ -19,9 +22,7 @@ import {
   QuizAttemptSnapshotSchema,
   QuizAttemptStateSchema,
   ScoreSchema,
-} from "../dist/index.mjs";
-
-const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+} = await loadContractsSource(packageRoot);
 const generatedPath = resolve(packageRoot, "generated/assessment.schema.json");
 const packagedPath = resolve(packageRoot, "dist/schemas/assessment.schema.json");
 const semanticManifestKeyword = "x-scaffold-semantics";

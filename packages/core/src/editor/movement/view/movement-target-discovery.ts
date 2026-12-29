@@ -27,7 +27,7 @@ export interface DiscoverMovementTargetDescriptorsInput {
   ) => boolean;
   readonly documentRevision: number;
   readonly source: MovementTargetQuerySource;
-  readonly view: EditorView;
+  readonly view: Pick<EditorView, "dom" | "state" | "nodeDOM" | "posAtCoords">;
 }
 
 export interface MovementTargetDiscoveryResult {
@@ -55,7 +55,7 @@ export function discoverMovementTargetDescriptors({
     if (!context) return true;
     const eligible =
       source.kind === "structure"
-        ? canTargetStructureMovement(policy!, context)
+        ? policy !== null && canTargetStructureMovement(policy, context)
         : (canTargetContained ?? canTargetContainedMovement)(source.context, context);
     if (!eligible) return true;
 

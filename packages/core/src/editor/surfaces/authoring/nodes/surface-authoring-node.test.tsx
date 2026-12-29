@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 
+import { requireSurfaceFixtureRecord } from "../../testing/surface-fixture-values";
+
 import { Editor, Node, type JSONContent } from "@tiptap/core";
 import UniqueID from "@tiptap/extension-unique-id";
 import { EditorContent } from "@tiptap/react";
@@ -494,7 +496,7 @@ describe("surface authoring node views", () => {
       created.content,
       "slideshow",
       undefined,
-      created.attrs?.["settings"] as Record<string, unknown>,
+      requireSurfaceFixtureRecord(created.attrs?.["settings"]),
     );
 
     try {
@@ -1024,7 +1026,7 @@ describe("surface authoring node views", () => {
       if (!definition) throw new Error(`expected definition for ${variant}`);
       const created = definition.createSurface({ surfaceId: createEmbeddedNodeId() });
       const settings = {
-        ...(created.attrs?.["settings"] as Record<string, unknown>),
+        ...requireSurfaceFixtureRecord(created.attrs?.["settings"]),
         ...(title === "hidden" ? { slideTitle: { enabled: false } } : {}),
         ...(orientation ? { orientation } : {}),
         ...(proportion ? { proportion } : {}),
@@ -1058,14 +1060,16 @@ describe("surface authoring node views", () => {
     const definition = resolveBuiltInDefinition("slide-full-bleed-image");
     if (!definition) throw new Error("expected full-bleed image definition");
     const created = definition.createSurface({ surfaceId: createEmbeddedNodeId() });
-    const settings = definition.settingsSchema?.parse({
-      ...(created.attrs?.["settings"] as Record<string, unknown>),
-      background: {
-        imageUrl: "https://example.test/overlay.png",
-        imageAlt: "Overlay subject",
-        imagePosition: "top-right",
-      },
-    }) as Record<string, unknown>;
+    const settings = requireSurfaceFixtureRecord(
+      definition.settingsSchema?.parse({
+        ...requireSurfaceFixtureRecord(created.attrs?.["settings"]),
+        background: {
+          imageUrl: "https://example.test/overlay.png",
+          imageAlt: "Overlay subject",
+          imagePosition: "top-right",
+        },
+      }),
+    );
     const editor = createEditor(
       "slide-full-bleed-image",
       created.content,
@@ -1096,14 +1100,16 @@ describe("surface authoring node views", () => {
     const definition = resolveBuiltInDefinition("slide-image-backdrop-panel");
     if (!definition) throw new Error("expected backdrop panel definition");
     const created = definition.createSurface({ surfaceId: createEmbeddedNodeId() });
-    const settings = definition.settingsSchema?.parse({
-      ...(created.attrs?.["settings"] as Record<string, unknown>),
-      background: {
-        imageUrl: "https://example.test/backdrop.png",
-        imageAlt: "Backdrop",
-        imagePosition: "top-right",
-      },
-    }) as Record<string, unknown>;
+    const settings = requireSurfaceFixtureRecord(
+      definition.settingsSchema?.parse({
+        ...requireSurfaceFixtureRecord(created.attrs?.["settings"]),
+        background: {
+          imageUrl: "https://example.test/backdrop.png",
+          imageAlt: "Backdrop",
+          imagePosition: "top-right",
+        },
+      }),
+    );
     const editor = createEditor(
       "slide-image-backdrop-panel",
       created.content,
@@ -1142,10 +1148,12 @@ describe("surface authoring node views", () => {
           { imageUrl: `https://example.test/${role}.png`, imageAlt: `${role} subject` },
         ]),
       );
-      const settings = definition.settingsSchema.parse({
-        ...(created.attrs?.["settings"] as Record<string, unknown>),
-        images,
-      }) as Record<string, unknown>;
+      const settings = requireSurfaceFixtureRecord(
+        definition.settingsSchema.parse({
+          ...requireSurfaceFixtureRecord(created.attrs?.["settings"]),
+          images,
+        }),
+      );
       const editor = createEditor(variant, created.content, "slideshow", undefined, settings);
 
       try {
@@ -1607,5 +1615,5 @@ function nodeAttrsById(editor: Editor, id: string): Record<string, unknown> | un
 function readSurfaceSettings(editor: Editor): Record<string, unknown> {
   const courseDocument = editor.getJSON().content?.[0] as JSONContent | undefined;
   const surface = courseDocument?.content?.find((node) => node.type === "surface");
-  return (surface?.attrs?.["settings"] as Record<string, unknown>) ?? {};
+  return requireSurfaceFixtureRecord(surface?.attrs?.["settings"]) ?? {};
 }

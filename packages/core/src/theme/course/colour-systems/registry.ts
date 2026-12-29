@@ -1,54 +1,26 @@
 import type { CourseThemeRef } from "@scaffold/contracts";
-import type { ThemeProps } from "@radix-ui/themes";
 
 import { SCAFFOLD_INDIGO_COLOUR_SYSTEM_V1 } from "./scaffold-indigo/v1";
 import { POCKET_ATLAS_COLOUR_SYSTEM_V1 } from "./pocket-atlas/v1";
 
-export type RadixAccentColour = NonNullable<ThemeProps["accentColor"]>;
-export type RadixGrayColour = NonNullable<ThemeProps["grayColor"]>;
-export type RadixColourScaleName = RadixAccentColour;
+import {
+  COURSE_ASSIGNED_SEMANTIC_STATES,
+  type RadixAccentColour,
+  type RadixGrayColour,
+  type CourseColourSystemRevision,
+} from "./revision";
 
-export const COURSE_ASSIGNED_SEMANTIC_STATES = Object.freeze([
-  "info",
-  "warning",
-  "success",
-  "error",
-  "correct",
-  "incorrect",
-  "completed",
-] as const);
-export type CourseAssignedSemanticState = (typeof COURSE_ASSIGNED_SEMANTIC_STATES)[number];
-export type CourseSemanticScaleAssignments = Record<
+export { COURSE_ASSIGNED_SEMANTIC_STATES } from "./revision";
+export type {
+  RadixAccentColour,
+  RadixGrayColour,
+  RadixColourScaleName,
   CourseAssignedSemanticState,
-  RadixColourScaleName
->;
-export type CourseDataSeriesPalette = readonly [
-  string,
-  string,
-  string,
-  string,
-  string,
-  string,
-  string,
-  string,
-];
-export type CourseDataSeriesPalettes = Readonly<{
-  light: CourseDataSeriesPalette;
-  dark: CourseDataSeriesPalette;
-}>;
-
-export type CourseColourSystemRevision = {
-  id: string;
-  revision: string;
-  label: string;
-  description: string;
-  radix: {
-    accentColor: RadixAccentColour;
-    grayColor: RadixGrayColour;
-  };
-  dataSeries: CourseDataSeriesPalettes;
-  semantics: CourseSemanticScaleAssignments;
-};
+  CourseSemanticScaleAssignments,
+  CourseDataSeriesPalette,
+  CourseDataSeriesPalettes,
+  CourseColourSystemRevision,
+} from "./revision";
 
 export type CourseColourSystemRegistry = Readonly<{
   definitions: readonly CourseColourSystemRevision[];
@@ -93,10 +65,14 @@ const SUPPORTED_GRAY_COLOURS = new Set<RadixGrayColour>([
   "sand",
 ]);
 
+const DISALLOWED_RAW_CSS_PATTERN =
+  /(?:[;{}<>]|\/\*|\*\/|[\r\n]|\burl\s*\(|@import\b|\bexpression\s*\()/i;
+
 export function createCourseColourSystemRegistry(
   definitions: readonly CourseColourSystemRevision[],
 ): CourseColourSystemRegistry {
   const definitionsById = new Map<string, Map<string, CourseColourSystemRevision>>();
+  const frozenDefinitions: CourseColourSystemRevision[] = [];
 
   for (const definition of definitions) {
     validateDefinition(definition);
@@ -112,10 +88,12 @@ export function createCourseColourSystemRegistry(
       );
     }
 
-    revisions.set(definition.revision, deepFreeze(definition));
+    const frozen = deepFreeze(definition);
+    revisions.set(definition.revision, frozen);
+    frozenDefinitions.push(frozen);
   }
 
-  const immutableDefinitions = Object.freeze([...definitions]);
+  const immutableDefinitions = Object.freeze(frozenDefinitions);
   return Object.freeze({
     definitions: immutableDefinitions,
     get(reference: CourseThemeRef) {
@@ -152,9 +130,9 @@ function validateDefinition(definition: CourseColourSystemRevision): void {
   }
   for (const appearance of ["light", "dark"] as const) {
     const palette = definition.dataSeries[appearance];
-    if (palette.length !== 8 || palette.some((colour) => !isNonEmpty(colour))) {
+    if (palette.length !== 8 || palette.some((colour) => !isSafeCssTokenValue(colour))) {
       throw new Error(
-        `Course colour-system ${appearance} data-series palette must contain eight colours`,
+        `Course colour-system ${appearance} data-series palette must contain eight safe CSS colour values`,
       );
     }
   }
@@ -178,9 +156,14 @@ function isNonEmpty(value: string): boolean {
   return value.trim().length > 0;
 }
 
+function isSafeCssTokenValue(value: string): boolean {
+  const trimmed = value.trim();
+  return trimmed.length > 0 && !DISALLOWED_RAW_CSS_PATTERN.test(trimmed);
+}
+
 function deepFreeze<T>(value: T): T {
-  if (value && typeof value === "object" && !Object.isFrozen(value)) {
-    Object.freeze(value);
+  if (value && typeof value === "object") {
+    if (!Object.isFrozen(value)) Object.freeze(value);
     for (const nested of Object.values(value)) deepFreeze(nested);
   }
   return value;

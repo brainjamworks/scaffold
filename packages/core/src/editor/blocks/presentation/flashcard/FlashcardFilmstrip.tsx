@@ -48,6 +48,9 @@ export function FlashcardFilmstrip({
       profile="sortable-horizontal"
       renderPreview={(active) => <FlashcardFilmstripPreview data={active} />}
       sessionId={`flashcard-filmstrip-${sessionId}`}
+      getActiveDataIdentity={(data) => data.id}
+      validateActiveData={isFlashcardFilmstripDragData}
+      validateOverData={isFlashcardFilmstripDragData}
     >
       <div
         aria-label="Flashcard card order"
@@ -74,7 +77,25 @@ export function FlashcardFilmstrip({
 }
 
 interface FlashcardFilmstripDragData extends FlashcardFilmstripCard {
+  readonly dragKind: "flashcard-filmstrip-card";
   readonly index: number;
+}
+
+function isFlashcardFilmstripDragData(value: unknown): value is FlashcardFilmstripDragData {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    "dragKind" in value &&
+    value.dragKind === "flashcard-filmstrip-card" &&
+    "id" in value &&
+    typeof value.id === "string" &&
+    "frontText" in value &&
+    typeof value.frontText === "string" &&
+    "index" in value &&
+    typeof value.index === "number" &&
+    Number.isInteger(value.index) &&
+    value.index >= 0
+  );
 }
 
 function FlashcardFilmstripItem({
@@ -88,7 +109,7 @@ function FlashcardFilmstripItem({
   readonly index: number;
   readonly onSelect: (cardId: string) => void;
 }) {
-  const data: FlashcardFilmstripDragData = { ...card, index };
+  const data: FlashcardFilmstripDragData = { ...card, dragKind: "flashcard-filmstrip-card", index };
   const sortable = useInteractionSortable<FlashcardFilmstripDragData>({
     data,
     id: card.id,

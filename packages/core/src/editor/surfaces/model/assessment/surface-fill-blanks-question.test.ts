@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 
+import { requireSurfaceFixtureValue } from "../../testing/surface-fixture-values";
+
 import { EmbeddedNodeIdSchema, FillBlanksPrivateAssessmentSchema } from "@scaffold/contracts";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "vite-plus/test";
@@ -32,7 +34,7 @@ describe("surface Fill in Blanks question", () => {
       "fill_blanks_body",
       "assessment_actions_group",
     ]);
-    expect(descendantsOfType(question!, "fill_blank")).toHaveLength(3);
+    expect(descendantsOfType(requireSurfaceFixtureValue(question), "fill_blank")).toHaveLength(3);
     expect(Object.keys(question?.attrs?.["assessment"]?.blanksById ?? {})).toHaveLength(3);
   });
 

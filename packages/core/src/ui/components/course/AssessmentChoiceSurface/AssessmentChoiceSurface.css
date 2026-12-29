@@ -64,4 +64,87 @@
     margin-block: 0;
     line-height: inherit;
   }
+
+  .sc-course-assessment-choice__media-slot {
+    display: block;
+    min-width: 0;
+    flex-shrink: 0;
+  }
+
+  .sc-course-assessment-choice__media {
+    position: relative;
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    aspect-ratio: 16 / 10;
+  }
+
+  .sc-course-assessment-choice__media-image {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .sc-course-assessment-choice__media-status,
+  .sc-course-assessment-choice__media-error {
+    display: block;
+    padding: 0.5rem;
+    font-size: 0.875rem;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
+  /* Compact thumbnail when an option with media is displayed in stacked list mode. */
+  .sc-course-assessment-choices-group:not([data-choice-layout="visual-cards"])
+    .sc-course-assessment-choice__media-slot {
+    width: 4rem;
+  }
+
+  .sc-course-assessment-choices-group[data-choice-layout="visual-cards"]
+    .sc-course-assessment-choice {
+    height: 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .sc-course-assessment-choices-group[data-choice-layout="visual-cards"]
+    .sc-course-assessment-choice__label {
+    display: grid;
+    width: 100%;
+    flex: 1 1 auto;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    align-content: start;
+    align-items: start;
+  }
+
+  .sc-course-assessment-choices-group[data-choice-layout="visual-cards"]
+    .sc-course-assessment-choice__media-slot {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    width: 100%;
+  }
+
+  .sc-course-assessment-choices-group[data-choice-layout="visual-cards"]
+    .sc-course-assessment-choice__native-control {
+    grid-column: 1;
+    grid-row: 2;
+    margin-block-start: 0.125rem;
+  }
+
+  .sc-course-assessment-choices-group[data-choice-layout="visual-cards"]
+    .sc-course-assessment-choice__content {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: center;
+  }
+
+  .sc-course-assessment-choices-group[data-choice-layout="visual-cards"]
+    .sc-course-assessment-choice__feedback-action {
+    align-self: flex-end;
+  }
 }

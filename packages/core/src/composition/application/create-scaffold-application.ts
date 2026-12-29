@@ -29,6 +29,11 @@ import {
 import { validateSurfaceVariantFactories } from "@/editor/surfaces/model/surface-variant-registry";
 import { builtInSurfaceRuntimeViewBindings } from "@/editor/surfaces/runtime/surface-runtime-views";
 import { isExtensionPackName } from "@/lib/code-defined-identifiers";
+import {
+  createCourseThemeRegistries,
+  type CourseThemeExtension,
+  type CourseThemeRegistries,
+} from "@/theme/course/registries";
 
 import {
   createBlockCapabilitiesFromBindings,
@@ -73,10 +78,12 @@ export interface ScaffoldExtensionPack {
 
 export interface CreateScaffoldApplicationOptions {
   readonly packs?: readonly ScaffoldExtensionPack[];
+  readonly courseThemes?: CourseThemeExtension;
 }
 
 export interface ScaffoldApplication {
   readonly capabilities: ResolvedScaffoldCapabilities;
+  readonly courseThemes: CourseThemeRegistries;
   readonly authoring: ScaffoldAuthoringComposition;
   readonly runtime: ScaffoldRuntimeComposition;
 }
@@ -139,20 +146,23 @@ export function createScaffoldApplication(
   validateSurfaceVariantFactories(capabilities.surfaces.registry);
   validateUniqueBlockExtensionNames(blockCapabilities, "authoring");
   validateUniqueBlockExtensionNames(blockCapabilities, "runtime");
+  const courseThemes = createCourseThemeRegistries(options.courseThemes);
   const authoring = createScaffoldAuthoringComposition(
     capabilities,
     blockCapabilities.map((capability) => capability.authoringExtension),
     layoutCapabilities.map((capability) => capability.authoringView),
     surfaceCapabilities.map((capability) => capability.authoringView),
+    courseThemes,
   );
   const runtime = createScaffoldRuntimeComposition(
     capabilities,
     blockCapabilities.map((capability) => capability.runtimeExtension),
     layoutCapabilities.map((capability) => capability.runtimeView),
     surfaceCapabilities.map((capability) => capability.runtimeView),
+    courseThemes,
   );
 
-  return Object.freeze({ capabilities, authoring, runtime });
+  return Object.freeze({ capabilities, courseThemes, authoring, runtime });
 }
 
 function createBuiltInBlockCapabilities(): readonly BlockCapability[] {

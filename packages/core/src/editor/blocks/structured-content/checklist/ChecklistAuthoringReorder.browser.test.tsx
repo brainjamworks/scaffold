@@ -1,3 +1,4 @@
+import { requirePresent } from "../require-present.test-helper";
 import { Editor, type JSONContent } from "@tiptap/core";
 import UniqueID from "@tiptap/extension-unique-id";
 import { EditorContent } from "@tiptap/react";
@@ -37,7 +38,7 @@ const mounted: ChecklistAuthoringHarness[] = [];
 
 afterEach(async () => {
   while (mounted.length > 0) {
-    const harness = mounted.pop()!;
+    const harness = requirePresent(mounted.pop(), "mounted.pop()");
     await harness.rendered.unmount();
     harness.editor.destroy();
     harness.host.remove();
@@ -247,8 +248,11 @@ async function mountChecklistAuthoringHarness(): Promise<ChecklistAuthoringHarne
     host,
     rendered,
     handle: (index) =>
-      requiredElement<HTMLButtonElement>(itemsInDom()[index]!, "[data-contained-movement-handle]"),
-    item: (index) => itemsInDom()[index]!,
+      requiredElement<HTMLButtonElement>(
+        requirePresent(itemsInDom()[index], "itemsInDom()[index]"),
+        "[data-contained-movement-handle]",
+      ),
+    item: (index) => requirePresent(itemsInDom()[index], "itemsInDom()[index]"),
     itemIdsInDocument: () => checklistItemIdsInDocument(editor),
     itemsInDom,
   };

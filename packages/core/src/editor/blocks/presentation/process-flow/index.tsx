@@ -5,11 +5,7 @@ export {
   createProcessFlowStep,
   emptyProcessFlowData,
 } from "./content";
-export {
-  ProcessFlowRuntimeView,
-  ProcessFlowStepRuntimeView,
-  ProcessFlowView,
-} from "./ProcessFlow";
+export { ProcessFlowRuntimeView, ProcessFlowStepRuntimeView, ProcessFlowView } from "./ProcessFlow";
 export {
   ProcessFlowAuthoringView,
   ProcessFlowStepAuthoringView,

@@ -1,5 +1,5 @@
 import { CourseSectionTitleSchema, type EmbeddedNodeId } from "@scaffold/contracts";
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 
 import type { DocumentTreeItem } from "@/document/model/document-tree";
 import { AuthoringOverlayOwnership } from "@/editor/interactions/floating/AuthoringOverlayBoundary";
@@ -44,29 +44,27 @@ export function DocumentOutlineSectionDialogs({
   readonly onDeleteScopeChange: (surfaceIds: readonly EmbeddedNodeId[]) => void;
   readonly onResult: (result: CourseOutlineStructureResult, successMessage: string) => void;
 }) {
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState(request?.kind === "rename" ? request.item.label : "");
   const [titleError, setTitleError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [displayedRequest, setDisplayedRequest] = useState<Exclude<
     CourseSectionDialogRequest,
     null
   > | null>(request);
-  const dialogIdentity = useRef<string | null>(null);
+  const [previousRequest, setPreviousRequest] = useState(request);
   const titleId = useId();
 
-  useEffect(() => {
-    if (!request) {
-      dialogIdentity.current = null;
-      return;
+  if (request !== previousRequest) {
+    setPreviousRequest(request);
+    if (request) {
+      setDisplayedRequest(request);
+      if (request.kind !== previousRequest?.kind || request.item.id !== previousRequest.item.id) {
+        setTitle(request.kind === "rename" ? request.item.label : "");
+        setTitleError(null);
+        setDeleteError(null);
+      }
     }
-    setDisplayedRequest(request);
-    const nextIdentity = `${request.kind}:${request.item.id}`;
-    if (dialogIdentity.current === nextIdentity) return;
-    dialogIdentity.current = nextIdentity;
-    setTitle(request.kind === "rename" ? request.item.label : "");
-    setTitleError(null);
-    setDeleteError(null);
-  }, [request]);
+  }
 
   const renderedRequest = request ?? displayedRequest;
 
@@ -107,7 +105,7 @@ export function DocumentOutlineSectionDialogs({
 
   return (
     <AppDialog.Root open={request !== null} onOpenChange={(open) => !open && onClose()}>
-      <SectionDialogBoundary
+      <OutlineDialogBoundary
         active={request !== null}
         {...(interactionOwnerRoot ? { interactionOwnerRoot } : {})}
         {...(overlayBoundary ? { overlayBoundary } : {})}
@@ -171,12 +169,12 @@ export function DocumentOutlineSectionDialogs({
             </form>
           )}
         </AppDialog.Content>
-      </SectionDialogBoundary>
+      </OutlineDialogBoundary>
     </AppDialog.Root>
   );
 }
 
-function SectionDialogBoundary({
+export function OutlineDialogBoundary({
   active,
   children,
   interactionOwnerRoot,

@@ -26,6 +26,7 @@ import type {
 } from "../DocumentTreeSubtreeOutline";
 import {
   DocumentOutlineSectionDialogs,
+  OutlineDialogBoundary,
   type CourseSectionDialogRequest,
 } from "../DocumentOutlineSectionDialogs";
 import type { CourseOutlineStructureAuthoringPort } from "../course-outline-structure-authoring";
@@ -36,6 +37,7 @@ import {
 } from "../CourseOutlineSurfaceDragSession";
 import { deriveCourseOutlineSurfaceDropTargets } from "../course-outline-surface-drop-targets";
 import { CourseOverview } from "./CourseOverview";
+import { MoveSurfaceDialog } from "./MoveSurfaceDialog";
 import { PageOverview } from "./PageOverview";
 import { SurfaceStructure } from "./SurfaceStructure";
 import "./document-navigator.css";
@@ -98,6 +100,15 @@ export function DocumentNavigator({
   const courseStructureAuthoring = isSlideshow ? structureAuthoring : undefined;
   const [view, setView] = useState<DocumentNavigatorView>({ kind: "overview" });
   const [sectionDialog, setSectionDialog] = useState<CourseSectionDialogRequest>(null);
+  const [surfaceMove, setSurfaceMove] = useState<{
+    readonly item: DocumentTreeItem;
+    readonly opener: HTMLButtonElement;
+  } | null>(null);
+  const moveSource = surfaceMove
+    ? (treeSnapshot.itemById.get(surfaceMove.item.id) ?? surfaceMove.item)
+    : null;
+  const movedSurfaceId = useRef<SurfaceId | null>(null);
+  const addSectionControl = useRef<HTMLButtonElement>(null);
   const [status, setStatus] = useState("");
   const [surfaceDragProjection, setSurfaceDragProjection] =
     useState<CourseOutlineSurfaceDragProjection | null>(null);
@@ -154,11 +165,21 @@ export function DocumentNavigator({
     seenCourseSectionIds.current = currentIds;
   }, [treeSnapshot.roots, viewController]);
 
-  useEffect(() => {
-    if (view.kind === "surface-structure" && !drilledSurface) {
+  const [routeKey, setRouteKey] = useState(externalSelectionRouteKey);
+  if (routeKey !== externalSelectionRouteKey) {
+    setRouteKey(externalSelectionRouteKey);
+    if (externallySelectedDescendantId && selectedSurfaceId) {
+      setSurfaceMove(null);
+      setView({ kind: "surface-structure", surfaceId: selectedSurfaceId });
+    } else if (
+      externallySelectedOverviewId ||
+      (view.kind === "surface-structure" && !drilledSurface)
+    ) {
       setView({ kind: "overview" });
     }
-  }, [drilledSurface, view]);
+  } else if (view.kind === "surface-structure" && !drilledSurface) {
+    setView({ kind: "overview" });
+  }
 
   useEffect(() => {
     if (handledExternalSelectionRouteKey.current === externalSelectionRouteKey) return;
@@ -166,25 +187,16 @@ export function DocumentNavigator({
 
     if (externallySelectedDescendantId && selectedSurfaceId) {
       returnSurfaceId.current = selectedSurfaceId;
-      setView((current) =>
-        current.kind === "surface-structure" && current.surfaceId === selectedSurfaceId
-          ? current
-          : { kind: "surface-structure", surfaceId: selectedSurfaceId },
-      );
-    } else if (externallySelectedOverviewId) {
-      setView((current) => (current.kind === "overview" ? current : { kind: "overview" }));
-      if (externallySelectedCourseSectionId) {
-        const selectedLocally =
-          locallySelectedSectionId.current === externallySelectedCourseSectionId;
-        locallySelectedSectionId.current = null;
-        if (!selectedLocally) viewController.setExpanded(externallySelectedCourseSectionId, true);
-      }
+    } else if (externallySelectedCourseSectionId) {
+      const selectedLocally =
+        locallySelectedSectionId.current === externallySelectedCourseSectionId;
+      locallySelectedSectionId.current = null;
+      if (!selectedLocally) viewController.setExpanded(externallySelectedCourseSectionId, true);
     }
   }, [
     externalSelectionRouteKey,
     externallySelectedDescendantId,
     externallySelectedCourseSectionId,
-    externallySelectedOverviewId,
     selectedSurfaceId,
     viewController,
   ]);
@@ -291,6 +303,7 @@ export function DocumentNavigator({
 
   const addSectionButton = courseStructureAuthoring ? (
     <Button
+      ref={addSectionControl}
       aria-label="Add Course Section"
       className="sc-document-navigator-add-section"
       size="sm"
@@ -341,6 +354,11 @@ export function DocumentNavigator({
             )
           }
           movementAvailable={Boolean(courseStructureAuthoring)}
+          onMoveSurface={(item, opener) => {
+            movedSurfaceId.current = null;
+            setStatus("");
+            setSurfaceMove({ item, opener });
+          }}
           onSectionExpandedChange={(sectionId, expanded) =>
             viewController.setExpanded(sectionId, expanded)
           }
@@ -400,6 +418,48 @@ export function DocumentNavigator({
       >
         {status}
       </p>
+      {courseStructureAuthoring && surfaceMove && moveSource ? (
+        <OutlineDialogBoundary
+          active
+          {...(sectionDialogInteractionOwnerRoot
+            ? { interactionOwnerRoot: sectionDialogInteractionOwnerRoot }
+            : {})}
+          {...(sectionDialogOverlayBoundary
+            ? { overlayBoundary: sectionDialogOverlayBoundary }
+            : {})}
+        >
+          <MoveSurfaceDialog
+            source={moveSource}
+            getRoots={() => tree.getSnapshot().roots}
+            port={courseStructureAuthoring}
+            onCancel={() => {
+              setStatus(
+                courseOutlineStructureIssueMessage({
+                  code: "surface_move_cancelled",
+                  reason: null,
+                }),
+              );
+              setSurfaceMove(null);
+            }}
+            onReturnFocus={() => {
+              if (!movedSurfaceId.current && surfaceMove.opener.isConnected) {
+                surfaceMove.opener.focus();
+                return;
+              }
+              const control =
+                surfaceControls.current.get(surfaceMove.item.id) ?? addSectionControl.current;
+              control?.focus();
+            }}
+            onResult={(result, sectionId) => {
+              finishStructureAction(result, `Moved ${moveSource.label}.`);
+              if (result.isErr()) return;
+              if (sectionId) viewController.setExpanded(sectionId, true);
+              movedSurfaceId.current = surfaceMove.item.id;
+              setSurfaceMove(null);
+            }}
+          />
+        </OutlineDialogBoundary>
+      ) : null}
       {courseStructureAuthoring ? (
         <DocumentOutlineSectionDialogs
           {...(sectionDialogInteractionOwnerRoot

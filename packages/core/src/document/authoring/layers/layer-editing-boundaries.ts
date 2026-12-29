@@ -13,6 +13,7 @@ import {
   type LayerEditingContext,
   type LayerMutationAccess,
 } from "@/document/model/layers/layer-editing-policy";
+import type { LayerLayoutDefinitionLookup } from "@/document/model/layers/layer-layout-definition-lookup";
 import {
   createLayerOwnerSlotIndex,
   resolveLayerOwnerSlot,
@@ -86,7 +87,7 @@ function createInitialScopedLayerEditingContext({
   readonly blockDefinitions: BlockDefinitionLookup;
   readonly document: ProseMirrorNode;
   readonly initialOpenLayerByOwnerId: ReadonlyMap<EmbeddedNodeId, EmbeddedNodeId>;
-  readonly layoutDefinitions: LayoutRegistry;
+  readonly layoutDefinitions: LayerLayoutDefinitionLookup;
 }): ScopedLayerEditingContextState {
   const ownerById = collectScopedLayerOwners(document, layoutDefinitions);
   const ownerIdByLayerId = collectOwnerIdsByLayerId(ownerById);
@@ -191,7 +192,7 @@ function reconcileScopedLayerEditingContext(
 
 function collectScopedLayerOwners(
   document: ProseMirrorNode,
-  layoutDefinitions: LayoutRegistry,
+  layoutDefinitions: LayerLayoutDefinitionLookup,
 ): ReadonlyMap<EmbeddedNodeId, ScopedLayerOwnerRecord> {
   const index = createLayerOwnerSlotIndex(document);
   const ownerById = new Map<EmbeddedNodeId, ScopedLayerOwnerRecord>();
@@ -227,7 +228,7 @@ function freezeScopedLayerEditingContext({
   preferredLayerByOwnerId,
 }: {
   readonly blockDefinitions: BlockDefinitionLookup;
-  readonly layoutDefinitions: LayoutRegistry;
+  readonly layoutDefinitions: LayerLayoutDefinitionLookup;
   readonly openLayerByOwnerId: ReadonlyMap<EmbeddedNodeId, EmbeddedNodeId>;
   readonly ownerById: ReadonlyMap<EmbeddedNodeId, ScopedLayerOwnerRecord>;
   readonly preferredLayerByOwnerId: ReadonlyMap<EmbeddedNodeId, EmbeddedNodeId>;

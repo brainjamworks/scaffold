@@ -1,7 +1,12 @@
 import type { Node as ProseMirrorNode, ResolvedPos } from "@tiptap/pm/model";
 import type { EditorState, Selection } from "@tiptap/pm/state";
 
-import { getScaffoldCapabilitiesForState } from "@/composition/extensions/scaffold-capabilities-storage";
+import { tryGetScaffoldCapabilitiesForState } from "@/composition/extensions/scaffold-capabilities-storage";
+import {
+  canMoveLayoutSection,
+  sectionSupportsMenu,
+  sectionSupportsSettings,
+} from "@/editor/arrangements/layout/model/layout-definition";
 
 import {
   EMPTY_INTERACTION_CONTEXT_OWNERS,
@@ -17,6 +22,7 @@ import {
 } from "./target-ref-projection";
 
 interface StructuralAncestor {
+  childIndex: number;
   depth: number;
   kind: StructuralInteractionTargetKind;
   node: ProseMirrorNode;
@@ -83,32 +89,55 @@ function projectStructuralAncestorPolicies(
   state: EditorState,
   ancestors: readonly StructuralAncestor[],
 ): readonly InteractionTargetPolicy[] {
-  return ancestors.map((ancestor) =>
-    projectStructuralTargetPolicy({
+  return ancestors.map((ancestor) => {
+    const capabilities = resolveStructuralCapabilities(state, ancestor, ancestors);
+    return projectStructuralTargetPolicy({
       ...ancestor,
-      supportsSettings: supportsStructuralSettings(state, ancestor, ancestors),
-    }),
-  );
+      ...capabilities,
+    });
+  });
 }
 
 function structuralAncestorsForTarget(
   state: EditorState,
   target: InteractionTargetRef | null | undefined,
 ): StructuralAncestor[] | null {
-  if (!target || !Number.isInteger(target.pos)) return null;
+  if (!target) return null;
 
-  const pos = target.pos as number;
-  if (pos < 0 || pos > state.doc.content.size) return null;
+  const found = findTargetNode(state, target);
+  if (!found) return null;
 
-  const node = state.doc.nodeAt(pos);
-  if (!node) return null;
-  if (target.id && node.attrs["id"] !== target.id) return null;
-  if (!targetKindMatchesNode(target.kind, node)) return null;
-
-  const resolvePos = targetResolvePos(state, pos, node);
+  const resolvePos = targetResolvePos(state, found.pos, found.node);
   if (resolvePos === null) return null;
 
   return collectStructuralAncestors(state.doc.resolve(resolvePos));
+}
+
+function findTargetNode(
+  state: EditorState,
+  target: InteractionTargetRef,
+): { node: ProseMirrorNode; pos: number } | null {
+  if (typeof target.pos === "number" && Number.isInteger(target.pos)) {
+    const pos = target.pos;
+    if (pos < 0 || pos > state.doc.content.size) return null;
+    const node = state.doc.nodeAt(pos);
+    if (!node) return null;
+    if (target.id && node.attrs["id"] !== target.id) return null;
+    if (!targetKindMatchesNode(target.kind, node)) return null;
+    return { node, pos };
+  }
+
+  if (!target.id) return null;
+  let found: { node: ProseMirrorNode; pos: number } | null = null;
+  state.doc.descendants((node, pos) => {
+    if (found) return false;
+    if (node.attrs["id"] === target.id && targetKindMatchesNode(target.kind, node)) {
+      found = { node, pos };
+      return false;
+    }
+    return true;
+  });
+  return found;
 }
 
 function targetKindMatchesNode(kind: InteractionTargetKind, node: ProseMirrorNode): boolean {
@@ -141,6 +170,7 @@ function collectStructuralAncestors($pos: ResolvedPos): StructuralAncestor[] {
     if (!kind) continue;
 
     ancestors.push({
+      childIndex: $pos.index(depth - 1),
       depth,
       kind,
       node,
@@ -155,30 +185,62 @@ function isSameStructuralAncestor(left: StructuralAncestor, right: StructuralAnc
   return left.kind === right.kind && left.pos === right.pos;
 }
 
-function supportsStructuralSettings(
+function resolveStructuralCapabilities(
   state: EditorState,
   ancestor: StructuralAncestor,
   ancestors: readonly StructuralAncestor[],
-): boolean {
+): {
+  supportsArrangementMenu?: boolean;
+  supportsMovement?: boolean;
+  supportsSettings: boolean;
+} {
   if (ancestor.kind === InteractionTargetKind.Layout) {
-    return Boolean(
-      getScaffoldCapabilitiesForState(state).layouts.registry.getForNode(ancestor.node)
-        ?.settingsSheet,
+    const layoutDefinition = tryGetScaffoldCapabilitiesForState(state)?.layouts.registry.getForNode(
+      ancestor.node,
     );
+    return {
+      supportsSettings: Boolean(layoutDefinition?.settingsSheet),
+    };
   }
 
   if (ancestor.kind !== InteractionTargetKind.Section) {
-    return false;
+    return { supportsSettings: false };
   }
 
-  const parentLayout = ancestors.find(
-    (candidate) =>
-      candidate.kind === InteractionTargetKind.Layout && candidate.depth < ancestor.depth,
-  );
+  const parentLayout = findNearestParentLayout(ancestor, ancestors);
+  if (!parentLayout) {
+    return { supportsSettings: false };
+  }
 
-  return Boolean(
-    parentLayout &&
-    getScaffoldCapabilitiesForState(state).layouts.registry.getForNode(parentLayout.node)?.section
-      ?.settingsSheet,
+  const layoutDefinition = tryGetScaffoldCapabilitiesForState(state)?.layouts.registry.getForNode(
+    parentLayout.node,
   );
+  const context = {
+    layout: parentLayout.node,
+    section: ancestor.node,
+    sectionIndex: ancestor.childIndex,
+  };
+
+  return {
+    supportsArrangementMenu: sectionSupportsMenu(layoutDefinition, context),
+    supportsMovement: canMoveLayoutSection(layoutDefinition, context),
+    supportsSettings: sectionSupportsSettings(layoutDefinition, context),
+  };
+}
+
+function findNearestParentLayout(
+  section: StructuralAncestor,
+  ancestors: readonly StructuralAncestor[],
+): StructuralAncestor | null {
+  let nearest: StructuralAncestor | null = null;
+  for (const candidate of ancestors) {
+    if (
+      candidate.kind === InteractionTargetKind.Layout &&
+      candidate.depth < section.depth &&
+      (!nearest || candidate.depth > nearest.depth)
+    ) {
+      nearest = candidate;
+    }
+  }
+  return nearest;
 }

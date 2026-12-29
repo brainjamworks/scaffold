@@ -1,9 +1,13 @@
+import { requirePresent } from "../require-present.test-helper";
 import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import { Schema, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { EditorState, NodeSelection, type Transaction } from "@tiptap/pm/state";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { createDocumentAuthoringLifecycle, type DocumentAuthoringLifecycle } from "@/document/authoring/document-authoring-lifecycle";
+import {
+  createDocumentAuthoringLifecycle,
+  type DocumentAuthoringLifecycle,
+} from "@/document/authoring/document-authoring-lifecycle";
 import type {
   EditorNavigationEditor,
   EditorNavigationEnvironment,
@@ -238,7 +242,10 @@ describe("Process Flow document semantics", () => {
     lifecycle = createDocumentAuthoringLifecycle(state, definitions());
     lifecycle.editorNavigation.setEditor(navigationEditor);
     lifecycle.editorNavigation.setEnvironment(environment);
-    const processFlowLocation = lifecycle.documentTree.getSnapshot().locationById.get(processFlowId)!;
+    const processFlowLocation = requirePresent(
+      lifecycle.documentTree.getSnapshot().locationById.get(processFlowId),
+      "lifecycle.documentTree .getSnapshot() .locationById.get(processFlowId)",
+    );
     const activationLookup = vi.spyOn(lifecycle.targetInteractions.registry, "resolve");
     lifecycle.targetInteractions.registry.register({
       ownerId: processFlowId,
@@ -249,13 +256,18 @@ describe("Process Flow document semantics", () => {
       },
     });
 
-    await expect(lifecycle.editorNavigation.showTarget(secondStepId, { origin: "document-outline" })).resolves.toEqual({
+    await expect(
+      lifecycle.editorNavigation.showTarget(secondStepId, { origin: "document-outline" }),
+    ).resolves.toEqual({
       kind: "reached",
       id: secondStepId,
     });
 
     expect(state.selection).toBeInstanceOf(NodeSelection);
-    expect((state.selection as NodeSelection).node.attrs["id"]).toBe(processFlowId);
+    const selection = state.selection;
+    expect(selection).toBeInstanceOf(NodeSelection);
+    if (!(selection instanceof NodeSelection)) throw new Error("Expected node selection");
+    expect(selection.node.attrs["id"]).toBe(processFlowId);
     expect(lifecycle.editorNavigation.getSelectionSnapshot()).toMatchObject({
       selectedId: secondStepId,
       selectionOrigin: "document-outline",
@@ -387,9 +399,7 @@ function definitions(): DocumentTreeDefinitionLookup {
           ? {
               id: definition.id,
               title: definition.title,
-              ...(definition.documentTree
-                ? { documentTree: definition.documentTree }
-                : {}),
+              ...(definition.documentTree ? { documentTree: definition.documentTree } : {}),
             }
           : undefined;
       },

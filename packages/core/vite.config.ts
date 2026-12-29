@@ -28,11 +28,11 @@ export default defineConfig({
     format: "esm",
     dts: true,
     deps: {
-      skipNodeModulesBundle: true,
+      neverBundle: true,
     },
     css: {
-      fileName: "core.css",
       inject: true,
+      splitting: true,
     },
     copy: [
       {
@@ -51,8 +51,10 @@ export default defineConfig({
       build: {
         command: "vp pack",
         dependsOn: [{ task: "build", from: "dependencies" }],
-        input: [{ auto: true }, "!dist/**"],
-        output: ["dist/**"],
+        cache: {
+          input: [{ auto: true }, "!dist/**"],
+          output: ["dist/**"],
+        },
       },
     },
   },

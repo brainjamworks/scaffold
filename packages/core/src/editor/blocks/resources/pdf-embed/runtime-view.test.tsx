@@ -1,15 +1,16 @@
 // @vitest-environment happy-dom
 
-import type { EmbeddedNodeId } from "@scaffold/contracts";
+import { requirePresent } from "../require-present.test-helper";
+import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import type { Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import type { NodeViewProps } from "@tiptap/react";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { createControlBindingRegistry, type ControlEvent } from "@/document/control-binding";
+import { AppThemeProvider } from "@/theme/app/AppThemeProvider";
 
 import { PdfEmbedAuthoringView } from "./authoring-view";
 import { emptyPdfEmbedData } from "./content";
@@ -94,13 +95,16 @@ vi.mock("react-pdf", () => ({
   },
 }));
 
-const OWNER_ID = "pdfEmbedOwn1" as EmbeddedNodeId;
+import { createPdfTestEditor, createPdfTestNode, pdfTestNodeViewProps } from "./pdf-editor.testing";
+
+const editors: Editor[] = [];
+const OWNER_ID = EmbeddedNodeIdSchema.parse("pdfEmbedOwn1");
 
 class MockResizeObserver implements ResizeObserver {
   constructor(private readonly callback: ResizeObserverCallback) {}
 
   observe(target: Element) {
-    this.callback([{ target } as ResizeObserverEntry], this);
+    this.callback([resizeEntry(target)], this);
   }
 
   unobserve() {}
@@ -118,6 +122,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  for (const editor of editors.splice(0)) editor.destroy();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -274,7 +279,11 @@ describe("PDF Embed runtime Control lifecycle", () => {
     cleanup();
 
     const authoring = runtimeFixture(pdfNode("https://example.com/a.pdf"));
-    render(<PdfEmbedAuthoringView {...authoring.props()} />);
+    render(
+      <AppThemeProvider appearance="light">
+        <PdfEmbedAuthoringView {...authoring.props()} />
+      </AppThemeProvider>,
+    );
     await screen.findByText("PDF page 1");
     expect(authoring.registry.get(OWNER_ID)).toBeUndefined();
   });
@@ -318,50 +327,51 @@ async function requireBinding(fixture: ReturnType<typeof runtimeFixture>) {
 
 function runtimeFixture(initialNode: ProseMirrorNode) {
   const registry = createControlBindingRegistry({
-    requireOwnerControlDefinition: () => pdfEmbedBlockDefinition.control!,
+    requireOwnerControlDefinition: () =>
+      requirePresent(pdfEmbedBlockDefinition.control, "pdfEmbedBlockDefinition.control"),
     requireOwnedTargetCapabilities: (ownerId, targetId) => {
       if (ownerId !== OWNER_ID || targetId !== OWNER_ID) throw new Error("foreign PDF target");
-      return pdfEmbedBlockDefinition.control!.owner!;
+      return requirePresent(
+        requirePresent(pdfEmbedBlockDefinition.control, "pdfEmbedBlockDefinition.control").owner,
+        "pdfEmbedBlockDefinition.control.owner",
+      );
     },
   });
-  let node = initialNode;
-  const editor = {
-    isEditable: false,
-    storage: { controlBindingRegistryStorage: { getRegistry: () => registry } },
-    state: { doc: { nodeAt: () => node } },
-  } as unknown as Editor;
+  const editor = createPdfTestEditor(initialNode, registry);
+  editors.push(editor);
   return {
     registry,
-    props: () => ({ editor, getPos: () => 4, node }) as unknown as NodeViewProps,
-    setNode(nextNode: ProseMirrorNode) {
-      node = nextNode;
+    props: () => pdfTestNodeViewProps(editor),
+    setNode(next: ProseMirrorNode) {
+      editor.commands.setContent({ type: "doc", content: [next.toJSON()] });
     },
   };
 }
 
 function pdfNode(src: string, initialPage = 1): ProseMirrorNode {
-  return {
-    type: { name: "pdf_embed" },
-    attrs: {
-      id: OWNER_ID,
-      data: emptyPdfEmbedData({ source: { mode: "external", src }, initialPage }),
-    },
-  } as unknown as ProseMirrorNode;
+  return createPdfTestNode({
+    id: OWNER_ID,
+    data: emptyPdfEmbedData({ source: { mode: "external", src }, initialPage }),
+  });
 }
 
 function missingPdfNode(): ProseMirrorNode {
-  return {
-    type: { name: "pdf_embed" },
-    attrs: { id: OWNER_ID, data: emptyPdfEmbedData() },
-  } as unknown as ProseMirrorNode;
+  return createPdfTestNode({ id: OWNER_ID, data: emptyPdfEmbedData() });
 }
 
 function managedPdfNode(): ProseMirrorNode {
+  return createPdfTestNode({
+    id: OWNER_ID,
+    data: emptyPdfEmbedData({ source: { mode: "managed", mediaId: "missing-pdf" } }),
+  });
+}
+
+function resizeEntry(target: Element): ResizeObserverEntry {
   return {
-    type: { name: "pdf_embed" },
-    attrs: {
-      id: OWNER_ID,
-      data: emptyPdfEmbedData({ source: { mode: "managed", mediaId: "missing-pdf" } }),
-    },
-  } as unknown as ProseMirrorNode;
+    target,
+    contentRect: target.getBoundingClientRect(),
+    borderBoxSize: [],
+    contentBoxSize: [],
+    devicePixelContentBoxSize: [],
+  };
 }

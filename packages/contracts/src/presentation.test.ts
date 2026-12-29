@@ -1,7 +1,10 @@
 import { describe, expect, expectTypeOf, it } from "vite-plus/test";
 
 import {
+  isPresentationNarrationTranscriptStale,
+  narrationAssetKey,
   PresentationConfigurationV1Schema,
+  sameNarrationAsset,
   type PresentationConfigurationV1,
   type TimelineActionV1,
 } from "./presentation";
@@ -12,12 +15,12 @@ const OWNER_ID = "owner0000001";
 const LAYER_ID = "layer0000001";
 const SECOND_LAYER_ID = "layer0000002";
 
-function configuration(actions: readonly unknown[] = []): unknown {
+function configuration(actions: readonly unknown[] = []) {
   return {
     schemaVersion: 1,
     autoAdvance: false,
     allowPrevious: true,
-    surfaces: [{ surfaceId: SURFACE_ID, durationMs: 10_000, layerTracks: [], actions }],
+    surfaces: [{ surfaceId: SURFACE_ID, durationMs: 10_000, layerTracks: [], actions }] as const,
   };
 }
 
@@ -113,10 +116,10 @@ describe("PresentationConfigurationV1", () => {
     ]);
 
     const parsed = PresentationConfigurationV1Schema.parse({
-      ...(value as Record<string, unknown>),
+      ...value,
       surfaces: [
         {
-          ...((value as { surfaces: readonly Record<string, unknown>[] }).surfaces[0] ?? {}),
+          ...value.surfaces[0],
           narration: { source: { mode: "external", src: "https://example.test/audio.mp3" } },
           transition: { kind: "slide", durationMs: 450 },
         },
@@ -135,7 +138,9 @@ describe("PresentationConfigurationV1", () => {
       "learner-wait",
     ]);
     expectTypeOf(parsed).toEqualTypeOf<PresentationConfigurationV1>();
-    expectTypeOf(parsed.surfaces[0]!.actions[0]!).toMatchTypeOf<TimelineActionV1>();
+    expectTypeOf<
+      (typeof parsed.surfaces)[number]["actions"][number]
+    >().toMatchTypeOf<TimelineActionV1>();
   });
 
   it("accepts every bounded visibility recipe and an instant transition without timed fields", () => {
@@ -270,7 +275,7 @@ describe("PresentationConfigurationV1", () => {
 
   it("rejects library/runtime fields instead of stripping them", () => {
     for (const value of [
-      { ...(configuration() as Record<string, unknown>), timeline: { seek() {} } },
+      { ...configuration(), timeline: { seek() {} } },
       configuration([
         {
           kind: "animate",
@@ -285,7 +290,7 @@ describe("PresentationConfigurationV1", () => {
         },
       ]),
       {
-        ...(configuration() as Record<string, unknown>),
+        ...configuration(),
         surfaces: [
           {
             surfaceId: SURFACE_ID,
@@ -337,7 +342,7 @@ describe("PresentationConfigurationV1", () => {
 
   it("parses the current portable Layer track and rejects invalid schedules", () => {
     const base = configuration();
-    const surface = (base as { surfaces: Record<string, unknown>[] }).surfaces[0]!;
+    const surface = base.surfaces[0];
     const track = {
       ownerId: OWNER_ID,
       initialLayerId: LAYER_ID,
@@ -345,7 +350,7 @@ describe("PresentationConfigurationV1", () => {
     };
     expect(
       PresentationConfigurationV1Schema.safeParse({
-        ...(base as Record<string, unknown>),
+        ...base,
         surfaces: [{ ...surface, layerTracks: [track] }],
       }).success,
     ).toBe(true);
@@ -358,7 +363,7 @@ describe("PresentationConfigurationV1", () => {
     ]) {
       expect(
         PresentationConfigurationV1Schema.safeParse({
-          ...(base as Record<string, unknown>),
+          ...base,
           surfaces: [{ ...surface, layerTracks: [invalidTrack] }],
         }).success,
       ).toBe(false);
@@ -366,14 +371,14 @@ describe("PresentationConfigurationV1", () => {
 
     expect(
       PresentationConfigurationV1Schema.safeParse({
-        ...(base as Record<string, unknown>),
+        ...base,
         surfaces: [{ ...surface, layerTracks: [track, track] }],
       }).success,
     ).toBe(false);
 
     expect(
       PresentationConfigurationV1Schema.safeParse({
-        ...(base as Record<string, unknown>),
+        ...base,
         surfaces: [
           {
             ...surface,
@@ -392,7 +397,7 @@ describe("PresentationConfigurationV1", () => {
 
     expect(
       PresentationConfigurationV1Schema.safeParse({
-        ...(base as Record<string, unknown>),
+        ...base,
         surfaces: [
           {
             ...surface,
@@ -401,5 +406,174 @@ describe("PresentationConfigurationV1", () => {
         ],
       }).success,
     ).toBe(false);
+  });
+
+  it("parses and round-trips narration transcript cues keyed to narration asset and language", () => {
+    const base = configuration();
+    const surface = base.surfaces[0];
+    const source = { mode: "managed" as const, mediaId: "narration-asset-1" };
+    const parsed = PresentationConfigurationV1Schema.parse({
+      ...base,
+      surfaces: [
+        {
+          ...surface,
+          narration: {
+            source,
+            transcript: {
+              source,
+              language: "en-GB",
+              cues: [
+                { id: "cue000000001", startMs: 0, endMs: 2_500, text: "First caption line." },
+                {
+                  id: "cue000000002",
+                  startMs: 2_500,
+                  endMs: 10_000,
+                  text: "Adjacent caption line.",
+                },
+              ],
+            },
+          },
+        },
+      ],
+    });
+
+    expect(JSON.parse(JSON.stringify(parsed))).toEqual(parsed);
+    const narration = parsed.surfaces[0]?.narration;
+    if (!narration) throw new Error("Expected parsed narration.");
+    expect(isPresentationNarrationTranscriptStale(narration)).toBe(false);
+    expect(narrationAssetKey(source)).toBe("managed:narration-asset-1");
+    expect(narrationAssetKey({ mode: "external", src: "https://example.test/audio.mp3" })).toBe(
+      "external:https://example.test/audio.mp3",
+    );
+    expect(sameNarrationAsset(source, { mode: "managed", mediaId: "narration-asset-1" })).toBe(
+      true,
+    );
+    expect(sameNarrationAsset(source, { mode: "managed", mediaId: "narration-asset-2" })).toBe(
+      false,
+    );
+  });
+
+  it("allows persisted stale transcript cues when narration asset was replaced", () => {
+    const base = configuration();
+    const surface = base.surfaces[0];
+    const parsed = PresentationConfigurationV1Schema.parse({
+      ...base,
+      surfaces: [
+        {
+          ...surface,
+          narration: {
+            source: { mode: "managed", mediaId: "narration-v2" },
+            transcript: {
+              source: { mode: "managed", mediaId: "narration-v1" },
+              language: "fr-CA",
+              cues: [{ id: "cue000000001", startMs: 1_000, endMs: 3_000, text: "Bonjour." }],
+            },
+          },
+        },
+      ],
+    });
+
+    const narration = parsed.surfaces[0]?.narration;
+    if (!narration) throw new Error("Expected parsed narration.");
+    expect(isPresentationNarrationTranscriptStale(narration)).toBe(true);
+  });
+
+  it("rejects invalid transcript cue intervals, ordering, overlaps, bounds, language, and IDs", () => {
+    const base = configuration([
+      {
+        kind: "manual-wait",
+        id: "action000001",
+        isEnabled: true,
+        atMs: 5_000,
+        boundary: "before-actions",
+      },
+    ]);
+    const surface = base.surfaces[0];
+    const source = { mode: "external", src: "https://example.test/audio.mp3" };
+    const withTranscript = (transcript: unknown) =>
+      PresentationConfigurationV1Schema.safeParse({
+        ...base,
+        surfaces: [{ ...surface, narration: { source, transcript } }],
+      });
+
+    for (const invalidTranscript of [
+      // Invalid BCP 47 language
+      { source, language: "   ", cues: [] },
+      { source, language: "not a tag!", cues: [] },
+      // Empty text
+      {
+        source,
+        language: "en",
+        cues: [{ id: "cue000000001", startMs: 0, endMs: 1_000, text: "  " }],
+      },
+      // Invalid intervals (end <= start, negative, fractional)
+      {
+        source,
+        language: "en",
+        cues: [{ id: "cue000000001", startMs: 1_000, endMs: 1_000, text: "Zero length" }],
+      },
+      {
+        source,
+        language: "en",
+        cues: [{ id: "cue000000001", startMs: 2_000, endMs: 1_000, text: "Reversed" }],
+      },
+      {
+        source,
+        language: "en",
+        cues: [{ id: "cue000000001", startMs: -1, endMs: 1_000, text: "Negative" }],
+      },
+      {
+        source,
+        language: "en",
+        cues: [{ id: "cue000000001", startMs: 0.5, endMs: 1_000, text: "Fractional" }],
+      },
+      // Exceeds surface duration (10_000 ms)
+      {
+        source,
+        language: "en",
+        cues: [{ id: "cue000000001", startMs: 8_000, endMs: 10_001, text: "Past end" }],
+      },
+      // Out of order
+      {
+        source,
+        language: "en",
+        cues: [
+          { id: "cue000000001", startMs: 3_000, endMs: 4_000, text: "Later" },
+          { id: "cue000000002", startMs: 1_000, endMs: 2_000, text: "Earlier" },
+        ],
+      },
+      // Overlapping cues
+      {
+        source,
+        language: "en",
+        cues: [
+          { id: "cue000000001", startMs: 1_000, endMs: 3_000, text: "First" },
+          { id: "cue000000002", startMs: 2_999, endMs: 4_000, text: "Overlapping" },
+        ],
+      },
+      // Duplicate cue ID
+      {
+        source,
+        language: "en",
+        cues: [
+          { id: "cue000000001", startMs: 0, endMs: 1_000, text: "First" },
+          { id: "cue000000001", startMs: 1_000, endMs: 2_000, text: "Duplicate" },
+        ],
+      },
+      // Collides with action ID
+      {
+        source,
+        language: "en",
+        cues: [{ id: "action000001", startMs: 0, endMs: 1_000, text: "Colliding ID" }],
+      },
+      // Unknown extra field rejected by strict schema
+      {
+        source,
+        language: "en",
+        cues: [{ id: "cue000000001", startMs: 0, endMs: 1_000, text: "Extra", speaker: "host" }],
+      },
+    ]) {
+      expect(withTranscript(invalidTranscript).success).toBe(false);
+    }
   });
 });

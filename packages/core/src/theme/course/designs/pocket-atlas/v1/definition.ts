@@ -1,4 +1,4 @@
-import type { CourseDesignThemeRevision, CourseThemeAuthorValueMappings } from "../../registry";
+import type { CourseDesignThemeRevision, CourseThemeAuthorValueMappings } from "../../revision";
 
 export const POCKET_ATLAS_AUTHOR_MAPPINGS_V1 = Object.freeze({
   typography: Object.freeze({

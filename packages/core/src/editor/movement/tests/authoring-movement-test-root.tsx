@@ -1,5 +1,5 @@
 import type { Editor } from "@tiptap/core";
-import { createElement, Fragment, type ReactElement, type ReactNode } from "react";
+import { type ReactElement, type ReactNode } from "react";
 
 import { createViewportCoordinateSpace } from "@/editor/interactions/drag/dom/dom-coordinate-space";
 import { InteractionDragEnvironmentProvider } from "@/editor/interactions/drag/react/interaction-drag-environment";
@@ -18,40 +18,30 @@ export function createAuthoringMovementTestRoot(
   children: ReactNode,
   coordinateRoot: HTMLElement = document.body,
 ): ReactElement {
-  if (!editor.isEditable) return createElement(Fragment, null, children);
+  if (!editor.isEditable) return <>{children}</>;
 
   const coordinateSpace = createViewportCoordinateSpace({
     getRoot: () => coordinateRoot,
     ownerDocument: coordinateRoot.ownerDocument,
   });
-  const movementLayer = createElement(
-    EditorMovementLayer,
-    {
-      blockDefinitions: builtInBlockRegistry,
-      editor,
-      surfaceVariants: builtInSurfaceVariantRegistry,
-    },
-    children,
+  return (
+    <CourseThemeProvider theme={createDefaultPersistedCourseTheme()} appearance="light">
+      <InteractionProvider store={getInteractionFacadeStoreForEditor(editor)}>
+        <AuthoringOverlayBoundary ownerRoot={coordinateRoot}>
+          <InteractionDragEnvironmentProvider
+            coordinateRoot={coordinateRoot}
+            coordinateSpace={coordinateSpace}
+          >
+            <EditorMovementLayer
+              blockDefinitions={builtInBlockRegistry}
+              editor={editor}
+              surfaceVariants={builtInSurfaceVariantRegistry}
+            >
+              {children}
+            </EditorMovementLayer>
+          </InteractionDragEnvironmentProvider>
+        </AuthoringOverlayBoundary>
+      </InteractionProvider>
+    </CourseThemeProvider>
   );
-  const dragEnvironment = createElement(InteractionDragEnvironmentProvider, {
-    children: movementLayer,
-    coordinateRoot,
-    coordinateSpace,
-  });
-  const overlayBoundary = createElement(AuthoringOverlayBoundary, {
-    children: dragEnvironment,
-    ownerRoot: coordinateRoot,
-  });
-
-  const interactionRoot = createElement(
-    InteractionProvider,
-    { store: getInteractionFacadeStoreForEditor(editor) },
-    overlayBoundary,
-  );
-
-  return createElement(CourseThemeProvider, {
-    theme: createDefaultPersistedCourseTheme(),
-    appearance: "light",
-    children: interactionRoot,
-  });
 }

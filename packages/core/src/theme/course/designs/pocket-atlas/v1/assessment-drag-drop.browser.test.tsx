@@ -172,9 +172,12 @@ describe("Pocket Atlas Drag and Drop recipe", () => {
     const { host } = mountDragDrop("light");
     await waitForCondition(() => host.querySelector(".sc-course-drag-drop-marker") !== null);
 
-    const themed = scopedGeometry(host.querySelector<HTMLElement>('[data-themed="true"]')!);
-    const plain = scopedGeometry(host.querySelector<HTMLElement>('[data-themed="false"]')!);
-    expect(themed).toEqual(plain);
+    const themed = host.querySelector('[data-themed="true"]');
+    const plain = host.querySelector('[data-themed="false"]');
+    if (!(themed instanceof HTMLElement) || !(plain instanceof HTMLElement)) {
+      throw new Error("Expected themed and plain Drag Drop fixtures");
+    }
+    expect(scopedGeometry(themed)).toEqual(scopedGeometry(plain));
   });
 });
 
@@ -398,15 +401,17 @@ function parseRgb(value: string): [number, number, number] {
     .match(/[\d.]+/g)
     ?.slice(0, 3)
     .map(Number);
-  if (!channels || channels.length !== 3)
+  const [red, green, blue] = channels ?? [];
+  if (red === undefined || green === undefined || blue === undefined) {
     throw new Error(`Expected RGB colour, received: ${value}`);
-  return channels as [number, number, number];
+  }
+  return [red, green, blue];
 }
 
 function relativeLuminance([red, green, blue]: [number, number, number]): number {
-  const linear = [red, green, blue].map((channel) => {
+  const linearize = (channel: number) => {
     const normalized = channel / 255;
     return normalized <= 0.03928 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
-  });
-  return linear[0]! * 0.2126 + linear[1]! * 0.7152 + linear[2]! * 0.0722;
+  };
+  return linearize(red) * 0.2126 + linearize(green) * 0.7152 + linearize(blue) * 0.0722;
 }

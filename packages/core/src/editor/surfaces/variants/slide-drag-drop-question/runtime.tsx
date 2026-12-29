@@ -158,10 +158,11 @@ function findSurfaceDragDropQuestion(surface: ProseMirrorNode): ProseMirrorNode 
     const child = surface.child(index);
     if (child.type.name === SURFACE_DRAG_DROP_QUESTION_NODE_TYPE) questions.push(child);
   }
-  if (questions.length !== 1) {
+  const [question] = questions;
+  if (questions.length !== 1 || !question) {
     throw new Error("Drag and Drop Question Surface requires exactly one private question node.");
   }
-  return questions[0]!;
+  return question;
 }
 
 function dragDropCanvas(question: ProseMirrorNode): ProseMirrorNode {

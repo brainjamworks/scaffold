@@ -1,3 +1,5 @@
+import { EmbeddedDataIdSchema, type AssessmentResponseValue } from "@scaffold/contracts";
+import { requirePresent } from "./require-present.test-helper";
 import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -61,7 +63,7 @@ describe("Drag and Drop assessment projection", () => {
 
   it("rejects projection of an incomplete authoring draft", () => {
     const draft = completeQuestion();
-    draft.content![3]!.attrs = {
+    requirePresent(requirePresent(draft.content)[3]).attrs = {
       id: "canvas000001",
       data: {
         image: null,
@@ -70,7 +72,7 @@ describe("Drag and Drop assessment projection", () => {
         markers: [],
       },
     };
-    draft.attrs!["assessment"] = {
+    requirePresent(draft.attrs)["assessment"] = {
       correctPlacements: [],
       feedbackByMarkerId: {},
       summaryFeedback: null,
@@ -93,7 +95,7 @@ describe("Drag and Drop response codec", () => {
       kind: "spatial-placement",
       placements: [
         { markerId: "marker000002", x: 75, y: 30 },
-        { markerId: "marker000001", x: 25, y: 60 },
+        { markerId: EmbeddedDataIdSchema.parse("marker000001"), x: 25, y: 60 },
       ],
     });
     expect(hasDragDropResponse(response, interaction)).toBe(true);
@@ -109,7 +111,7 @@ describe("Drag and Drop response codec", () => {
           kind: "spatial-placement",
           placements: [
             { markerId: "obsolete0001", x: 10, y: 20 },
-            { markerId: "marker000001", x: 25, y: 60 },
+            { markerId: EmbeddedDataIdSchema.parse("marker000001"), x: 25, y: 60 },
           ],
         },
         interaction,
@@ -133,21 +135,21 @@ describe("Drag and Drop response codec", () => {
     expect(clearDragDropPlacements()).toEqual({ placements: {} });
   });
 
-  it.each([
+  it.each<AssessmentResponseValue>([
     {
       kind: "spatial-placement",
       placements: [
-        { markerId: "marker000001", x: 25, y: 60 },
-        { markerId: "marker000001", x: 30, y: 65 },
+        { markerId: EmbeddedDataIdSchema.parse("marker000001"), x: 25, y: 60 },
+        { markerId: EmbeddedDataIdSchema.parse("marker000001"), x: 30, y: 65 },
       ],
     },
     {
       kind: "spatial-placement",
-      placements: [{ markerId: "marker000001", x: Number.NaN, y: 60 }],
+      placements: [{ markerId: EmbeddedDataIdSchema.parse("marker000001"), x: Number.NaN, y: 60 }],
     },
     { kind: "single-select", optionId: null },
   ])("keeps malformed canonical responses observable", (response) => {
-    expect(() => fromDragDropContractResponse(response as never, interaction)).toThrow();
+    expect(() => fromDragDropContractResponse(response, interaction)).toThrow();
   });
 });
 

@@ -11,11 +11,6 @@ const popoverMock = vi.hoisted(() => ({
   portalProps: [] as Array<Record<string, unknown>>,
 }));
 
-interface MockPrimitiveProps {
-  children?: React.ReactNode;
-  [key: string]: unknown;
-}
-
 vi.mock("@radix-ui/react-popover", async () => {
   const React = await import("react");
   const ReactDOM = await import("react-dom");
@@ -23,10 +18,10 @@ vi.mock("@radix-ui/react-popover", async () => {
   const Passthrough = ({ children }: { children?: React.ReactNode }) =>
     React.createElement(React.Fragment, null, children);
 
-  const Content = React.forwardRef<HTMLDivElement, MockPrimitiveProps>(function MockPopoverContent(
-    { children, ...props },
-    ref,
-  ) {
+  const Content = React.forwardRef<
+    HTMLDivElement,
+    React.ComponentPropsWithoutRef<typeof Popover.Content>
+  >(function MockPopoverContent({ children, ...props }, ref) {
     popoverMock.contentProps.push(props);
 
     return React.createElement(
@@ -35,15 +30,14 @@ vi.mock("@radix-ui/react-popover", async () => {
         ref,
         "data-testid": "mock-popover-content",
       },
-      children as React.ReactNode,
+      children,
     );
   });
 
-  function Portal({ children, ...props }: MockPrimitiveProps) {
+  function Portal({ children, ...props }: React.ComponentProps<typeof Popover.Portal>) {
     popoverMock.portalProps.push(props);
-    const container =
-      (props.container as Element | DocumentFragment | null | undefined) ?? document.body;
-    return ReactDOM.createPortal(children as React.ReactNode, container);
+    const container = props.container ?? document.body;
+    return ReactDOM.createPortal(children, container);
   }
 
   return {

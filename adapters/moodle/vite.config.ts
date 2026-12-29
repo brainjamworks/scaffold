@@ -25,7 +25,7 @@ export default defineConfig(({ command }) => ({
     outDir: "scaffold/public",
     emptyOutDir: true,
     assetsInlineLimit: 0,
-    cssCodeSplit: false,
+    cssCodeSplit: true,
     rollupOptions: {
       preserveEntrySignatures: "exports-only",
       input: {
@@ -37,11 +37,10 @@ export default defineConfig(({ command }) => ({
         entryFileNames: (chunkInfo) =>
           chunkInfo.name === "moodle-ui" ? "[name].js" : "assets/[name]-[hash].js",
         chunkFileNames: "assets/[name]-[hash].js",
-        assetFileNames: (assetInfo) => {
-          const assetName = assetInfo.name ?? "";
-          if (assetName.endsWith(".css")) return "scaffold-moodle.css";
-          return "assets/[name]-[hash][extname]";
-        },
+        assetFileNames: (assetInfo) =>
+          assetInfo.name?.endsWith(".css")
+            ? "[name]-[hash][extname]"
+            : "assets/[name]-[hash][extname]",
       },
     },
   },

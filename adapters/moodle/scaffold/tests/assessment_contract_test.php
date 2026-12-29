@@ -558,6 +558,11 @@ JSON);
         }
     }
 
+    /**
+     * Reject an invalid semantic assessment schema during validator creation.
+     *
+     * @param \stdClass $schema Invalid schema fixture.
+     */
     private function assert_schema_rejected(
         \stdClass $schema,
     ): void {
@@ -569,12 +574,25 @@ JSON);
         }
     }
 
+    /**
+     * Create a validator using the supplied schema in a request-scoped file.
+     *
+     * @param \stdClass $schema Schema fixture.
+     * @return json_schema_validator
+     */
     private function schema_validator(\stdClass $schema): json_schema_validator {
         $path = make_request_directory() . '/semantic-assessment.schema.json';
         file_put_contents($path, json_encode($schema, JSON_THROW_ON_ERROR));
         return new json_schema_validator($path);
     }
 
+    /**
+     * Rewrite reference strings recursively in the fixture.
+     *
+     * @param mixed $value Schema subtree.
+     * @param string $from Original reference fragment.
+     * @param string $to Replacement fragment.
+     */
     private function replace_refs(mixed $value, string $from, string $to): void {
         if ($value instanceof \stdClass) {
             foreach (get_object_vars($value) as $key => $child) {

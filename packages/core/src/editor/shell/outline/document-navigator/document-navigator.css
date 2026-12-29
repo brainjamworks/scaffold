@@ -34,7 +34,8 @@
     color: var(--sc-app-color-text-secondary);
   }
 
-  .sc-document-navigator-overview-actions .sc-document-navigator-add-section:hover:not(:disabled) {
+  .sc-document-navigator-overview-actions
+    .sc-document-navigator-add-section:hover:where(:not(:disabled)) {
     background: var(--sc-app-color-muted);
     color: var(--sc-app-color-text-primary);
   }
@@ -89,7 +90,6 @@
     width: 1.75rem;
     height: 1.75rem;
     flex: 0 0 1.75rem;
-    align-items: center;
     place-items: center;
     border: 0;
     border-radius: var(--sc-app-radius-control);
@@ -166,7 +166,7 @@
     inset-inline: 0;
   }
 
-  .sc-course-section-group[data-expanded="false"]
+  :where(.sc-course-section-group)[data-expanded="false"]
     > .sc-document-outline-drop-target--section[data-active="true"] {
     height: 2rem;
     border-radius: var(--sc-app-radius-control);
@@ -201,13 +201,13 @@
     padding-block-end: 0;
   }
 
-  .sc-course-section-surfaces[data-course-outline-has-projection]
+  :where(.sc-course-section-surfaces)[data-course-outline-has-projection]
     > .sc-document-outline-drop-target--section[data-active="true"] {
     position: absolute;
     top: 0;
     z-index: 1;
-    height: 2.75rem;
-    min-height: 2.75rem;
+    height: 4.25rem;
+    min-height: 4.25rem;
     margin: 0;
     background: transparent;
     inset-inline: 0;
@@ -506,17 +506,17 @@
     color: var(--sc-app-color-primary);
   }
 
-  .sc-course-section-surfaces
+  :where(.sc-course-section-surfaces)
     > .sc-document-outline-drop-target--visible[data-active="true"]
     .sc-course-outline-empty-section__icon {
     background: var(--sc-app-color-background);
     color: var(--sc-app-color-primary);
   }
 
-  .sc-course-section-surfaces
+  :where(.sc-course-section-surfaces)
     > .sc-document-outline-drop-target--visible[data-active="true"]
     .sc-course-outline-empty-section__title,
-  .sc-course-section-surfaces
+  :where(.sc-course-section-surfaces)
     > .sc-document-outline-drop-target--visible[data-active="true"]
     .sc-course-outline-empty-section__description {
     color: var(--sc-app-color-primary);
@@ -540,7 +540,7 @@
       color: Highlight;
     }
 
-    .sc-course-section-surfaces
+    :where(.sc-course-section-surfaces)
       > .sc-document-outline-drop-target--visible[data-active="true"]
       :is(
         .sc-course-outline-empty-section__icon,

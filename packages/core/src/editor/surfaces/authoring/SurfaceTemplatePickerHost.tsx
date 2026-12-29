@@ -5,10 +5,11 @@ import {
 } from "@phosphor-icons/react";
 import type { PersistedCourseTheme } from "@scaffold/contracts";
 import { useEditorState, type Editor } from "@tiptap/react";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 
 import { PersistedCourseThemeSchema } from "@/schemas/course-document";
 import { CourseThemeProvider } from "@/theme/course/CourseThemeProvider";
+import type { CourseThemeRegistries } from "@/theme/course/registries";
 import type { ScaffoldColorMode } from "@/theme/state/color-mode";
 import * as Dialog from "@/ui/components/Dialog/Dialog";
 import * as VisuallyHidden from "@/ui/components/VisuallyHidden/VisuallyHidden";
@@ -34,6 +35,7 @@ import "./SurfaceTemplatePickerHost.css";
 
 interface SurfaceTemplatePickerProps {
   courseAppearance?: ScaffoldColorMode;
+  courseThemes?: CourseThemeRegistries;
   editor: Editor;
   surfaceCreationCatalog: SurfaceCreationCatalog;
   surfaceVariants: SurfaceVariantRegistry;
@@ -51,6 +53,7 @@ const CATALOGUE_SECTIONS: readonly {
 
 export function SurfaceTemplatePicker({
   courseAppearance = "light",
+  courseThemes,
   editor,
   surfaceCreationCatalog,
   surfaceVariants,
@@ -229,6 +232,7 @@ export function SurfaceTemplatePicker({
                           <SurfaceTemplatePreview
                             appearance={courseAppearance}
                             context="choice"
+                            {...(courseThemes ? { courseThemes } : {})}
                             entry={entry}
                             theme={parsedTheme.data}
                           />
@@ -248,6 +252,7 @@ export function SurfaceTemplatePicker({
                   <SurfaceTemplatePreview
                     appearance={courseAppearance}
                     context="stage"
+                    {...(courseThemes ? { courseThemes } : {})}
                     entry={selectedEntry}
                     theme={parsedTheme.data}
                   />
@@ -286,11 +291,13 @@ export function SurfaceTemplatePicker({
 function SurfaceTemplatePreview({
   appearance,
   context,
+  courseThemes,
   entry,
   theme,
 }: {
   appearance: ScaffoldColorMode;
   context: "choice" | "stage";
+  courseThemes?: CourseThemeRegistries;
   entry: SurfaceCreationCatalogEntry;
   theme: PersistedCourseTheme;
 }) {
@@ -301,7 +308,15 @@ function SurfaceTemplatePreview({
       data-preview-context={context}
       data-surface-template-preview={entry.variantId}
     >
-      <CourseThemeProvider appearance={appearance} hasBackground={false} theme={theme}>
+      <CourseThemeProvider
+        appearance={appearance}
+        {...(courseThemes
+          ? { designs: courseThemes.designs, colourSystems: courseThemes.colourSystems }
+          : {})}
+        hasBackground={false}
+        theme={theme}
+        unavailableFeedback="silent"
+      >
         <div className="sc-surface-template-picker-preview-canvas">
           <SurfaceTemplatePreviewNodeView
             node={entry.catalogue.preview}
@@ -374,19 +389,21 @@ function SurfaceTemplatePreviewNodeView({
       data-gap={node.gap ?? "none"}
       className="sc-surface-template-picker-preview-stack"
     >
-      {node.children.map((child, index) => (
-        <span
-          key={`${path}.${index}`}
-          className="sc-surface-template-picker-preview-track"
-          style={{ flexGrow: node.proportions?.[index] ?? 1 }}
-        >
-          <SurfaceTemplatePreviewNodeView
-            node={child}
-            path={`${path}.${index}`}
-            variantId={variantId}
-          />
-        </span>
-      ))}
+      {node.children.map((child, index) => {
+        const trackStyle: CSSProperties & Record<"--sc-template-preview-track-grow", number> = {
+          "--sc-template-preview-track-grow": node.proportions?.[index] ?? 1,
+        };
+        const childPath = `${path}.${index}`;
+        return (
+          <span
+            key={childPath}
+            className="sc-surface-template-picker-preview-track"
+            style={trackStyle}
+          >
+            <SurfaceTemplatePreviewNodeView node={child} path={childPath} variantId={variantId} />
+          </span>
+        );
+      })}
     </span>
   );
 }

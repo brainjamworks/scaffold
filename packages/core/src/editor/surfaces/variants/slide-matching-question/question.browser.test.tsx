@@ -1,3 +1,4 @@
+import { requireSurfaceFixtureValue } from "../../testing/surface-fixture-values";
 import type { JSONContent } from "@tiptap/core";
 import { fireEvent } from "@testing-library/react";
 import { createRoot, type Root } from "react-dom/client";
@@ -23,7 +24,6 @@ import "@/theme/course/designs/pocket-atlas/v1/theme.css";
 
 const mountedRoots: Root[] = [];
 const runtimeComposition = createCoreScaffoldRuntimeComposition();
-const coreProductAccess = { scaffoldPlusAuthorized: false } as const;
 
 afterEach(() => {
   for (const root of mountedRoots.splice(0)) root.unmount();
@@ -33,36 +33,7 @@ afterEach(() => {
 describe("full-slide Matching runtime geometry", () => {
   it("uses the slide as a contained connector board", async () => {
     await page.viewport(1100, 700);
-    const host = document.createElement("div");
-    host.style.cssText = "position: absolute; inset: 0 auto auto 0; width: 1024px; height: 576px;";
-    document.body.append(host);
-    const root = createRoot(host);
-    mountedRoots.push(root);
-    const initialContent = matchingQuestionDocument();
-    const readiness = checkRuntimeDocumentReadiness(
-      initialContent,
-      runtimeComposition,
-      coreProductAccess,
-    );
-    if (readiness.status !== "supported") {
-      throw new Error(
-        `Expected supported Matching slide fixture, received ${readiness.status}: ${JSON.stringify(readiness)}`,
-      );
-    }
-
-    root.render(
-      <CourseThemeProvider theme={createDefaultPersistedCourseTheme()} appearance="light">
-        <ScaffoldArtifactIdentityProvider artifactId="artifact-1">
-          <AssessmentRuntimeProvider>
-            <SlideshowPlayer
-              artifactId="artifact-1"
-              preparedDocument={readiness.preparedDocument}
-              structure={requireSlideshowStructure(initialContent)}
-            />
-          </AssessmentRuntimeProvider>
-        </ScaffoldArtifactIdentityProvider>
-      </CourseThemeProvider>,
-    );
+    const host = mountRuntimeSlide("scaffold-flow");
 
     await waitForCondition(
       () => host.querySelector('[data-matching-presentation="full-slide"]') !== null,
@@ -212,11 +183,7 @@ describe("full-slide Matching runtime geometry", () => {
     const root = createRoot(host);
     mountedRoots.push(root);
     const initialContent = matchingQuestionDocument();
-    const readiness = checkRuntimeDocumentReadiness(
-      initialContent,
-      runtimeComposition,
-      coreProductAccess,
-    );
+    const readiness = checkRuntimeDocumentReadiness(initialContent, runtimeComposition);
     if (readiness.status !== "supported") {
       throw new Error(
         `Expected supported Matching slide fixture, received ${readiness.status}: ${JSON.stringify(readiness)}`,
@@ -291,20 +258,36 @@ describe("full-slide Matching runtime geometry", () => {
     await waitForConnector(interaction, "item__000002", dragTargetId);
   });
 
-  it("keeps Matching reduced-motion and forced-colour theme rules explicit", () => {
+  it("keeps Matching reduced-motion and forced-colour theme rules explicit", async () => {
+    await page.viewport(1100, 700);
+    const flowHost = mountRuntimeSlide("scaffold-flow");
+    const atlasHost = mountRuntimeSlide("pocket-atlas");
+    await waitForCondition(() => flowHost.querySelector("[data-matching-draggable-item]") !== null);
+    const flowItem = requiredElement<HTMLElement>(flowHost, "[data-matching-draggable-item]");
+    await waitForCondition(
+      () => atlasHost.querySelector("[data-matching-draggable-item]") !== null,
+    );
+    const atlasItem = requiredElement<HTMLElement>(atlasHost, "[data-matching-draggable-item]");
+    await waitForCondition(() => atlasHost.querySelector("[data-matching-drop-target]") !== null);
+    const atlasTarget = requiredElement<HTMLElement>(atlasHost, "[data-matching-drop-target]");
+
     const flowReducedMotionItem = requiredStyleRule(
-      ".sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-matching__item",
+      flowItem,
+      ":where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-matching__item",
       "(prefers-reduced-motion: reduce)",
     );
     const flowForcedColourItem = requiredStyleRule(
-      ".sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-matching__item",
+      flowItem,
+      ":where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-matching__item",
       "(forced-colors: active)",
     );
     const atlasReducedMotionItem = requiredStyleRule(
+      atlasItem,
       ".sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__item",
       "(prefers-reduced-motion: reduce)",
     );
     const atlasForcedColourTarget = requiredStyleRule(
+      atlasTarget,
       ".sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__target",
       "(forced-colors: active)",
     );
@@ -317,6 +300,46 @@ describe("full-slide Matching runtime geometry", () => {
     expect(atlasForcedColourTarget.style.color).toBe("canvastext");
   });
 });
+
+function mountRuntimeSlide(design: "scaffold-flow" | "pocket-atlas") {
+  const host = document.createElement("div");
+  host.style.cssText = "position: absolute; inset: 0 auto auto 0; width: 1024px; height: 576px;";
+  document.body.append(host);
+  const root = createRoot(host);
+  mountedRoots.push(root);
+  const initialContent = matchingQuestionDocument();
+  const readiness = checkRuntimeDocumentReadiness(initialContent, runtimeComposition);
+  if (readiness.status !== "supported") {
+    throw new Error(
+      `Expected supported Matching slide fixture, received ${readiness.status}: ${JSON.stringify(readiness)}`,
+    );
+  }
+
+  root.render(
+    <CourseThemeProvider
+      theme={{
+        ...createDefaultPersistedCourseTheme(),
+        design: { id: design, revision: "1" },
+        colourSystem: {
+          id: design === "scaffold-flow" ? "scaffold-indigo" : design,
+          revision: "1",
+        },
+      }}
+      appearance="light"
+    >
+      <ScaffoldArtifactIdentityProvider artifactId="artifact-1">
+        <AssessmentRuntimeProvider>
+          <SlideshowPlayer
+            artifactId="artifact-1"
+            preparedDocument={readiness.preparedDocument}
+            structure={requireSlideshowStructure(initialContent)}
+          />
+        </AssessmentRuntimeProvider>
+      </ScaffoldArtifactIdentityProvider>
+    </CourseThemeProvider>,
+  );
+  return host;
+}
 
 function matchingQuestionDocument(): JSONContent {
   const definition = builtInSurfaceVariantRegistry.get("slide-matching-question");
@@ -361,7 +384,7 @@ function normalizeRuntimeFixtureIds(content: JSONContent): void {
   const seen = new Set<string>();
   const stack = [content];
   while (stack.length > 0) {
-    const node = stack.pop()!;
+    const node = requireSurfaceFixtureValue(stack.pop());
     if (node.type !== "doc" && node.type !== "text") {
       const id = node.attrs?.id;
       if (!EmbeddedNodeIdSchema.safeParse(id).success || seen.has(String(id))) {
@@ -557,10 +580,17 @@ async function animationFrames(count: number): Promise<void> {
   }
 }
 
-function requiredStyleRule(selector: string, mediaCondition?: string): CSSStyleRule {
+function requiredStyleRule(
+  element: Element,
+  selector: string,
+  mediaCondition?: string,
+): CSSStyleRule {
   for (const sheet of Array.from(document.styleSheets)) {
     const rule = findStyleRule(sheet.cssRules, selector, mediaCondition);
-    if (rule) return rule;
+    if (rule) {
+      expect(element.matches(selector), selector).toBe(true);
+      return rule;
+    }
   }
   throw new Error(
     `Expected a CSS rule for ${selector}${mediaCondition ? ` in ${mediaCondition}` : ""}.`,

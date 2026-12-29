@@ -53,7 +53,8 @@ describe("structural fragment codec", () => {
   it.each<StructuralFragmentRootKind>(["block", "layout", "surface"])(
     "decodes one closed %s root into newly owned JSON",
     (rootKind) => {
-      const source = validEnvelope({ rootKind });
+      const content = { type: "example_block" };
+      const source = validEnvelope({ rootKind, content });
       const encoded = JSON.stringify(source);
 
       const result = decodeStructuralFragment(encoded, GENEROUS_LIMITS);
@@ -63,7 +64,7 @@ describe("structural fragment codec", () => {
       expect(result.fragment).not.toBe(source);
       expect(result.fragment.content).not.toBe(source["content"]);
 
-      (source["content"] as { type: string }).type = "changed-after-decode";
+      content.type = "changed-after-decode";
       expect(result.fragment.content.type).toBe("example_block");
     },
   );

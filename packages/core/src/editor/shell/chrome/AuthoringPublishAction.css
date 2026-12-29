@@ -27,7 +27,7 @@
   }
 
   .sc-app-publish-action:hover:not([aria-disabled="true"]) {
-    background: color-mix(in oklch, var(--sc-app-color-primary) 88%, black);
+    background: color-mix(in oklch, var(--sc-app-color-primary) 88%, var(--black-a12));
   }
 
   .sc-app-publish-action:focus-visible {

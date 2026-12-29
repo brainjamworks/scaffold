@@ -23,6 +23,22 @@ export function setEditorSelectionTransactionMeta(
   return transaction.setMeta(editorSelectionTransactionKey, Object.freeze({ ...meta }));
 }
 
+export function readEditorSelectionTransactionsMeta(
+  transactions: readonly Transaction[],
+): EditorSelectionTransactionMeta | null {
+  for (let index = transactions.length - 1; index >= 0; index -= 1) {
+    const directMeta = transactions[index]?.getMeta(editorSelectionTransactionKey);
+    if (directMeta) return directMeta;
+  }
+  for (let index = transactions.length - 1; index >= 0; index -= 1) {
+    const transaction = transactions[index];
+    if (!transaction) continue;
+    const inheritedMeta = readEditorSelectionTransactionMeta(transaction);
+    if (inheritedMeta) return inheritedMeta;
+  }
+  return null;
+}
+
 export function readEditorSelectionTransactionMeta(
   transaction: Transaction,
 ): EditorSelectionTransactionMeta | null {

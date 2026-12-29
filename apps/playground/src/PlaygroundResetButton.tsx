@@ -1,35 +1,52 @@
+import { useRef, useState } from "react";
 import { ArrowCounterClockwiseIcon as ArrowCounterClockwise } from "@phosphor-icons/react";
 import { AuthoringHeaderIconButton } from "@scaffold/core/authoring";
 
 import { browserMediaPort } from "./ports/browserMediaPort";
-import { resetBrowserStorage } from "./ports/browserStorageDb";
+import { resetBrowserArtifact } from "./ports/browserStorageDb";
 
-/**
- * Reset action for the playground header.
- *
- * Wipes IndexedDB (doc + media) and revokes any cached object URLs,
- * then reloads the page so React state restarts from a blank doc.
- */
-export function PlaygroundResetButton() {
+export function PlaygroundResetButton({ artifactId }: { readonly artifactId: string }) {
+  const pending = useRef(false);
+  const [status, setStatus] = useState<"idle" | "resetting" | "failed">("idle");
+
   const reset = async () => {
+    if (pending.current) return;
     const ok = window.confirm(
-      "Reset the playground? This clears the page you authored on this device.",
+      "Reset this document? Its local draft and publication will be deleted. Other documents and uploaded media will be kept.",
     );
     if (!ok) return;
-    browserMediaPort.releaseUrls();
-    await resetBrowserStorage();
-    window.location.reload();
+
+    pending.current = true;
+    setStatus("resetting");
+    try {
+      const result = await resetBrowserArtifact(artifactId);
+      if (result.ok) {
+        browserMediaPort.releaseUrls();
+        window.location.reload();
+        return;
+      }
+    } catch (cause) {
+      reportError(cause);
+    }
+    pending.current = false;
+    setStatus("failed");
   };
 
   return (
-    <AuthoringHeaderIconButton
-      onClick={() => {
-        void reset();
-      }}
-      aria-label="Reset playground"
-      tooltip="Reset playground"
-    >
-      <ArrowCounterClockwise size={16} aria-hidden />
-    </AuthoringHeaderIconButton>
+    <>
+      <AuthoringHeaderIconButton
+        onClick={() => {
+          void reset();
+        }}
+        aria-disabled={status === "resetting"}
+        aria-label="Reset playground"
+        tooltip="Reset playground"
+      >
+        <ArrowCounterClockwise size={16} aria-hidden />
+      </AuthoringHeaderIconButton>
+      {status === "failed" && (
+        <span role="alert">Could not reset this document. Try Reset playground again.</span>
+      )}
+    </>
   );
 }

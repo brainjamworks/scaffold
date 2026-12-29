@@ -15,9 +15,7 @@ const HEADER_FOOTER_SLOT_CONTENT = "surface_header_footer_slot+";
 const HEADER_FOOTER_SLOT_TEXT_CONTENT = textContentExpression();
 
 function parseHeaderFooterSlotPosition(value: string | null): SurfaceHeaderFooterSlotPosition {
-  return HEADER_FOOTER_SLOT_POSITIONS.includes(value as SurfaceHeaderFooterSlotPosition)
-    ? (value as SurfaceHeaderFooterSlotPosition)
-    : "left";
+  return HEADER_FOOTER_SLOT_POSITIONS.find((position) => position === value) ?? "left";
 }
 
 function createSurfaceHeaderFooterNode({ name, slot }: { name: string; slot: string }) {
@@ -34,7 +32,11 @@ function createSurfaceHeaderFooterNode({ name, slot }: { name: string; slot: str
     },
 
     renderHTML({ HTMLAttributes }) {
-      return ["div", mergeAttributes(HTMLAttributes, { "data-slot": slot }), 0];
+      return [
+        "div",
+        mergeAttributes(HTMLAttributes, { class: "sc-surface-header-footer", "data-slot": slot }),
+        0,
+      ];
     },
   });
 }
@@ -111,5 +113,5 @@ export function createEmptySurfaceHeaderFooterNode(
 export function isSurfaceHeaderFooterNodeType(
   typeName: string,
 ): typeName is SurfaceHeaderFooterNodeType {
-  return SURFACE_HEADER_FOOTER_NODE_TYPES.includes(typeName as SurfaceHeaderFooterNodeType);
+  return SURFACE_HEADER_FOOTER_NODE_TYPES.some((type) => type === typeName);
 }

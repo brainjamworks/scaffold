@@ -22,7 +22,28 @@ the Linear project has a newer checkpoint, use it; do not reset newer code to
 the historical pause baseline. If Linear is unavailable, report that limitation
 instead of guessing the current review disposition.
 
-### Recorded Position And Next Task — 5 October 2026
+### Current work — 28 December 2026
+
+- [RIZ-617](https://linear.app/brainjam/issue/RIZ-617) completed the one-pass
+  baseline on `2833a618`. Read the results and disposition on
+  [RIZ-414](https://linear.app/brainjam/issue/RIZ-414). Independent review
+  cleared Phase 2 for progression. [RIZ-675](https://linear.app/brainjam/issue/RIZ-675)
+  public document v6 and publication v2 cutover passed local feature gates.
+  [RIZ-415](https://linear.app/brainjam/issue/RIZ-415) is independently cleared
+  for progression. [RIZ-416](https://linear.app/brainjam/issue/RIZ-416) 4.1
+  checked Layer management is independently cleared, and 4.2 is next.
+  [RIZ-632](https://linear.app/brainjam/issue/RIZ-632) structured slide targets
+  remain active. The [RIZ-679](https://linear.app/brainjam/issue/RIZ-679)
+  frontend engineering programme is under way. Independent recheck cleared
+  local Activity copy in [RIZ-626](https://linear.app/brainjam/issue/RIZ-626).
+  [RIZ-627](https://linear.app/brainjam/issue/RIZ-627) still owns LMS
+  validation. No release approval.
+- [RIZ-616](https://linear.app/brainjam/issue/RIZ-616) tracks independent
+  extension, creation, LMS and narration work. Check the working tree and
+  current ticket states before dispatching. Product Flow uses responsive Page
+  content and does not revive the retired Flow/Sequence implementation.
+
+### Historical pause — 5 October 2026
 
 - Active workstream: Presentation Layers, parent epic RIZ-396. The project is
   paused, with implementation through `9d093d6e` pushed to `main`; later handover
@@ -30,12 +51,6 @@ instead of guessing the current review disposition.
 - Phase 1 (RIZ-413, tasks 1.1–1.8) and Phase 2 (RIZ-414, tasks 2.1–2.4) are
   implemented. Aggregate acceptance remains open. Phase 3 (RIZ-415) and Phase 4
   (RIZ-416) have not started. Do not redo the completed corrections in the checkpoint.
-- **Next task when work resumes:** refresh the aggregate acceptance gates once
-  on the checked-out baseline. Record exact commands, exit codes and failure
-  lists against RIZ-414; compare them with the checkpoint's dated findings.
-  Explicitly classify remaining failures as fixes, separately owned debt or
-  Phase 3 dependencies. Make that acceptance decision visible before starting
-  Phase 3 task 3.1; do not silently waive failures or start broad cleanup.
 - The missing Section-to-Layer playback binding belongs to Phase 3 task 3.1.
   Do not hide that gap with a test-only binding or compatibility shim. Scaffold
   is in alpha: retain the clean Layer model, one Surface clock and no legacy path.
@@ -61,6 +76,25 @@ user. Neither is a prerequisite to continuing Layers.
 Keep this entry point, the Linear project overview and the current checkpoint
 aligned when the active workstream, phase or next action changes. Keep detailed
 execution/review history in Linear, not duplicated here.
+
+## Choosing Where A Feature Belongs
+
+After checking the current plan, use [Architecture](./ARCHITECTURE.md) and
+the [frontend standards](./documentation/engineering/frontend-standards.md)
+to identify the owner. Follow an existing example through its definition,
+authoring view, learner view and tests before adding a new pattern.
+
+- For a widget or content with private fields, use [Add a Block](./documentation/authoring/add-block.md).
+- For repeated regions that hold other blocks, use [Add a Layout](./documentation/authoring/add-layout.md).
+  Check the Section's Layer placement in the model and content factory.
+- For features supplied by a host, see [Host extension packs](./documentation/authoring/host-extension-packs.md).
+- For controls, focus and overlays, start with the [shared UI contracts](./documentation/engineering/ui-primitives.md).
+
+If a change affects saved data, trace it through copy, history, reopen and
+learner publication. For example, adding a private assessment field also
+requires checking what reaches the learner. Use the [verification commands](./CONTRIBUTING.md#verification)
+and [change review guide](./documentation/engineering/change-review.md) to
+check the affected boundaries.
 
 ## Results And Error Handling
 

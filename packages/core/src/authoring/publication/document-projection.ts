@@ -27,7 +27,6 @@ import type { BlockDefinitionLookup } from "@/editor/blocks/block-registry";
 import type { SurfaceVariantLookup } from "@/editor/surfaces/model/surface-variant-registry";
 import { SURFACE_QUIZ_NODE_TYPE } from "@/editor/surfaces/model/assessment/surface-quiz-node";
 import { matchFixedSurfaceChildrenFromJSON } from "@/editor/surfaces/model/policies/surface-fixed-structure";
-import type { RequiresScaffoldPlusResult } from "@/host/contracts/product-access";
 import type {
   LearnerProjectionReadinessResult,
   UnavailableContentRef,
@@ -102,6 +101,10 @@ export type LearnerPublicationProjection =
       readonly unavailableContent: readonly UnavailableContentRef[];
     }
   | {
+      readonly status: "unknown-destination";
+      readonly destinationId: string | null;
+    }
+  | {
       readonly status: "invalid";
       readonly issues: readonly DocumentEstablishmentIssue[];
     }
@@ -110,8 +113,7 @@ export type LearnerPublicationProjection =
       readonly documentVersion: number;
       readonly supportedVersion: number;
       readonly message: string;
-    }
-  | RequiresScaffoldPlusResult;
+    };
 
 interface VisitedAssessmentBlock {
   node: JSONContent;
@@ -337,10 +339,10 @@ function collectSurfaceQuizzes(
       if (variantId === "slide-quiz" && surfaceVariants.get(variantId)) {
         const surfaceId = readStringAttr(node, "id");
         const match = matchFixedSurfaceChildrenFromJSON(node, [{ type: SURFACE_QUIZ_NODE_TYPE }]);
-        if (!surfaceId || !match.exact) {
+        const quiz = match.exact ? match.children[0] : undefined;
+        if (!surfaceId || !quiz) {
           throw new Error('Surface "slide-quiz" has malformed private Quiz content.');
         }
-        const quiz = match.children[0]!;
         quizzes.push({ node: quiz, groupId: readStringAttr(quiz, "id"), surfaceId });
         return;
       }
@@ -502,7 +504,9 @@ function redactLearnerChildren(
       ? {
           content: readContent(node)
             .filter((child) => !isOmittableEmptyQuiz(child, blockDefinitions))
-            .map((child) => redactLearnerNode(child, blockDefinitions, surfaceVariants, insideSurface)),
+            .map((child) =>
+              redactLearnerNode(child, blockDefinitions, surfaceVariants, insideSurface),
+            ),
         }
       : {}),
   };

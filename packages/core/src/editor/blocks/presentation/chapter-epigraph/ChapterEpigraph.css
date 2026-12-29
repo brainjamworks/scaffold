@@ -66,14 +66,15 @@
     margin: 0;
   }
 
+  .sc-course-chapter-epigraph__attribution--hidden {
+    display: none;
+  }
+
+  /* The rich-text renderer writes alignment inline, including the default. */
   .sc-course-chapter-epigraph
     :is(.sc-course-chapter-epigraph__body, .sc-course-chapter-epigraph__attribution)
     [data-node-view-content-react]
     > * {
     text-align: inherit !important;
-  }
-
-  .sc-course-chapter-epigraph__attribution--hidden {
-    display: none;
   }
 }

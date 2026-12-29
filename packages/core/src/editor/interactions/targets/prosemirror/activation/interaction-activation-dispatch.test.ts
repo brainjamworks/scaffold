@@ -186,16 +186,12 @@ type MockMouseEventOverrides = Omit<Partial<MouseEvent>, "preventDefault"> & {
 function mouseDown(overrides: MockMouseEventOverrides = {}): MockMouseEvent {
   const preventDefaultMock = overrides.preventDefault ?? vi.fn();
 
-  return {
-    altKey: false,
-    button: 0,
-    ctrlKey: false,
-    metaKey: false,
-    shiftKey: false,
-    ...overrides,
-    preventDefault: preventDefaultMock,
-    preventDefaultMock,
-  } as unknown as MockMouseEvent;
+  const event = new (class extends MouseEvent {
+    override get target() {
+      return overrides.target ?? null;
+    }
+  })("mousedown", { ...overrides, cancelable: true });
+  return Object.assign(event, { preventDefault: preventDefaultMock, preventDefaultMock });
 }
 
 function objectSelectBlock(editor: Editor): void {
@@ -558,7 +554,9 @@ describe("applyInteractionActivationIntent", () => {
     expect(handled).toBe(true);
     expect(event.preventDefaultMock).toHaveBeenCalled();
     expect(editor.state.selection).toBeInstanceOf(NodeSelection);
-    expect((editor.state.selection as NodeSelection).node.attrs["id"]).toBe("block-a");
+    const selection = editor.state.selection;
+    if (!(selection instanceof NodeSelection)) throw new Error("Expected node selection");
+    expect(selection.node.attrs["id"]).toBe("block-a");
     expect(pluginState(editor).activationIntent?.kind).toBe(
       InteractionActivationIntentKind.ObjectShell,
     );

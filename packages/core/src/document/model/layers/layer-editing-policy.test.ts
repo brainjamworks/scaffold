@@ -1,3 +1,4 @@
+import { forwardRef } from "react";
 import type { Icon } from "@phosphor-icons/react";
 import { Schema, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import {
@@ -16,7 +17,7 @@ import {
   TextSelection,
   type Transaction,
 } from "@tiptap/pm/state";
-import { describe, expect, it } from "vite-plus/test";
+import { assert, describe, expect, it } from "vite-plus/test";
 
 import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import {
@@ -52,10 +53,10 @@ const IDS = {
   otherLayer: id("layer0000003"),
   layout: id("layout000001"),
   section: id("section00001"),
-  sectionLayer: id("sectionlayer1"),
+  sectionLayer: id("sectlayer001"),
 } as const;
 
-const TestIcon = (() => null) as unknown as Icon;
+const TestIcon: Icon = forwardRef(() => null);
 const blockDefinitions = createBlockRegistry([
   defineBlock({ nodeType: "fill_block", title: "Fill", boundedPlacement: "fill" }),
 ]);
@@ -547,13 +548,13 @@ describe("Layer editing boundaries", () => {
     expect(applied.transactions).toHaveLength(1);
     expect(hasNodeId(applied.state.doc, IDS.layout)).toBe(false);
     expect(hasNodeId(applied.state.doc, IDS.sectionLayer)).toBe(false);
-    expect(hasNodeId(applied.state.doc, id("sectionlayer2"))).toBe(false);
+    expect(hasNodeId(applied.state.doc, id("sectlayer002"))).toBe(false);
     expect(findNode(applied.state.doc, IDS.paragraph1).node.textContent).toBe("Cell");
     expect(findNode(applied.state.doc, IDS.paragraph2).node.textContent).toBe("Hidden");
 
     const undoDelete = captureCommand(undo, applied.state);
-    expect(undoDelete).not.toBeNull();
-    const restored = applied.state.applyTransaction(undoDelete!);
+    assert.exists(undoDelete);
+    const restored = applied.state.applyTransaction(undoDelete);
     expect(restored.transactions).toHaveLength(1);
     expect(hasNodeId(restored.state.doc, IDS.layout)).toBe(true);
   });
@@ -590,15 +591,15 @@ describe("Layer editing boundaries", () => {
     expect(hasNodeId(applied.state.doc, id("grid00000001"))).toBe(false);
 
     const undoDelete = captureCommand(undo, applied.state);
-    expect(undoDelete).not.toBeNull();
-    const restored = applied.state.applyTransaction(undoDelete!);
+    assert.exists(undoDelete);
+    const restored = applied.state.applyTransaction(undoDelete);
     expect(restored.transactions).toHaveLength(1);
     expect(findNode(restored.state.doc, id("grid00000001")).node.type.name).toBe("grid");
     expect(findNode(restored.state.doc, IDS.cellLayer1).node.attrs["id"]).toBe(IDS.cellLayer1);
 
     const redoDelete = captureCommand(redo, restored.state);
-    expect(redoDelete).not.toBeNull();
-    const redone = restored.state.applyTransaction(redoDelete!);
+    assert.exists(redoDelete);
+    const redone = restored.state.applyTransaction(redoDelete);
     expect(redone.transactions).toHaveLength(1);
     expect(hasNodeId(redone.state.doc, id("grid00000001"))).toBe(false);
     expect(findNode(redone.state.doc, replacementId).node.type.name).toBe("paragraph");
@@ -631,11 +632,11 @@ describe("Layer editing boundaries", () => {
       selection: TextSelection.create(doc, paragraph1.pos + 3),
     });
     const split = captureCommand(splitBlock, state);
-    expect(split).not.toBeNull();
+    assert.exists(split);
     expect(
       allowsLayerEditingTransaction({
         ...context,
-        transaction: split!,
+        transaction: split,
         documentBefore: state.doc,
       }),
     ).toBe(true);
@@ -646,11 +647,11 @@ describe("Layer editing boundaries", () => {
       selection: TextSelection.create(doc, paragraph1b.pos + 1),
     });
     const join = captureCommand(joinBackward, state);
-    expect(join).not.toBeNull();
+    assert.exists(join);
     expect(
       allowsLayerEditingTransaction({
         ...context,
-        transaction: join!,
+        transaction: join,
         documentBefore: state.doc,
       }),
     ).toBe(true);
@@ -681,11 +682,11 @@ describe("Layer editing boundaries", () => {
     );
     state = EditorState.create({ doc, selection: crossSelection });
     const cut = captureCommand(deleteSelection, state);
-    expect(cut).not.toBeNull();
+    assert.exists(cut);
     expect(
       allowsLayerEditingTransaction({
         ...context,
-        transaction: cut!,
+        transaction: cut,
         documentBefore: state.doc,
       }),
     ).toBe(false);
@@ -700,11 +701,11 @@ describe("Layer editing boundaries", () => {
     ]);
     let state = EditorState.create({ doc, plugins: [history()] });
     const selectAllTransaction = captureCommand(selectAll, state);
-    expect(selectAllTransaction).not.toBeNull();
+    assert.exists(selectAllTransaction);
     expect(
       allowsLayerEditingTransaction({
         ...context,
-        transaction: selectAllTransaction!,
+        transaction: selectAllTransaction,
         documentBefore: state.doc,
       }),
     ).toBe(false);
@@ -744,11 +745,11 @@ describe("Layer editing boundaries", () => {
     ).toBe(true);
     state = state.apply(typing);
     const undoTransaction = captureCommand(undo, state);
-    expect(undoTransaction).not.toBeNull();
+    assert.exists(undoTransaction);
     expect(
       allowsLayerEditingTransaction({
         ...context,
-        transaction: undoTransaction!,
+        transaction: undoTransaction,
         documentBefore: state.doc,
       }),
     ).toBe(true);
@@ -838,7 +839,7 @@ function structuralSelectionDocumentFixture(): ProseMirrorNode {
                 candidateSchema.node("layout", { id: IDS.layout, variant: "test-tabs" }, [
                   candidateSchema.node("section", { id: IDS.section }, [
                     layer(IDS.sectionLayer, [paragraph(IDS.paragraph1b, "Section")]),
-                    layer(id("sectionlayer2"), [paragraph(id("paragraph006"), "Alternative")]),
+                    layer(id("sectlayer002"), [paragraph(id("paragraph006"), "Alternative")]),
                   ]),
                 ]),
               ]),
@@ -900,7 +901,7 @@ function hasNodeId(doc: ProseMirrorNode, nodeId: EmbeddedNodeId): boolean {
 }
 
 function id(value: string): EmbeddedNodeId {
-  return value as EmbeddedNodeId;
+  return EmbeddedNodeIdSchema.parse(value);
 }
 
 const candidateSchema = new Schema({

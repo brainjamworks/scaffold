@@ -2,7 +2,7 @@
 
 import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { createElement, useEffect, useRef, type ReactNode } from "react";
+import { createElement, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { useSurfaceWorkspaceRequest } from "../workspaces/surface-workspace-request";
@@ -146,7 +146,9 @@ function ControlledAgentHarness({
   store: ReturnType<typeof createShellLayoutStore>;
 }) {
   const agentOpenRef = useRef(agentOpen);
-  agentOpenRef.current = agentOpen;
+  useLayoutEffect(() => {
+    agentOpenRef.current = agentOpen;
+  }, [agentOpen]);
   useEffect(() => {
     const wanted = agentOpen ? "agent" : null;
     if (store.getState().rightDock !== wanted) {
@@ -162,10 +164,9 @@ function ControlledAgentHarness({
     });
   }, [store, onAgentOpenChange]);
   const open = useShellLayout((state) => state.rightDock === "agent");
-  const toggleRightDock = useShellLayout((state) => state.toggleRightDock);
   return createElement(
     "button",
-    { type: "button", onClick: () => toggleRightDock("agent") },
+    { type: "button", onClick: () => store.getState().toggleRightDock("agent") },
     open ? "Hide agent" : "Show agent",
   );
 }
@@ -186,10 +187,9 @@ describe("ShellLayoutProvider", () => {
     const store = createShellLayoutStore();
     const LeftDockLabel = () => {
       const leftDock = useShellLayout((state) => state.leftDock);
-      const toggleLeftDock = useShellLayout((state) => state.toggleLeftDock);
       return createElement(
         "button",
-        { type: "button", onClick: () => toggleLeftDock("outline") },
+        { type: "button", onClick: () => store.getState().toggleLeftDock("outline") },
         leftDock === "outline" ? "Hide outline" : "Show outline",
       );
     };
@@ -260,22 +260,28 @@ describe("host-controlled agent dock", () => {
 
 describe("useSurfaceWorkspaceRequest", () => {
   it("returns null outside a ShellLayoutProvider", () => {
-    let port: unknown = "unset";
+    const capture = vi.fn();
     const Probe = () => {
-      port = useSurfaceWorkspaceRequest();
+      const port = useSurfaceWorkspaceRequest();
+      useEffect(() => {
+        capture(port);
+      }, [port]);
       return null;
     };
 
     render(createElement(Probe));
 
-    expect(port).toBeNull();
+    expect(capture).toHaveBeenCalledWith(null);
   });
 
   it("opens the bottom panel through the store", () => {
     const store = createShellLayoutStore();
     let port: ReturnType<typeof useSurfaceWorkspaceRequest> = null;
     const Probe = () => {
-      port = useSurfaceWorkspaceRequest();
+      const requestPort = useSurfaceWorkspaceRequest();
+      useEffect(() => {
+        port = requestPort;
+      }, [requestPort]);
       return null;
     };
 

@@ -45,13 +45,7 @@ export function createPdfEmbedNode(options: PdfEmbedNodeOptions = {}) {
       return ["div", mergeAttributes(HTMLAttributes, { "data-node": "pdf_embed" })];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }
 

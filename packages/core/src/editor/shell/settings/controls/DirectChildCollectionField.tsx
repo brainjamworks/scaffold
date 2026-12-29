@@ -28,6 +28,7 @@ import { FieldRenderer } from "./FieldRenderer";
 import { ControlledImageField } from "./fields/ImageField";
 import { ControlledRichTextField } from "./fields/RichTextField";
 import type { SettingsFieldDocumentTarget } from "./fields/types";
+import { isSettingsRecord } from "./is-settings-record";
 
 import "../sheets/configuration-settings-sheet.css";
 
@@ -180,7 +181,7 @@ function CollectionItemFields({
       readField(name) {
         return getValueAtPath(readCurrentItem(target, descriptor, itemId), name);
       },
-      writeField(name, nextValue) {
+      writeField(name, nextValue, dispatch) {
         const checked = target.transact((tr, resolved) => {
           const collectionTarget = resolveCollectionTarget(resolved, descriptor);
           if (!collectionTarget.ok) return collectionTarget;
@@ -200,7 +201,7 @@ function CollectionItemFields({
             childId: itemId,
             value: setValueAtPath(current, name, nextValue),
           });
-        });
+        }, dispatch);
         if (!checked.ok) {
           onError(checked.issue.message);
           return false;
@@ -345,30 +346,22 @@ function lowerAlphaReference(index: number): string {
 }
 
 function toFieldValues(value: unknown): FieldValues {
-  return value && typeof value === "object" && !Array.isArray(value) ? (value as FieldValues) : {};
+  return isSettingsRecord(value) ? value : {};
 }
 
 function getValueAtPath(value: unknown, path: string): unknown {
   return path.split(".").reduce<unknown>((current, segment) => {
-    return current && typeof current === "object" && !Array.isArray(current)
-      ? (current as Record<string, unknown>)[segment]
-      : undefined;
+    return isSettingsRecord(current) ? current[segment] : undefined;
   }, value);
 }
 
 function setValueAtPath(value: unknown, path: string, nextValue: unknown): unknown {
-  const root =
-    value && typeof value === "object" && !Array.isArray(value)
-      ? { ...(value as Record<string, unknown>) }
-      : {};
+  const root = isSettingsRecord(value) ? { ...value } : {};
   const segments = path.split(".");
   let current = root;
   for (const segment of segments.slice(0, -1)) {
     const existing = current[segment];
-    const next =
-      existing && typeof existing === "object" && !Array.isArray(existing)
-        ? { ...(existing as Record<string, unknown>) }
-        : {};
+    const next = isSettingsRecord(existing) ? { ...existing } : {};
     current[segment] = next;
     current = next;
   }

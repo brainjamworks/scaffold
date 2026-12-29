@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,7 +11,11 @@ import { loadConfigFromFile } from "vite";
 import { parse as parseYaml } from "yaml";
 
 const REPOSITORY_ROOT = fileURLToPath(new URL("..", import.meta.url));
-const CORE_SOURCE_ROOT = resolve(REPOSITORY_ROOT, "packages/core/src");
+const CORE_PACKAGE_ROOT = resolve(REPOSITORY_ROOT, "packages/core");
+const CORE_SOURCE_ROOT = resolve(CORE_PACKAGE_ROOT, "src");
+const CORE_DIST_ROOT = resolve(CORE_PACKAGE_ROOT, "dist");
+const CORE_STYLES_SOURCE_ROOT = resolve(CORE_SOURCE_ROOT, "styles");
+const CORE_COURSE_THEME_SOURCE_ROOT = resolve(CORE_SOURCE_ROOT, "theme/course");
 const PRIVATE_AGENT_PACKAGE = "@scaffold/agent";
 const LEGACY_LEARNING_EVENT_PATHS = [
   "packages/core/src/host/ports/xapi.test.ts",
@@ -125,6 +130,12 @@ function scaffoldDependencyNames(manifest) {
     .sort();
 }
 
+function compareCodeUnits(left, right) {
+  if (left < right) return -1;
+  if (left > right) return 1;
+  return 0;
+}
+
 function manifestNamed(records, name) {
   const record = records.find(({ manifest }) => manifest.name === name);
   assert.ok(record, `workspace must contain ${name}`);
@@ -133,7 +144,7 @@ function manifestNamed(records, name) {
 
 function parseTypeScriptConfig(relativePath) {
   const configPath = resolve(REPOSITORY_ROOT, relativePath);
-  const readResult = ts.readConfigFile(configPath, ts.sys.readFile);
+  const readResult = ts.readConfigFile(configPath, (fileName) => ts.sys.readFile(fileName));
   if (readResult.error) {
     assert.fail(
       `${relativePath}: ${ts.flattenDiagnosticMessageText(readResult.error.messageText, "\n")}`,
@@ -318,17 +329,22 @@ test("installable adapters expose explicit non-publishing package tasks", async 
   assert.equal(Object.hasOwn(xblock.scripts ?? {}, "publish"), false);
 });
 
-test("release tooling locks the patched transitive Terser and fast-uri versions", async () => {
+test("release tooling excludes unused Terser and locks the approved fast-uri version", async () => {
   const lock = parseYaml(await readFile(resolve(REPOSITORY_ROOT, "pnpm-lock.yaml"), "utf8"));
   const workspace = parseYaml(
     await readFile(resolve(REPOSITORY_ROOT, "pnpm-workspace.yaml"), "utf8"),
   );
 
-  assert.equal(workspace.overrides?.["fast-uri"], "3.1.4");
-  assert.equal(Object.hasOwn(lock.packages, "terser@5.49.0"), true);
-  assert.equal(Object.hasOwn(lock.packages, "terser@5.11.0"), false);
-  assert.equal(Object.hasOwn(lock.packages, "fast-uri@3.1.4"), true);
-  assert.equal(Object.hasOwn(lock.packages, "fast-uri@3.1.3"), false);
+  assert.equal(Object.hasOwn(workspace.overrides ?? {}, "fast-uri"), false);
+  assert.deepEqual(
+    Object.keys(lock.packages).filter((entry) => entry.startsWith("terser@")),
+    [],
+  );
+  assert.deepEqual(
+    Object.keys(lock.packages).filter((entry) => entry.startsWith("fast-uri@")),
+    ["fast-uri@3.1.9"],
+  );
+  assert.equal(lock.snapshots["ajv@8.21.0"]?.dependencies?.["fast-uri"], "3.1.9");
 });
 
 test("repository tooling gate includes release candidate verification", async () => {
@@ -372,7 +388,7 @@ test("Core exposes exactly the supported public subpaths", async () => {
       default: "./dist/media-policy.js",
     },
     "./styles.css": {
-      default: "./dist/styles.css",
+      default: "./dist/styles/globals.css",
     },
   };
 
@@ -387,6 +403,251 @@ test("Core exposes exactly the supported public subpaths", async () => {
     false,
     "Core must not expose wildcard internal subpaths",
   );
+});
+
+function projectCoreStylesheetPackTarget(sourceAbsolutePath) {
+  if (isPathInside(CORE_STYLES_SOURCE_ROOT, sourceAbsolutePath)) {
+    return resolve(CORE_DIST_ROOT, "styles", relative(CORE_STYLES_SOURCE_ROOT, sourceAbsolutePath));
+  }
+  if (
+    isPathInside(CORE_COURSE_THEME_SOURCE_ROOT, sourceAbsolutePath) &&
+    sourceAbsolutePath.endsWith(".css")
+  ) {
+    return resolve(
+      CORE_DIST_ROOT,
+      "theme/course",
+      relative(CORE_COURSE_THEME_SOURCE_ROOT, sourceAbsolutePath),
+    );
+  }
+  return null;
+}
+
+function collectCoreStylesheetDependencyTree(entrySourcePath) {
+  const visitedCssSources = new Set();
+  const relativeAssetSources = new Set();
+  const packageImports = new Set();
+
+  function visitCss(sourcePath) {
+    if (visitedCssSources.has(sourcePath)) return;
+    assert.equal(
+      ts.sys.fileExists(sourcePath),
+      true,
+      `Core stylesheet dependency must exist in source: ${relative(REPOSITORY_ROOT, sourcePath)}`,
+    );
+    const sourceDistPath = projectCoreStylesheetPackTarget(sourcePath);
+    assert.ok(
+      sourceDistPath,
+      `Core stylesheet dependency must be covered by pack.copy: ${relative(REPOSITORY_ROOT, sourcePath)}`,
+    );
+    visitedCssSources.add(sourcePath);
+
+    const css = (ts.sys.readFile(sourcePath) ?? "").replace(/\/\*[\s\S]*?\*\//g, "");
+
+    for (const match of css.matchAll(/@import\s+["']([^"']+)["']\s*;/g)) {
+      const specifier = match[1];
+      if (!specifier.startsWith(".")) {
+        packageImports.add(specifier);
+        continue;
+      }
+
+      const targetSourcePath = resolve(dirname(sourcePath), specifier);
+      const targetDistPath = projectCoreStylesheetPackTarget(targetSourcePath);
+      assert.ok(
+        targetDistPath,
+        `${relative(REPOSITORY_ROOT, sourcePath)} @import "${specifier}" must stay within pack.copy outputs`,
+      );
+      const resolvedDistImport = resolve(dirname(sourceDistPath), specifier);
+      assert.equal(
+        isPathInside(CORE_DIST_ROOT, resolvedDistImport),
+        true,
+        `${relative(REPOSITORY_ROOT, sourceDistPath)} @import "${specifier}" must stay inside packages/core/dist`,
+      );
+      assert.equal(
+        resolvedDistImport,
+        targetDistPath,
+        `${relative(REPOSITORY_ROOT, sourceDistPath)} @import "${specifier}" must resolve to its packaged target`,
+      );
+      visitCss(targetSourcePath);
+    }
+
+    for (const match of css.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)) {
+      const specifier = match[1].trim();
+      if (
+        specifier.startsWith("data:") ||
+        specifier.startsWith("http:") ||
+        specifier.startsWith("https:") ||
+        specifier.startsWith("#") ||
+        !specifier.startsWith(".")
+      ) {
+        continue;
+      }
+
+      const cleanSpecifier = specifier.split(/[?#]/, 1)[0];
+      const targetSourcePath = resolve(dirname(sourcePath), cleanSpecifier);
+      assert.equal(
+        ts.sys.fileExists(targetSourcePath),
+        true,
+        `${relative(REPOSITORY_ROOT, sourcePath)} url("${specifier}") must exist in source`,
+      );
+      const targetDistPath = projectCoreStylesheetPackTarget(targetSourcePath);
+      assert.ok(
+        targetDistPath,
+        `${relative(REPOSITORY_ROOT, sourcePath)} url("${specifier}") must be covered by pack.copy`,
+      );
+      const resolvedDistAsset = resolve(dirname(sourceDistPath), cleanSpecifier);
+      assert.equal(
+        isPathInside(CORE_DIST_ROOT, resolvedDistAsset),
+        true,
+        `${relative(REPOSITORY_ROOT, sourceDistPath)} url("${specifier}") must stay inside packages/core/dist`,
+      );
+      assert.equal(
+        resolvedDistAsset,
+        targetDistPath,
+        `${relative(REPOSITORY_ROOT, sourceDistPath)} url("${specifier}") must resolve to its packaged target`,
+      );
+      relativeAssetSources.add(targetSourcePath);
+    }
+  }
+
+  visitCss(entrySourcePath);
+
+  return {
+    visitedCssSources: [...visitedCssSources].sort(compareCodeUnits),
+    relativeAssetSources: [...relativeAssetSources].sort(compareCodeUnits),
+    packageImports: [...packageImports].sort(compareCodeUnits),
+  };
+}
+
+test("Core preserves and resolves the public stylesheet dependency tree", async (t) => {
+  const coreManifestPath = resolve(CORE_PACKAGE_ROOT, "package.json");
+  const coreManifestRaw = await readFile(coreManifestPath, "utf8");
+  const coreManifest = JSON.parse(coreManifestRaw);
+  const coreConfig = await loadViteConfig("packages/core/vite.config.ts");
+
+  assert.equal(
+    Array.isArray(coreManifest.files) && coreManifest.files.includes("dist"),
+    true,
+    "packages/core/package.json files must publish dist",
+  );
+  assert.deepEqual(coreConfig.pack?.copy, [
+    {
+      from: "src/styles",
+      flatten: false,
+    },
+    {
+      from: "src/theme/course/**/*.css",
+      to: "dist",
+      flatten: false,
+    },
+  ]);
+
+  const entrySourcePath = resolve(CORE_STYLES_SOURCE_ROOT, "globals.css");
+  const entrySource = await readFile(entrySourcePath, "utf8");
+  assert.match(entrySource, /@import "\.\.\/theme\/course\/styles\.css";/);
+
+  const expectedDistEntry = resolve(
+    CORE_PACKAGE_ROOT,
+    coreManifest.exports["./styles.css"].default,
+  );
+  assert.equal(
+    expectedDistEntry,
+    projectCoreStylesheetPackTarget(entrySourcePath),
+    "packages/core/package.json ./styles.css export must match the packaged globals.css output",
+  );
+
+  const dependencyTree = collectCoreStylesheetDependencyTree(entrySourcePath);
+  assert.ok(
+    dependencyTree.visitedCssSources.length > 1,
+    "Core stylesheet graph must include imported course theme stylesheets",
+  );
+  assert.ok(
+    dependencyTree.relativeAssetSources.length > 0,
+    "Core stylesheet graph must include packaged relative font assets",
+  );
+
+  const coreRequire = createRequire(coreManifestPath);
+  for (const packageImport of dependencyTree.packageImports) {
+    assert.doesNotThrow(
+      () => coreRequire.resolve(packageImport),
+      `Core stylesheet package @import "${packageImport}" must resolve from @scaffold/core`,
+    );
+  }
+
+  // Prove Node package-exports resolution against the real Core manifest even before verify:build.
+  const fixtureRoot = await realpath(
+    await mkdtemp(join(tmpdir(), "scaffold-core-stylesheet-resolution-")),
+  );
+  t.after(() => rm(fixtureRoot, { force: true, recursive: true }));
+
+  const fixtureCoreRoot = resolve(fixtureRoot, "node_modules/@scaffold/core");
+  const fixtureExportTarget = resolve(
+    fixtureCoreRoot,
+    coreManifest.exports["./styles.css"].default,
+  );
+  const fixtureConsumerManifest = resolve(fixtureRoot, "consumer/package.json");
+  await Promise.all([
+    mkdir(dirname(fixtureExportTarget), { recursive: true }).then(() =>
+      writeFile(fixtureExportTarget, "/* packaged core styles */\n", "utf8"),
+    ),
+    mkdir(fixtureCoreRoot, { recursive: true }).then(() =>
+      writeFile(resolve(fixtureCoreRoot, "package.json"), coreManifestRaw, "utf8"),
+    ),
+    mkdir(dirname(fixtureConsumerManifest), { recursive: true }).then(() =>
+      writeFile(fixtureConsumerManifest, '{"name":"consumer","private":true}\n', "utf8"),
+    ),
+  ]);
+
+  const fixtureRequire = createRequire(fixtureConsumerManifest);
+  assert.equal(
+    fixtureRequire.resolve("@scaffold/core/styles.css"),
+    fixtureExportTarget,
+    "@scaffold/core/styles.css must resolve to the packaged dist/styles/globals.css export target",
+  );
+  assert.throws(
+    () => fixtureRequire.resolve("@scaffold/core/dist/styles/globals.css"),
+    { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" },
+    "internal dist stylesheet paths must not be directly importable",
+  );
+  assert.throws(
+    () => fixtureRequire.resolve("@scaffold/core/dist/styles.css"),
+    { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" },
+    "retired flat dist/styles.css path must not be importable",
+  );
+
+  // When built outputs are present, verify real workspace consumers and packaged dist files directly.
+  if (ts.sys.directoryExists(CORE_DIST_ROOT)) {
+    assert.equal(
+      ts.sys.fileExists(resolve(CORE_DIST_ROOT, "styles.css")),
+      false,
+      "retired flat packages/core/dist/styles.css artifact must not exist",
+    );
+
+    for (const sourcePath of [
+      ...dependencyTree.visitedCssSources,
+      ...dependencyTree.relativeAssetSources,
+    ]) {
+      const distPath = projectCoreStylesheetPackTarget(sourcePath);
+      assert.equal(
+        ts.sys.fileExists(distPath),
+        true,
+        `built Core dist output must include ${relative(REPOSITORY_ROOT, distPath)}`,
+      );
+    }
+
+    const consumers = (await readWorkspaceManifests()).filter(
+      ({ relativePath }) =>
+        relativePath.startsWith("apps/") || relativePath.startsWith("adapters/"),
+    );
+    assert.ok(consumers.length > 0, "workspace must contain public Core consumers");
+    for (const { relativePath } of consumers) {
+      const consumerRequire = createRequire(resolve(REPOSITORY_ROOT, relativePath));
+      assert.equal(
+        await realpath(consumerRequire.resolve("@scaffold/core/styles.css")),
+        await realpath(expectedDistEntry),
+        `${relativePath} must resolve @scaffold/core/styles.css to packages/core/dist/styles/globals.css`,
+      );
+    }
+  }
 });
 
 test("architecture TypeScript mappings match the supported package source entrypoints", async () => {

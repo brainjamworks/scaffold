@@ -1,21 +1,30 @@
+import type { JSONContent } from "@tiptap/core";
+import { requirePresent } from "../testing/require-present";
 import { CircleIcon } from "@phosphor-icons/react";
 import { Schema, type NodeSpec } from "@tiptap/pm/model";
 import { describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 
 import { SCAFFOLD_DOCUMENT_FORMAT_VERSION } from "@scaffold/contracts";
+import { createScaffoldApplication } from "@/composition/application/create-scaffold-application";
+import {
+  createCourseDocumentAuthoringEnvironment,
+  getCourseDocumentAuthoringEnvironmentState,
+} from "@/composition/authoring/create-authoring-composition";
+import { createEmbeddedNodeId } from "@/document/model/identity/stable-ids";
 import { createLayoutRegistry } from "@/editor/arrangements/layout/model/layout-registry";
 import { mcqBlockDefinition } from "@/editor/blocks/assessment/mcq/mcq-definition";
 import { defineBlock } from "@/editor/blocks/block-definition";
 import { createBlockRegistry } from "@/editor/blocks/block-registry";
 import { createSurfaceVariantRegistry } from "@/editor/surfaces/model/surface-variant-registry";
 
-import type {
-  StructuralFragmentContent,
-  StructuralFragmentJsonObject,
-  StructuralFragmentJsonValue,
-  StructuralFragmentRootKind,
-  StructuralFragmentV1Envelope,
+import {
+  isStructuralFragmentContent,
+  type StructuralFragmentContent,
+  type StructuralFragmentJsonObject,
+  type StructuralFragmentJsonValue,
+  type StructuralFragmentRootKind,
+  type StructuralFragmentV1Envelope,
 } from "./structural-fragment-codec";
 import { validateStructuralFragment } from "./structural-fragment-validation";
 
@@ -268,14 +277,24 @@ describe("structural fragment destination validation", () => {
     }
   });
 
-  it.each([
-    ["malformed private assessment attrs", { correctOptionId: 42 }],
-    ["a dangling private answer reference", { correctOptionId: "option000099" }],
-  ])("refuses an assessment Block with %s", (_label, assessment) => {
-    expect(validate("block", mcqBlock({ assessment }))).toEqual({
+  it("refuses an assessment Block with malformed private assessment attrs", () => {
+    expect(validate("block", mcqBlock({ assessment: { correctOptionId: 42 } }))).toEqual({
       status: "refused",
       reason: "invalid_assessment_contract",
       path: [],
+    });
+  });
+
+  it("refuses an assessment Block with a dangling private answer reference and typed facts", () => {
+    expect(
+      validate("block", mcqBlock({ assessment: { correctOptionId: "option000099" } })),
+    ).toMatchObject({
+      status: "refused",
+      reason: "dangling_assessment_reference",
+      path: [],
+      nodeType: "mcq",
+      nodeId: IDS.block,
+      referencePath: ["attrs", "assessment", "correctOptionId"],
     });
   });
 
@@ -334,7 +353,7 @@ describe("structural fragment destination validation", () => {
   });
 
   it("refuses malformed nodes and exact-schema topology failures", () => {
-    const malformed = coreBlock({ content: [{ attrs: { id: IDS.child } } as never] });
+    const malformed = coreBlock({ content: [{ attrs: { id: IDS.child } }] });
     expect(validate("block", malformed)).toEqual({
       status: "refused",
       reason: "malformed_node",
@@ -402,6 +421,235 @@ describe("structural fragment destination validation", () => {
     expect(
       validate("surface", surface("plus-slide", { content: [plusBlock()] }), "plus"),
     ).toMatchObject({ status: "ok" });
+  });
+
+  describe("raw authored assessment references and draft drag_drop", () => {
+    const app = createScaffoldApplication();
+    const env = createCourseDocumentAuthoringEnvironment({ composition: app.authoring });
+    const envState = getCourseDocumentAuthoringEnvironmentState(env);
+    const fullCaps = {
+      blocks: envState.composition.capabilities.blocks.registry,
+      layouts: envState.composition.capabilities.layouts.registry,
+      surfaces: envState.composition.capabilities.surfaces.registry,
+    };
+
+    function createBlockJson(actionId: string): StructuralFragmentContent {
+      const action = app.authoring.catalogues.inDocument.getById(actionId);
+      if (!action) throw new Error(`Missing catalogue action "${actionId}"`);
+      const node = structuredClone(action.content());
+      assignFixtureNodeIds(node);
+      return requireFragmentContent(envState.schema.nodeFromJSON(node).toJSON());
+    }
+
+    const richFeedback = {
+      kind: "rich-text",
+      document: {
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text: "Orphan feedback" }] }],
+      },
+    };
+
+    it.each([
+      [
+        "matching",
+        "matching",
+        (attrs: Record<string, unknown>) => {
+          attrs["assessment"] = {
+            ...optionalFixtureRecord(attrs["assessment"]),
+            feedbackByItemId: { orphan000001: richFeedback },
+          };
+        },
+        ["attrs", "assessment", "feedbackByItemId", "orphan000001"],
+      ],
+      [
+        "categorise",
+        "categorise",
+        (attrs: Record<string, unknown>) => {
+          attrs["assessment"] = {
+            ...optionalFixtureRecord(attrs["assessment"]),
+            feedbackByItemId: { orphan000002: richFeedback },
+          };
+        },
+        ["attrs", "assessment", "feedbackByItemId", "orphan000002"],
+      ],
+      [
+        "sequencing",
+        "sequencing",
+        (attrs: Record<string, unknown>) => {
+          attrs["assessment"] = {
+            ...optionalFixtureRecord(attrs["assessment"]),
+            feedbackByItemId: { orphan000003: richFeedback },
+          };
+        },
+        ["attrs", "assessment", "feedbackByItemId", "orphan000003"],
+      ],
+      [
+        "fill-blanks",
+        "fill_blanks",
+        (attrs: Record<string, unknown>) => {
+          const prev = optionalFixtureRecord(attrs["assessment"]);
+          const prevBlanks = optionalFixtureRecord(prev["blanksById"]);
+          attrs["assessment"] = {
+            ...prev,
+            blanksById: {
+              ...prevBlanks,
+              orphan000004: {
+                acceptedAnswers: ["ghost"],
+                caseSensitive: false,
+                trimWhitespace: true,
+              },
+            },
+          };
+        },
+        ["attrs", "assessment", "blanksById", "orphan000004"],
+      ],
+    ] as const)(
+      "refuses %s raw orphan keys before cloning with typed dangling_assessment_reference facts",
+      (actionId, expectedNodeType, mutate, expectedReferencePath) => {
+        const block = createBlockJson(actionId);
+        const attrs = requireFixtureRecord(block["attrs"]);
+        const nodeId = String(attrs["id"]);
+        mutate(attrs);
+
+        const result = validateStructuralFragment({
+          fragment: envelope("block", block),
+          schema: envState.schema,
+          capabilities: fullCaps,
+        });
+
+        expect(result).toMatchObject({
+          status: "refused",
+          reason: "dangling_assessment_reference",
+          path: [],
+          nodeType: expectedNodeType,
+          nodeId,
+          referencePath: expectedReferencePath,
+        });
+      },
+    );
+
+    it("accepts a draft drag_drop without requiring learner readiness and refuses dangling drag_drop references", () => {
+      const draftDragDrop = createBlockJson("drag-drop");
+      expect(
+        validateStructuralFragment({
+          fragment: envelope("block", draftDragDrop),
+          schema: envState.schema,
+          capabilities: fullCaps,
+        }),
+      ).toMatchObject({ status: "ok" });
+
+      const danglingDragDrop = createBlockJson("drag-drop");
+      const attrs = requireFixtureRecord(danglingDragDrop["attrs"]);
+      const nodeId = String(attrs["id"]);
+      attrs["assessment"] = {
+        correctPlacements: [],
+        feedbackByMarkerId: { orphanmrk001: richFeedback },
+        summaryFeedback: null,
+      };
+      expect(
+        validateStructuralFragment({
+          fragment: envelope("block", danglingDragDrop),
+          schema: envState.schema,
+          capabilities: fullCaps,
+        }),
+      ).toMatchObject({
+        status: "refused",
+        reason: "dangling_assessment_reference",
+        nodeType: "drag_drop",
+        nodeId,
+        referencePath: ["attrs", "assessment", "feedbackByMarkerId", "orphanmrk001"],
+      });
+    });
+
+    it.each([
+      "mcq",
+      "multiselect",
+      "dropdown",
+      "fill-blanks",
+      "sequencing",
+      "matching",
+      "categorise",
+      "image-hotspot",
+      "drag-drop",
+    ] as const)(
+      "refuses crafted structural clipboard %s block with omitted attrs.assessment while preserving valid drafts",
+      (actionId) => {
+        const validDraft = createBlockJson(actionId);
+        expect(
+          validateStructuralFragment({
+            fragment: envelope("block", validDraft),
+            schema: envState.schema,
+            capabilities: fullCaps,
+          }),
+        ).toMatchObject({ status: "ok" });
+
+        const crafted = structuredClone(validDraft);
+        delete requireFixtureRecord(crafted["attrs"])["assessment"];
+
+        expect(
+          validateStructuralFragment({
+            fragment: envelope("block", crafted),
+            schema: envState.schema,
+            capabilities: fullCaps,
+          }),
+        ).toEqual({
+          status: "refused",
+          reason: "invalid_assessment_contract",
+          path: [],
+        });
+      },
+    );
+
+    it.each([
+      "slide-multiple-choice-question",
+      "slide-multiselect-question",
+      "slide-dropdown-question",
+      "slide-fill-blanks-question",
+      "slide-sequencing-question",
+      "slide-matching-question",
+      "slide-categorise-question",
+      "slide-image-hotspot-question",
+      "slide-drag-drop-question",
+    ] as const)(
+      "refuses crafted structural clipboard %s surface whose question omits attrs.assessment while preserving valid drafts",
+      (variantId) => {
+        const def = fullCaps.surfaces.get(variantId);
+        if (!def) throw new Error(`Missing surface variant "${variantId}"`);
+        const rawSurface = structuredClone(
+          def.createSurface({ surfaceId: createEmbeddedNodeId() }),
+        );
+        assignFixtureNodeIds(rawSurface);
+        const validSurface = requireFragmentContent(
+          envState.schema.nodeFromJSON(rawSurface).toJSON(),
+        );
+
+        expect(
+          validateStructuralFragment({
+            fragment: envelope("surface", validSurface),
+            schema: envState.schema,
+            capabilities: fullCaps,
+          }),
+        ).toMatchObject({ status: "ok" });
+
+        const craftedSurface = structuredClone(validSurface);
+        const questions = craftedSurface["content"];
+        if (!Array.isArray(questions)) throw new Error("Expected Surface question content.");
+        const question = requireFixtureRecord(questions[0]);
+        delete requireFixtureRecord(question["attrs"])["assessment"];
+
+        expect(
+          validateStructuralFragment({
+            fragment: envelope("surface", craftedSurface),
+            schema: envState.schema,
+            capabilities: fullCaps,
+          }),
+        ).toEqual({
+          status: "refused",
+          reason: "invalid_assessment_contract",
+          path: ["content", 0],
+        });
+      },
+    );
   });
 });
 
@@ -586,14 +834,54 @@ function compatibilityNodeSpec() {
 
 function attrsOf(node: StructuralFragmentContent): StructuralFragmentJsonObject {
   const attrs = node["attrs"];
-  if (!attrs || typeof attrs !== "object" || Array.isArray(attrs)) {
+  if (!attrs || typeof attrs !== "object" || isJsonArray(attrs)) {
     throw new Error("Expected fixture attrs");
   }
-  return attrs as StructuralFragmentJsonObject;
+  return attrs;
 }
 
 function childrenOf(node: StructuralFragmentContent): readonly StructuralFragmentContent[] {
   const content = node["content"];
   if (!Array.isArray(content)) return [];
   return content as readonly StructuralFragmentContent[];
+}
+
+function assignFixtureNodeIds(node: JSONContent): void {
+  const stack = [node];
+  while (stack.length > 0) {
+    const current = requirePresent(stack.pop());
+    if (current.type !== "text") {
+      const id: unknown = current.attrs?.["id"];
+      if (typeof id !== "string" || id.length === 0) {
+        current.attrs = { ...current.attrs, id: createEmbeddedNodeId() };
+      }
+    }
+    for (const child of current.content ?? []) stack.push(child);
+  }
+}
+
+function requireFragmentContent(value: unknown): StructuralFragmentContent {
+  if (!isStructuralFragmentContent(value)) throw new Error("Expected structural fixture content.");
+  return value;
+}
+
+function isJsonArray(
+  value: StructuralFragmentJsonValue,
+): value is readonly StructuralFragmentJsonValue[] {
+  return Array.isArray(value);
+}
+
+function isFixtureRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function requireFixtureRecord(value: unknown): Record<string, unknown> {
+  if (!isFixtureRecord(value)) {
+    throw new Error("Expected a fixture object.");
+  }
+  return value;
+}
+
+function optionalFixtureRecord(value: unknown): Record<string, unknown> {
+  return value == null ? {} : requireFixtureRecord(value);
 }

@@ -250,7 +250,7 @@ describe("sceneAt", () => {
           [untimedTargetId, { targetId: untimedTargetId, initialVisibility: "visible" }],
         ]),
         segments: [
-          revealProgram().segments[0]!,
+          requireFixture(revealProgram().segments[0]),
           {
             id: EmbeddedDataIdSchema.parse("segment00002"),
             targetId: delayedTargetId,
@@ -311,7 +311,7 @@ describe("sceneAt", () => {
         revealProgram({
           segments: [
             {
-              ...revealProgram().segments[0]!,
+              ...requireFixture(revealProgram().segments[0]),
               targetId: unknownTarget,
             },
           ],
@@ -325,9 +325,9 @@ describe("sceneAt", () => {
       afterActionsSceneAt(
         revealProgram({
           segments: [
-            revealProgram().segments[0]!,
+            requireFixture(revealProgram().segments[0]),
             {
-              ...revealProgram().segments[0]!,
+              ...requireFixture(revealProgram().segments[0]),
               id: EmbeddedDataIdSchema.parse("segment00002"),
               startMs: 750,
               endMs: 1_250,
@@ -416,14 +416,13 @@ function timedTransition(
   kind: "fade" | "scale" | "slide" | "float" | "wipe",
   direction?: "up" | "right" | "down" | "left",
 ): VisibilityTransitionV1 {
-  const timed = {
-    kind,
+  const timing = {
     durationMs: 500,
     easing: { kind: "preset" as const, preset: "linear" as const },
   };
-  return (
-    direction ? { ...timed, kind: kind as "slide" | "float" | "wipe", direction } : timed
-  ) as VisibilityTransitionV1;
+  if (kind === "fade" || kind === "scale") return { kind, ...timing };
+  if (direction === undefined) throw new Error(`Expected a direction for "${kind}".`);
+  return { kind, ...timing, direction };
 }
 
 function visibilityProgram(
@@ -486,4 +485,9 @@ function hiddenEmphasizeProgram(): CompiledSurfacePresentationVisualProgram {
     targetById: new Map([[TARGET_ID, { targetId: TARGET_ID, initialVisibility: "visible" }]]),
     segments: [instant("hide00000001", "hide", 500), effect],
   });
+}
+
+function requireFixture<Value>(value: Value | null | undefined): Value {
+  if (value === undefined || value === null) throw new Error("Expected fixture value.");
+  return value;
 }

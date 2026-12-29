@@ -1,9 +1,11 @@
 import type { Editor } from "@tiptap/core";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Result, type Result as ResultType } from "better-result";
 
 import type {
   CourseSectionDeletionIssue,
   CourseSectionId,
+  CourseStructureCommand,
   SurfaceDestination,
   SurfaceId,
 } from "@/document/model/course-structure";
@@ -47,11 +49,22 @@ export interface CourseOutlineStructureAuthoringPort {
   }): CourseOutlineStructureResult;
 }
 
+interface CourseOutlineStructureEditor {
+  readonly isDestroyed: boolean;
+  readonly state: { readonly doc: ProseMirrorNode };
+  can(): Pick<ReturnType<Editor["can"]>, "applyCourseStructureCommand">;
+  chain(): {
+    applyCourseStructureCommand(
+      command: CourseStructureCommand,
+    ): Pick<ReturnType<Editor["chain"]>, "run">;
+  };
+}
+
 export function createCourseOutlineStructureAuthoringPort(
-  editor: Editor,
+  editor: CourseOutlineStructureEditor,
 ): CourseOutlineStructureAuthoringPort {
   const apply = (
-    command: Parameters<Editor["commands"]["applyCourseStructureCommand"]>[0],
+    command: CourseStructureCommand,
     operation: CourseOutlineStructureOperation,
   ): CourseOutlineStructureResult => {
     if (editor.isDestroyed || !editor.can().applyCourseStructureCommand(command)) {

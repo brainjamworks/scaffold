@@ -1,3 +1,4 @@
+import { EmbeddedDataIdSchema } from "@scaffold/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { resolveDragDropPointerPlacement } from "@/editor/assessment/drag-drop/drag-drop-pointer-session";
@@ -10,7 +11,7 @@ describe("resolveDragDropPointerPlacement", () => {
       resolveDragDropPointerPlacement({
         clientPoint: { x: 610, y: 205 },
         locked: false,
-        markerId: "marker000001" as never,
+        markerId: EmbeddedDataIdSchema.parse("marker000001"),
         surface: { status: "ready", pointFromClient },
       }),
     ).toEqual({
@@ -58,7 +59,10 @@ describe("resolveDragDropPointerPlacement", () => {
     },
   ])("cancels $name without manufacturing a point", ({ input, reason }) => {
     expect(
-      resolveDragDropPointerPlacement({ markerId: "marker000001" as never, ...input }),
+      resolveDragDropPointerPlacement({
+        markerId: EmbeddedDataIdSchema.parse("marker000001"),
+        ...input,
+      }),
     ).toEqual({ status: "cancelled", markerId: "marker000001", reason });
   });
 
@@ -68,7 +72,7 @@ describe("resolveDragDropPointerPlacement", () => {
     resolveDragDropPointerPlacement({
       clientPoint: { x: 50, y: 50 },
       locked: false,
-      markerId: "marker000001" as never,
+      markerId: EmbeddedDataIdSchema.parse("marker000001"),
       surface: { status: "loading", pointFromClient },
     });
 

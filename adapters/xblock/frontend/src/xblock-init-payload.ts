@@ -8,23 +8,35 @@ import type {
 interface BuildXBlockInnerInitPayloadOptions {
   view: ScaffoldXBlockView;
   data: ScaffoldXBlockOuterData;
+  document: Document;
   defaultMediaContext: NonNullable<ScaffoldXBlockOuterData["mediaContext"]>;
 }
 
 export function buildXBlockInnerInitPayload({
   view,
   data,
+  document,
   defaultMediaContext,
-}: BuildXBlockInnerInitPayloadOptions): ScaffoldXBlockInnerInitPayload {
-  if (view === "student" && !data.learnerPublication) {
+}: BuildXBlockInnerInitPayloadOptions): ScaffoldXBlockInnerInitPayload & {
+  uiLocaleCandidates: readonly (string | undefined)[];
+} {
+  const navigator = document.defaultView?.navigator;
+  const { learnerPublication, publicationStatus } = data;
+  if (view === "student" && !learnerPublication) {
     throw new Error("XBlock student payload is missing learner publication state.");
   }
-  if (view === "studio" && !data.publicationStatus) {
+  if (view === "studio" && data.artifactAccess.status === "supported" && !publicationStatus) {
     throw new Error("XBlock Studio payload is missing publication status.");
   }
   const supported = data.artifactAccess.status === "supported";
   return {
     view,
+    uiLocaleCandidates: [
+      data.uiLocale,
+      document.documentElement.lang,
+      ...(navigator?.languages ?? []),
+      navigator?.language,
+    ],
     artifactAccess: data.artifactAccess,
     artifact: supported ? data.artifact : null,
     mediaContext: data.mediaContext ?? defaultMediaContext,
@@ -32,8 +44,8 @@ export function buildXBlockInnerInitPayload({
     ...(typeof data.protocolVersion === "number" ? { protocolVersion: data.protocolVersion } : {}),
     initialLearnerState: supported ? toXBlockInitialLearnerState(data, view) : {},
     learnerPublication:
-      view === "student"
-        ? data.learnerPublication!
+      view === "student" && learnerPublication
+        ? learnerPublication
         : {
             status: "invalid",
             issues: [
@@ -44,9 +56,7 @@ export function buildXBlockInnerInitPayload({
               },
             ],
           },
-    ...(view === "studio" && data.publicationStatus
-      ? { publicationStatus: data.publicationStatus }
-      : {}),
+    ...(view === "studio" && publicationStatus ? { publicationStatus } : {}),
   };
 }
 

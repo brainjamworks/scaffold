@@ -27,12 +27,9 @@ const UNAVAILABLE_CONTENT_NODE_NAME_SET = new Set<string>(UNAVAILABLE_CONTENT_NO
 
 export function createUnavailableContentAuthoringExtensions(): Extensions {
   return [
-    createUnavailableContentNode("unavailable_block", "block"),
-    createUnavailableContentNode(
-      "unavailable_layout",
-      `${ARRANGEMENT_CONTENT} ${CELL_ARRANGEMENT_CONTENT}`,
-    ),
-    createUnavailableContentNode("unavailable_surface"),
+    createUnavailableContentNode("block", "block"),
+    createUnavailableContentNode("layout", `${ARRANGEMENT_CONTENT} ${CELL_ARRANGEMENT_CONTENT}`),
+    createUnavailableContentNode("surface"),
     createUnavailableContentClipboardPolicy(),
   ];
 }
@@ -42,7 +39,8 @@ export function authoringCourseDocumentContentExpression(): string {
   return `${surface} | (courseSection ${surface}*)+`;
 }
 
-function createUnavailableContentNode(name: UnavailableContentNodeName, group?: string) {
+function createUnavailableContentNode(kind: "block" | "layout" | "surface", group?: string) {
+  const name: UnavailableContentNodeName = `unavailable_${kind}`;
   return Node.create({
     name,
     ...(group ? { group } : {}),
@@ -77,7 +75,6 @@ function createUnavailableContentNode(name: UnavailableContentNodeName, group?: 
     },
 
     renderHTML({ node }) {
-      const kind = name.slice("unavailable_".length) as "block" | "layout" | "surface";
       return [
         "div",
         {

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { requirePresent } from "@/document/authoring/testing/require-present";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Editor } from "@tiptap/core";
 import { AllSelection, NodeSelection } from "@tiptap/pm/state";
@@ -14,7 +15,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { OverlayBoundary } from "@/ui/overlays/OverlayBoundary";
-import { setIconCatalogForTests, type IconCatalog } from "@/ui/icons/catalog";
+import { loadIconCatalog } from "@/ui/icons/catalog";
 import { InlineIconAuthoringNode } from "@/editor/rich-text/inline-icon/authoring/InlineIconAuthoringNode";
 import { MathInlineNode } from "@/editor/rich-text/math/authoring/MathInlineNodeView";
 import { VocabularyTermAuthoringNode } from "@/editor/rich-text/vocabulary-term/authoring/VocabularyTermAuthoringNode";
@@ -34,46 +35,44 @@ beforeEach(() => {
       y: 48,
     }),
   );
-  vi.spyOn(Element.prototype, "getClientRects").mockImplementation(
-    function mockClientRects(this: Element) {
-      return [this.getBoundingClientRect()] as unknown as DOMRectList;
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(
-    function clientWidth(this: HTMLElement) {
-      return this === document.documentElement || this === document.body ? 1024 : 96;
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(
-    function clientHeight(this: HTMLElement) {
-      return this === document.documentElement || this === document.body ? 768 : 32;
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(
-    function scrollWidth(this: HTMLElement) {
-      return this.clientWidth;
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(
-    function scrollHeight(this: HTMLElement) {
-      return this.clientHeight;
-    },
-  );
+  vi.spyOn(Element.prototype, "getClientRects").mockImplementation(function mockClientRects(
+    this: Element,
+  ) {
+    const rect = this.getBoundingClientRect();
+    return Object.assign([rect], { item: (index: number) => (index === 0 ? rect : null) });
+  });
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function clientWidth(
+    this: HTMLElement,
+  ) {
+    return this === document.documentElement || this === document.body ? 1024 : 96;
+  });
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function clientHeight(
+    this: HTMLElement,
+  ) {
+    return this === document.documentElement || this === document.body ? 768 : 32;
+  });
+  vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function scrollWidth(
+    this: HTMLElement,
+  ) {
+    return this.clientWidth;
+  });
+  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function scrollHeight(
+    this: HTMLElement,
+  ) {
+    return this.clientHeight;
+  });
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
   cleanup();
-  setIconCatalogForTests(null);
   editor?.destroy();
   editor = null;
 });
 
-const testIconCatalog: IconCatalog = {
-  icons: {
-    icons: {
-      university: [["path", { d: "M2 20h20" }]],
-    },
+vi.mock("@/ui/icons/lucide-icons.json", () => ({
+  default: {
+    icons: { university: [["path", { d: "M2 20h20" }]] },
     categories: {
       buildings: {
         title: "Buildings",
@@ -82,8 +81,9 @@ const testIconCatalog: IconCatalog = {
       },
     },
   },
-  emojis: { groups: [] },
-};
+}));
+
+vi.mock("@/ui/icons/emojis.json", () => ({ default: { groups: [] } }));
 
 function makeEditor(options: { editable?: boolean } = {}) {
   editor = new Editor({
@@ -312,28 +312,29 @@ describe("RichTextBubbleSurface", () => {
     const buttons = within(toolbar).getAllByRole("button");
     expect(buttons.length).toBeGreaterThan(1);
     const revealSecondButton = vi.fn();
-    buttons[1]!.scrollIntoView = revealSecondButton;
+    requirePresent(buttons[1]).scrollIntoView = revealSecondButton;
     Object.defineProperties(toolbar, {
       clientLeft: { configurable: true, value: 0 },
       clientWidth: { configurable: true, value: 160 },
       scrollLeft: { configurable: true, value: 0, writable: true },
     });
     toolbar.getBoundingClientRect = () => new DOMRect(100, 20, 160, 40);
-    buttons[1]!.getBoundingClientRect = () => new DOMRect(240, 20, 48, 32);
+    requirePresent(buttons[0]).getBoundingClientRect = () => new DOMRect(100, 20, 32, 32);
+    requirePresent(buttons[1]).getBoundingClientRect = () => new DOMRect(240, 20, 48, 32);
 
-    buttons[0]!.focus();
-    fireEvent.keyDown(buttons[0]!, { key: "ArrowRight" });
+    requirePresent(buttons[0]).focus();
+    fireEvent.keyDown(requirePresent(buttons[0]), { key: "ArrowRight" });
     expect(document.activeElement).toBe(buttons[1]);
     expect(toolbar.scrollLeft).toBe(28);
     expect(revealSecondButton).not.toHaveBeenCalled();
 
-    fireEvent.keyDown(buttons[1]!, { key: "End" });
+    fireEvent.keyDown(requirePresent(buttons[1]), { key: "End" });
     expect(document.activeElement).toBe(buttons.at(-1));
 
-    fireEvent.keyDown(buttons.at(-1)!, { key: "Home" });
+    fireEvent.keyDown(requirePresent(buttons.at(-1)), { key: "Home" });
     expect(document.activeElement).toBe(buttons[0]);
 
-    fireEvent.keyDown(buttons[0]!, { key: "ArrowLeft" });
+    fireEvent.keyDown(requirePresent(buttons[0]), { key: "ArrowLeft" });
     expect(document.activeElement).toBe(buttons.at(-1));
   });
 
@@ -417,21 +418,21 @@ describe("RichTextBubbleSurface", () => {
 
       const Passthrough = ({ children }: { children?: React.ReactNode }) =>
         React.createElement(React.Fragment, null, children);
-      const Content = React.forwardRef<HTMLDivElement, { children?: React.ReactNode }>(
-        function MockEditorFloatingPopoverContent({ children, ...props }, ref) {
-          const contentProps = props as Record<string, unknown>;
-          editorFloatingPopoverMock.contentProps.push(contentProps);
-          return React.createElement(
-            "div",
-            {
-              ref,
-              "aria-label": contentProps["aria-label"] as string | undefined,
-              role: "dialog",
-            },
-            children,
-          );
-        },
-      );
+      const Content = React.forwardRef<
+        HTMLDivElement,
+        { children?: React.ReactNode; "aria-label"?: string }
+      >(function MockEditorFloatingPopoverContent({ children, ...props }, ref) {
+        editorFloatingPopoverMock.contentProps.push(props);
+        return React.createElement(
+          "div",
+          {
+            ref,
+            "aria-label": props["aria-label"],
+            role: "dialog",
+          },
+          children,
+        );
+      });
 
       return {
         ...actual,
@@ -547,7 +548,7 @@ describe("RichTextBubbleSurface", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Vocabulary term" }));
     const termInput = await screen.findByLabelText("Term");
-    expect((termInput as HTMLInputElement).value).toBe("Plain");
+    expect(termInput).toHaveValue("Plain");
 
     fireEvent.change(screen.getByLabelText("Definition"), {
       target: { value: "Ordinary text inside a course document." },
@@ -575,7 +576,7 @@ describe("RichTextBubbleSurface", () => {
   });
 
   it("inserts inline icons through the rich text bubble", async () => {
-    setIconCatalogForTests(testIconCatalog);
+    await loadIconCatalog();
     const currentEditor = makeEditor();
     selectText(currentEditor, "Plain");
 
@@ -608,7 +609,7 @@ describe("RichTextBubbleSurface", () => {
   });
 
   it("changes the selected inline icon size through the rich text bubble", async () => {
-    setIconCatalogForTests(testIconCatalog);
+    await loadIconCatalog();
     const currentEditor = makeEditor();
     currentEditor.commands.setContent({
       type: "doc",
@@ -679,7 +680,7 @@ describe("RichTextBubbleSurface", () => {
 
     expect(await screen.findByRole("dialog", { name: "Vocabulary term" })).toBeInTheDocument();
     const termInput = screen.getByRole("textbox", { name: "Term" });
-    expect((termInput as HTMLInputElement).value).toBe("Plain");
+    expect(termInput).toHaveValue("Plain");
     expect(document.activeElement).toBe(termInput);
     const definitionInput = screen.getByRole("textbox", {
       name: "Definition",
@@ -750,8 +751,8 @@ describe("RichTextBubbleSurface", () => {
     const definitionInput = screen.getByRole("textbox", {
       name: "Definition",
     });
-    expect((termInput as HTMLInputElement).value).toBe("Plain");
-    expect((definitionInput as HTMLTextAreaElement).value).toBe("Original definition.");
+    expect(termInput).toHaveValue("Plain");
+    expect(definitionInput).toHaveValue("Original definition.");
 
     fireEvent.change(definitionInput, {
       target: { value: "Updated definition." },
@@ -840,10 +841,7 @@ describe("RichTextBubbleSurface", () => {
     expect(await screen.findByRole("dialog", { name: "Link settings" })).toBeInTheDocument();
     const urlInput = screen.getByRole("textbox", { name: "URL" });
     expect(document.activeElement).toBe(urlInput);
-    expect(urlInput.getAttribute("aria-describedby")).toBe("scaffold-rich-text-link-input-hint");
-    expect(document.getElementById("scaffold-rich-text-link-input-hint")?.textContent).toBe(
-      "Press Enter to apply",
-    );
+    expect(urlInput).toHaveAccessibleDescription("Press Enter to apply");
 
     fireEvent.keyDown(urlInput, { key: "Escape" });
 
@@ -951,17 +949,17 @@ describe("RichTextBubbleSurface", () => {
     const options = within(presetList).getAllByRole("option");
     expect(options.length).toBeGreaterThan(1);
 
-    options[0]!.focus();
-    fireEvent.keyDown(options[0]!, { key: "ArrowRight" });
+    requirePresent(options[0]).focus();
+    fireEvent.keyDown(requirePresent(options[0]), { key: "ArrowRight" });
     expect(document.activeElement).toBe(options[1]);
 
-    fireEvent.keyDown(options[1]!, { key: "End" });
+    fireEvent.keyDown(requirePresent(options[1]), { key: "End" });
     expect(document.activeElement).toBe(options.at(-1));
 
-    fireEvent.keyDown(options.at(-1)!, { key: "Home" });
+    fireEvent.keyDown(requirePresent(options.at(-1)), { key: "Home" });
     expect(document.activeElement).toBe(options[0]);
 
-    fireEvent.keyDown(options[0]!, { key: "ArrowLeft" });
+    fireEvent.keyDown(requirePresent(options[0]), { key: "ArrowLeft" });
     expect(document.activeElement).toBe(options.at(-1));
   });
 
@@ -1007,17 +1005,17 @@ describe("RichTextBubbleSurface", () => {
     const swatches = within(quickColours).getAllByRole("button");
     expect(swatches.length).toBeGreaterThan(1);
 
-    swatches[0]!.focus();
-    fireEvent.keyDown(swatches[0]!, { key: "ArrowRight" });
+    requirePresent(swatches[0]).focus();
+    fireEvent.keyDown(requirePresent(swatches[0]), { key: "ArrowRight" });
     expect(document.activeElement).toBe(swatches[1]);
 
-    fireEvent.keyDown(swatches[1]!, { key: "End" });
+    fireEvent.keyDown(requirePresent(swatches[1]), { key: "End" });
     expect(document.activeElement).toBe(swatches.at(-1));
 
-    fireEvent.keyDown(swatches.at(-1)!, { key: "Home" });
+    fireEvent.keyDown(requirePresent(swatches.at(-1)), { key: "Home" });
     expect(document.activeElement).toBe(swatches[0]);
 
-    fireEvent.keyDown(swatches[0]!, { key: "ArrowLeft" });
+    fireEvent.keyDown(requirePresent(swatches[0]), { key: "ArrowLeft" });
     expect(document.activeElement).toBe(swatches.at(-1));
   });
 
@@ -1037,7 +1035,7 @@ describe("RichTextBubbleSurface", () => {
     const hexField = screen.getByRole("textbox", { name: "Hex" });
     const describedBy = hexField.getAttribute("aria-describedby");
     expect(describedBy).toMatch(/\S/);
-    expect(document.getElementById(describedBy!)?.textContent).toBe(
+    expect(document.getElementById(requirePresent(describedBy))?.textContent).toBe(
       "Enter a hex colour, for example #161D77.",
     );
   });
@@ -1095,17 +1093,17 @@ describe("RichTextBubbleSurface", () => {
     const swatches = within(highlightGroup).getAllByRole("button");
     expect(swatches.length).toBeGreaterThan(1);
 
-    swatches[0]!.focus();
-    fireEvent.keyDown(swatches[0]!, { key: "ArrowDown" });
+    requirePresent(swatches[0]).focus();
+    fireEvent.keyDown(requirePresent(swatches[0]), { key: "ArrowDown" });
     expect(document.activeElement).toBe(swatches[1]);
 
-    fireEvent.keyDown(swatches[1]!, { key: "End" });
+    fireEvent.keyDown(requirePresent(swatches[1]), { key: "End" });
     expect(document.activeElement).toBe(swatches.at(-1));
 
-    fireEvent.keyDown(swatches.at(-1)!, { key: "Home" });
+    fireEvent.keyDown(requirePresent(swatches.at(-1)), { key: "Home" });
     expect(document.activeElement).toBe(swatches[0]);
 
-    fireEvent.keyDown(swatches[0]!, { key: "ArrowUp" });
+    fireEvent.keyDown(requirePresent(swatches[0]), { key: "ArrowUp" });
     expect(document.activeElement).toBe(swatches.at(-1));
   });
 
@@ -1154,17 +1152,17 @@ describe("RichTextBubbleSurface", () => {
       within(alignmentDialog).getByRole("button", { name: "Justify" }),
     ];
 
-    options[0]!.focus();
-    fireEvent.keyDown(options[0]!, { key: "ArrowRight" });
+    requirePresent(options[0]).focus();
+    fireEvent.keyDown(requirePresent(options[0]), { key: "ArrowRight" });
     expect(document.activeElement).toBe(options[1]);
 
-    fireEvent.keyDown(options[1]!, { key: "End" });
+    fireEvent.keyDown(requirePresent(options[1]), { key: "End" });
     expect(document.activeElement).toBe(options.at(-1));
 
-    fireEvent.keyDown(options.at(-1)!, { key: "Home" });
+    fireEvent.keyDown(requirePresent(options.at(-1)), { key: "Home" });
     expect(document.activeElement).toBe(options[0]);
 
-    fireEvent.keyDown(options[0]!, { key: "ArrowLeft" });
+    fireEvent.keyDown(requirePresent(options[0]), { key: "ArrowLeft" });
     expect(document.activeElement).toBe(options.at(-1));
   });
 });

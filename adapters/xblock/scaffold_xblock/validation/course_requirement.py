@@ -1,4 +1,18 @@
-SCAFFOLD_DOCUMENT_FORMAT_VERSION = 4
+SCAFFOLD_DOCUMENT_FORMAT_VERSION = 6
+ALLOWED_COURSE_DOCUMENT_ATTRS = frozenset(
+    {
+        "id",
+        "semanticLabel",
+        "schemaVersion",
+        "mode",
+        "surfaceSize",
+        "overflowMode",
+        "theme",
+        "branching",
+        "learnerInteractions",
+        "presentation",
+    }
+)
 
 
 def classify_artifact_access(artifact):
@@ -32,39 +46,38 @@ def classify_artifact_access(artifact):
     version = attrs.get("schemaVersion")
     if type(version) is not int or version < 1:  # bool is an int subclass.
         return {"status": "invalid", "artifact": metadata}
-    if version > SCAFFOLD_DOCUMENT_FORMAT_VERSION:
+    if version != SCAFFOLD_DOCUMENT_FORMAT_VERSION:
         return {
             "status": "unsupported-core-format",
             "artifact": metadata,
             "documentVersion": version,
             "supportedVersion": SCAFFOLD_DOCUMENT_FORMAT_VERSION,
         }
-    if version < SCAFFOLD_DOCUMENT_FORMAT_VERSION:
-        return {"status": "supported", "artifact": metadata}
 
-    requirement = attrs.get("requiresScaffoldPlus")
-    if not isinstance(requirement, bool):
+    if not set(attrs).issubset(ALLOWED_COURSE_DOCUMENT_ATTRS):
         return {"status": "invalid", "artifact": metadata}
     if attrs.get("mode") != artifact.get("mode"):
         return {"status": "invalid", "artifact": metadata}
     return {
-        "status": (
-            "requires-scaffold-plus" if requirement else "supported"
-        ),
+        "status": "supported",
         "artifact": metadata,
     }
 
 
 def learner_publication_for_artifact_refusal(access):
     status = access.get("status")
-    if status == "requires-scaffold-plus":
-        return {"status": status}
     if status == "unsupported-core-format":
+        document_version = access["documentVersion"]
+        supported_version = access["supportedVersion"]
+        age = "older" if document_version < supported_version else "newer"
         return {
             "status": status,
-            "documentVersion": access["documentVersion"],
-            "supportedVersion": access["supportedVersion"],
-            "message": "This course was created by a newer version of Scaffold.",
+            "documentVersion": document_version,
+            "supportedVersion": supported_version,
+            "message": (
+                "Scaffold document format v%d is %s than this runtime supports."
+                % (document_version, age)
+            ),
         }
     return {
         "status": "invalid",

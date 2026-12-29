@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { requirePresent } from "../testing/require-present";
 import { Editor, Node, type JSONContent } from "@tiptap/core";
 import type { Fragment, Slice } from "@tiptap/pm/model";
 import { EditorState, NodeSelection, Plugin, TextSelection } from "@tiptap/pm/state";
@@ -176,7 +177,7 @@ describe("Tiptap 3.26 owned compatibility attrs", () => {
   });
 });
 
-function originalFixture(): JSONContent {
+function originalFixture() {
   return {
     type: "plus_gallery",
     attrs: {
@@ -213,13 +214,10 @@ function originalFixture(): JSONContent {
   };
 }
 
-function mutateSourceFixture(source: JSONContent): void {
-  const settings = source.attrs?.["settings"] as {
-    theme: { palette: string[] };
-    records: Array<{ label: string }>;
-  };
+function mutateSourceFixture(source: ReturnType<typeof originalFixture>): void {
+  const { settings } = source.attrs;
   settings.theme.palette[0] = "#ffffff";
-  settings.records[0]!.label = "Externally mutated";
+  requirePresent(settings.records[0]).label = "Externally mutated";
   source.content?.splice(0);
 }
 

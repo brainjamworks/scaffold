@@ -200,6 +200,15 @@ const EVERY_VARIANT: readonly [PresentationCompilationDiagnostic, readonly strin
     },
     [LATER],
   ],
+  [
+    {
+      reason: "narration-transcript-stale",
+      surfaceId: SURFACE_ID,
+      narrationSource: { mode: "managed", mediaId: "narration-2" },
+      transcriptSource: { mode: "managed", mediaId: "narration-1" },
+    },
+    [],
+  ],
 ];
 
 describe("PresentationCompilationDiagnostic", () => {
@@ -221,7 +230,13 @@ describe("PresentationCompilationDiagnostic", () => {
   });
 
   it("classifies optional visual drift separately from blocking required work", () => {
-    expect(blocksPresentationSurface(EVERY_VARIANT[8]![0])).toBe(false);
-    expect(blocksPresentationSurface(EVERY_VARIANT[0]![0])).toBe(true);
+    expect(blocksPresentationSurface(requireFixture(EVERY_VARIANT[8])[0])).toBe(false);
+    expect(blocksPresentationSurface(requireFixture(EVERY_VARIANT.at(-1))[0])).toBe(false);
+    expect(blocksPresentationSurface(requireFixture(EVERY_VARIANT[0])[0])).toBe(true);
   });
 });
+
+function requireFixture<Value>(value: Value | null | undefined): Value {
+  if (value === undefined || value === null) throw new Error("Expected fixture value.");
+  return value;
+}

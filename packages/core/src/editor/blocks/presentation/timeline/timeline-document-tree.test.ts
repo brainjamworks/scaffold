@@ -1,3 +1,4 @@
+import { requirePresent } from "../require-present.test-helper";
 import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import { Schema, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { describe, expect, it } from "vite-plus/test";
@@ -193,7 +194,11 @@ function timelineItem(
     TIMELINE_ITEM_NODE,
     { id },
     paragraphIds.map((paragraphId, index) =>
-      schema.node("paragraph", { id: paragraphId }, prose[index] ? [schema.text(prose[index]!)] : []),
+      schema.node(
+        "paragraph",
+        { id: paragraphId },
+        prose[index] ? [schema.text(requirePresent(prose[index], "prose[index]"))] : [],
+      ),
     ),
   );
 }
@@ -284,9 +289,7 @@ function definitions(): DocumentTreeDefinitionLookup {
           ? {
               id: definition.id,
               title: definition.title,
-              ...(definition.documentTree
-                ? { documentTree: definition.documentTree }
-                : {}),
+              ...(definition.documentTree ? { documentTree: definition.documentTree } : {}),
             }
           : undefined;
       },

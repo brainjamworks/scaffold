@@ -11,6 +11,7 @@ import { createEmbeddedNodeId } from "@/document/model/identity/stable-ids";
 import { AssessmentChoiceAddButton } from "@/ui/components/course/AssessmentChoiceAuthoringRow/AssessmentChoiceAuthoringRow";
 
 import { currentNodeViewPos } from "@/editor/prosemirror/position/node-view-position";
+import { resolveChoiceLayout } from "./selectable-choice";
 import "./assessment-choices-group.css";
 
 /**
@@ -57,6 +58,13 @@ function AssessmentChoicesGroupNodeView(props: NodeViewProps) {
     editor: props.editor,
     selector: ({ editor }) => editor.isEditable,
   });
+  const choiceLayout = useEditorState({
+    editor: props.editor,
+    selector: ({ editor }) => {
+      const currentPos = currentNodeViewPos(editor, props.getPos, "assessment_choices_group");
+      return currentPos !== null ? resolveChoiceLayout(editor, currentPos) : "list";
+    },
+  });
 
   const addChoice = () => {
     const currentPos = currentNodeViewPos(props.editor, props.getPos, "assessment_choices_group");
@@ -83,6 +91,7 @@ function AssessmentChoicesGroupNodeView(props: NodeViewProps) {
   return (
     <NodeViewWrapper
       data-bounded-scroll-frame=""
+      data-choice-layout={choiceLayout}
       data-slot="assessment-choices-group"
       className="sc-course-assessment-choices-group"
     >
@@ -90,7 +99,9 @@ function AssessmentChoicesGroupNodeView(props: NodeViewProps) {
         data-bounded-scroll=""
         className="sc-course-assessment-choices-scroll sc-app-assessment-choices-scroll--authoring"
       >
-        <NodeViewContent />
+        <div className="sc-course-assessment-choices-list">
+          <NodeViewContent />
+        </div>
         {isEditable ? (
           <AssessmentChoiceAddButton
             label="Add choice"

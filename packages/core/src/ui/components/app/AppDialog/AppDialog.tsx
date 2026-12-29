@@ -1,7 +1,5 @@
 import {
   forwardRef,
-  useCallback,
-  useState,
   type ComponentPropsWithoutRef,
   type ComponentRef,
   type HTMLAttributes,
@@ -11,6 +9,7 @@ import {
 import { AUTHORING_CHROME_SUPPRESSION_ATTR } from "@/editor/interactions/dom/authoring-chrome";
 import { cn } from "@/lib/cn";
 import * as Dialog from "@/ui/components/Dialog/Dialog";
+import { useDialogContentRef } from "@/ui/components/use-dialog-content-ref";
 import { OverlayBoundary } from "@/ui/overlays/OverlayBoundary";
 import { zIndex } from "@/ui/overlays/z-index";
 
@@ -32,17 +31,7 @@ interface AppDialogContentProps extends Omit<
 
 const Content = forwardRef<ComponentRef<typeof Dialog.Content>, AppDialogContentProps>(
   function Content({ children, className, intent = "neutral", style, ...rest }, forwardedRef) {
-    const [contentElement, setContentElement] = useState<ComponentRef<
-      typeof Dialog.Content
-    > | null>(null);
-    const contentRef = useCallback(
-      (element: ComponentRef<typeof Dialog.Content> | null) => {
-        setContentElement(element);
-        if (typeof forwardedRef === "function") forwardedRef(element);
-        else if (forwardedRef) forwardedRef.current = element;
-      },
-      [forwardedRef],
-    );
+    const { contentElement, contentRef } = useDialogContentRef(forwardedRef);
 
     return (
       <Dialog.Portal>

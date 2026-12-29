@@ -53,7 +53,7 @@ export function AudioBlockAuthoringView(props: NodeViewProps) {
     id: props.node.attrs["id"],
   });
   const [pickerOpen, setPickerOpen] = useNodeViewOpenState(pickerKey);
-  const { errorMessage, resolvedUrl } = useResolvedAudioBlockSource(data, mediaPort);
+  const { failure, resolvedUrl, retry } = useResolvedAudioBlockSource(data, mediaPort);
 
   const handlePickerResolved = (result: FilePickerResult) => {
     const next = applyAudioPickerResult(result);
@@ -98,7 +98,8 @@ export function AudioBlockAuthoringView(props: NodeViewProps) {
             <div className="sc-app-audio-block__course-cell">
               <AudioBlockSurface
                 data={data}
-                errorMessage={errorMessage}
+                failure={failure}
+                retry={retry}
                 resolvedUrl={resolvedUrl}
               />
             </div>

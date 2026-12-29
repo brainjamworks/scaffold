@@ -22,7 +22,7 @@ describe("Scaffold Flow Region recipe", () => {
     expect(style.borderRadius).toBe("0px");
   });
 
-  it("supplies the incumbent inset and rhythm while following the Course radius scale", () => {
+  it("keeps layout boundaries square across Course radius scales while applying inset and rhythm", () => {
     const medium = mountScaffoldFlowRegion("medium");
     const large = mountScaffoldFlowRegion("large");
     const mediumStyle = getComputedStyle(medium);
@@ -30,8 +30,8 @@ describe("Scaffold Flow Region recipe", () => {
 
     expect(mediumStyle.padding).toBe("4px");
     expect(mediumStyle.gap).toBe("12px");
-    expect(mediumStyle.borderRadius).toBe("8px");
-    expect(largeStyle.borderRadius).toBe("12px");
+    expect(mediumStyle.borderRadius).toBe("0px");
+    expect(largeStyle.borderRadius).toBe("0px");
   });
 
   it("does not outrank explicitly authored Region presentation", () => {

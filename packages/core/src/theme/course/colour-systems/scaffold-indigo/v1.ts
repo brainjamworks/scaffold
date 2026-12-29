@@ -1,4 +1,4 @@
-import type { CourseColourSystemRevision, CourseDataSeriesPalette } from "../registry";
+import type { CourseColourSystemRevision, CourseDataSeriesPalette } from "../revision";
 
 export const SCAFFOLD_INDIGO_COLOUR_SYSTEM_V1 = Object.freeze({
   id: "scaffold-indigo",

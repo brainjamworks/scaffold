@@ -6,4 +6,5 @@ export * from "./presentation-layer-track";
 export * from "./presentation-playback-position";
 export * from "./presentation-preview-port";
 export * from "./presentation-surface-transition";
+export * from "./presentation-transcript";
 export * from "./presentation-visual-scene";

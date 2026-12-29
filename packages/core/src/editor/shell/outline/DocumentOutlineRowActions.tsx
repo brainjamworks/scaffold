@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { DotsThreeVerticalIcon as DotsThreeVertical } from "@phosphor-icons/react";
 
 import type { DocumentTreeItem } from "@/document/model/document-tree";
@@ -20,6 +21,7 @@ export function DocumentOutlineRowActions({
   readonly onEditSectionTitle: (item: DocumentTreeItem) => void;
   readonly onDeleteSection: (item: DocumentTreeItem) => void;
 }) {
+  const duplicateHintId = useId();
   if (item.kind !== "course-section") return null;
 
   return (
@@ -45,24 +47,28 @@ export function DocumentOutlineRowActions({
           style={{ zIndex: zIndex.dropdown }}
         >
           <>
-              <DropdownMenu.Item
-                className="sc-document-outline-actions-item"
-                onSelect={() => onEditSectionTitle(item)}
-              >
-                Edit Course Section title
-              </DropdownMenu.Item>
-              <DropdownMenu.Item
-                className="sc-document-outline-actions-item"
-                onSelect={() => onDuplicateSection(item)}
-              >
-                Duplicate Course Section
-              </DropdownMenu.Item>
-              <DropdownMenu.Item
-                className="sc-document-outline-actions-item sc-document-outline-actions-item--danger"
-                onSelect={() => onDeleteSection(item)}
-              >
-                Delete Course Section
-              </DropdownMenu.Item>
+            <DropdownMenu.Item
+              className="sc-document-outline-actions-item"
+              onSelect={() => onEditSectionTitle(item)}
+            >
+              Edit Course Section title
+            </DropdownMenu.Item>
+            <DropdownMenu.Item
+              className="sc-document-outline-actions-item"
+              aria-label="Duplicate Course Section"
+              aria-describedby={duplicateHintId}
+              onSelect={() => onDuplicateSection(item)}
+            >
+              Duplicate Course Section
+              <br />
+              <small id={duplicateHintId}>Narration and transcript cues are not copied.</small>
+            </DropdownMenu.Item>
+            <DropdownMenu.Item
+              className="sc-document-outline-actions-item sc-document-outline-actions-item--danger"
+              onSelect={() => onDeleteSection(item)}
+            >
+              Delete Course Section
+            </DropdownMenu.Item>
           </>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>

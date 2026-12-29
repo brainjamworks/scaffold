@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { requirePresent } from "./testing/require-present";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { type Editor, type JSONContent } from "@tiptap/core";
 import { NodeSelection } from "@tiptap/pm/state";
@@ -19,7 +20,7 @@ afterEach(cleanup);
 describe("CourseDocumentEditor portable content", () => {
   it("initializes a non-collaborative editor from portable JSON and emits updated JSON", async () => {
     const content = pageDocument("Initial portable content");
-    const onReady = vi.fn();
+    const onReady = vi.fn<(editor: Editor) => void>();
     const onUpdate = vi.fn();
 
     render(
@@ -31,7 +32,7 @@ describe("CourseDocumentEditor portable content", () => {
     );
 
     await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
-    const editor = onReady.mock.calls[0]?.[0] as Editor;
+    const editor = requirePresent(onReady.mock.calls[0]?.[0]);
     editor.commands.insertContent("Portable update");
 
     await waitFor(() => {
@@ -49,8 +50,8 @@ describe("CourseDocumentEditor portable content", () => {
       attrs: { id: "plusblock001", private: "preserve exactly" },
     };
     const content = pageDocument("Editable content");
-    content.content![0]!.content![0]!.content!.push(original);
-    const onReady = vi.fn();
+    requirePresent(content.content?.[0]?.content?.[0]?.content).push(original);
+    const onReady = vi.fn<(editor: Editor) => void>();
     const onUpdate = vi.fn();
 
     render(
@@ -62,7 +63,7 @@ describe("CourseDocumentEditor portable content", () => {
     );
 
     await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
-    const editor = onReady.mock.calls[0]?.[0] as Editor;
+    const editor = requirePresent(onReady.mock.calls[0]?.[0]);
 
     editor.commands.insertContent(" updated");
 
@@ -86,7 +87,7 @@ describe("CourseDocumentEditor portable content", () => {
     const unavailableSource = findNodeById(content, "plussurf0001");
     if (!unavailableSource) throw new Error("Expected the unavailable Surface fixture.");
     const unavailableOriginal = structuredClone(unavailableSource);
-    const onReady = vi.fn();
+    const onReady = vi.fn<(editor: Editor) => void>();
     const onUpdate = vi.fn();
 
     render(
@@ -98,7 +99,7 @@ describe("CourseDocumentEditor portable content", () => {
     );
 
     await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
-    const editor = onReady.mock.calls[0]?.[0] as Editor;
+    const editor = requirePresent(onReady.mock.calls[0]?.[0]);
     const position = firstNodePosition(editor, "unavailable_surface");
     const unavailableNode = editor.state.doc.nodeAt(position);
     if (!unavailableNode) throw new Error("Expected unavailable Surface.");
@@ -124,11 +125,11 @@ describe("CourseDocumentEditor portable content", () => {
 
   it("canonicalizes delete and undo of an unavailable item without resurrection side state", async () => {
     const content = pageDocument("Editable content");
-    content.content![0]!.content![0]!.content!.push({
+    requirePresent(content.content?.[0]?.content?.[0]?.content).push({
       type: "plus_private_block",
       attrs: { id: "plusblock001", private: "preserve exactly" },
     });
-    const onReady = vi.fn();
+    const onReady = vi.fn<(editor: Editor) => void>();
     const onUpdate = vi.fn();
 
     render(
@@ -140,7 +141,7 @@ describe("CourseDocumentEditor portable content", () => {
     );
 
     await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
-    const editor = onReady.mock.calls[0]?.[0] as Editor;
+    const editor = requirePresent(onReady.mock.calls[0]?.[0]);
     const position = firstNodePosition(editor, "unavailable_block");
     editor.view.dispatch(
       editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, position)),
@@ -162,8 +163,8 @@ describe("CourseDocumentEditor portable content", () => {
       attrs: { id: "plusblock001", private: "preserve exactly" },
     };
     const content = pageDocument("Editable content");
-    content.content![0]!.content![0]!.content!.push(original);
-    const onReady = vi.fn();
+    requirePresent(content.content?.[0]?.content?.[0]?.content).push(original);
+    const onReady = vi.fn<(editor: Editor) => void>();
     const onUpdate = vi.fn();
 
     render(
@@ -175,7 +176,7 @@ describe("CourseDocumentEditor portable content", () => {
     );
 
     await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
-    const editor = onReady.mock.calls[0]?.[0] as Editor;
+    const editor = requirePresent(onReady.mock.calls[0]?.[0]);
     const unavailablePosition = firstNodePosition(editor, "unavailable_block");
     const paragraphPosition = firstNodePosition(editor, "paragraph");
     const unavailableNode = editor.state.doc.nodeAt(unavailablePosition);
@@ -199,10 +200,12 @@ describe("CourseDocumentEditor portable content", () => {
 
   it.each([
     ["invalid", pageDocumentWithoutCourseId()],
-    ["requires-scaffold-plus", plusRequiredPageDocument()],
+    ["invalid", legacyFlaggedPageDocument(true)],
+    ["invalid", legacyFlaggedPageDocument(false)],
+    ["unsupported-core-format", historicalV5PageDocument()],
     ["unsupported-core-format", futurePageDocument()],
   ] as const)("withholds mount and onReady for %s portable content", async (status, content) => {
-    const onReady = vi.fn();
+    const onReady = vi.fn<(editor: Editor) => void>();
     const onDocumentError = vi.fn();
 
     render(
@@ -220,8 +223,8 @@ describe("CourseDocumentEditor portable content", () => {
     expect(onReady).not.toHaveBeenCalled();
   });
 
-  it("does not emit a persistence update after the course requirement is changed", async () => {
-    const onReady = vi.fn();
+  it("does not emit a persistence update after the document format version becomes unsupported", async () => {
+    const onReady = vi.fn<(editor: Editor) => void>();
     const onUpdate = vi.fn();
     const onDocumentError = vi.fn();
 
@@ -235,7 +238,7 @@ describe("CourseDocumentEditor portable content", () => {
     );
 
     await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
-    const editor = onReady.mock.calls[0]?.[0] as Editor;
+    const editor = requirePresent(onReady.mock.calls[0]?.[0]);
     const courseDocument = editor.state.doc.nodeAt(0);
     if (!courseDocument) throw new Error("Expected Course Document root.");
     onUpdate.mockClear();
@@ -243,21 +246,24 @@ describe("CourseDocumentEditor portable content", () => {
     editor.view.dispatch(
       editor.state.tr.setNodeMarkup(0, undefined, {
         ...courseDocument.attrs,
-        requiresScaffoldPlus: true,
+        schemaVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION + 1,
       }),
     );
 
     await waitFor(() =>
-      expect(onDocumentError).toHaveBeenCalledWith({
-        status: "canonicalization-failed",
-        issues: [expect.objectContaining({ code: "scaffold_plus_requirement_changed" })],
-      }),
+      expect(onDocumentError).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: "unsupported-core-format",
+          documentVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION + 1,
+          supportedVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION,
+        }),
+      ),
     );
     expect(onUpdate).not.toHaveBeenCalled();
   });
 
   it("treats the source as initial state for the mounted session", async () => {
-    const onReady = vi.fn();
+    const onReady = vi.fn<(editor: Editor) => void>();
     const { rerender } = render(
       createElement(CourseDocumentEditor, {
         composition: coreAuthoringComposition,
@@ -267,7 +273,7 @@ describe("CourseDocumentEditor portable content", () => {
     );
 
     await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
-    const editor = onReady.mock.calls[0]?.[0] as Editor;
+    const editor = requirePresent(onReady.mock.calls[0]?.[0]);
 
     rerender(
       createElement(CourseDocumentEditor, {
@@ -285,7 +291,7 @@ describe("CourseDocumentEditor portable content", () => {
   it("uses the latest update observer without replacing mounted document state", async () => {
     const firstOnUpdate = vi.fn();
     const nextOnUpdate = vi.fn();
-    const onReady = vi.fn();
+    const onReady = vi.fn<(editor: Editor) => void>();
     const { rerender } = render(
       createElement(CourseDocumentEditor, {
         composition: coreAuthoringComposition,
@@ -299,7 +305,7 @@ describe("CourseDocumentEditor portable content", () => {
     );
 
     await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
-    const editor = onReady.mock.calls[0]?.[0] as Editor;
+    const editor = requirePresent(onReady.mock.calls[0]?.[0]);
     firstOnUpdate.mockClear();
 
     rerender(
@@ -331,7 +337,6 @@ function pageDocument(text: string): JSONContent {
         attrs: {
           id: "course000001",
           schemaVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION,
-          requiresScaffoldPlus: false,
           mode: "page",
           surfaceSize: "fluid",
           overflowMode: "grow",
@@ -355,9 +360,16 @@ function pageDocument(text: string): JSONContent {
   };
 }
 
-function plusRequiredPageDocument(): JSONContent {
-  const content = pageDocument("Plus required");
-  content.content![0]!.attrs!["requiresScaffoldPlus"] = true;
+function legacyFlaggedPageDocument(flag: boolean): JSONContent {
+  const content = pageDocument("Legacy flagged");
+  requirePresent(content.content?.[0]?.attrs)["requiresScaffoldPlus"] = flag;
+  return content;
+}
+
+function historicalV5PageDocument(): JSONContent {
+  const content = pageDocument("Historical v5");
+  requirePresent(content.content?.[0]?.attrs)["schemaVersion"] = 5;
+  requirePresent(content.content?.[0]?.attrs)["requiresScaffoldPlus"] = true;
   return content;
 }
 
@@ -368,18 +380,20 @@ function pageDocumentWithoutCourseId(): JSONContent {
 }
 
 /**
- * Restates the working → portable Course Document attrs boundary (befbb550):
- * `branching`, `learnerInteractions` and `presentation` are `null` in the
- * ProseMirror attrs and absent from the portable JSON.
+ * Restates the working → portable Course Document attrs boundary:
+ * absent working sentinels (`id`, `semanticLabel`, `branching`,
+ * `learnerInteractions`, `presentation`) are `null` in ProseMirror attrs and
+ * omitted from portable JSON.
  */
 function withPortableCourseAttrs(document: JSONContent): JSONContent {
   const courseDocument = document.content?.[0];
   if (!courseDocument?.attrs) return document;
   const attrs: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(courseDocument.attrs)) {
-    const absentOrchestration =
-      value === null && ["branching", "learnerInteractions", "presentation"].includes(key);
-    if (!absentOrchestration) attrs[key] = value;
+    const absentWorkingAttr =
+      value === null &&
+      ["id", "semanticLabel", "branching", "learnerInteractions", "presentation"].includes(key);
+    if (!absentWorkingAttr) attrs[key] = value;
   }
   return {
     ...document,
@@ -393,8 +407,8 @@ function slideshowDocumentWithUnavailableSurface(): JSONContent {
     surfaceId: "surface00001",
     initialCourseSectionTitle: "Slides",
   });
-  const courseDocument = content.content![0]!;
-  courseDocument.content!.push({
+  const courseDocument = requirePresent(content.content?.[0]);
+  requirePresent(courseDocument.content).push({
     type: "surface",
     attrs: {
       id: "plussurf0001",
@@ -413,7 +427,8 @@ function slideshowDocumentWithUnavailableSurface(): JSONContent {
 
 function futurePageDocument(): JSONContent {
   const content = pageDocument("Future");
-  content.content![0]!.attrs!["schemaVersion"] = SCAFFOLD_DOCUMENT_FORMAT_VERSION + 1;
+  requirePresent(content.content?.[0]?.attrs)["schemaVersion"] =
+    SCAFFOLD_DOCUMENT_FORMAT_VERSION + 1;
   return content;
 }
 

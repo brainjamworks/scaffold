@@ -87,12 +87,13 @@ function resolveFillBlanksQuestion(surface: JSONContent): JSONContent {
     surface,
     SLIDE_FILL_BLANKS_QUESTION_FIXED_CHILDREN,
   );
-  if (!result.exact) {
+  const child = result.exact ? result.children[0] : undefined;
+  if (!child) {
     throw new Error(
       `Surface "${SLIDE_FILL_BLANKS_QUESTION_VARIANT_ID}" must contain exactly one Fill in Blanks question.`,
     );
   }
-  return result.children[0]!;
+  return child;
 }
 
 export const slideFillBlanksQuestionSurfaceDefinition = {
@@ -130,7 +131,7 @@ export const slideFillBlanksQuestionSurfaceDefinition = {
       createBlank("third", "third"),
       createBlank("365 days", "365 days"),
       createBlank("Moon", "Moon"),
-    ];
+    ] as const;
     return {
       type: "surface",
       attrs: {
@@ -170,11 +171,11 @@ export const slideFillBlanksQuestionSurfaceDefinition = {
                   type: "paragraph",
                   content: [
                     { type: "text", text: "Earth is the " },
-                    blankNode(blanks[0]!),
+                    blankNode(blanks[0]),
                     { type: "text", text: " planet from the Sun. It completes one orbit in " },
-                    blankNode(blanks[1]!),
+                    blankNode(blanks[1]),
                     { type: "text", text: " and has one natural satellite, the " },
-                    blankNode(blanks[2]!),
+                    blankNode(blanks[2]),
                     { type: "text", text: "." },
                   ],
                 },

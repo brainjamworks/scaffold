@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
-import type { EmbeddedNodeId } from "@scaffold/contracts";
+import { requirePresent } from "../require-present.test-helper";
+import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import { Editor, Node } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
@@ -23,7 +24,7 @@ import {
 } from "./resource-link-control-binding";
 import { resourceLinkControlDefinition } from "./resource-link-control-definition";
 
-const OWNER_ID = "resource0001" as EmbeddedNodeId;
+const OWNER_ID = EmbeddedNodeIdSchema.parse("resource0001");
 const editors: Editor[] = [];
 
 afterEach(() => {
@@ -116,7 +117,7 @@ describe("Resource Link Control Binding", () => {
   it("mounts only a valid current runtime link, survives revisions, and tears down", async () => {
     const editor = createEditor("https://example.com/resource");
     let publish: () => void = () => undefined;
-    const node = editor.state.doc.firstChild!;
+    const node = requirePresent(editor.state.doc.firstChild, "editor.state.doc.firstChild");
     const view = render(
       <Harness editor={editor} node={node} onPublish={(next) => (publish = next)} />,
     );
@@ -124,14 +125,17 @@ describe("Resource Link Control Binding", () => {
     await waitFor(() =>
       expect(getControlBindingRegistryForEditor(editor).get(OWNER_ID)).toBeDefined(),
     );
-    const binding = getControlBindingRegistryForEditor(editor).get(OWNER_ID)!;
+    const binding = requirePresent(
+      getControlBindingRegistryForEditor(editor).get(OWNER_ID),
+      "getControlBindingRegistryForEditor(editor).get(OWNER_ID)",
+    );
     const events: ControlEvent[] = [];
     binding.eventSource?.subscribe((event) => events.push(event));
     act(() => publish());
     expect(events).toEqual([{ targetId: OWNER_ID, type: "launched" }]);
 
     editor.commands.updateAttributes("resource_link", { revision: 1 });
-    const revisedNode = editor.state.doc.firstChild!;
+    const revisedNode = requirePresent(editor.state.doc.firstChild, "editor.state.doc.firstChild");
     view.rerender(
       <Harness editor={editor} node={revisedNode} onPublish={(next) => (publish = next)} />,
     );
@@ -152,7 +156,7 @@ describe("Resource Link Control Binding", () => {
     "does not mount an interactive binding for invalid URL %j",
     async (url) => {
       const editor = createEditor(url);
-      const node = editor.state.doc.firstChild!;
+      const node = requirePresent(editor.state.doc.firstChild, "editor.state.doc.firstChild");
       render(<Harness editor={editor} node={node} onPublish={() => undefined} />);
 
       await Promise.resolve();
@@ -185,7 +189,10 @@ function createEditor(url: string): Editor {
     requireOwnerControlDefinition: () => resourceLinkControlDefinition,
     requireOwnedTargetCapabilities: (ownerId, targetId) => {
       if (ownerId !== OWNER_ID || targetId !== OWNER_ID) throw new Error("foreign target");
-      return resourceLinkControlDefinition.owner!;
+      return requirePresent(
+        resourceLinkControlDefinition.owner,
+        "resourceLinkControlDefinition.owner",
+      );
     },
   });
   const ResourceLinkNode = Node.create({

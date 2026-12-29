@@ -1,5 +1,7 @@
+import { isRecord } from "./bridge/protocol";
+
 interface MoodleAjaxBridge {
-  call: <T>(methodName: string, args: Record<string, unknown>) => Promise<T>;
+  call: (methodName: string, args: Record<string, unknown>) => Promise<unknown>;
 }
 
 declare global {
@@ -9,8 +11,6 @@ declare global {
 }
 
 export interface MoodleAjaxResponse {
-  success?: boolean;
-  error?: string;
   [key: string]: unknown;
 }
 
@@ -22,25 +22,41 @@ export class MoodleServiceError extends Error {
       debugInfo: string | null;
       exceptionName: string | null;
     } = { errorCode: null, debugInfo: null, exceptionName: null },
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = "MoodleServiceError";
   }
 }
 
-export async function moodleCall<T extends MoodleAjaxResponse>(
+export class MoodleResponseEnvelopeError extends Error {
+  constructor(
+    readonly methodName: string,
+    body: unknown,
+  ) {
+    super(`Invalid Moodle service response: ${methodName}`, { cause: body });
+    this.name = "MoodleResponseEnvelopeError";
+  }
+}
+
+export async function moodleCall(
   methodName: string,
   args: Record<string, unknown>,
-): Promise<T> {
+): Promise<MoodleAjaxResponse> {
   const bridge = window.ScaffoldMoodleAjax;
   if (!bridge) {
     throw new Error("Moodle AJAX bridge is not available");
   }
 
-  const body = await bridge.call<T>(methodName, args);
+  const body = await bridge.call(methodName, args);
+  if (!isRecord(body)) {
+    throw new MoodleResponseEnvelopeError(methodName, body);
+  }
   if (body.success === false) {
     throw new MoodleServiceError(
       typeof body.error === "string" ? body.error : `Moodle service failed: ${methodName}`,
+      undefined,
+      { cause: body },
     );
   }
   return body;

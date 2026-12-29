@@ -11,7 +11,7 @@ import {
   type BlockAuthoringControlsInput,
   type BlockAuthoringMenuControlDescriptor,
 } from "@/editor/blocks/block-definition";
-import { assessmentControlDefinition } from "../shared/model/assessment-control-definition";
+import { assessmentControlDefinition } from "@/editor/assessment/shared/model/assessment-control-definition";
 import { FillBlanksPrivateAssessmentSchema, FillBlanksSettingsSchema } from "@scaffold/contracts";
 
 import {

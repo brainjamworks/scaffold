@@ -1,8 +1,20 @@
 import type { NodeViewRenderer } from "@tiptap/core";
 import { NodeViewContent, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 
+import { tryGetScaffoldCapabilitiesForEditor } from "@/composition/extensions/scaffold-capabilities-storage";
 import { isFieldContentEmpty } from "@/document/model/content-model/is-field-content-empty";
+import {
+  mayHaveBoundedContainerParentForNodeView,
+  resolveActiveBoundedPlacementForNodeView,
+} from "@/editor/bounded-containers/model/bounded-container-placement";
+import { ExtensionViewErrorBoundary } from "@/editor/frame/shared/ExtensionViewErrorBoundary";
+import type { BoundedPlacement } from "@/editor/frame/model/bounded-placement";
 import { isValidEditorDocPos } from "@/editor/prosemirror/position/document-position";
+import {
+  isRuntimeLayoutSectionVisualPresentationEligible,
+  isRuntimeLayoutVisualPresentationEligible,
+} from "@/runtime/presentation/visual/runtime-visual-target-eligibility";
+import { useRuntimeVisualTargetEligibility } from "@/runtime/presentation/visual/use-runtime-visual-target-eligibility";
 
 import type { RegisteredLayoutDefinition } from "../model/layout-definition";
 import type { LayoutRegistry } from "../model/layout-registry";
@@ -28,22 +40,43 @@ export function createLayoutRuntimeNodeView(
     const runtimeView = views.getForNode(props.node) ?? null;
     const Component = runtimeView?.component ?? DefaultLayoutRuntimeContent;
     const layoutKind = definition?.id ?? readLayoutKind(props.node.attrs) ?? "layout";
+    const boundedPlacement = resolveLayoutBoundedPlacement(props, definition?.boundedPlacement);
     const viewProps: LayoutRuntimeViewProps = {
       ...props,
       runtimeView,
       isEmpty,
     };
     const frameClassName = !runtimeView ? "sc-layout-runtime" : undefined;
+    const markPresentationTarget = useRuntimeVisualTargetEligibility(props.editor, (editor) =>
+      isRuntimeLayoutVisualPresentationEligible({
+        definition,
+        editor,
+        getPos: props.getPos,
+        node: props.node,
+      }),
+    );
 
     return (
       <LayoutRuntimeFrame
-        boundedPlacement={definition?.boundedPlacement}
+        boundedPlacement={boundedPlacement}
         className={frameClassName}
         isEmpty={isEmpty}
+        markPresentationTarget={markPresentationTarget}
         node={props.node}
         variant={layoutKind}
       >
-        <Component {...viewProps} />
+        <ExtensionViewErrorBoundary
+          key={layoutKind}
+          kind="layout"
+          renderFallback={(message) => (
+            <>
+              {message}
+              <NodeViewContent />
+            </>
+          )}
+        >
+          <Component {...viewProps} />
+        </ExtensionViewErrorBoundary>
       </LayoutRuntimeFrame>
     );
   });
@@ -56,7 +89,6 @@ export function createSectionRuntimeNodeView(
   return ReactNodeViewRenderer(function SectionRuntimeNodeView(props: NodeViewProps) {
     const isEmpty = isFieldContentEmpty(props.node);
     const layoutOwner = resolveOwningLayout(props, definitions, views);
-    const Component = layoutOwner.runtimeView?.sectionComponent ?? DefaultSectionRuntimeContent;
     const variant = layoutOwner.definition?.id ?? layoutOwner.runtimeView?.id ?? "section";
     const viewProps: SectionRuntimeViewProps = {
       ...props,
@@ -64,19 +96,55 @@ export function createSectionRuntimeNodeView(
       layoutNode: layoutOwner.node,
       isEmpty,
     };
-    const frameProps = layoutOwner.runtimeView?.sectionFrame?.(viewProps);
+    const markPresentationTarget = useRuntimeVisualTargetEligibility(props.editor, (editor) =>
+      isRuntimeLayoutSectionVisualPresentationEligible({
+        editor,
+        getPos: props.getPos,
+        layoutDefinition: layoutOwner.definition,
+        node: props.node,
+      }),
+    );
+
+    const frameProps = { isEmpty, markPresentationTarget, node: props.node, variant };
 
     return (
-      <SectionRuntimeFrame
-        className={frameProps?.className}
-        isEmpty={isEmpty}
-        node={props.node}
-        variant={variant}
+      <ExtensionViewErrorBoundary
+        key={variant}
+        kind="section"
+        renderFallback={(message) => (
+          <SectionRuntimeFrame {...frameProps}>
+            {message}
+            <DefaultSectionRuntimeContent />
+          </SectionRuntimeFrame>
+        )}
       >
-        <Component {...viewProps} />
-      </SectionRuntimeFrame>
+        <SectionRuntimeView viewProps={viewProps} frameProps={frameProps} />
+      </ExtensionViewErrorBoundary>
     );
   });
+}
+
+function SectionRuntimeView({
+  viewProps,
+  frameProps,
+}: {
+  viewProps: SectionRuntimeViewProps;
+  frameProps: {
+    isEmpty: boolean;
+    markPresentationTarget: boolean;
+    node: NodeViewProps["node"];
+    variant: string;
+  };
+}) {
+  const { layoutRuntimeView } = viewProps;
+  const Component = layoutRuntimeView?.sectionComponent ?? DefaultSectionRuntimeContent;
+  const options = layoutRuntimeView?.sectionFrame?.(viewProps);
+
+  return (
+    <SectionRuntimeFrame {...frameProps} className={options?.className}>
+      <Component {...viewProps} />
+    </SectionRuntimeFrame>
+  );
 }
 
 function DefaultLayoutRuntimeContent() {
@@ -118,6 +186,33 @@ function resolveOwningLayout(
   }
 
   return { definition: null, runtimeView: null, node: null };
+}
+
+function resolveLayoutBoundedPlacement(
+  props: NodeViewProps,
+  declaredPlacement: BoundedPlacement | undefined,
+): BoundedPlacement | undefined {
+  if (!declaredPlacement) return undefined;
+
+  if (
+    !mayHaveBoundedContainerParentForNodeView({
+      doc: props.editor.state.doc,
+      getPos: props.getPos,
+    })
+  ) {
+    return declaredPlacement;
+  }
+
+  const capabilities = tryGetScaffoldCapabilitiesForEditor(props.editor);
+  if (!capabilities) return declaredPlacement;
+
+  return resolveActiveBoundedPlacementForNodeView({
+    blockDefinitions: capabilities.blocks.registry,
+    capability: declaredPlacement,
+    doc: props.editor.state.doc,
+    getPos: props.getPos,
+    layoutDefinitions: capabilities.layouts.registry,
+  });
 }
 
 function readLayoutKind(attrs: Record<string, unknown>): string | null {

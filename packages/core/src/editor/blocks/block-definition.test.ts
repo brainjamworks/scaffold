@@ -1,5 +1,9 @@
+// @vitest-environment happy-dom
+
 import { ArticleIcon } from "@phosphor-icons/react";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { Editor } from "@tiptap/core";
+import StarterKit from "@tiptap/starter-kit";
+import { describe, expect, expectTypeOf, it, vi } from "vite-plus/test";
 
 import { codeBlockDefinition } from "./code/code-block/code-block-definition";
 import { z } from "zod";
@@ -8,10 +12,15 @@ import { defineConfiguration } from "@/editor/configuration/definition";
 import {
   defineAssessmentCapability,
   defineBlock,
+  defineLearnerActivityCapability,
   getBlockAttrSchema,
   type AssessmentCapabilityResponseDefinition,
   type BlockDefinitionInput,
 } from "./block-definition";
+import {
+  defineBlockWithUndefinedControl,
+  defineBlockWithUnsupportedLearnerActivityKind,
+} from "./block-boundary-cases.mjs";
 
 const insertDefinition = {
   id: "insert-fixture",
@@ -52,13 +61,12 @@ describe("defineBlock", () => {
       preserveAspectRatio: false,
       aspectRatio: 16 / 9,
     };
-    const definition = defineBlock({
+    const definition = defineBlockWithUndefinedControl({
       nodeType: "fixture",
       title: "Fixture block",
       configuration,
       frame,
       insert: insertDefinition,
-      control: undefined as never,
     });
 
     expect(definition).toMatchObject({
@@ -201,6 +209,72 @@ describe("defineBlock", () => {
     expect(capability.response).not.toHaveProperty("project");
   });
 
+  it("declares ungraded learner-activity capabilities and rejects assessment conflicts or unknown kinds", () => {
+    const stateSchema = z.object({ reflection: z.string(), revealed: z.boolean() }).strict();
+    const initialData = () => ({ reflection: "", revealed: false });
+    const learnerActivity = defineLearnerActivityCapability({
+      activityKind: "reveal_reflect",
+      stateSchema,
+      initialData,
+      graded: false,
+    });
+    const definition = defineBlock({
+      nodeType: "reveal_reflect",
+      title: "Reveal & Reflect",
+      capabilities: { learnerActivity },
+    });
+
+    expect(definition.capabilities?.learnerActivity).toEqual({
+      activityKind: "reveal_reflect",
+      stateSchema,
+      initialData,
+      graded: false,
+    });
+    expect(Object.isFrozen(definition.capabilities?.learnerActivity)).toBe(true);
+
+    expect(() => defineBlockWithUnsupportedLearnerActivityKind(learnerActivity)).toThrow(
+      "unsupported learnerActivity kind",
+    );
+
+    expect(() =>
+      defineBlock({
+        nodeType: "conflicting_activity",
+        title: "Conflicting Activity",
+        capabilities: {
+          learnerActivity,
+          assessment: defineAssessmentCapability({
+            interactionKind: "single-select",
+            experience: {
+              submit: true,
+              attempts: true,
+              hints: false,
+              showAnswer: false,
+              summaryFeedback: true,
+              perItemFeedback: false,
+            },
+            response: {
+              schema: z.object({ optionId: z.string().nullable() }),
+              toContractResponse: () => {
+                throw new Error("unused");
+              },
+              fromContractResponse: () => ({ optionId: null }),
+              hasResponse: () => false,
+            },
+            projection: {
+              projectInteraction: () => {
+                throw new Error("unused");
+              },
+              projectAssessment: () => {
+                throw new Error("unused");
+              },
+              projectLearnerNode: (node) => node,
+            },
+          }),
+        },
+      }),
+    ).toThrow("cannot declare both assessment and learnerActivity");
+  });
+
   it("owns semantic shells without invoking callbacks and keeps title independent of insertion", () => {
     const describe = vi.fn(() => ({ label: "Safe label" }));
     const projectChildren = vi.fn(() => []);
@@ -262,7 +336,7 @@ describe("defineBlock", () => {
       defineBlock({
         nodeType: "invalid_control_fixture",
         title: "Invalid control fixture",
-        control: { owner: {} } as never,
+        control: { owner: {} },
       }),
     ).toThrow('Control capability set "owner" must declare at least one capability.');
   });
@@ -313,22 +387,26 @@ describe("defineBlock", () => {
       },
     });
     expect(definition.placeholders?.policy_fixture_child).toBe("Owned by the block");
+    const editor = new Editor({ element: null, extensions: [StarterKit] });
+    const node = editor.state.doc;
+    const context = { editor, node, ancestor: node, pos: 0, depth: 3, $pos: node.resolve(0) };
     expect(
       typeof definition.placeholders?.policy_fixture_dynamic === "function"
-        ? definition.placeholders.policy_fixture_dynamic({ depth: 3 } as never)
+        ? definition.placeholders.policy_fixture_dynamic(context)
         : undefined,
     ).toBe("Depth 3");
     expect(
       definition.authoringControls?.controls({
-        editor: {} as never,
+        editor,
         nodeType: "policy_fixture",
         pos: 0,
       }),
     ).toEqual([{ kind: "action", id: "reset", label: "Reset" }]);
+    editor.destroy();
   });
 });
 
-if (false) {
+function checkDefinitionTypes(responseDefinition: AssessmentCapabilityResponseDefinition) {
   defineBlock({
     nodeType: "missing_insert_id",
     title: "Missing insert id",
@@ -427,7 +505,10 @@ if (false) {
     defaults: { title: "Legacy", instructions: "Legacy" },
   });
 
-  const responseDefinition = {} as AssessmentCapabilityResponseDefinition;
   // @ts-expect-error the one-way response member was removed atomically.
-  responseDefinition.project;
+  return responseDefinition.project;
 }
+
+it("keeps the block declaration type contract", () => {
+  expectTypeOf(checkDefinitionTypes).toBeFunction();
+});

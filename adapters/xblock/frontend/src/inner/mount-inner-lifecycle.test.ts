@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { requirePresent } from "../test-support/require-present";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -57,6 +58,7 @@ describe("XBlockStudentApp mounted configuration", () => {
   it("mounts the exact module-stable application runtime composition", () => {
     const data = {
       view: "student" as const,
+      uiLocale: "fr-CA",
       artifactAccess: {
         status: "supported" as const,
         artifact: {
@@ -76,9 +78,11 @@ describe("XBlockStudentApp mounted configuration", () => {
       initialLearnerState: {},
       learnerPublication: {
         status: "supported",
-        learnerContent: ScaffoldArtifactSchema.parse(
-          createScaffoldArtifact({ id: "usage-v1", title: "Scaffold", mode: "page" }),
-        ).content!,
+        learnerContent: requirePresent(
+          ScaffoldArtifactSchema.parse(
+            createScaffoldArtifact({ id: "usage-v1", title: "Scaffold", mode: "page" }),
+          ).content,
+        ),
       },
     } satisfies ScaffoldXBlockInnerInitPayload;
     const bridge = createBridgeStub();
@@ -88,15 +92,14 @@ describe("XBlockStudentApp mounted configuration", () => {
 
     expect(studentMountMocks.applications).toHaveLength(0);
     expect(studentMountMocks.learnerAppProps).toHaveLength(2);
+    expect(studentMountMocks.learnerAppProps[0]?.uiLocale).toBe("fr-CA");
     expect(studentMountMocks.learnerAppProps[1]?.composition).toBe(
       studentMountMocks.learnerAppProps[0]?.composition,
     );
     expect(studentMountMocks.learnerAppProps[0]?.bootstrap.publication).toBe(
       data.learnerPublication,
     );
-    expect(studentMountMocks.learnerAppProps[0]?.productAccess).toEqual({
-      scaffoldPlusAuthorized: false,
-    });
+    expect("productAccess" in (studentMountMocks.learnerAppProps[0] ?? {})).toBe(false);
   });
 
   it.each([
@@ -105,8 +108,8 @@ describe("XBlockStudentApp mounted configuration", () => {
       unavailableContent: [
         {
           kind: "block",
-          capabilityId: "plus_private_block",
-          stableId: "plusblock001",
+          capabilityId: "host_private_block",
+          stableId: "hostblock001",
           path: ["content", 0],
         },
       ],
@@ -117,9 +120,15 @@ describe("XBlockStudentApp mounted configuration", () => {
     },
     {
       status: "unsupported-core-format",
+      documentVersion: 7,
+      supportedVersion: 6,
+      message: "Scaffold document format v7 is newer than this runtime supports.",
+    },
+    {
+      status: "unsupported-core-format",
       documentVersion: 5,
-      supportedVersion: 4,
-      message: "Future format.",
+      supportedVersion: 6,
+      message: "Scaffold document format v5 is older than this runtime supports.",
     },
   ] satisfies ScaffoldLearnerPublication[])(
     "passes the $status learner refusal through without authoring bootstrap",
@@ -146,8 +155,8 @@ describe("XBlockStudentApp mounted configuration", () => {
   );
 });
 
-describe("mountXBlockInner product refusal", () => {
-  it("renders the safe Plus refusal without invoking the application mount", () => {
+describe("mountXBlockInner artifact refusal", () => {
+  it("renders the invalid document refusal without invoking the application mount", () => {
     document.body.innerHTML = '<div id="scaffold-xblock-inner-root"></div>';
     window.history.replaceState(
       {},
@@ -173,12 +182,21 @@ describe("mountXBlockInner product refusal", () => {
           payload: {
             view: "studio",
             artifactAccess: {
-              status: "requires-scaffold-plus",
+              status: "invalid",
               artifact: { id: "usage-v1", title: "Scaffold", mode: "page" },
             },
             artifact: null,
             initialLearnerState: {},
-            learnerPublication: { status: "requires-scaffold-plus" },
+            learnerPublication: {
+              status: "invalid",
+              issues: [
+                {
+                  code: "invalid_document",
+                  message: "The Scaffold document is invalid.",
+                  path: [],
+                },
+              ],
+            },
           },
         }),
       }),
@@ -187,9 +205,75 @@ describe("mountXBlockInner product refusal", () => {
 
     expect(mount).not.toHaveBeenCalled();
     expect(document.getElementById("scaffold-xblock-inner-root")?.textContent).toContain(
-      "This course requires Scaffold Plus.",
+      "The Scaffold document is invalid.",
     );
   });
+
+  it.each([
+    {
+      documentVersion: 5,
+      supportedVersion: 6,
+      expectedCopy:
+        "This course uses an older version of Scaffold that this runtime does not support.",
+    },
+    {
+      documentVersion: 7,
+      supportedVersion: 6,
+      expectedCopy: "This course was created by a newer version of Scaffold.",
+    },
+  ])(
+    "renders an accurate refusal for unsupported format v$documentVersion without invoking mount",
+    ({ documentVersion, supportedVersion, expectedCopy }) => {
+      document.body.innerHTML = '<div id="scaffold-xblock-inner-root"></div>';
+      window.history.replaceState(
+        {},
+        "",
+        "?sessionId=session-format&parentOrigin=https%3A%2F%2Fstudio.example",
+      );
+      const mount = vi.fn();
+      const addDocumentListener = document.addEventListener.bind(document);
+      const addEventListener = vi
+        .spyOn(document, "addEventListener")
+        .mockImplementation((type, listener, options) => {
+          if (type !== "wheel") addDocumentListener(type, listener, options);
+        });
+
+      mountXBlockInner({ view: "studio", mount });
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          origin: "https://studio.example",
+          source: window.parent,
+          data: createXBlockBridgeLifecycleMessage({
+            sessionId: "session-format",
+            type: "outer.init",
+            payload: {
+              view: "studio",
+              artifactAccess: {
+                status: "unsupported-core-format",
+                artifact: { id: "usage-v1", title: "Scaffold", mode: "page" },
+                documentVersion,
+                supportedVersion,
+              },
+              artifact: null,
+              initialLearnerState: {},
+              learnerPublication: {
+                status: "unsupported-core-format",
+                documentVersion,
+                supportedVersion,
+                message: expectedCopy,
+              },
+            },
+          }),
+        }),
+      );
+      addEventListener.mockRestore();
+
+      expect(mount).not.toHaveBeenCalled();
+      expect(document.getElementById("scaffold-xblock-inner-root")?.textContent).toContain(
+        expectedCopy,
+      );
+    },
+  );
 });
 
 describe("readDocumentHeight", () => {
@@ -302,6 +386,149 @@ describe("installWheelScrollForwarding", () => {
     expect(requestHostScroll).not.toHaveBeenCalled();
     expect(event.defaultPrevented).toBe(false);
     cleanup();
+  });
+
+  it("handles upward and downward direction boundaries on nested scrollable regions", () => {
+    const requestHostScroll = vi.fn();
+    const cleanup = installWheelScrollForwarding(document, requestHostScroll);
+    const region = scrollableRegion({ scrollTop: 0 });
+    const target = document.createElement("div");
+    region.append(target);
+    document.body.append(region);
+
+    const upAtTop = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -64 });
+    target.dispatchEvent(upAtTop);
+    expect(requestHostScroll).toHaveBeenCalledWith(-64);
+    expect(upAtTop.defaultPrevented).toBe(true);
+
+    requestHostScroll.mockClear();
+    const downAtTop = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 64 });
+    target.dispatchEvent(downAtTop);
+    expect(requestHostScroll).not.toHaveBeenCalled();
+    expect(downAtTop.defaultPrevented).toBe(false);
+
+    region.scrollTop = 200;
+    const upAtBottom = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -64 });
+    target.dispatchEvent(upAtBottom);
+    expect(requestHostScroll).not.toHaveBeenCalled();
+    expect(upAtBottom.defaultPrevented).toBe(false);
+
+    cleanup();
+    region.remove();
+  });
+
+  it("leaves scrolling with the inner document root while it can scroll and forwards at its boundaries", () => {
+    const requestHostScroll = vi.fn();
+    const cleanup = installWheelScrollForwarding(document, requestHostScroll);
+    setElementBox(document.documentElement, { scrollHeight: 900, clientHeight: 400 });
+    Object.defineProperty(document.documentElement, "scrollTop", {
+      configurable: true,
+      writable: true,
+      value: 0,
+    });
+    const target = document.createElement("div");
+    document.body.append(target);
+
+    try {
+      const downInDoc = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 80 });
+      target.dispatchEvent(downInDoc);
+      expect(requestHostScroll).not.toHaveBeenCalled();
+      expect(downInDoc.defaultPrevented).toBe(false);
+
+      const upAtDocTop = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -80 });
+      target.dispatchEvent(upAtDocTop);
+      expect(requestHostScroll).toHaveBeenCalledWith(-80);
+      expect(upAtDocTop.defaultPrevented).toBe(true);
+
+      requestHostScroll.mockClear();
+      document.documentElement.scrollTop = 500;
+      const downAtDocBottom = new WheelEvent("wheel", {
+        bubbles: true,
+        cancelable: true,
+        deltaY: 80,
+      });
+      target.dispatchEvent(downAtDocBottom);
+      expect(requestHostScroll).toHaveBeenCalledWith(80);
+      expect(downAtDocBottom.defaultPrevented).toBe(true);
+    } finally {
+      setElementBox(document.documentElement, { scrollHeight: 0, clientHeight: 0 });
+      document.documentElement.scrollTop = 0;
+      target.remove();
+      cleanup();
+    }
+  });
+
+  it("retains wheel events targeted at text nodes inside an overflowing region", () => {
+    const requestHostScroll = vi.fn();
+    const cleanup = installWheelScrollForwarding(document, requestHostScroll);
+    const region = scrollableRegion({ scrollTop: 40 });
+    const text = document.createTextNode("Inner scrollable text");
+    region.append(text);
+    document.body.append(region);
+
+    const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 64 });
+    text.dispatchEvent(event);
+
+    expect(requestHostScroll).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
+    cleanup();
+    region.remove();
+  });
+
+  it("preserves meta, shift, alt modifier gestures and already-prevented events", () => {
+    const requestHostScroll = vi.fn();
+    const cleanup = installWheelScrollForwarding(document, requestHostScroll);
+
+    for (const init of [
+      { metaKey: true, deltaY: 60 },
+      { shiftKey: true, deltaY: 60 },
+      { altKey: true, deltaY: 60 },
+      { deltaY: 0 },
+    ]) {
+      const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, ...init });
+      document.body.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+    }
+
+    const prevented = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 60 });
+    prevented.preventDefault();
+    document.body.dispatchEvent(prevented);
+
+    expect(requestHostScroll).not.toHaveBeenCalled();
+    cleanup();
+  });
+
+  it("respects overscroll containment on overflowing authoring regions without trapping non-overflowing regions", () => {
+    const requestHostScroll = vi.fn();
+    const cleanup = installWheelScrollForwarding(document, requestHostScroll);
+
+    const containedOverflowing = scrollableRegion({ scrollTop: 200 });
+    containedOverflowing.style.overscrollBehaviorY = "contain";
+    const panelTarget = document.createElement("div");
+    containedOverflowing.append(panelTarget);
+    document.body.append(containedOverflowing);
+
+    const panelWheel = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 80 });
+    panelTarget.dispatchEvent(panelWheel);
+    expect(requestHostScroll).not.toHaveBeenCalled();
+    expect(panelWheel.defaultPrevented).toBe(false);
+
+    const nonOverflowing = document.createElement("div");
+    nonOverflowing.style.overflowY = "auto";
+    nonOverflowing.style.overscrollBehaviorY = "contain";
+    setElementBox(nonOverflowing, { scrollHeight: 160, clientHeight: 160 });
+    const cardTarget = document.createElement("div");
+    nonOverflowing.append(cardTarget);
+    document.body.append(nonOverflowing);
+
+    const cardWheel = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 80 });
+    cardTarget.dispatchEvent(cardWheel);
+    expect(requestHostScroll).toHaveBeenCalledWith(80);
+    expect(cardWheel.defaultPrevented).toBe(true);
+
+    cleanup();
+    containedOverflowing.remove();
+    nonOverflowing.remove();
   });
 });
 

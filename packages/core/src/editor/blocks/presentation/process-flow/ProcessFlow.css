@@ -6,6 +6,7 @@
   .sc-course-process-flow__scrollport,
   .sc-course-process-flow__rail,
   .sc-course-process-flow__steps,
+  .sc-course-process-flow__step-slot,
   .sc-course-process-flow__step,
   .sc-course-process-flow__card,
   .sc-course-process-flow__header,
@@ -129,10 +130,17 @@
   }
 
   .sc-course-process-flow[data-orientation="horizontal"] .sc-course-process-flow__step,
+  .sc-course-process-flow[data-orientation="horizontal"] .sc-course-process-flow__step-slot,
   .sc-course-process-flow[data-orientation="horizontal"] .sc-app-process-flow-add {
     width: var(--sc-course-process-flow-card-size);
     max-width: none;
     flex: 0 0 var(--sc-course-process-flow-card-size);
+  }
+
+  .sc-course-process-flow[data-orientation="horizontal"]
+    :where(.sc-course-process-flow__step-slot)
+    > .sc-course-process-flow__step {
+    height: 100%;
   }
 
   .sc-course-process-flow[data-orientation="vertical"] .sc-course-process-flow__rail,
@@ -147,9 +155,11 @@
   }
 
   .sc-course-process-flow[data-show-connectors="true"]
-    :is(
+    :where(
       .sc-course-process-flow__step:not(:last-child),
-      .react-renderer:not(:last-child) > .sc-course-process-flow__step
+      .react-renderer:not(:last-child)
+        > .sc-course-process-flow__step-slot
+        > .sc-course-process-flow__step
     )::after {
     content: "";
     position: absolute;
@@ -163,34 +173,32 @@
   }
 
   .sc-course-process-flow[data-orientation="horizontal"][data-show-connectors="true"]
-    :is(
+    :where(
       .sc-course-process-flow__step:not(:last-child),
-      .react-renderer:not(:last-child) > .sc-course-process-flow__step
+      .react-renderer:not(:last-child)
+        > .sc-course-process-flow__step-slot
+        > .sc-course-process-flow__step
     )::after {
     top: 50%;
     right: calc(var(--sc-course-process-flow-step-gap) / -2);
     border-width: 0 var(--sc-course-process-flow-connector-stroke)
       var(--sc-course-process-flow-connector-stroke) 0;
-    transform: translate(
-        var(--sc-course-process-flow-connector-optical-translation),
-        -50%
-      )
+    transform: translate(var(--sc-course-process-flow-connector-optical-translation), -50%)
       rotate(-45deg);
   }
 
   .sc-course-process-flow[data-orientation="vertical"][data-show-connectors="true"]
-    :is(
+    :where(
       .sc-course-process-flow__step:not(:last-child),
-      .react-renderer:not(:last-child) > .sc-course-process-flow__step
+      .react-renderer:not(:last-child)
+        > .sc-course-process-flow__step-slot
+        > .sc-course-process-flow__step
     )::after {
     bottom: calc(var(--sc-course-process-flow-step-gap) / -2);
     left: 50%;
     border-width: 0 var(--sc-course-process-flow-connector-stroke)
       var(--sc-course-process-flow-connector-stroke) 0;
-    transform: translate(
-        -50%,
-        var(--sc-course-process-flow-connector-optical-translation)
-      )
+    transform: translate(-50%, var(--sc-course-process-flow-connector-optical-translation))
       rotate(45deg);
   }
 
@@ -213,7 +221,7 @@
     flex: 1 1 auto;
   }
 
-  .sc-course-process-flow-node[data-bounded-placement="fill"]
+  :where(.sc-course-process-flow-node):where([data-bounded-placement="fill"])
     .sc-course-process-flow[data-orientation="vertical"]
     .sc-course-process-flow__scrollport {
     overflow-y: auto;
@@ -276,7 +284,7 @@
   }
 
   .sc-course-process-flow[data-orientation="vertical"]
-    .sc-app-block-add.sc-app-process-flow-add {
+    :where(.sc-app-block-add).sc-app-process-flow-add {
     width: 100%;
     min-height: 4.5rem;
     flex-direction: row;

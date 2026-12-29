@@ -14,7 +14,7 @@ export function NestedRichTextBubbleMenuHost({
   editor,
   pluginKey,
 }: NestedRichTextBubbleMenuHostProps) {
-  if (!pluginKey || !isUsableEditor(editor)) return null;
+  if (!pluginKey || !editor || !isUsableEditor(editor)) return null;
 
   return (
     <RichTextBubbleMenu editor={editor} pluginKey={pluginKey} {...(appendTo ? { appendTo } : {})} />
@@ -22,8 +22,11 @@ export function NestedRichTextBubbleMenuHost({
 }
 
 function isUsableEditor(
-  editor: RichTextBubbleMenuProps["editor"] | null | undefined,
-): editor is RichTextBubbleMenuProps["editor"] {
+  editor:
+    | Partial<Pick<RichTextBubbleMenuProps["editor"], "schema" | "view" | "isDestroyed">>
+    | null
+    | undefined,
+): boolean {
   if (!editor || editor.isDestroyed || !editor.schema) return false;
 
   try {

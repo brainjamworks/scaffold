@@ -9,6 +9,15 @@ import { InteractionDragEnvironmentProvider } from "./interaction-drag-environme
 import { InteractionDragSession } from "./InteractionDragSession";
 import { useInteractionDragSource } from "./use-interaction-drag-source";
 
+function isCardPayload(value: unknown): value is { title: string } {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    "title" in value &&
+    typeof value.title === "string"
+  );
+}
+
 const geometryElements: HTMLElement[] = [];
 
 afterEach(() => {
@@ -50,6 +59,9 @@ describe("InteractionDragSession with installed dnd-kit", () => {
             profile="pointer"
             renderPreview={() => <span>Preview</span>}
             sessionId="real-dnd-kit-preview"
+            getActiveDataIdentity={(data) => data.title}
+            validateActiveData={isCardPayload}
+            validateOverData={isCardPayload}
           >
             <RealSource />
           </InteractionDragSession>

@@ -35,7 +35,11 @@ export function createStructuralFloatingAnchor(
   return createVirtualFloatingAnchor({
     contextElement: frameElement,
     getBoundingClientRect: () =>
-      resolveStructuralFloatingPointRect(frameElement.getBoundingClientRect(), geometry),
+      resolveStructuralFloatingPointRect(
+        frameElement.getBoundingClientRect(),
+        geometry,
+        frameElement.ownerDocument.defaultView?.DOMRect,
+      ),
     visibilityElement: frameElement,
     ...(options.root !== undefined ? { root: options.root } : {}),
   });
@@ -44,9 +48,10 @@ export function createStructuralFloatingAnchor(
 export function resolveStructuralFloatingPointRect(
   frameRect: DOMRectReadOnly,
   geometry: StructuralFloatingGeometry,
+  Rect = DOMRect,
 ): DOMRectReadOnly {
   const point = resolveStructuralFloatingPoint(frameRect, geometry);
-  return domRectFromPoint(frameRect, point.x, point.y);
+  return new Rect(point.x, point.y, 0, 0);
 }
 
 export function resolveStructuralFloatingTriggerRect({
@@ -76,12 +81,7 @@ export function resolveStructuralFloatingTriggerRect({
       break;
   }
 
-  return domRectFromRectLike(frameRect, {
-    bottom: top + size.height,
-    left,
-    right: left + size.width,
-    top,
-  });
+  return new DOMRect(left, top, size.width, size.height);
 }
 
 export function resolveStructuralFloatingContentStyle(
@@ -133,27 +133,4 @@ function resolveStructuralFloatingPoint(
         y: frameRect.top + blockOffset,
       };
   }
-}
-
-function domRectFromPoint(sourceRect: DOMRectReadOnly, x: number, y: number): DOMRectReadOnly {
-  return new (domRectConstructorFor(sourceRect))(x, y, 0, 0);
-}
-
-function domRectFromRectLike(
-  sourceRect: DOMRectReadOnly,
-  rect: { bottom: number; left: number; right: number; top: number },
-): DOMRectReadOnly {
-  return new (domRectConstructorFor(sourceRect))(
-    rect.left,
-    rect.top,
-    rect.right - rect.left,
-    rect.bottom - rect.top,
-  );
-}
-
-function domRectConstructorFor(sourceRect: DOMRectReadOnly): typeof DOMRect {
-  if (typeof DOMRect === "undefined") {
-    return sourceRect.constructor as typeof DOMRect;
-  }
-  return sourceRect instanceof DOMRect ? (sourceRect.constructor as typeof DOMRect) : DOMRect;
 }

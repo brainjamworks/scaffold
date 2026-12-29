@@ -5,7 +5,7 @@ import { ShowAnswerButton } from "../shared/chrome/ShowAnswerButton";
 import {
   shouldShowAnswerToggle,
   useAssessmentRuntimeById,
-} from "../shared/runtime/use-assessment-runtime";
+} from "@/editor/assessment/shared/runtime/use-assessment-runtime";
 
 import { QuizHeader } from "./QuizHeader";
 import {
@@ -14,23 +14,31 @@ import {
   QuizAnswerReviewControls,
   QuizCompletion,
   QuizExpired,
+  QuizExpiryRetryButton,
   QuizLockedControls,
   QuizRetryControls,
   QuizReviewPauseControls,
   QuizReviewableControls,
   QuizRequestFeedback,
+  QuizSubmissionStatusButton,
   QuizRuntimeIncomplete,
   QuizRuntimeStart,
   QuizTimer,
   QuizTimesUpOverlay,
 } from "@/editor/assessment/quiz/QuizRuntime";
 import { useActiveQuestionScrollReset } from "@/editor/assessment/quiz/use-active-question-scroll-reset";
+import { useQuizRuntimeFocus } from "@/editor/assessment/quiz/use-quiz-runtime-focus";
 import { useQuizRuntimeController } from "@/editor/assessment/quiz/use-quiz-runtime-controller";
-import { getQuizStartSummary } from "@/editor/assessment/quiz/quiz-shared";
+import {
+  formatQuizQuestionPosition,
+  getQuizStartSummary,
+} from "@/editor/assessment/quiz/quiz-presentation";
+import { useUiLocale } from "@/host/providers/UiLocaleProvider";
 
 import "./Quiz.css";
 
 export function QuizRuntimeView(props: NodeViewProps) {
+  const locale = useUiLocale();
   const quiz = useQuizRuntimeController({
     editor: props.editor,
     getPos: props.getPos,
@@ -42,22 +50,30 @@ export function QuizRuntimeView(props: NodeViewProps) {
   const showRuntimeIncomplete = quiz.isEmpty;
   const showRuntimeStart = !quiz.isEmpty && effectiveRuntimeStatus === "not_started";
   const showTimesUp = !quiz.isEmpty && quiz.timesUp;
-  const showExpired = !quiz.isEmpty && !showTimesUp && effectiveRuntimeStatus === "expired";
-  const showCompletion = !quiz.isEmpty && !showTimesUp && effectiveRuntimeStatus === "completed";
+  const showExpired =
+    !quiz.isEmpty && !showTimesUp && !quiz.isEndingAttempt && effectiveRuntimeStatus === "expired";
+  const showCompletion =
+    !quiz.isEmpty &&
+    !showTimesUp &&
+    !quiz.isEndingAttempt &&
+    effectiveRuntimeStatus === "completed";
   const showReviewableControls =
     !quiz.isEmpty &&
     !showTimesUp &&
+    !quiz.isEndingAttempt &&
     effectiveRuntimeStatus === "in_progress" &&
     quiz.settings.reviewTiming === "after_quiz";
   const showLockedControls =
     !quiz.isEmpty &&
     !showTimesUp &&
+    !quiz.isEndingAttempt &&
     effectiveRuntimeStatus === "in_progress" &&
     quiz.settings.reviewTiming === "after_each_answer" &&
     !quiz.learnerControls.isReviewPause;
   const showReviewPauseControls =
     !quiz.isEmpty &&
     !showTimesUp &&
+    !quiz.isEndingAttempt &&
     effectiveRuntimeStatus === "in_progress" &&
     quiz.learnerControls.isReviewPause;
   const showAnswerReview =
@@ -66,17 +82,20 @@ export function QuizRuntimeView(props: NodeViewProps) {
     !showTimesUp &&
     effectiveRuntimeStatus === "completed";
   const showQuestionAnnouncement =
-    effectiveRuntimeStatus === "in_progress" && quiz.activeChildIndex >= 0;
+    effectiveRuntimeStatus === "in_progress" && !quiz.isEndingAttempt && quiz.activeChildIndex >= 0;
 
   const hideStage =
     quiz.isEmpty ||
     showTimesUp ||
+    quiz.isEndingAttempt ||
     effectiveRuntimeStatus === "not_started" ||
     effectiveRuntimeStatus === "expired" ||
     (effectiveRuntimeStatus === "completed" && !quiz.canReviewAnswers);
   const quizRootRef = useActiveQuestionScrollReset(quiz.activeChildKey, effectiveRuntimeStatus);
+  useQuizRuntimeFocus(quizRootRef, quiz.activeChildKey, quiz.pendingOperation !== null);
   const startSummary = getQuizStartSummary({
     childCount: quiz.childCount,
+    locale,
     settings: quiz.settings,
     totalPoints: quiz.totalPoints,
   });
@@ -97,12 +116,20 @@ export function QuizRuntimeView(props: NodeViewProps) {
           points={quiz.totalPoints}
           timer={
             quiz.timerActive && quiz.timerRemainingSeconds !== null ? (
-              <QuizTimer remainingSeconds={quiz.timerRemainingSeconds} />
+              <QuizTimer key={quiz.quiz?.attemptId} remainingSeconds={quiz.timerRemainingSeconds} />
             ) : null
           }
         />
 
-        <QuizRequestFeedback request={quiz.request} />
+        <QuizRequestFeedback request={quiz.request} canReadAttempt={quiz.canReadAttempt} />
+        {quiz.canCheckSubmission ? (
+          <QuizSubmissionStatusButton onCheck={quiz.actions.checkSubmission} />
+        ) : null}
+        {quiz.canRetryExpiry ? (
+          <div className="sc-course-quiz__runtime-controls" contentEditable={false}>
+            <QuizExpiryRetryButton onRetry={quiz.actions.retryExpiry} />
+          </div>
+        ) : null}
 
         {showQuestionAnnouncement ? (
           <span
@@ -111,7 +138,7 @@ export function QuizRuntimeView(props: NodeViewProps) {
             aria-live="polite"
             aria-atomic="true"
           >
-            Question {quiz.activeChildIndex + 1} of {quiz.childKeys.length}
+            {formatQuizQuestionPosition(quiz.activeChildIndex + 1, quiz.childKeys.length, locale)}
           </span>
         ) : null}
 

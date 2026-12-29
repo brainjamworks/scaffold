@@ -5,7 +5,7 @@ import { createSlideshowRuntimeProgramSource } from "./slideshow-runtime-program
 
 export { createSlideshowRuntimeProgramSource };
 
-export interface ScaffoldAuthorPreviewAppProps extends ScaffoldLearnerAppProps {
+export interface ScaffoldAuthorPreviewAppProps extends Omit<ScaffoldLearnerAppProps, "uiLocale"> {
   readonly authorPreviewRuntimeMount: AuthorPreviewRuntimeMount;
 }
 

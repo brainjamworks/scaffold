@@ -1,12 +1,13 @@
 import { z } from "zod";
 
 import { EmbeddedDataIdSchema, EmbeddedNodeIdSchema } from "./embedded-id";
-import { ExternalMediaSourceSchema, ManagedMediaSourceSchema } from "./media";
+import { ExternalMediaSourceSchema, ManagedMediaSourceSchema, type MediaSource } from "./media";
 
 const SafeTimeMsSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const PositiveDurationMsSchema = SafeTimeMsSchema.min(1);
 const NonBlankCapabilityNameSchema = z.string().trim().min(1);
 const ControlValueSchema = z.union([z.boolean(), z.string(), z.number().finite()]);
+const BCP47_LANGUAGE_TAG_PATTERN = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$/;
 
 export const PresentationVisualCapabilityIdSchema = z.enum(["reveal", "hide", "emphasize"]);
 export type PresentationVisualCapabilityId = z.infer<typeof PresentationVisualCapabilityIdSchema>;
@@ -194,10 +195,87 @@ const StrictMediaSourceSchema = z.discriminatedUnion("mode", [
   ExternalMediaSourceSchema.strict(),
   ManagedMediaSourceSchema.strict(),
 ]);
+
+export const PresentationNarrationLanguageSchema = z
+  .string()
+  .trim()
+  .regex(BCP47_LANGUAGE_TAG_PATTERN, "Transcript language must be a valid BCP 47 language tag.");
+export type PresentationNarrationLanguage = z.infer<typeof PresentationNarrationLanguageSchema>;
+
+export const PresentationTranscriptCueV1Schema = z
+  .object({
+    id: EmbeddedDataIdSchema,
+    startMs: SafeTimeMsSchema,
+    endMs: SafeTimeMsSchema,
+    text: z.string().trim().min(1, "Transcript cue text must not be empty."),
+  })
+  .strict()
+  .superRefine((cue, context) => {
+    if (cue.endMs <= cue.startMs) {
+      addIssue(context, ["endMs"], "Transcript cue end time must be after its start time.");
+    }
+  });
+export type PresentationTranscriptCueV1 = z.infer<typeof PresentationTranscriptCueV1Schema>;
+
+export const SurfacePresentationNarrationTranscriptV1Schema = z
+  .object({
+    source: StrictMediaSourceSchema,
+    language: PresentationNarrationLanguageSchema,
+    cues: z.array(PresentationTranscriptCueV1Schema),
+  })
+  .strict()
+  .superRefine((transcript, context) => {
+    const cueIds = new Set<string>();
+    let previous: PresentationTranscriptCueV1 | undefined;
+    for (const [index, cue] of transcript.cues.entries()) {
+      if (cueIds.has(cue.id)) {
+        addIssue(context, ["cues", index, "id"], "Transcript cue IDs must be unique.");
+      }
+      cueIds.add(cue.id);
+      if (previous && cue.startMs < previous.startMs) {
+        addIssue(
+          context,
+          ["cues", index, "startMs"],
+          "Transcript cues must be ordered by start time.",
+        );
+      } else if (previous && cue.startMs < previous.endMs) {
+        addIssue(context, ["cues", index, "startMs"], "Transcript cues must not overlap.");
+      }
+      previous = cue;
+    }
+  });
+export type SurfacePresentationNarrationTranscriptV1 = z.infer<
+  typeof SurfacePresentationNarrationTranscriptV1Schema
+>;
+
 export const SurfacePresentationNarrationV1Schema = z
-  .object({ source: StrictMediaSourceSchema })
+  .object({
+    source: StrictMediaSourceSchema,
+    transcript: SurfacePresentationNarrationTranscriptV1Schema.optional(),
+  })
   .strict();
 export type SurfacePresentationNarrationV1 = z.infer<typeof SurfacePresentationNarrationV1Schema>;
+
+export function narrationAssetKey(source: MediaSource): string {
+  return source.mode === "managed" ? `managed:${source.mediaId}` : `external:${source.src}`;
+}
+
+export function sameNarrationAsset(left: MediaSource, right: MediaSource): boolean {
+  if (left.mode !== right.mode) return false;
+  if (left.mode === "managed") {
+    return right.mode === "managed" && left.mediaId === right.mediaId;
+  }
+  return right.mode === "external" && left.src === right.src;
+}
+
+export function isPresentationNarrationTranscriptStale(
+  narration: SurfacePresentationNarrationV1,
+): boolean {
+  return (
+    narration.transcript !== undefined &&
+    !sameNarrationAsset(narration.source, narration.transcript.source)
+  );
+}
 
 export const SurfaceTransitionV1Schema = z
   .object({
@@ -247,7 +325,9 @@ export const SurfacePresentationTimelineV1Schema = z
             "Layer switch time must be after zero and before the Surface endpoint.",
           );
         }
-        const timeConflicts = switchCountByTime.get(entry.atMs)! > 1;
+        const switchCount = switchCountByTime.get(entry.atMs);
+        if (switchCount === undefined) throw new Error("Missing Layer switch count.");
+        const timeConflicts = switchCount > 1;
         if (switchTimes.has(entry.atMs)) {
           addIssue(
             context,
@@ -280,6 +360,15 @@ export const SurfacePresentationTimelineV1Schema = z
           addIssue(context, ["actions", index, "atMs"], "Only one Wait may use a timestamp.");
         }
         waitTimes.add(action.atMs);
+      }
+    }
+    for (const [cueIndex, cue] of (surface.narration?.transcript?.cues ?? []).entries()) {
+      if (cue.endMs > surface.durationMs) {
+        addIssue(
+          context,
+          ["narration", "transcript", "cues", cueIndex, "endMs"],
+          "Transcript cue must end within the Surface duration.",
+        );
       }
     }
   });
@@ -322,6 +411,16 @@ export const PresentationConfigurationV1Schema = z
           );
         }
         presentationDataIds.add(action.id);
+      }
+      for (const [cueIndex, cue] of (surface.narration?.transcript?.cues ?? []).entries()) {
+        if (presentationDataIds.has(cue.id)) {
+          addIssue(
+            context,
+            ["surfaces", surfaceIndex, "narration", "transcript", "cues", cueIndex, "id"],
+            "Presentation data IDs must be unique.",
+          );
+        }
+        presentationDataIds.add(cue.id);
       }
     }
   });

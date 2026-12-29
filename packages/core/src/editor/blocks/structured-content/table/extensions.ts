@@ -63,7 +63,7 @@ export function createCourseTableNode(options: CourseTableNodeOptions = {}) {
     ...(options.proseMirrorPlugins
       ? {
           addProseMirrorPlugins() {
-            return [...(this.parent?.() ?? []), ...options.proseMirrorPlugins!(this.name)];
+            return [...(this.parent?.() ?? []), ...(options.proseMirrorPlugins?.(this.name) ?? [])];
           },
         }
       : {}),

@@ -1,9 +1,11 @@
+import { requirePresent } from "../require-present.test-helper";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import { page } from "vite-plus/test/browser/context";
+import { page, userEvent } from "vite-plus/test/browser/context";
 
 import "@/editor/movement/view/movement-handles.css";
 import "@/styles/globals.css";
+import { BlockAddGhost } from "@/editor/suggestions/insert/BlockAddGhost";
 
 import { AppThemeProvider } from "@/theme/app/AppThemeProvider";
 import { CourseThemeProvider } from "@/theme/course/CourseThemeProvider";
@@ -83,27 +85,33 @@ describe("Roadmap responsive ownership", () => {
     const add = requiredElement<HTMLElement>(authoring, ".sc-app-roadmap-add");
     const addMarker = requiredElement<HTMLElement>(authoring, ".sc-app-roadmap-add__marker");
 
-    expect(getComputedStyle(authoring).getPropertyValue("--sc-course-roadmap-marker-size")).not.toBe(
-      "",
-    );
+    expect(
+      getComputedStyle(authoring).getPropertyValue("--sc-course-roadmap-marker-size"),
+    ).not.toBe("");
     expect(track.getBoundingClientRect().width).toBeGreaterThan(0);
     expect(getComputedStyle(track).backgroundColor).toBe("rgba(0, 0, 0, 0)");
     expect(getComputedStyle(track, "::before").content).not.toBe("none");
     expect(markers).toHaveLength(3);
     expect(markers[0]?.getBoundingClientRect().width).toBeCloseTo(44, 0);
     expect(markers[0]?.getBoundingClientRect().height).toBeCloseTo(44, 0);
-    expect(getComputedStyle(markers[0]!).backgroundColor).not.toBe(
-      getComputedStyle(markers[1]!).backgroundColor,
+    expect(getComputedStyle(requirePresent(markers[0], "markers[0]")).backgroundColor).not.toBe(
+      getComputedStyle(requirePresent(markers[1], "markers[1]")).backgroundColor,
     );
-    expect(getComputedStyle(markers[1]!).backgroundColor).not.toBe(
-      getComputedStyle(markers[2]!).backgroundColor,
+    expect(getComputedStyle(requirePresent(markers[1], "markers[1]")).backgroundColor).not.toBe(
+      getComputedStyle(requirePresent(markers[2], "markers[2]")).backgroundColor,
     );
     expect(status.getBoundingClientRect().width).toBeGreaterThanOrEqual(44);
     expect(status.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
     expect(add.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
     expect(addMarker.getBoundingClientRect().width).toBeCloseTo(44, 0);
     expect(getComputedStyle(add).fontFamily).toContain("Satoshi");
-    expect(getComputedStyle(add).color).toBe("rgb(113, 113, 122)");
+    // Chromium can keep the pointer position from a previous browser test.
+    await userEvent.unhover(add, { position: { x: 980, y: 10 } });
+    expect(add.matches(":hover")).toBe(false);
+    await expect.poll(() => getComputedStyle(add).color).toBe("rgb(113, 113, 122)");
+    await userEvent.hover(add);
+    await expect.poll(() => getComputedStyle(add).color).toBe("oklch(0.3 0.15 270)");
+    await userEvent.unhover(add, { position: { x: 980, y: 10 } });
 
     horizontal.style.width = "320px";
     await waitForCondition(() => horizontal.getBoundingClientRect().width === 320);
@@ -133,7 +141,10 @@ describe("Roadmap responsive ownership", () => {
     const roadmap = requiredElement<HTMLElement>(host, '[data-specimen="vertical-authoring"]');
     const list = requiredElement<HTMLElement>(roadmap, ".sc-course-roadmap__milestones");
     const milestones = roadmap.querySelectorAll<HTMLElement>(".sc-course-roadmap__milestone");
-    const lastMilestone = milestones[milestones.length - 1]!;
+    const lastMilestone = requirePresent(
+      milestones[milestones.length - 1],
+      "milestones[milestones.length - 1]",
+    );
     const lastMarker = requiredElement<HTMLElement>(lastMilestone, ".sc-course-roadmap__marker");
     const add = requiredElement<HTMLElement>(roadmap, ".sc-app-roadmap-add");
     const addMarker = requiredElement<HTMLElement>(add, ".sc-app-roadmap-add__marker");
@@ -258,15 +269,19 @@ describe("Roadmap responsive ownership", () => {
     expect(light.querySelectorAll("li")).toHaveLength(3);
     expect(lightMarkers[1]?.getAttribute("data-course-state")).toBe("current");
     expect(lightItems[1]?.getAttribute("aria-current")).toBe("step");
-    expect(getComputedStyle(lightItems[0]!).backgroundColor).toBe("rgba(0, 0, 0, 0)");
-    expect(getComputedStyle(lightItems[0]!).borderTopWidth).toBe("0px");
+    expect(getComputedStyle(requirePresent(lightItems[0], "lightItems[0]")).backgroundColor).toBe(
+      "rgba(0, 0, 0, 0)",
+    );
+    expect(getComputedStyle(requirePresent(lightItems[0], "lightItems[0]")).borderTopWidth).toBe(
+      "0px",
+    );
     expect(runtime.querySelector('[class*="sc-app-roadmap-"]')).toBeNull();
     expect(runtime.querySelector("button")).toBeNull();
     expect(host.querySelector('[class^="sc-roadmap"], [class*=" sc-roadmap"]')).toBeNull();
 
-    expect(getComputedStyle(lightMarkers[0]!).backgroundColor).not.toBe(
-      getComputedStyle(darkMarkers[0]!).backgroundColor,
-    );
+    expect(
+      getComputedStyle(requirePresent(lightMarkers[0], "lightMarkers[0]")).backgroundColor,
+    ).not.toBe(getComputedStyle(requirePresent(darkMarkers[0], "darkMarkers[0]")).backgroundColor);
     expect(getComputedStyle(requiredElement(light, ".sc-course-roadmap__content")).color).not.toBe(
       getComputedStyle(requiredElement(dark, ".sc-course-roadmap__content")).color,
     );
@@ -282,7 +297,10 @@ describe("Roadmap responsive ownership", () => {
     expect(lightDelete.getBoundingClientRect().width).toBeGreaterThanOrEqual(44);
     expect(lightDelete.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
 
-    const firstMarker = requiredElement<HTMLElement>(lightItems[0]!, ".sc-course-roadmap__marker");
+    const firstMarker = requiredElement<HTMLElement>(
+      requirePresent(lightItems[0], "lightItems[0]"),
+      ".sc-course-roadmap__marker",
+    );
     expect(
       firstMarker.getBoundingClientRect().top - lightDelete.getBoundingClientRect().bottom,
     ).toBe(4);
@@ -299,17 +317,17 @@ describe("Roadmap responsive ownership", () => {
     ).toBe(statusMarker);
 
     expect(getComputedStyle(lightList).flexDirection).toBe("row");
-    expect(lightItems[1]!.getBoundingClientRect().left).toBeGreaterThan(
-      lightItems[0]!.getBoundingClientRect().left,
-    );
+    expect(
+      requirePresent(lightItems[1], "lightItems[1]").getBoundingClientRect().left,
+    ).toBeGreaterThan(requirePresent(lightItems[0], "lightItems[0]").getBoundingClientRect().left);
     expect(light.scrollWidth - light.clientWidth).toBeLessThanOrEqual(1);
 
     light.style.width = "320px";
     await waitForCondition(() => light.getBoundingClientRect().width === 320);
     expect(getComputedStyle(lightList).flexDirection).toBe("row");
-    expect(lightItems[1]!.getBoundingClientRect().left).toBeGreaterThan(
-      lightItems[0]!.getBoundingClientRect().left,
-    );
+    expect(
+      requirePresent(lightItems[1], "lightItems[1]").getBoundingClientRect().left,
+    ).toBeGreaterThan(requirePresent(lightItems[0], "lightItems[0]").getBoundingClientRect().left);
     expect(getComputedStyle(light).overflowX).toBe("auto");
     expect(light.scrollWidth).toBeGreaterThan(light.clientWidth);
 
@@ -393,10 +411,12 @@ function RoadmapSpecimen({
           ))}
         </ol>
         {authoring ? (
-          <button type="button" className="sc-app-block-add sc-app-roadmap-add">
-            <span className="sc-app-roadmap-add__marker">+</span>
+          <BlockAddGhost label="Add milestone" presentation="item" className="sc-app-roadmap-add">
+            <span aria-hidden className="sc-app-roadmap-add__marker">
+              +
+            </span>
             <span>Add milestone</span>
-          </button>
+          </BlockAddGhost>
         ) : null}
       </div>
     </section>

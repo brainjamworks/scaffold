@@ -10,6 +10,7 @@ export interface TimelineNodeOptions {
 }
 
 export function createTimelineNode(options: TimelineNodeOptions = {}) {
+  const { addNodeView } = options;
   return Node.create({
     name: TIMELINE_NODE,
     group: `block ${COURSE_BLOCK_CONTENT}`,
@@ -60,10 +61,10 @@ export function createTimelineNode(options: TimelineNodeOptions = {}) {
       ];
     },
 
-    ...(options.addNodeView
+    ...(addNodeView
       ? {
           addNodeView() {
-            return options.addNodeView!();
+            return addNodeView();
           },
         }
       : {}),

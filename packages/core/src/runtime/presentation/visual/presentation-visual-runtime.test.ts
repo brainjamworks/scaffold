@@ -1,21 +1,35 @@
-import { EmbeddedDataIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
+// @vitest-environment happy-dom
+
+import {
+  EmbeddedDataIdSchema,
+  EmbeddedNodeIdSchema,
+  type EmbeddedNodeId,
+} from "@scaffold/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
+import { createSemanticActivationRegistry } from "@/document/semantic-target-interaction";
 import type {
+  CompiledOwnerLayerTrack,
   CompiledSurfacePresentationVisualProgram,
   PresentationMotionMode,
   PresentationVisualScene,
 } from "@/presentation/model";
+import {
+  createPresentationLayerRuntime,
+  PRESENTATION_LAYER_OWNER_ID_ATTRIBUTE,
+} from "@/runtime/presentation/presentation-layer-runtime";
 import type { PresentationPlaybackSnapshot } from "@/runtime/presentation/presentation-playback-session";
 
-import type {
-  PresentationVisualStateRenderer,
-  VisualSceneApplicationReport,
+import {
+  createPresentationVisualStateRenderer,
+  type PresentationVisualStateRenderer,
+  type VisualSceneApplicationReport,
 } from "./presentation-visual-state-renderer";
 import { createPresentationVisualRuntime } from "./presentation-visual-runtime";
+import { createVisualTargetResolver } from "./visual-target-resolver";
 
-const SURFACE_ID = "surface00001" as EmbeddedNodeId;
-const TARGET_ID = "target000001" as EmbeddedNodeId;
+const SURFACE_ID = EmbeddedNodeIdSchema.parse("surface00001");
+const TARGET_ID = EmbeddedNodeIdSchema.parse("target000001");
 
 describe("createPresentationVisualRuntime", () => {
   it("projects the initial and every confirmed Session snapshot without invoking transport", () => {
@@ -63,7 +77,7 @@ describe("createPresentationVisualRuntime", () => {
   });
 
   it("keeps invariant defects observable and tears down a failed initial application", () => {
-    const source = createSnapshotSource(0, "surface00002" as EmbeddedNodeId);
+    const source = createSnapshotSource(0, EmbeddedNodeIdSchema.parse("surface00002"));
     const renderer = rendererSpy([]);
 
     expect(() =>
@@ -111,6 +125,138 @@ describe("createPresentationVisualRuntime", () => {
       unavailableTargets: [unavailableTarget],
     });
     runtime.dispose();
+  });
+
+  it("clears editor-scoped Layer selection on disposal, restores initial selection on revisit and ignores stale disposal", () => {
+    const ownerId = EmbeddedNodeIdSchema.parse("region000001");
+    const layerAId = EmbeddedNodeIdSchema.parse("layer0000001");
+    const layerBId = EmbeddedNodeIdSchema.parse("layer0000002");
+    const layerTracks: readonly CompiledOwnerLayerTrack[] = Object.freeze([
+      Object.freeze({
+        ownerId,
+        initialLayerId: layerAId,
+        switches: Object.freeze([
+          Object.freeze({
+            id: EmbeddedDataIdSchema.parse("switch000001"),
+            atMs: 500,
+            layerId: layerBId,
+          }),
+        ]),
+      }),
+    ]);
+    const registry = createSemanticActivationRegistry();
+    const layerRuntime = createPresentationLayerRuntime({
+      activationRegistry: registry,
+      getSemantics: () =>
+        Object.freeze({
+          revision: 0,
+          mode: "slideshow" as const,
+          roots: Object.freeze([]),
+          itemById: new Map(),
+          parentById: new Map(),
+          locationById: new Map(),
+          diagnostics: Object.freeze([]),
+        }),
+      getInitialLayerId: () => layerAId,
+    });
+    const mountSurfaceDom = (activeLayerId: EmbeddedNodeId) => {
+      const root = document.createElement("section");
+      const layerA = document.createElement("div");
+      layerA.dataset["node"] = "layer";
+      layerA.dataset["layerId"] = layerAId;
+      layerA.setAttribute(PRESENTATION_LAYER_OWNER_ID_ATTRIBUTE, ownerId);
+      const layerB = document.createElement("div");
+      layerB.dataset["node"] = "layer";
+      layerB.dataset["layerId"] = layerBId;
+      layerB.setAttribute(PRESENTATION_LAYER_OWNER_ID_ATTRIBUTE, ownerId);
+      for (const [el, id] of [
+        [layerA, layerAId],
+        [layerB, layerBId],
+      ] as const) {
+        const active = id === activeLayerId;
+        el.toggleAttribute("data-layer-active", active);
+        el.dataset["layerState"] = active ? "active" : "inactive";
+        el.hidden = !active;
+        el.toggleAttribute("inert", !active);
+        if (!active) el.setAttribute("aria-hidden", "true");
+      }
+      root.append(layerA, layerB);
+      document.body.append(root);
+      return { root, layerA, layerB };
+    };
+    const noopDriver = { create: () => ({ seek: vi.fn(), cancel: vi.fn() }) };
+
+    const firstDom = mountSurfaceDom(layerAId);
+    const firstSource = createSnapshotSource(0);
+    const firstVisual = createPresentationVisualRuntime({
+      visualProgram: revealProgram(),
+      layerTracks,
+      session: firstSource.session,
+      renderer: createPresentationVisualStateRenderer({
+        resolver: createVisualTargetResolver(firstDom.root),
+        driver: noopDriver,
+        layerApplication: layerRuntime.createApplicationPort(firstDom.root),
+      }),
+      getMotionMode: () => "normal",
+    });
+    firstSource.publish(700);
+    expect(layerRuntime.getSelectedLayerId(SURFACE_ID, ownerId)).toBe(layerBId);
+    expect(firstDom.layerA.dataset["layerState"]).toBe("inactive");
+    expect(firstDom.layerB.dataset["layerState"]).toBe("active");
+
+    // Per-Surface visual disposal clears the editor-scoped selection and restores initial DOM.
+    firstVisual.dispose();
+    expect(layerRuntime.getSelectedLayerId(SURFACE_ID, ownerId)).toBeUndefined();
+    expect(firstDom.layerA.dataset["layerState"]).toBe("active");
+    expect(firstDom.layerB.dataset["layerState"]).toBe("inactive");
+
+    // Revisit on a remounted root restores initial selection at t=0.
+    const secondDom = mountSurfaceDom(layerBId);
+    const secondSource = createSnapshotSource(0);
+    const secondVisual = createPresentationVisualRuntime({
+      visualProgram: revealProgram(),
+      layerTracks,
+      session: secondSource.session,
+      renderer: createPresentationVisualStateRenderer({
+        resolver: createVisualTargetResolver(secondDom.root),
+        driver: noopDriver,
+        layerApplication: layerRuntime.createApplicationPort(secondDom.root),
+      }),
+      getMotionMode: () => "normal",
+    });
+    expect(layerRuntime.getSelectedLayerId(SURFACE_ID, ownerId)).toBe(layerAId);
+    expect(secondDom.layerA.dataset["layerState"]).toBe("active");
+    expect(secondDom.layerB.dataset["layerState"]).toBe("inactive");
+
+    // Overlapping third mount takes ownership; stale secondVisual disposal cannot clear it.
+    const thirdDom = mountSurfaceDom(layerBId);
+    const thirdSource = createSnapshotSource(0);
+    const thirdVisual = createPresentationVisualRuntime({
+      visualProgram: revealProgram(),
+      layerTracks,
+      session: thirdSource.session,
+      renderer: createPresentationVisualStateRenderer({
+        resolver: createVisualTargetResolver(thirdDom.root),
+        driver: noopDriver,
+        layerApplication: layerRuntime.createApplicationPort(thirdDom.root),
+      }),
+      getMotionMode: () => "normal",
+    });
+    expect(thirdDom.layerA.dataset["layerState"]).toBe("active");
+    expect(thirdDom.layerB.dataset["layerState"]).toBe("inactive");
+
+    secondVisual.dispose();
+    expect(layerRuntime.getSelectedLayerId(SURFACE_ID, ownerId)).toBe(layerAId);
+    expect(thirdDom.layerA.dataset["layerState"]).toBe("active");
+    expect(thirdDom.layerB.dataset["layerState"]).toBe("inactive");
+
+    thirdVisual.dispose();
+    expect(layerRuntime.getSelectedLayerId(SURFACE_ID, ownerId)).toBeUndefined();
+    firstDom.root.remove();
+    secondDom.root.remove();
+    thirdDom.root.remove();
+    layerRuntime.dispose();
+    registry.dispose();
   });
 });
 

@@ -3,9 +3,11 @@
 import {
   EmbeddedDataIdSchema,
   EmbeddedNodeIdSchema,
+  PresentationConfigurationV1Schema,
   type PresentationConfigurationV1,
   type TimelineAnimateActionV1,
 } from "@scaffold/contracts";
+import { requirePresent } from "@/document/authoring/testing/require-present";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { UndoRedo } from "@tiptap/extensions";
 import { afterEach, describe, expect, it } from "vite-plus/test";
@@ -16,15 +18,21 @@ import { createEmbeddedNodeId } from "@/document/model/identity/stable-ids";
 import { slideContentSurfaceDefinition } from "@/editor/surfaces/model/templates/slide-content";
 
 import {
+  addPresentationTranscriptCue,
+  confirmPresentationNarrationTranscriptForCurrentSource,
   createPresentationAction,
   createPresentationActions,
   removePresentationAction,
+  removePresentationTranscriptCue,
   reorderPresentationAction,
   setPresentationActionEnabled,
+  setPresentationNarrationTranscript,
+  setPresentationNarrationTranscriptLanguage,
   setPresentationSurfaceDuration,
   setPresentationSurfaceNarration,
   setPresentationSurfaceTransition,
   updatePresentationAction,
+  updatePresentationTranscriptCue,
 } from "./presentation-authoring-commands";
 
 const IDS = Object.freeze({
@@ -239,7 +247,7 @@ describe("presentation authoring commands", () => {
         visual: { kind: "reveal" },
       },
     ]);
-    expect(actions(editor).some((action) => action.kind === ("replace" as never))).toBe(false);
+    expect(actions(editor).map(({ kind }) => kind)).not.toContain("replace");
   });
 
   it("checks every action in an atomic creation before writing", () => {
@@ -748,7 +756,7 @@ describe("presentation authoring commands", () => {
 
   it("keeps malformed portable configuration observable as a thrown defect", () => {
     const editor = createEditor({
-      presentation: { schemaVersion: 2 } as unknown as PresentationConfigurationV1,
+      presentation: { schemaVersion: 2 },
     });
 
     expect(() =>
@@ -758,6 +766,258 @@ describe("presentation authoring commands", () => {
         durationMs: 1_000,
       }),
     ).toThrow();
+  });
+
+  it("supports offline manual transcript cue entry, ordering, editing, replacement, and deletion", () => {
+    const editor = createEditor();
+    const source = { mode: "managed" as const, mediaId: "narration-1" };
+    expect(
+      setPresentationSurfaceDuration({
+        editor,
+        surfaceId: IDS.firstSurface,
+        durationMs: 10_000,
+      }).isOk(),
+    ).toBe(true);
+    expect(
+      setPresentationSurfaceNarration({
+        editor,
+        surfaceId: IDS.firstSurface,
+        narration: { source },
+      }).isOk(),
+    ).toBe(true);
+
+    // Add later cue first, then earlier cue; cues auto-order by startMs.
+    const second = addPresentationTranscriptCue({
+      editor,
+      surfaceId: IDS.firstSurface,
+      language: "en-GB",
+      cue: { startMs: 4_000, endMs: 7_000, text: "Second line." },
+    });
+    expect(second.isOk()).toBe(true);
+    if (second.isErr()) throw new Error("Expected second cue creation to succeed.");
+
+    const first = addPresentationTranscriptCue({
+      editor,
+      surfaceId: IDS.firstSurface,
+      cue: { startMs: 500, endMs: 3_000, text: "First line." },
+    });
+    expect(first.isOk()).toBe(true);
+    if (first.isErr()) throw new Error("Expected first cue creation to succeed.");
+
+    expect(readPresentation(editor)?.surfaces[0]?.narration?.transcript).toEqual({
+      source,
+      language: "en-GB",
+      cues: [
+        { id: first.value, startMs: 500, endMs: 3_000, text: "First line." },
+        { id: second.value, startMs: 4_000, endMs: 7_000, text: "Second line." },
+      ],
+    });
+
+    // Update cue text and timing (adjacent to second cue at 4_000 ms).
+    expect(
+      updatePresentationTranscriptCue({
+        editor,
+        surfaceId: IDS.firstSurface,
+        cueId: first.value,
+        cue: { startMs: 0, endMs: 4_000, text: "Updated first line." },
+      }).isOk(),
+    ).toBe(true);
+    expect(readPresentation(editor)?.surfaces[0]?.narration?.transcript?.cues[0]).toEqual({
+      id: first.value,
+      startMs: 0,
+      endMs: 4_000,
+      text: "Updated first line.",
+    });
+
+    // Update language.
+    expect(
+      setPresentationNarrationTranscriptLanguage({
+        editor,
+        surfaceId: IDS.firstSurface,
+        language: "fr-CA",
+      }).isOk(),
+    ).toBe(true);
+    expect(readPresentation(editor)?.surfaces[0]?.narration?.transcript?.language).toBe("fr-CA");
+
+    // Delete one cue.
+    expect(
+      removePresentationTranscriptCue({
+        editor,
+        surfaceId: IDS.firstSurface,
+        cueId: second.value,
+      }).isOk(),
+    ).toBe(true);
+    expect(readPresentation(editor)?.surfaces[0]?.narration?.transcript?.cues).toHaveLength(1);
+
+    // Replace full transcript and clear it.
+    const replaced = setPresentationNarrationTranscript({
+      editor,
+      surfaceId: IDS.firstSurface,
+      transcript: {
+        language: "es",
+        cues: [{ startMs: 1_000, endMs: 2_500, text: "Hola." }],
+      },
+    });
+    expect(replaced.isOk()).toBe(true);
+    expect(readPresentation(editor)?.surfaces[0]?.narration?.transcript).toMatchObject({
+      source,
+      language: "es",
+      cues: [{ startMs: 1_000, endMs: 2_500, text: "Hola." }],
+    });
+
+    expect(
+      setPresentationNarrationTranscript({
+        editor,
+        surfaceId: IDS.firstSurface,
+        transcript: null,
+      }).isOk(),
+    ).toBe(true);
+    expect(readPresentation(editor)?.surfaces[0]?.narration).toEqual({ source });
+  });
+
+  it("rejects invalid transcript cue intervals, overlaps, bounds, language, and duration shrink", () => {
+    const editor = createEditor();
+    const source = { mode: "external" as const, src: "https://example.test/narration.mp3" };
+    expect(
+      addPresentationTranscriptCue({
+        editor,
+        surfaceId: IDS.firstSurface,
+        cue: { startMs: 0, endMs: 1_000, text: "No narration yet." },
+      }),
+    ).toMatchObject({ error: { reason: "surface-narration-missing" } });
+
+    setPresentationSurfaceDuration({ editor, surfaceId: IDS.firstSurface, durationMs: 5_000 });
+    setPresentationSurfaceNarration({ editor, surfaceId: IDS.firstSurface, narration: { source } });
+
+    expect(
+      addPresentationTranscriptCue({
+        editor,
+        surfaceId: IDS.firstSurface,
+        language: "bad language!",
+        cue: { startMs: 0, endMs: 1_000, text: "Hello" },
+      }),
+    ).toMatchObject({ error: { reason: "invalid-transcript-language" } });
+
+    expect(
+      addPresentationTranscriptCue({
+        editor,
+        surfaceId: IDS.firstSurface,
+        cue: { startMs: 2_000, endMs: 2_000, text: "Zero length" },
+      }),
+    ).toMatchObject({ error: { reason: "invalid-transcript-cue" } });
+
+    expect(
+      addPresentationTranscriptCue({
+        editor,
+        surfaceId: IDS.firstSurface,
+        cue: { startMs: 2_000, endMs: 1_000, text: "Reversed" },
+      }),
+    ).toMatchObject({ error: { reason: "invalid-transcript-cue" } });
+
+    expect(
+      addPresentationTranscriptCue({
+        editor,
+        surfaceId: IDS.firstSurface,
+        cue: { startMs: 0, endMs: 1_000, text: "   " },
+      }),
+    ).toMatchObject({ error: { reason: "invalid-transcript-cue" } });
+
+    expect(
+      addPresentationTranscriptCue({
+        editor,
+        surfaceId: IDS.firstSurface,
+        cue: { startMs: 4_000, endMs: 6_000, text: "Past duration" },
+      }),
+    ).toMatchObject({
+      error: { reason: "transcript-cue-outside-surface-duration", surfaceDurationMs: 5_000 },
+    });
+
+    const first = addPresentationTranscriptCue({
+      editor,
+      surfaceId: IDS.firstSurface,
+      cue: { startMs: 1_000, endMs: 3_000, text: "Valid cue" },
+    });
+    expect(first.isOk()).toBe(true);
+    if (first.isErr()) throw new Error("Expected valid cue.");
+
+    expect(
+      addPresentationTranscriptCue({
+        editor,
+        surfaceId: IDS.firstSurface,
+        cue: { startMs: 2_500, endMs: 4_000, text: "Overlapping cue" },
+      }),
+    ).toMatchObject({
+      error: {
+        reason: "transcript-cue-overlap",
+        conflictingCueId: first.value,
+        conflictingStartMs: 1_000,
+        conflictingEndMs: 3_000,
+      },
+    });
+
+    expect(
+      setPresentationSurfaceDuration({
+        editor,
+        surfaceId: IDS.firstSurface,
+        durationMs: 2_500,
+      }),
+    ).toMatchObject({
+      error: {
+        reason: "surface-duration-before-transcript-cue-end",
+        blockingCueId: first.value,
+        requiredDurationMs: 3_000,
+      },
+    });
+  });
+
+  it("preserves staleness across cue edits until explicitly confirmed for the current narration", () => {
+    const editor = createEditor();
+    const originalSource = { mode: "managed" as const, mediaId: "audio-v1" };
+    const replacementSource = { mode: "managed" as const, mediaId: "audio-v2" };
+    setPresentationSurfaceDuration({ editor, surfaceId: IDS.firstSurface, durationMs: 6_000 });
+    setPresentationSurfaceNarration({
+      editor,
+      surfaceId: IDS.firstSurface,
+      narration: {
+        source: replacementSource,
+        transcript: {
+          source: originalSource,
+          language: "en",
+          cues: [
+            {
+              id: EmbeddedDataIdSchema.parse("cue000000001"),
+              startMs: 0,
+              endMs: 2_000,
+              text: "Original cue.",
+            },
+          ],
+        },
+      },
+    });
+
+    // Editing one cue keeps transcript keyed to originalSource (still visibly stale).
+    expect(
+      updatePresentationTranscriptCue({
+        editor,
+        surfaceId: IDS.firstSurface,
+        cueId: EmbeddedDataIdSchema.parse("cue000000001"),
+        cue: { startMs: 0, endMs: 2_500, text: "Reviewed cue." },
+      }).isOk(),
+    ).toBe(true);
+    expect(readPresentation(editor)?.surfaces[0]?.narration?.transcript?.source).toEqual(
+      originalSource,
+    );
+
+    // Explicit confirmation re-keys to the current narration source.
+    expect(
+      confirmPresentationNarrationTranscriptForCurrentSource({
+        editor,
+        surfaceId: IDS.firstSurface,
+      }).isOk(),
+    ).toBe(true);
+    expect(readPresentation(editor)?.surfaces[0]?.narration?.transcript?.source).toEqual(
+      replacementSource,
+    );
   });
 });
 
@@ -822,7 +1082,7 @@ function createEditor({
   presentation = null,
 }: {
   readonly editable?: boolean;
-  readonly presentation?: PresentationConfigurationV1 | null;
+  readonly presentation?: PresentationConfigurationV1 | { readonly schemaVersion: 2 } | null;
 } = {}): Editor {
   const composition = createCoreScaffoldAuthoringComposition();
   const editor = new Editor({
@@ -834,7 +1094,9 @@ function createEditor({
   return editor;
 }
 
-function courseDocument(presentation: PresentationConfigurationV1 | null): JSONContent {
+function courseDocument(
+  presentation: PresentationConfigurationV1 | { readonly schemaVersion: 2 } | null,
+): JSONContent {
   const first = slideContentSurfaceDefinition.createSurface({ surfaceId: IDS.firstSurface });
   const second = slideContentSurfaceDefinition.createSurface({ surfaceId: IDS.secondSurface });
   const mainRegion = first.content?.[1];
@@ -878,7 +1140,7 @@ function courseDocument(presentation: PresentationConfigurationV1 | null): JSONC
 function assignMissingNodeIds(root: JSONContent): void {
   const stack = [root];
   while (stack.length > 0) {
-    const node = stack.pop()!;
+    const node = requirePresent(stack.pop());
     if (node.type !== "doc" && node.type !== "text") {
       node.attrs = { ...node.attrs, id: node.attrs?.["id"] ?? createEmbeddedNodeId() };
     }
@@ -888,7 +1150,7 @@ function assignMissingNodeIds(root: JSONContent): void {
 
 function readPresentation(editor: Editor): PresentationConfigurationV1 | null {
   const value = editor.getJSON().content?.[0]?.attrs?.["presentation"];
-  return (value ?? null) as PresentationConfigurationV1 | null;
+  return value == null ? null : PresentationConfigurationV1Schema.parse(value);
 }
 
 function actions(editor: Editor) {

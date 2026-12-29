@@ -94,14 +94,11 @@ export function createCategoriseItemAuthoringReorderProjection(
         element.setAttribute(AUTHORING_CONTAINED_REORDER_PROJECTION_ATTR, "");
         element.setAttribute("data-categorise-cross-category-projection", "");
         destinationAnimations.push(
-          element.animate(
-            [{ transform: "translate3d(0, 0, 0)" }, { transform: `translate3d(0, ${shift}px, 0)` }],
-            {
-              duration: reducedMotion ? 0 : 160,
-              easing: "cubic-bezier(0.16, 1, 0.3, 1)",
-              fill: "both",
-            },
-          ),
+          element.animate([{ translate: "0px 0px" }, { translate: `0px ${shift}px` }], {
+            duration: reducedMotion ? 0 : 160,
+            easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+            fill: "both",
+          }),
         );
       }
       projectedDestinationItems = [...destination.shiftedItems];
@@ -152,7 +149,9 @@ function resolveCrossCategoryDestination(
     const targetIndex = siblings.indexOf(target);
     if (targetIndex < 0) return null;
     const after = candidate.intent instanceof MoveContainedAfterTarget;
-    const targetRect = candidate.target.rect;
+    // The previous destination's translation has just been removed. Measure
+    // the restored slot before projecting the next insertion.
+    const targetRect = target.getBoundingClientRect();
     return {
       authoringChrome:
         target
@@ -216,9 +215,10 @@ function findCategoriseElement(
 }
 
 function destinationGap(items: readonly HTMLElement[], ownerWindow: Window | null): number {
-  if (items.length >= 2) {
-    const first = items[0]!.getBoundingClientRect();
-    const second = items[1]!.getBoundingClientRect();
+  const [firstItem, secondItem] = items;
+  if (firstItem && secondItem) {
+    const first = firstItem.getBoundingClientRect();
+    const second = secondItem.getBoundingClientRect();
     const measured = second.top - first.bottom;
     if (Number.isFinite(measured) && measured >= 0) return measured;
   }

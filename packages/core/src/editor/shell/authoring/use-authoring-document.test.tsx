@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from "@testing-library/react";
-import type { Editor as TiptapEditor, JSONContent } from "@tiptap/core";
+import { Editor, Node, type JSONContent } from "@tiptap/core";
+import StarterKit from "@tiptap/starter-kit";
+import { afterEach } from "vite-plus/test";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { createDefaultPersistedCourseTheme } from "@/theme/course/default-course-theme";
 
@@ -33,9 +35,7 @@ function finishHydration(binding: ReturnType<typeof renderDocument>["result"]["c
       completeFrame = callback;
       return 1;
     });
-  binding.setEditor({
-    state: { doc: { firstChild: { attrs: {} } } },
-  } as unknown as TiptapEditor);
+  binding.setEditor(makeEditor());
   completeFrame?.(0);
   requestFrame.mockRestore();
 }
@@ -86,9 +86,7 @@ describe("useAuthoringDocument", () => {
       });
 
     act(() => {
-      result.current.setEditor({
-        state: { doc: { firstChild: { attrs: {} } } },
-      } as unknown as TiptapEditor);
+      result.current.setEditor(makeEditor());
       result.current.acceptCanonicalUpdate(hydratedContent, {});
     });
     expect(result.current.getSnapshot()).toMatchObject({
@@ -98,10 +96,7 @@ describe("useAuthoringDocument", () => {
 
     act(() => {
       completeFrame?.(0);
-      result.current.acceptCanonicalUpdate(
-        { ...hydratedContent, attrs: { hydrated: false } },
-        {},
-      );
+      result.current.acceptCanonicalUpdate({ ...hydratedContent, attrs: { hydrated: false } }, {});
     });
     requestFrame.mockRestore();
 
@@ -189,9 +184,7 @@ describe("useAuthoringDocument", () => {
   it("owns editor/theme integration without advancing authored revision", () => {
     const { result } = renderDocument();
     const theme = createDefaultPersistedCourseTheme();
-    const editor = {
-      state: { doc: { firstChild: { attrs: { theme } } } },
-    } as unknown as TiptapEditor;
+    const editor = makeEditor(theme);
 
     act(() => result.current.setEditor(editor));
 
@@ -206,9 +199,7 @@ describe("useAuthoringDocument", () => {
   it("does not emit or replace content for an unchanged editor and theme", () => {
     const { result } = renderDocument();
     const theme = createDefaultPersistedCourseTheme();
-    const editor = {
-      state: { doc: { firstChild: { attrs: { theme } } } },
-    } as unknown as TiptapEditor;
+    const editor = makeEditor(theme);
     act(() => result.current.setEditor(editor));
     const before = result.current.getSnapshot();
     if (before.status === "invalid") throw new Error("expected valid document state");
@@ -310,4 +301,34 @@ function pageContent(text: string): JSONContent {
       { type: "paragraph", content: [{ type: "text", text }] },
     ],
   };
+}
+
+const editors: Editor[] = [];
+afterEach(() => {
+  for (const editor of editors.splice(0)) editor.destroy();
+});
+
+function makeEditor(theme?: ReturnType<typeof createDefaultPersistedCourseTheme>): Editor {
+  const courseDocument = Node.create({
+    name: "courseDocument",
+    group: "block",
+    content: "paragraph+",
+    addAttributes: () => ({ theme: { default: null } }),
+  });
+  const editor = new Editor({
+    element: null,
+    extensions: [StarterKit, courseDocument],
+    content: {
+      type: "doc",
+      content: [
+        {
+          type: "courseDocument",
+          attrs: { theme: theme ?? null },
+          content: [{ type: "paragraph" }],
+        },
+      ],
+    },
+  });
+  editors.push(editor);
+  return editor;
 }

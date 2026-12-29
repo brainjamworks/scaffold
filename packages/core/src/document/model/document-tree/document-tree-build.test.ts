@@ -1,5 +1,5 @@
 import type { EmbeddedNodeId } from "@scaffold/contracts";
-import { describe, expect, it } from "vite-plus/test";
+import { assert, describe, expect, it } from "vite-plus/test";
 
 import { buildDocumentTree, type DocumentTreeSnapshot, type DocumentTreeItem } from "../index";
 import { createRepresentativeDocumentTreeFixture } from "./testing/document-tree-fixtures";
@@ -119,7 +119,8 @@ describe("standard Layout Section exposure", () => {
       definitions,
       revision: 43,
     });
-    const ids = fixture.surfaces[0]!;
+    const [ids] = fixture.surfaces;
+    assert.exists(ids);
 
     expect(ids.repeatedParagraphs.map((id) => snapshot.itemById.get(id)?.label)).toEqual([
       "Repeat 1",

@@ -51,6 +51,7 @@ export function createPresentationVisualRuntime({
     throw error;
   }
   const unsubscribe = session.subscribe(() => {
+    if (disposed) return;
     latestApplicationReport = renderSnapshot(session.getSnapshot());
   });
 

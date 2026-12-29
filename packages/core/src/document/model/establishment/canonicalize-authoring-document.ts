@@ -1,10 +1,9 @@
 import { isEmbeddedId } from "@scaffold/contracts";
-import type { JSONContent } from "@tiptap/core";
 
 import { CourseDocumentAttrsSchema } from "@/schemas/course-document";
 import { toPortableCourseDocumentAttrs } from "@/document/model/course-document-attrs";
 
-import { cloneBoundedJson, inspectBoundedJson } from "./document-bounds";
+import { cloneBoundedNodeJson, inspectBoundedJson } from "./document-bounds";
 import type { CanonicalizeAuthoringDocumentInput } from "./document-capability-lookups";
 import type {
   AuthoringDocumentCanonicalizationResult,
@@ -20,32 +19,25 @@ const COMPATIBILITY_KINDS: Readonly<Record<string, UnavailableCapabilityKind>> =
   unavailable_surface: "surface",
 });
 
-interface MutableNode extends Record<string, unknown> {
-  type: string;
-  attrs?: Record<string, unknown>;
-  content?: MutableNode[];
-}
+type NodeRoot = Record<string, unknown> & { type: string };
 
 export function canonicalizeAuthoringDocument({
   workingDocument,
   capabilities,
   authoringSchema,
-  expectedRequiresScaffoldPlus,
-  productAccess,
 }: CanonicalizeAuthoringDocumentInput): AuthoringDocumentCanonicalizationResult {
   const inspection = inspectBoundedJson(workingDocument);
   if (!inspection.ok) return { status: "invalid", issues: [inspection.issue] };
 
-  const canonicalDocument = inspection.ownedValue as MutableNode;
+  let canonicalDocument = inspection.ownedValue;
   const stack: Array<{
-    node: MutableNode;
-    parent: MutableNode | null;
+    node: unknown;
+    siblings: unknown[] | null;
     index: number;
     path: readonly (string | number)[];
-  }> = [{ node: canonicalDocument, parent: null, index: 0, path: [] }];
+  }> = [{ node: canonicalDocument, siblings: null, index: 0, path: [] }];
 
-  while (stack.length > 0) {
-    const current = stack.pop()!;
+  for (let current = stack.pop(); current !== undefined; current = stack.pop()) {
     if (!isNode(current.node)) {
       return invalid(
         "invalid_document_node",
@@ -58,11 +50,8 @@ export function canonicalizeAuthoringDocument({
     if (kind) {
       const reversed = reverseCompatibilityItem(current.node, kind, current.path);
       if (!reversed.ok) return { status: "invalid", issues: [reversed.issue] };
-      if (current.parent?.content) current.parent.content[current.index] = reversed.original;
-      else {
-        for (const key of Object.keys(canonicalDocument)) delete canonicalDocument[key];
-        Object.assign(canonicalDocument, reversed.original);
-      }
+      if (current.siblings) current.siblings[current.index] = reversed.original;
+      else canonicalDocument = reversed.original;
       continue;
     }
 
@@ -75,8 +64,8 @@ export function canonicalizeAuthoringDocument({
     }
     for (let index = current.node.content.length - 1; index >= 0; index -= 1) {
       stack.push({
-        node: current.node.content[index]!,
-        parent: current.node,
+        node: current.node.content[index],
+        siblings: current.node.content,
         index,
         path: [...current.path, "content", index],
       });
@@ -87,7 +76,7 @@ export function canonicalizeAuthoringDocument({
   if (formatResult.status === "invalid" || formatResult.status === "unsupported-core-format") {
     return formatResult;
   }
-  const canonicalCurrentDocument = formatResult.canonicalDocument as JSONContent;
+  const canonicalCurrentDocument = formatResult.canonicalDocument;
   const courseNode = canonicalCurrentDocument.content?.[0];
   const portableCourseAttrs = toPortableCourseDocumentAttrs(courseNode?.attrs);
   if (courseNode && isRecord(portableCourseAttrs)) courseNode.attrs = portableCourseAttrs;
@@ -99,41 +88,29 @@ export function canonicalizeAuthoringDocument({
       ["content", 0, "attrs"],
     );
   }
-  if (courseAttrs.data.requiresScaffoldPlus !== expectedRequiresScaffoldPlus) {
-    return invalid(
-      "scaffold_plus_requirement_changed",
-      "Ordinary editing cannot change whether a document requires Scaffold Plus.",
-      ["content", 0, "attrs", "requiresScaffoldPlus"],
-    );
-  }
 
   const established = establishAuthoringDocument({
     canonicalDocument: canonicalCurrentDocument,
     capabilities,
     authoringSchema,
-    productAccess,
   });
-  if (established.status === "invalid") return established;
-  if (
-    established.status === "unsupported-core-format" ||
-    established.status === "requires-scaffold-plus"
-  ) {
+  if (established.status === "invalid" || established.status === "unsupported-core-format") {
     return established;
   }
 
   return {
     status: "ready",
-    canonicalDocument: cloneBoundedJson(canonicalCurrentDocument) as JSONContent,
+    canonicalDocument: cloneBoundedNodeJson(canonicalCurrentDocument),
     unavailableContent: established.unavailableContent,
   };
 }
 
 function reverseCompatibilityItem(
-  node: MutableNode,
+  node: NodeRoot,
   kind: UnavailableCapabilityKind,
   path: readonly (string | number)[],
 ):
-  | { readonly ok: true; readonly original: MutableNode }
+  | { readonly ok: true; readonly original: NodeRoot }
   | { readonly ok: false; readonly issue: DocumentEstablishmentIssue } {
   if (
     !hasExactKeys(node, ["type", "attrs"]) ||
@@ -151,8 +128,9 @@ function reverseCompatibilityItem(
   if (!isNode(original))
     return mismatch("Compatibility original is not a JSON node.", [...path, "attrs", "original"]);
 
-  const originalId = original.attrs?.["id"];
-  const originalCapabilityId = kind === "block" ? original.type : original.attrs?.["variant"];
+  const originalAttrs = isRecord(original.attrs) ? original.attrs : undefined;
+  const originalId = originalAttrs?.["id"];
+  const originalCapabilityId = kind === "block" ? original.type : originalAttrs?.["variant"];
   const expectedType = kind === "block" ? capabilityId : kind;
   if (
     !isEmbeddedId(originalId) ||
@@ -165,7 +143,7 @@ function reverseCompatibilityItem(
     return mismatch("Compatibility metadata does not match its owned original root.", path);
   }
 
-  return { ok: true, original: cloneBoundedJson(original) };
+  return { ok: true, original };
 }
 
 function mismatch(
@@ -183,10 +161,8 @@ function invalid(
   return { status: "invalid", issues: [{ code, message, path }] };
 }
 
-function isNode(value: unknown): value is MutableNode {
-  return (
-    value !== null && typeof value === "object" && typeof (value as MutableNode).type === "string"
-  );
+function isNode(value: unknown): value is NodeRoot {
+  return isRecord(value) && typeof value["type"] === "string";
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

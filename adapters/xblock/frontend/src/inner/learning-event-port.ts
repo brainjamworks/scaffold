@@ -1,6 +1,6 @@
 import type { LearningEventIri, LearningEventPort } from "@scaffold/core/ports";
 
-import { type BridgeHandlerResponse, unwrapXBlockHandlerResponse } from "./handler-response";
+import { unwrapXBlockHandlerResponse } from "./handler-response";
 import type { XBlockInnerBridge } from "./xblock-inner-bridge";
 
 export function createXBlockLearningEventPort(
@@ -10,7 +10,7 @@ export function createXBlockLearningEventPort(
   return {
     rootActivityId,
     accept: async (event) => {
-      const response = await bridge.request<BridgeHandlerResponse>("learningEvents.accept", {
+      const response = await bridge.request("learningEvents.accept", {
         event,
       });
       unwrapXBlockHandlerResponse(response);

@@ -1,9 +1,13 @@
+import { requirePresent } from "../require-present.test-helper";
 import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import { Schema, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { EditorState, NodeSelection, type Transaction } from "@tiptap/pm/state";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { createDocumentAuthoringLifecycle, type DocumentAuthoringLifecycle } from "@/document/authoring/document-authoring-lifecycle";
+import {
+  createDocumentAuthoringLifecycle,
+  type DocumentAuthoringLifecycle,
+} from "@/document/authoring/document-authoring-lifecycle";
 import type {
   EditorNavigationEditor,
   EditorNavigationEnvironment,
@@ -86,12 +90,32 @@ describe("Comparison document semantics", () => {
       comparisonId,
       [
         comparisonRow(firstRowId, [
-          comparisonCell(firstLeftCellId, firstLeftParagraphId, "left", privateProse[0]!),
-          comparisonCell(firstRightCellId, firstRightParagraphId, "right", privateProse[1]!),
+          comparisonCell(
+            firstLeftCellId,
+            firstLeftParagraphId,
+            "left",
+            requirePresent(privateProse[0], "privateProse[0]"),
+          ),
+          comparisonCell(
+            firstRightCellId,
+            firstRightParagraphId,
+            "right",
+            requirePresent(privateProse[1], "privateProse[1]"),
+          ),
         ]),
         comparisonRow(secondRowId, [
-          comparisonCell(secondLeftCellId, secondLeftParagraphId, "left", privateProse[2]!),
-          comparisonCell(secondRightCellId, secondRightParagraphId, "right", privateProse[3]!),
+          comparisonCell(
+            secondLeftCellId,
+            secondLeftParagraphId,
+            "left",
+            requirePresent(privateProse[2], "privateProse[2]"),
+          ),
+          comparisonCell(
+            secondRightCellId,
+            secondRightParagraphId,
+            "right",
+            requirePresent(privateProse[3], "privateProse[3]"),
+          ),
         ]),
       ],
       privateConfiguration,
@@ -237,20 +261,26 @@ describe("Comparison document semantics", () => {
     lifecycle = createDocumentAuthoringLifecycle(state, definitions());
     lifecycle.editorNavigation.setEditor(navigationEditor);
     lifecycle.editorNavigation.setEnvironment(environment);
-    const comparisonLocation = lifecycle.documentTree.getSnapshot().locationById.get(comparisonId)!;
+    const comparisonLocation = requirePresent(
+      lifecycle.documentTree.getSnapshot().locationById.get(comparisonId),
+      "lifecycle.documentTree.getSnapshot().locationById.get(comparisonId)",
+    );
     const activationLookup = vi
       .spyOn(lifecycle.targetInteractions.registry, "resolve")
       .mockImplementation(() => {
         throw new Error("Anchor-only navigation must not resolve an activation binding");
       });
 
-    await expect(lifecycle.editorNavigation.showTarget(secondRowId, { origin: "document-outline" })).resolves.toEqual({
+    await expect(
+      lifecycle.editorNavigation.showTarget(secondRowId, { origin: "document-outline" }),
+    ).resolves.toEqual({
       kind: "reached",
       id: secondRowId,
     });
 
     expect(state.selection).toBeInstanceOf(NodeSelection);
-    expect((state.selection as NodeSelection).node.attrs["id"]).toBe(comparisonId);
+    if (!(state.selection instanceof NodeSelection)) throw new Error("Expected a node selection");
+    expect(state.selection.node.attrs["id"]).toBe(comparisonId);
     expect(lifecycle.editorNavigation.getSelectionSnapshot()).toMatchObject({
       selectedId: secondRowId,
       selectionOrigin: "document-outline",
@@ -387,9 +417,7 @@ function definitions(): DocumentTreeDefinitionLookup {
           ? {
               id: definition.id,
               title: definition.title,
-              ...(definition.documentTree
-                ? { documentTree: definition.documentTree }
-                : {}),
+              ...(definition.documentTree ? { documentTree: definition.documentTree } : {}),
             }
           : undefined;
       },

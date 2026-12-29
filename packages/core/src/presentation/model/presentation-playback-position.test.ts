@@ -32,12 +32,14 @@ describe("PresentationPlaybackPosition", () => {
     for (const timeMs of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
       expect(() => createPresentationPlaybackPosition(timeMs, "after-actions")).toThrow(/time/i);
     }
-    expect(() => createPresentationPlaybackPosition(0, "during-actions" as never)).toThrow(/side/i);
     expect(() =>
-      comparePresentationPlaybackPositions(
-        { timeMs: 0, side: "during-actions" as never },
+      Reflect.apply(createPresentationPlaybackPosition, undefined, [0, "during-actions"]),
+    ).toThrow(/side/i);
+    expect(() =>
+      Reflect.apply(comparePresentationPlaybackPositions, undefined, [
+        { timeMs: 0, side: "during-actions" },
         position,
-      ),
+      ]),
     ).toThrow(/side/i);
   });
 });

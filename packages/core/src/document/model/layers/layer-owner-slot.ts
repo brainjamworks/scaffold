@@ -1,17 +1,17 @@
 import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 
+import type {
+  DocumentTreeLayoutSectionCompositionSlot,
+  DocumentTreeLayoutSectionStructure,
+} from "@/document/model/document-tree/definition-lookup";
 import {
   CELL_NODE_TYPE,
   LAYER_NODE_TYPE,
   REGION_NODE_TYPE,
   SECTION_NODE_TYPE,
 } from "@/document/model/nodes/structural-node-types";
-import type {
-  LayoutSectionCompositionSlot,
-  LayoutSectionStructure,
-} from "@/editor/arrangements/layout/model/layout-definition";
-import type { LayoutRegistry } from "@/editor/arrangements/layout/model/layout-registry";
+import type { LayerLayoutDefinitionLookup } from "./layer-layout-definition-lookup";
 
 export type LayerLogicalOwnerType =
   | typeof REGION_NODE_TYPE
@@ -62,7 +62,7 @@ export type LayerOwnerSlotResolution =
 export interface ResolveLayerOwnerSlotInput {
   readonly doc: ProseMirrorNode;
   readonly ownerId: EmbeddedNodeId;
-  readonly layoutDefinitions: LayoutRegistry;
+  readonly layoutDefinitions: LayerLayoutDefinitionLookup;
   readonly index?: LayerOwnerSlotIndex;
 }
 
@@ -85,13 +85,14 @@ export function createLayerOwnerSlotIndex(doc: ProseMirrorNode): LayerOwnerSlotI
   const layerEntries: LayerOwnerSlotIndexEntry[] = [];
   doc.descendants((node, pos) => {
     if (node.type.name === LAYER_NODE_TYPE) layerEntries.push(Object.freeze({ node, pos }));
-    const id = node.attrs["id"];
-    if (typeof id !== "string" || id.length === 0) return true;
-    if (nodeById.has(id as EmbeddedNodeId)) {
-      duplicateIds.add(id as EmbeddedNodeId);
+    const parsed = EmbeddedNodeIdSchema.safeParse(node.attrs["id"]);
+    if (!parsed.success) return true;
+    const id = parsed.data;
+    if (nodeById.has(id)) {
+      duplicateIds.add(id);
       return true;
     }
-    nodeById.set(id as EmbeddedNodeId, Object.freeze({ node, pos }));
+    nodeById.set(id, Object.freeze({ node, pos }));
     return true;
   });
   return Object.freeze({
@@ -174,7 +175,7 @@ export function resolveLayerOwnerSlot({
 function resolvePhysicalSlot(
   doc: ProseMirrorNode,
   owner: LayerOwnerIdentity,
-  layoutDefinitions: LayoutRegistry,
+  layoutDefinitions: LayerLayoutDefinitionLookup,
 ): LayerPhysicalSlotIdentity {
   if (owner.nodeType !== SECTION_NODE_TYPE) {
     return Object.freeze({ ...owner });
@@ -196,7 +197,7 @@ function resolvePhysicalSlot(
 
 function resolveDeclaredPhysicalSlot(
   owner: LayerOwnerIdentity,
-  declaration: LayoutSectionCompositionSlot,
+  declaration: DocumentTreeLayoutSectionCompositionSlot,
 ): LayerPhysicalSlotIdentity {
   if (declaration.kind === "direct") return Object.freeze({ ...owner });
 
@@ -215,9 +216,10 @@ function resolveDeclaredPhysicalSlot(
 
   if (matches.length === 0) {
     const nestedPaths = findDescendantPaths(owner.node, declaration.nodeType);
-    if (nestedPaths.length > 0) {
+    const [firstNestedPath] = nestedPaths;
+    if (firstNestedPath) {
       throw new Error(
-        `Section "${owner.id}" has declared slot child "${declaration.nodeType}" only at nested path ${formatPath(nestedPaths[0]!)}.`,
+        `Section "${owner.id}" has declared slot child "${declaration.nodeType}" only at nested path ${formatPath(firstNestedPath)}.`,
       );
     }
     const childTypes = directChildTypes(owner.node);
@@ -233,7 +235,8 @@ function resolveDeclaredPhysicalSlot(
     );
   }
 
-  const match = matches[0]!;
+  const match = matches[0];
+  if (!match) throw new Error("The matched Section slot child is missing.");
   return Object.freeze({
     id: requireStableId(match.node, "physical composition slot"),
     nodeType: match.node.type.name,
@@ -244,7 +247,7 @@ function resolveDeclaredPhysicalSlot(
 
 function assertDeclaredSectionStructure(
   owner: LayerOwnerIdentity,
-  structure: LayoutSectionStructure | undefined,
+  structure: DocumentTreeLayoutSectionStructure | undefined,
 ): void {
   if (!structure) return;
   const actual = directChildTypes(owner.node);

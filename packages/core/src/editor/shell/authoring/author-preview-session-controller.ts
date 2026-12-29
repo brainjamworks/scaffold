@@ -5,16 +5,12 @@ import {
 } from "@scaffold/contracts";
 import { Result, type Result as ResultType } from "better-result";
 
-import type { LearnerPublicationPayloadPart } from "@/authoring/publication/artifact-save-bundle";
-import type { AssessmentProjectionWarning } from "@/authoring/publication/document-projection";
 import type {
   LearnerInteractionPreviewReportsPort,
   LearnerInteractionPreviewSnapshot,
   LearnerInteractionTurnReport,
 } from "@/learner-interaction/model";
 import type {
-  PresentationCompilationError,
-  PresentationPlaybackBlockedError,
   PresentationPreviewOperationError,
   PresentationPreviewOperationResult,
   PresentationPreviewPlaybackPort,
@@ -30,59 +26,15 @@ import type {
 } from "./author-preview-preparation";
 import type { AuthoringDocumentSnapshot, AuthoringDocumentState } from "./use-authoring-document";
 
-export interface AuthorPreviewPreparationInput {
-  readonly document: ScaffoldDocumentContent;
-  readonly revision: number;
-  readonly surfaceId: EmbeddedNodeId;
-}
+import type {
+  AuthorPreviewFailure,
+  AuthorPreviewPreparationInput,
+} from "./author-preview-preparation-contract";
 
-export type AuthorPreviewFailure =
-  | PresentationCompilationError
-  | PresentationPlaybackBlockedError
-  | { readonly reason: "preview-not-active"; readonly surfaceId: EmbeddedNodeId }
-  | { readonly reason: "preview-load-superseded"; readonly surfaceId: EmbeddedNodeId }
-  | { readonly reason: "preview-not-slideshow"; readonly mode: "page" }
-  | {
-      readonly reason: "preview-surface-not-current";
-      readonly surfaceId: EmbeddedNodeId;
-      readonly currentSurfaceIds: readonly EmbeddedNodeId[];
-    }
-  | {
-      readonly reason: "preview-document-invalid";
-      readonly issues: readonly {
-        readonly code: string;
-        readonly path: readonly (string | number)[];
-        readonly message: string;
-      }[];
-    }
-  | { readonly reason: "preview-requires-scaffold-plus" }
-  | {
-      readonly reason: "preview-unsupported-core-format";
-      readonly documentVersion: number;
-      readonly supportedVersion: number;
-      readonly message: string;
-    }
-  | {
-      readonly reason: "preview-unavailable-content";
-      readonly unavailableContent: readonly {
-        readonly kind: "block" | "layout" | "surface";
-        readonly capabilityId: string;
-        readonly stableId: string;
-        readonly path: readonly (string | number)[];
-      }[];
-    }
-  | {
-      readonly reason: "preview-projection-warning";
-      readonly warnings: readonly AssessmentProjectionWarning[];
-    }
-  | {
-      readonly reason: "preview-payload-too-large";
-      readonly part: LearnerPublicationPayloadPart;
-      readonly measuredBytes: number;
-      readonly limitBytes: number;
-    }
-  | { readonly reason: "preview-runtime-unavailable"; readonly cause: unknown }
-  | { readonly reason: "preview-services-unavailable"; readonly cause: unknown };
+export type {
+  AuthorPreviewFailure,
+  AuthorPreviewPreparationInput,
+} from "./author-preview-preparation-contract";
 
 export type AuthorPreviewSessionResult = ResultType<void, AuthorPreviewFailure>;
 
@@ -112,8 +64,9 @@ export interface AuthorPreviewTransport {
 }
 
 export interface AuthorPreviewReports {
-  getSnapshot(): LearnerInteractionPreviewSnapshot;
-  subscribe(listener: () => void): () => void;
+  /** A ready snapshot has stable identity for the lifetime of its runtime report connection. */
+  getSnapshot(this: void): LearnerInteractionPreviewSnapshot;
+  subscribe(this: void, listener: () => void): () => void;
   subscribeReports(listener: (report: LearnerInteractionTurnReport) => void): () => void;
 }
 
@@ -154,9 +107,8 @@ export class AuthorPreviewSessionController implements AuthorPreviewSession {
   #preparedDocument: AuthorPreviewPreparationInput | null = null;
   #requestedDocument: AuthorPreviewPreparationInput | null = null;
   #playback: PresentationPreviewPlaybackPort | null = null;
-  #reportsPort: LearnerInteractionPreviewReportsPort | null = null;
+  #reportsConnection: Extract<LearnerInteractionPreviewSnapshot, { status: "ready" }> | null = null;
   #playbackGeneration: number | null = null;
-  #reportsGeneration: number | null = null;
   #unsubscribePlayback: (() => void) | null = null;
   #unsubscribeReports: (() => void) | null = null;
   #snapshot: AuthorPreviewSnapshot = Object.freeze({ status: "editing", failure: null });
@@ -301,17 +253,30 @@ export class AuthorPreviewSessionController implements AuthorPreviewSession {
     port: LearnerInteractionPreviewReportsPort | null,
   ): void {
     if (this.#disposed) return;
-    if (!this.#acceptsConnector(runtimeGeneration)) return;
+    const snapshot = this.#snapshot;
+    if (snapshot.status !== "preview" || snapshot.active.runtimeGeneration !== runtimeGeneration) {
+      return;
+    }
     if (port === null) {
-      if (this.#reportsGeneration !== runtimeGeneration) return;
+      if (!this.#reportsConnection) return;
       this.#disconnectReports();
       this.#refreshPortSnapshots();
       return;
     }
     this.#disconnectReports();
-    this.#reportsPort = port;
-    this.#reportsGeneration = runtimeGeneration;
-    this.#unsubscribeReports = port.subscribeReports(this.#publishReport);
+    const connection = Object.freeze({
+      status: "ready" as const,
+      surfaceId: snapshot.active.surfaceId,
+    });
+    this.#reportsConnection = connection;
+    this.#unsubscribeReports = port.subscribeReports((report) => {
+      for (const listener of this.#reportListeners) {
+        if (this.#reportsConnection !== connection || !this.#acceptsConnector(runtimeGeneration)) {
+          return;
+        }
+        listener(report);
+      }
+    });
     this.#refreshPortSnapshots();
   }
 
@@ -520,30 +485,17 @@ export class AuthorPreviewSessionController implements AuthorPreviewSession {
     return () => this.#reportListeners.delete(listener);
   };
 
-  readonly #publishReport = (report: LearnerInteractionTurnReport): void => {
-    if (
-      this.#snapshot.status !== "preview" ||
-      this.#reportsGeneration !== this.#snapshot.active.runtimeGeneration
-    ) {
-      return;
-    }
-    for (const listener of this.#reportListeners) listener(report);
-  };
-
   readonly #refreshPortSnapshots = (): void => {
     const active = this.#snapshot.status === "preview" ? this.#snapshot.active : null;
     const nextTransport =
       active && this.#playback && this.#playbackGeneration === active.runtimeGeneration
         ? this.#playback.getSnapshot()
         : this.#sessionTransportSnapshot();
-    const nextReports =
-      active && this.#reportsPort && this.#reportsGeneration === active.runtimeGeneration
-        ? Object.freeze({ status: "ready" as const, surfaceId: active.surfaceId })
-        : this.#sessionReportsSnapshot();
     if (!samePresentationSnapshot(this.#transportSnapshot, nextTransport)) {
       this.#transportSnapshot = nextTransport;
       for (const listener of this.#transportListeners) listener();
     }
+    const nextReports = this.#reportsConnection ?? this.#sessionReportsSnapshot();
     if (!sameReportSnapshot(this.#reportsSnapshot, nextReports)) {
       this.#reportsSnapshot = nextReports;
       for (const listener of this.#reportSnapshotListeners) listener();
@@ -590,10 +542,9 @@ export class AuthorPreviewSessionController implements AuthorPreviewSession {
   }
 
   #disconnectReports(): void {
+    this.#reportsConnection = null;
     this.#unsubscribeReports?.();
     this.#unsubscribeReports = null;
-    this.#reportsPort = null;
-    this.#reportsGeneration = null;
   }
 
   #replaceSnapshot(snapshot: AuthorPreviewSnapshot): void {
@@ -640,8 +591,6 @@ function toPreviewDocumentFailure(
           ),
         ),
       });
-    case "requires-scaffold-plus":
-      return Object.freeze({ reason: "preview-requires-scaffold-plus" });
     case "unsupported-core-format":
       return Object.freeze({
         reason: "preview-unsupported-core-format",
@@ -656,17 +605,27 @@ function didPreviewConfigurationChange(
   previous: ScaffoldDocumentContent,
   next: ScaffoldDocumentContent,
 ): boolean {
-  const previousRoot = (previous as { readonly content?: readonly Record<string, unknown>[] })
-    .content?.[0];
-  const nextRoot = (next as { readonly content?: readonly Record<string, unknown>[] }).content?.[0];
-  const previousAttrs = previousRoot?.["attrs"] as Record<string, unknown> | undefined;
-  const nextAttrs = nextRoot?.["attrs"] as Record<string, unknown> | undefined;
+  const previousAttrs = readPreviewConfigurationAttrs(previous);
+  const nextAttrs = readPreviewConfigurationAttrs(next);
   return (
     JSON.stringify(previousAttrs?.["presentation"] ?? null) !==
       JSON.stringify(nextAttrs?.["presentation"] ?? null) ||
     JSON.stringify(previousAttrs?.["learnerInteractions"] ?? null) !==
       JSON.stringify(nextAttrs?.["learnerInteractions"] ?? null)
   );
+}
+
+function readPreviewConfigurationAttrs(document: ScaffoldDocumentContent) {
+  const content = document["content"];
+  if (!Array.isArray(content)) return undefined;
+  const root: unknown = content[0];
+  if (!isPreviewRecord(root)) return undefined;
+  const attrs = root["attrs"];
+  return isPreviewRecord(attrs) ? attrs : undefined;
+}
+
+function isPreviewRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 function samePresentationSnapshot(
@@ -681,7 +640,11 @@ function sameReportSnapshot(
   right: LearnerInteractionPreviewSnapshot,
 ): boolean {
   return (
-    left.status === right.status &&
-    (left.status === "idle" || (right.status !== "idle" && left.surfaceId === right.surfaceId))
+    left === right ||
+    (left.status === right.status &&
+      (left.status === "idle" ||
+        (left.status === "loading" &&
+          right.status === "loading" &&
+          left.surfaceId === right.surfaceId)))
   );
 }

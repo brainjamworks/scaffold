@@ -1,5 +1,10 @@
 // @vitest-environment happy-dom
 
+import { readFixtureRecord } from "@/editor/blocks/assessment/shared/testing/assessment-fixtures";
+import { ImageHotspotCanvasSurface } from "@/editor/assessment/image-hotspot/image-hotspot-canvas-surface";
+import { ImageHotspotResponseSchema } from "@/editor/assessment/image-hotspot/assessment";
+import { singleClientRect } from "@/editor/blocks/assessment/shared/testing/assessment-fixtures";
+import { requirePresent } from "@/document/authoring/testing/require-present";
 import { Editor, Node } from "@tiptap/core";
 import type { JSONContent } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
@@ -7,9 +12,9 @@ import { NodeSelection } from "@tiptap/pm/state";
 import { EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import UniqueID from "@tiptap/extension-unique-id";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createElement } from "react";
+import { createElement, createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type {
   AssessmentLearnerSnapshot,
@@ -116,23 +121,26 @@ const scrollIntoViewDescriptor = Object.getOwnPropertyDescriptor(
 const scrollIntoViewMock = vi.fn();
 
 vi.mock("@/editor/shell/bubbles/rich-text/RichTextBubbleMenu", async () => {
-  const React = await import("react");
-  const { createPortal } = await import("react-dom");
+  const { useEffect } = await import("react");
 
   return {
     RichTextBubbleMenu(props: RichTextBubbleMenuProps) {
       imageHotspotBubbleMenuMock.props.push(props);
-      const appendTarget = props.appendTo?.();
-      return appendTarget
-        ? createPortal(
-            React.createElement("div", {
-              "aria-label": "Text formatting",
-              "data-testid": "image-hotspot-rich-text-bubble-menu",
-              role: "toolbar",
-            }),
-            appendTarget,
-          )
-        : null;
+      const { appendTo } = props;
+      useEffect(() => {
+        // Resolve the host after EditorContent has moved the nested editor into its mount.
+        const host = appendTo?.();
+        if (!host) return;
+        const toolbar = host.ownerDocument.createElement("div");
+        toolbar.setAttribute("aria-label", "Text formatting");
+        toolbar.setAttribute("data-testid", "image-hotspot-rich-text-bubble-menu");
+        toolbar.setAttribute("role", "toolbar");
+        host.append(toolbar);
+        return () => {
+          host.removeChild(toolbar);
+        };
+      }, [appendTo]);
+      return null;
     },
   };
 });
@@ -327,7 +335,7 @@ function readCanvasData(editor: Editor): ImageHotspotCanvasData {
   let data: ImageHotspotCanvasData | null = null;
   editor.state.doc.descendants((node) => {
     if (node.type.name === "image_hotspot_canvas") {
-      data = node.attrs["data"] as ImageHotspotCanvasData;
+      data = ImageHotspotCanvasDataSchema.parse(node.attrs["data"]);
       return false;
     }
     return true;
@@ -533,31 +541,31 @@ beforeEach(() => {
       y: 48,
     }),
   );
-  vi.spyOn(Element.prototype, "getClientRects").mockImplementation(
-    function mockClientRects(this: Element) {
-      return [this.getBoundingClientRect()] as unknown as DOMRectList;
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(
-    function clientWidth(this: HTMLElement) {
-      return this === document.documentElement || this === document.body ? 1024 : 96;
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(
-    function clientHeight(this: HTMLElement) {
-      return this === document.documentElement || this === document.body ? 768 : 32;
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(
-    function scrollWidth(this: HTMLElement) {
-      return this.clientWidth;
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(
-    function scrollHeight(this: HTMLElement) {
-      return this.clientHeight;
-    },
-  );
+  vi.spyOn(Element.prototype, "getClientRects").mockImplementation(function mockClientRects(
+    this: Element,
+  ) {
+    return singleClientRect(this.getBoundingClientRect());
+  });
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function clientWidth(
+    this: HTMLElement,
+  ) {
+    return this === document.documentElement || this === document.body ? 1024 : 96;
+  });
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function clientHeight(
+    this: HTMLElement,
+  ) {
+    return this === document.documentElement || this === document.body ? 768 : 32;
+  });
+  vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function scrollWidth(
+    this: HTMLElement,
+  ) {
+    return this.clientWidth;
+  });
+  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function scrollHeight(
+    this: HTMLElement,
+  ) {
+    return this.clientHeight;
+  });
 });
 
 afterEach(() => {
@@ -618,7 +626,10 @@ describe("composite image_hotspot node", () => {
       }),
     ).toBe("Revealed click, correct");
     expect(
-      describeImageHotspotRevealedHotspotAccessibilityState(sampleCanvasData.hotspots[0]!, 0),
+      describeImageHotspotRevealedHotspotAccessibilityState(
+        requirePresent(sampleCanvasData.hotspots[0]),
+        0,
+      ),
     ).toBe("Revealed correct hotspot 1: A");
   });
 
@@ -703,6 +714,51 @@ describe("composite image_hotspot node", () => {
     });
 
     editor.destroy();
+  });
+
+  it("discards the previous fit while a replacement external image loads", () => {
+    const containerRef = createRef<HTMLDivElement>();
+    const surface = (src: string) =>
+      createElement(ImageHotspotCanvasSurface, {
+        mode: "authoring",
+        containerRef,
+        src,
+        alt: "Hotspot image",
+        ariaLabel: "Hotspot surface",
+      });
+    const firstUrl = "https://example.test/landscape.png";
+    const { container, rerender } = render(surface(firstUrl));
+    Object.defineProperties(container, {
+      clientWidth: { value: 400 },
+      clientHeight: { value: 400 },
+    });
+    const canvas = requirePresent(containerRef.current);
+    const loadImage = (width: number, height: number) => {
+      const image = screen.getByAltText("Hotspot image");
+      Object.defineProperties(image, {
+        naturalWidth: { configurable: true, value: width },
+        naturalHeight: { configurable: true, value: height },
+      });
+      fireEvent.load(image);
+    };
+
+    loadImage(400, 200);
+    expect(canvas.style.getPropertyValue("--sc-course-image-hotspot-aspect-ratio")).toBe("2");
+    expect(canvas.style.height).toBe("200px");
+
+    rerender(surface("https://example.test/portrait.png"));
+    expect(containerRef.current).toBe(canvas);
+    expect(canvas.style.getPropertyValue("--sc-course-image-hotspot-aspect-ratio")).toBe("1");
+    expect(canvas.style.width).toBe("");
+    expect(canvas.style.height).toBe("");
+
+    loadImage(200, 400);
+    expect(canvas.style.getPropertyValue("--sc-course-image-hotspot-aspect-ratio")).toBe("0.5");
+    expect(canvas.style.width).toBe("200px");
+
+    rerender(surface(firstUrl));
+    expect(canvas.style.getPropertyValue("--sc-course-image-hotspot-aspect-ratio")).toBe("1");
+    expect(canvas.style.width).toBe("");
   });
 
   it("exposes one accessible author marker without duplicating its number in the geometry overlay", async () => {
@@ -1299,7 +1355,7 @@ describe("composite image_hotspot node", () => {
     const dialog = await screen.findByRole("dialog", { name: "Edit image hotspots" });
     const inspector = within(dialog).getByRole("region", { name: "Selected hotspot details" });
     const firstField = await within(inspector).findByLabelText("Hotspot 1 feedback");
-    const firstEditor = await latestNestedHotspotEditor();
+    const firstEditor = await latestNestedHotspotEditor(firstField);
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Edit hotspot 2: B" }));
     await waitFor(() => {
@@ -1307,7 +1363,7 @@ describe("composite image_hotspot node", () => {
       expect(firstEditor.isDestroyed).toBe(true);
     });
     const secondField = within(inspector).getByLabelText("Hotspot 2 feedback");
-    const secondEditor = await latestNestedHotspotEditor();
+    const secondEditor = await latestNestedHotspotEditor(secondField);
     expect(secondEditor).not.toBe(firstEditor);
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Edit hotspot 3: C" }));
@@ -1315,7 +1371,9 @@ describe("composite image_hotspot node", () => {
       expect(within(inspector).getByLabelText("Hotspot 3 feedback")).not.toBe(secondField);
       expect(secondEditor.isDestroyed).toBe(true);
     });
-    const thirdEditor = await latestNestedHotspotEditor();
+    const thirdEditor = await latestNestedHotspotEditor(
+      within(inspector).getByLabelText("Hotspot 3 feedback"),
+    );
     expect(thirdEditor).not.toBe(secondEditor);
 
     thirdEditor.commands.insertContent("Third hotspot feedback");
@@ -1456,6 +1514,58 @@ describe("composite image_hotspot node", () => {
     editor.destroy();
   });
 
+  it("clears a managed authoring image across same-ID provider replacement", async () => {
+    const editor = makeEditor();
+    const block = imageHotspotBlock("ihsblk_00024");
+    const canvas = requirePresent(
+      block.content?.find((node) => node.type === "image_hotspot_canvas"),
+    );
+    canvas.attrs = {
+      data: {
+        ...sampleCanvasData,
+        image: { mode: "managed", mediaId: "hotspot-image", alt: "Managed author image" },
+      },
+    };
+    editor.commands.setContent({ type: "doc", content: [block] });
+
+    const firstUrl = "https://cdn.example.test/first.png";
+    const first: MediaPort = {
+      resolve: vi.fn(async () => firstUrl),
+      upload: async () => {
+        throw new Error("Unused");
+      },
+    };
+    let resolveReplacement: (url: string) => void = () => {
+      throw new Error("Missing resolver");
+    };
+    const pending = new Promise<string>((resolve) => {
+      resolveReplacement = resolve;
+    });
+    const second = { ...first, resolve: vi.fn(() => pending) };
+    const children = createAuthoringMovementTestRoot(
+      editor,
+      createElement(EditorContent, { editor }),
+    );
+    const fixture = (media: MediaPort) => createAssessmentRuntimeTestRoot({ children, media });
+    const { rerender, unmount } = render(fixture(first));
+
+    try {
+      expect(await screen.findByAltText("Managed author image")).toHaveAttribute("src", firstUrl);
+      rerender(fixture(second));
+      expect(screen.queryByAltText("Managed author image")).not.toBeInTheDocument();
+      rerender(fixture(first));
+      await act(async () => {
+        resolveReplacement("https://cdn.example.test/stale.png");
+      });
+      expect(await screen.findByAltText("Managed author image")).toHaveAttribute("src", firstUrl);
+      expect(first.resolve).toHaveBeenCalledTimes(2);
+      expect(second.resolve).toHaveBeenCalledTimes(1);
+    } finally {
+      unmount();
+      editor.destroy();
+    }
+  });
+
   it("persists media library selections as managed hotspot images", async () => {
     const editor = makeEditor();
     editor.commands.setContent({
@@ -1591,7 +1701,7 @@ describe("composite image_hotspot node", () => {
     });
     expect(pickers).toHaveLength(2);
 
-    fireEvent.click(pickers[0]!);
+    fireEvent.click(requirePresent(pickers[0]));
 
     const dialog = await screen.findByRole("dialog", {
       name: "Add hotspot image",
@@ -1863,7 +1973,7 @@ describe("composite image_hotspot node", () => {
       '[data-hotspot-resize-handle-id="hotsp_000002"]',
     );
     expect(resizeHandle).not.toBeNull();
-    fireEvent.pointerDown(resizeHandle!, {
+    fireEvent.pointerDown(requirePresent(resizeHandle), {
       button: 0,
       buttons: 1,
       clientX: 76,
@@ -1955,6 +2065,23 @@ describe("composite image_hotspot node", () => {
 
     const firstMarker = await screen.findByRole("button", { name: "Edit hotspot 1: A" });
     const secondBefore = readCanvasData(editor).hotspots[1];
+
+    const beforeCaptureLoss = readCanvasData(editor);
+    fireEvent.pointerDown(canvas, {
+      button: 0,
+      buttons: 1,
+      clientX: 60,
+      clientY: 50,
+      pointerId: 8,
+    });
+    fireEvent.pointerMove(canvas, {
+      buttons: 1,
+      clientX: 70,
+      clientY: 60,
+      pointerId: 8,
+    });
+    fireEvent.lostPointerCapture(canvas, { pointerId: 8 });
+    expect(readCanvasData(editor)).toEqual(beforeCaptureLoss);
 
     fireEvent.pointerDown(firstMarker, {
       button: 0,
@@ -2493,8 +2620,8 @@ describe("composite image_hotspot node", () => {
     const canvas = (block?.content as JSONContent[] | undefined)?.[3];
     expect(canvas?.type).toBe("image_hotspot_canvas");
     expect(block?.content?.[4]?.type).toBe("assessment_actions_group");
-    const data = canvas?.attrs?.["data"] as { hotspots: Array<{ id: string }> } | undefined;
-    expect(data?.hotspots.map((h) => h.id)).toEqual([
+    const data = ImageHotspotCanvasDataSchema.parse(canvas?.attrs?.["data"]);
+    expect(data.hotspots.map((h) => h.id)).toEqual([
       "hotsp_000001",
       "hotsp_000002",
       "hotsp_000003",
@@ -2535,13 +2662,8 @@ describe("composite image_hotspot node", () => {
       maxAttempts: null,
     });
     const canvas = (block?.content as JSONContent[] | undefined)?.[3];
-    const data = canvas?.attrs?.["data"] as
-      | {
-          hotspots: unknown[];
-          debug: boolean;
-        }
-      | undefined;
-    expect(data?.hotspots).toEqual([]);
+    const data = readFixtureRecord(canvas?.attrs?.["data"]);
+    expect(data["hotspots"]).toEqual([]);
     expect(data).not.toHaveProperty("debug");
     editor.destroy();
   });
@@ -2685,9 +2807,9 @@ describe("composite image_hotspot node", () => {
     fireEvent.click(canvas, { clientX: 20, clientY: 20 });
 
     await waitFor(() => {
-      const clicks = localAssessmentResponse(assessmentStore, problemId)?.["clicks"] as
-        | Array<{ hotspotId: string | null }>
-        | undefined;
+      const { clicks } = ImageHotspotResponseSchema.parse(
+        localAssessmentResponse(assessmentStore, problemId),
+      );
       expect(clicks).toHaveLength(1);
       expect(clicks?.[0]?.hotspotId).toBe("hotsp_000001");
     });
@@ -2733,9 +2855,9 @@ describe("composite image_hotspot node", () => {
     fireEvent.keyDown(surface, { key: "Enter" });
 
     await waitFor(() => {
-      const clicks = localAssessmentResponse(assessmentStore, problemId)?.["clicks"] as
-        | Array<{ hotspotId: string | null; x: number; y: number }>
-        | undefined;
+      const { clicks } = ImageHotspotResponseSchema.parse(
+        localAssessmentResponse(assessmentStore, problemId),
+      );
       expect(clicks).toHaveLength(1);
       expect(clicks?.[0]).toMatchObject({ hotspotId: null, x: 55, y: 50 });
     });
@@ -2853,9 +2975,9 @@ describe("composite image_hotspot node", () => {
     fireEvent.click(canvas, { clientX: 20, clientY: 20 });
 
     await waitFor(() => {
-      const clicks = localAssessmentResponse(assessmentStore, problemId)?.["clicks"] as
-        | Array<{ hotspotId: string | null }>
-        | undefined;
+      const { clicks } = ImageHotspotResponseSchema.parse(
+        localAssessmentResponse(assessmentStore, problemId),
+      );
       expect(clicks).toHaveLength(1);
       expect(clicks?.[0]?.hotspotId).toBe("hotsp_000001");
     });
@@ -3126,7 +3248,7 @@ describe("composite image_hotspot node", () => {
             items: {
               ...result.items,
               hotsp_000002: {
-                ...result.items["hotsp_000002"]!,
+                ...requirePresent(result.items["hotsp_000002"]),
                 feedback: richFeedback("This answer feedback must remain private."),
               },
             },
@@ -3364,14 +3486,14 @@ describe("composite image_hotspot node", () => {
     const marker = document.body.querySelector<HTMLElement>("[data-hotspot-marker-id]");
     expect(marker).not.toBeNull();
     expect(marker?.querySelector("[data-hotspot-marker-feedback-icon]")).toBeNull();
-    fireEvent.focus(marker!);
+    fireEvent.focus(requirePresent(marker));
     expect(marker?.querySelector("[data-hotspot-marker-feedback-icon]")).not.toBeNull();
-    fireEvent.blur(marker!);
+    fireEvent.blur(requirePresent(marker));
     expect(marker?.querySelector("[data-hotspot-marker-feedback-icon]")).toBeNull();
-    fireEvent.mouseEnter(marker!);
+    fireEvent.mouseEnter(requirePresent(marker));
     expect(marker?.querySelector("[data-hotspot-marker-feedback-icon]")).not.toBeNull();
-    fireEvent.click(marker!);
-    fireEvent.blur(marker!);
+    fireEvent.click(requirePresent(marker));
+    fireEvent.blur(requirePresent(marker));
 
     const feedbackDialog = await screen.findByRole("dialog", { name: "Feedback" });
     expect(
@@ -3604,13 +3726,16 @@ function topLevelNodeCount(editor: Editor, typeName: string): number {
   return count;
 }
 
-async function latestNestedHotspotEditor(): Promise<Editor> {
-  await waitFor(() => {
-    expect(imageHotspotBubbleMenuMock.props.at(-1)?.editor).toBeDefined();
+async function latestNestedHotspotEditor(field?: HTMLElement): Promise<Editor> {
+  return waitFor(() => {
+    const match = [...imageHotspotBubbleMenuMock.props]
+      .reverse()
+      .find(
+        ({ editor }) =>
+          editor && !editor.isDestroyed && (!field || field.contains(editor.view.dom)),
+      );
+    return requirePresent(match?.editor);
   });
-  const editor = imageHotspotBubbleMenuMock.props.at(-1)?.editor;
-  if (!editor) throw new Error("Expected nested image hotspot editor");
-  return editor;
 }
 
 function readAuthoredHotspotFeedback(editor: Editor, blockId: string, hotspotId: string) {

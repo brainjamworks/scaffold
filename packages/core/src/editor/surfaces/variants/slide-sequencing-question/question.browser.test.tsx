@@ -1,16 +1,13 @@
-import { Editor, type JSONContent } from "@tiptap/core";
+import type { Editor } from "@tiptap/core";
+import { createSequencingRuntimeEditor } from "../../testing/fixtures/sequencing-runtime-editor";
+import { requireSurfaceFixtureValue } from "../../testing/surface-fixture-values";
 import { EditorContent } from "@tiptap/react";
-import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import { fireEvent } from "@testing-library/react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser/context";
 
-import { createCourseDocumentRuntimeExtensions } from "@/composition/runtime/create-runtime-composition";
-import { createCoreScaffoldRuntimeComposition } from "@/composition/runtime/scaffold-runtime-composition";
-import { projectSequencingLearnerNode } from "@/editor/assessment/sequencing/assessment";
 import { TestInteractionDragEnvironment } from "@/editor/interactions/drag/testing/TestInteractionDragEnvironment";
-import { slideSequencingQuestionSurfaceDefinition } from "@/editor/surfaces/model/templates/assessment/slide-sequencing-question";
-import { createScaffoldDocumentContent } from "@/format/artifact";
 import {
   assessmentProblemOutcome,
   createAssessmentRuntimeTestRoot,
@@ -36,7 +33,7 @@ describe("full-slide Sequencing runtime geometry", () => {
     host.style.width = "1024px";
     host.style.height = "576px";
     document.body.append(host);
-    const editor = createRuntimeEditor();
+    const editor = createSequencingRuntimeEditor();
     const root = createRoot(host);
     mountedEditors.push(editor);
     mountedRoots.push(root);
@@ -81,15 +78,15 @@ describe("full-slide Sequencing runtime geometry", () => {
     for (let index = 1; index < positions.length; index += 1) {
       expect(
         Math.abs(
-          positions[index]!.getBoundingClientRect().left -
-            positions[0]!.getBoundingClientRect().left,
+          requireSurfaceFixtureValue(positions[index]).getBoundingClientRect().left -
+            requireSurfaceFixtureValue(positions[0]).getBoundingClientRect().left,
         ),
       ).toBeLessThanOrEqual(2);
     }
     const railStyle = getComputedStyle(list, "::before");
     const listRect = list.getBoundingClientRect();
-    const firstPositionRect = positions[0]!.getBoundingClientRect();
-    const lastPositionRect = positions.at(-1)!.getBoundingClientRect();
+    const firstPositionRect = requireSurfaceFixtureValue(positions[0]).getBoundingClientRect();
+    const lastPositionRect = requireSurfaceFixtureValue(positions.at(-1)).getBoundingClientRect();
     expect(railStyle.content).not.toBe("none");
     expect(listRect.left + Number.parseFloat(railStyle.left)).toBeCloseTo(
       firstPositionRect.left + firstPositionRect.width / 2,
@@ -114,7 +111,7 @@ describe("full-slide Sequencing runtime geometry", () => {
     host.style.width = "1024px";
     host.style.height = "576px";
     document.body.append(host);
-    const editor = createRuntimeEditor(9);
+    const editor = createSequencingRuntimeEditor(9);
     const root = createRoot(host);
     mountedEditors.push(editor);
     mountedRoots.push(root);
@@ -143,11 +140,52 @@ describe("full-slide Sequencing runtime geometry", () => {
     }
   });
 
+  it("fits the move controls on a narrow slide and keeps focus on the moved item", async () => {
+    const host = document.createElement("div");
+    host.style.cssText =
+      "position: relative; width: 340px; height: 576px; container-type: inline-size";
+    document.body.append(host);
+    const editor = createSequencingRuntimeEditor();
+    const root = createRoot(host);
+    mountedEditors.push(editor);
+    mountedRoots.push(root);
+
+    root.render(
+      createAssessmentRuntimeTestRoot({
+        children: <EditorContent editor={editor} />,
+      }),
+    );
+
+    const moveUp = page.getByRole("button", { name: /^Move .+ up, position 2 of 3$/ });
+    await expect.element(moveUp).toBeVisible();
+    const button = moveUp.element();
+    const row = button.closest("li");
+    if (!row) throw new Error("Expected a Sequencing item.");
+    const itemLabel = row.getAttribute("aria-label");
+    await userEvent.click(moveUp);
+
+    await waitForCondition(
+      () => button.getAttribute("aria-label")?.endsWith("position 1 of 3") ?? false,
+    );
+    expect(button).toHaveFocus();
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(host.textContent).toContain(`${itemLabel} moved to position 1 of 3.`);
+    const scroll = requiredElement<HTMLElement>(host, ".sc-course-sequencing__scroll");
+    expect(scroll.scrollWidth).toBeLessThanOrEqual(scroll.clientWidth + 1);
+    const rowRect = row.getBoundingClientRect();
+    for (const control of row.querySelectorAll("button")) {
+      const rect = control.getBoundingClientRect();
+      expect(rect.left).toBeGreaterThanOrEqual(rowRect.left);
+      expect(rect.right).toBeLessThanOrEqual(rowRect.right);
+      expect(rect.bottom).toBeLessThanOrEqual(rowRect.bottom);
+    }
+  });
+
   it("reorders by keyboard and submits the resulting full-slide response", async () => {
     const host = document.createElement("div");
     host.style.cssText = "position: relative; width: 1024px; height: 576px";
     document.body.append(host);
-    const editor = createRuntimeEditor();
+    const editor = createSequencingRuntimeEditor();
     const root = createRoot(host);
     let assessmentStore: AssessmentStoreApi | null = null;
     const submit = vi.fn<AssessmentPort["submit"]>(async (request) =>
@@ -231,84 +269,6 @@ describe("full-slide Sequencing runtime geometry", () => {
     );
   });
 });
-
-function createRuntimeEditor(itemCount = 3) {
-  return new Editor({
-    editable: false,
-    extensions: createCourseDocumentRuntimeExtensions({
-      composition: createCoreScaffoldRuntimeComposition(),
-    }),
-    content: sequencingQuestionDocument(itemCount),
-  });
-}
-
-function sequencingQuestionDocument(itemCount = 3): JSONContent {
-  const surface = slideSequencingQuestionSurfaceDefinition.createSurface({
-    surfaceId: EmbeddedNodeIdSchema.parse("surface00001"),
-  });
-  const question = surface.content?.[0];
-  if (!question) throw new Error("Expected Sequencing Question Surface content.");
-  const questionContent = question.content ?? [];
-  const group = questionContent.find((child) => child.type === "sequencing_items_group");
-  const labels = [
-    "Establish the shared slide assessment foundation",
-    "Separate structural interaction CSS from Course presentation",
-    "Verify the complete learner journey in the real slideshow",
-  ];
-  const sourceItems: JSONContent[] = group?.content ?? [];
-  const fallbackItem = sourceItems[0];
-  if (!fallbackItem) throw new Error("Expected a Sequencing item template.");
-  const itemIds = Array.from(
-    { length: itemCount },
-    (_, index) => `seqitm_${String(index + 1).padStart(5, "0")}`,
-  );
-  const labelledItems = itemIds.map((id, index) => ({
-    ...(sourceItems[index] ?? fallbackItem),
-    attrs: { ...(sourceItems[index] ?? fallbackItem).attrs, id },
-    content: [
-      {
-        type: "paragraph",
-        content: [
-          {
-            type: "text",
-            text: labels[index] ?? `Sequence step ${index + 1}`,
-          },
-        ],
-      },
-    ],
-  }));
-  const labelledQuestion: JSONContent = {
-    ...question,
-    attrs: {
-      ...question.attrs,
-      id: "target000001",
-      assessment: { ...question.attrs?.["assessment"], correctOrder: itemIds },
-    },
-    content: questionContent.map((child) =>
-      child.type === "sequencing_items_group" ? { ...child, content: labelledItems } : child,
-    ),
-  };
-
-  const document = createScaffoldDocumentContent({
-    mode: "slideshow",
-    surfaceId: "surface00001",
-    initialCourseSectionTitle: "Introduction",
-  });
-  const courseDocument = document.content?.[0];
-  const section = courseDocument?.content?.find((child) => child.type === "courseSection");
-  if (courseDocument?.type !== "courseDocument" || !section) {
-    throw new Error("Expected a Slideshow document fixture.");
-  }
-
-  courseDocument.content = [
-    section,
-    {
-      ...surface,
-      content: [projectSequencingLearnerNode(labelledQuestion)],
-    },
-  ];
-  return document;
-}
 
 function requiredElement<ElementType extends Element>(
   root: ParentNode,

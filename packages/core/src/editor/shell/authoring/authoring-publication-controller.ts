@@ -1,11 +1,11 @@
 import { ScaffoldDocumentContentSchema, type ScaffoldDocumentContent } from "@scaffold/contracts";
-import type { JSONContent } from "@tiptap/core";
 import { Result, type Result as ResultType } from "better-result";
 
 import type { CompilationSnapshot } from "@/authoring/publication/build-compilation-snapshot";
-import type {
-  LearnerContentPreparationError,
-  LearnerContentPreparationResult,
+import {
+  assertValidLearnerPublicationDestination,
+  type LearnerContentPreparationError,
+  type LearnerContentPreparationResult,
 } from "@/authoring/publication/prepare-learner-content";
 import { checkLearnerInteractionPublication } from "@/authoring/publication/learner-interaction-publication";
 import type { CourseDocumentAuthoringFailure } from "@/document/authoring/CourseDocumentEditor";
@@ -19,7 +19,6 @@ import type {
   LearnerPublicationStatusResult,
   LearnerPublishFailure,
 } from "@/host/ports";
-import { CourseDocumentAttrsSchema } from "@/schemas/course-document";
 
 import type { AuthoringSaveFailure, AuthoringSaveSnapshot } from "./authoring-save-controller";
 import type { AuthoringDocumentSnapshot, AuthoringDocumentState } from "./use-authoring-document";
@@ -33,7 +32,7 @@ export type ScaffoldAuthoringPublishState =
   | "publishing"
   | "invalid"
   | "unavailable-content"
-  | "requires-scaffold-plus"
+  | "unknown-destination"
   | "unsupported-core-format"
   | "projection-warning"
   | "payload-too-large"
@@ -131,6 +130,7 @@ export interface AuthoringPublicationController {
   getSnapshot(): AuthoringPublicationSnapshot;
   subscribe(listener: () => void): () => void;
   loadStatus(): Promise<LearnerPublicationStatusResult>;
+  retryStatus(): Promise<LearnerPublicationStatusResult> | undefined;
   publish(): Promise<AuthoringPublishResult>;
   dispose(): void;
 }
@@ -149,6 +149,7 @@ export class DefaultAuthoringPublicationController implements AuthoringPublicati
   #inFlight: PublishingSourceRevision | null = null;
   #lastFailure: AuthoringPublicationSnapshot["lastFailure"] = null;
   #loadStatusPromise: Promise<LearnerPublicationStatusResult> | null = null;
+  #retryingStatus = false;
   #snapshot: AuthoringPublicationSnapshot;
   #status: LearnerPublicationStatus | null = null;
 
@@ -184,6 +185,29 @@ export class DefaultAuthoringPublicationController implements AuthoringPublicati
     return this.#loadStatusPromise;
   }
 
+  retryStatus(): Promise<LearnerPublicationStatusResult> | undefined {
+    const previous = this.#loadStatusPromise;
+    if (!previous) return undefined;
+    if (
+      this.#disposed ||
+      this.#retryingStatus ||
+      this.#lastFailure?.reason !== "status-load-failed"
+    ) {
+      return previous;
+    }
+    this.#retryingStatus = true;
+    const retry = Promise.resolve()
+      .then(() => (this.#disposed ? previous : this.#loadStatus()))
+      .finally(() => {
+        if (this.#disposed || this.#loadStatusPromise !== retry || !this.#retryingStatus) return;
+        this.#retryingStatus = false;
+        this.#refreshSnapshot();
+      });
+    this.#loadStatusPromise = retry;
+    this.#refreshSnapshot();
+    return retry;
+  }
+
   async publish(): Promise<AuthoringPublishResult> {
     if (this.#disposed) return Result.err(Object.freeze({ reason: "session-closed" as const }));
     if (this.#inFlight) {
@@ -209,8 +233,17 @@ export class DefaultAuthoringPublicationController implements AuthoringPublicati
       throw new Error("Publication eligibility lost its saved revision.");
     }
     const checkedInput = ScaffoldDocumentContentSchema.parse(captured.value.artifact.content);
+    assertValidLearnerPublicationDestination(this.#publication.destination);
     const preparation = this.#prepareLearnerContent(checkedInput);
     if (preparation.isErr()) return this.#fail(preparation.error);
+    if (this.#publication.destination?.status === "unknown") {
+      return this.#fail(
+        Object.freeze({
+          reason: "unknown-destination" as const,
+          destinationId: this.#publication.destination.destinationId?.trim() ?? null,
+        }),
+      );
+    }
 
     const compilation = this.#buildCompilationSnapshot(
       preparation.value.canonicalDocument,
@@ -234,9 +267,6 @@ export class DefaultAuthoringPublicationController implements AuthoringPublicati
       );
     }
 
-    const courseAttrs = CourseDocumentAttrsSchema.parse(
-      (preparation.value.canonicalDocument as JSONContent).content?.[0]?.attrs,
-    );
     const source = Object.freeze({
       localRevision: captured.value.revision,
       artifactRevision: saved.artifactRevision,
@@ -247,7 +277,6 @@ export class DefaultAuthoringPublicationController implements AuthoringPublicati
         id: captured.value.artifact.id,
         title: captured.value.artifact.title,
         mode: captured.value.artifact.mode,
-        requiresScaffoldPlus: courseAttrs.requiresScaffoldPlus,
       }),
       learnerContent: preparation.value.learnerContent,
       assessmentTargets: preparation.value.assessmentTargets,
@@ -306,6 +335,7 @@ export class DefaultAuthoringPublicationController implements AuthoringPublicati
     const outcome = await this.#publication.getStatus();
     if (this.#disposed) return outcome;
     if (outcome.isErr()) {
+      this.#retryingStatus = false;
       this.#lastFailure = Object.freeze({
         reason: "status-load-failed",
         failure: outcome.error,
@@ -317,7 +347,9 @@ export class DefaultAuthoringPublicationController implements AuthoringPublicati
     const initialRevision =
       this.#initialSavedArtifactRevision ?? outcome.value.currentArtifactRevision;
     this.#saving.seedInitialSavedRevision(initialRevision);
+    if (this.#disposed) return outcome;
     this.#status = this.#statusWithAuthoritativeSavedRevision(outcome.value);
+    this.#retryingStatus = false;
     this.#lastFailure = null;
     this.#refreshSnapshot();
     return Result.ok(this.#status);
@@ -391,6 +423,7 @@ export class DefaultAuthoringPublicationController implements AuthoringPublicati
   }
 
   #fail(failure: AuthoringPublishFailure): AuthoringPublishResult {
+    if (this.#lastFailure?.reason === "status-load-failed") return Result.err(failure);
     this.#lastFailure = failure;
     this.#refreshSnapshot();
     return Result.err(failure);
@@ -406,6 +439,8 @@ export class DefaultAuthoringPublicationController implements AuthoringPublicati
   }
 
   #derivePublishState(): ScaffoldAuthoringPublishState {
+    if (this.#retryingStatus) return "loading";
+    if (this.#lastFailure?.reason === "status-load-failed") return "error";
     const document = this.#document.getSnapshot();
     if (document.status === "invalid") return "invalid";
     if (this.#inFlight) return "publishing";
@@ -449,7 +484,7 @@ function publishStateForFailure(
   switch (failure.reason) {
     case "invalid":
     case "unavailable-content":
-    case "requires-scaffold-plus":
+    case "unknown-destination":
     case "unsupported-core-format":
     case "projection-warning":
     case "payload-too-large":
@@ -464,8 +499,12 @@ function publishStateForFailure(
         case "stale-artifact-revision":
         case "forbidden":
         case "invalid-payload":
+        case "unknown-destination":
+        case "unavailable-content":
           return failure.failure.reason;
-        default:
+        case "storage-unavailable":
+        case "quota-exceeded":
+        case "write-aborted":
           return "error";
       }
     case "save-busy":
@@ -474,7 +513,10 @@ function publishStateForFailure(
       return "unsaved";
     case "publication-in-flight":
       return "publishing";
-    default:
+    case "session-closed":
+    case "status-not-loaded":
+    case "publication-not-activated":
+    case "status-load-failed":
       return "error";
   }
 }

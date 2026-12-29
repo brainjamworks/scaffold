@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import type { EmbeddedNodeId } from "@scaffold/contracts";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { NodeSelection, type Transaction } from "@tiptap/pm/state";
@@ -29,10 +30,7 @@ import {
   AccordionSectionPanelNode,
   AccordionSectionTitleNode,
 } from "@/editor/arrangements/layout/accordion/accordion-section-nodes";
-import {
-  LayoutAuthoringNode,
-  SectionAuthoringNode,
-} from "@/editor/arrangements/layout/authoring/layout-nodes";
+import { createBuiltInLayoutAuthoringTestNodes } from "@/editor/arrangements/layout/tests/authoring-fixtures";
 import {
   CellAuthoringNode,
   GridAuthoringNode,
@@ -51,12 +49,18 @@ import { RegionNode } from "@/editor/surfaces/model/nodes/region-node";
 import { TIMELINE_ITEM_NODE, TIMELINE_NODE } from "./content";
 import { TimelineAuthoringExtension } from "./timeline-authoring-extension";
 
-const TIMELINE_ID = "timelineN001" as EmbeddedNodeId;
-const ENTRY_IDS = ["timeEntry001" as EmbeddedNodeId, "timeEntry002" as EmbeddedNodeId] as const;
-const SECOND_TIMELINE_ID = "timelineN002" as EmbeddedNodeId;
+const { layoutNode: LayoutAuthoringNode, sectionNode: SectionAuthoringNode } =
+  createBuiltInLayoutAuthoringTestNodes();
+
+const TIMELINE_ID = EmbeddedNodeIdSchema.parse("timelineN001");
+const ENTRY_IDS = [
+  EmbeddedNodeIdSchema.parse("timeEntry001"),
+  EmbeddedNodeIdSchema.parse("timeEntry002"),
+] as const;
+const SECOND_TIMELINE_ID = EmbeddedNodeIdSchema.parse("timelineN002");
 const SECOND_ENTRY_IDS = [
-  "timeEntry003" as EmbeddedNodeId,
-  "timeEntry004" as EmbeddedNodeId,
+  EmbeddedNodeIdSchema.parse("timeEntry003"),
+  EmbeddedNodeIdSchema.parse("timeEntry004"),
 ] as const;
 const editors: Editor[] = [];
 const runtimeComposition = createCoreScaffoldRuntimeComposition();
@@ -213,7 +217,10 @@ describe("Timeline editor navigation", () => {
         selectedId: targetId,
         selectionOrigin: "document-outline",
       });
-      expect((editor.state.selection as NodeSelection).node.attrs["id"]).toBe(TIMELINE_ID);
+      const selection = editor.state.selection;
+      expect(selection).toBeInstanceOf(NodeSelection);
+      if (!(selection instanceof NodeSelection)) throw new Error("Expected node selection");
+      expect(selection.node.attrs["id"]).toBe(TIMELINE_ID);
       expect(bringIntoView).toHaveBeenCalledWith(
         tree.getSnapshot().locationById.get(TIMELINE_ID),
         "smooth",
@@ -246,7 +253,7 @@ describe("Timeline editor navigation", () => {
     await expect(
       binding.activate(semanticActivationRequest(TIMELINE_ID, ENTRY_IDS[0])),
     ).resolves.toEqual({ kind: "already-visible", ownerId: TIMELINE_ID, childId: ENTRY_IDS[0] });
-    const foreignId = "timeOther001" as EmbeddedNodeId;
+    const foreignId = EmbeddedNodeIdSchema.parse("timeOther001");
     await expect(
       binding.activate(semanticActivationRequest(TIMELINE_ID, foreignId)),
     ).resolves.toEqual({

@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 
+import { isRecord } from "./chart-profiles/axis-utils";
+
 import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { describe, expect, it } from "vite-plus/test";
@@ -42,7 +44,7 @@ describe("Chart insert variants", () => {
     for (const [index, variant] of variants.entries()) {
       const declaration = declaredVariants[index];
       const content = variant.content();
-      const data = (content["attrs"] as Record<string, unknown>)["data"];
+      const data = isRecord(content.attrs) ? content.attrs["data"] : undefined;
 
       expect(variant).toMatchObject({
         id: declaration?.id,

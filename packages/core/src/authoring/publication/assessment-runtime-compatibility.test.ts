@@ -27,7 +27,6 @@ const authoringEnvironmentState = getCourseDocumentAuthoringEnvironmentState(
 );
 const authoringSchema = authoringEnvironmentState.schema;
 const authoringCapabilities = authoringEnvironmentState.capabilities;
-const coreProductAccess = { scaffoldPlusAuthorized: false } as const;
 const assessmentNodeTypes = [
   "categorise",
   "drag_drop",
@@ -78,7 +77,6 @@ describe("assessment learner publication runtime compatibility", () => {
       const readiness = prepareRuntimeLearnerPublication(
         { status: "supported", learnerContent: publication.learnerContent },
         runtimeComposition,
-        coreProductAccess,
       );
       expect(readiness.status).toBe("supported");
       if (readiness.status !== "supported") {
@@ -123,7 +121,6 @@ describe("assessment learner publication runtime compatibility", () => {
     const readiness = prepareRuntimeLearnerPublication(
       { status: "supported", learnerContent: publication.learnerContent },
       runtimeComposition,
-      coreProductAccess,
     );
     expect(readiness.status).toBe("supported");
   });
@@ -162,7 +159,6 @@ describe("assessment learner publication runtime compatibility", () => {
     const readiness = prepareRuntimeLearnerPublication(
       { status: "supported", learnerContent: publication.learnerContent },
       runtimeComposition,
-      coreProductAccess,
     );
     expect(readiness.status).toBe("supported");
   });
@@ -278,7 +274,7 @@ function descendantsByType(root: JSONContent, type: string): JSONContent[] {
   const matches: JSONContent[] = [];
   const stack = [root];
   while (stack.length > 0) {
-    const node = stack.pop()!;
+    const node = requirePresent(stack.pop());
     if (node.type === type) matches.push(node);
     stack.push(...(node.content ?? []));
   }
@@ -297,8 +293,6 @@ function readinessForFixture(insertDocument: JSONContent) {
     workingDocument,
     capabilities: authoringCapabilities,
     authoringSchema,
-    expectedRequiresScaffoldPlus: false,
-    productAccess: coreProductAccess,
   });
   if (readiness.status !== "supported") {
     throw new Error(`Expected supported projection readiness, got ${readiness.status}`);
@@ -309,10 +303,15 @@ function readinessForFixture(insertDocument: JSONContent) {
 function assignMissingNodeIds(root: JSONContent): void {
   const stack = [root];
   while (stack.length > 0) {
-    const node = stack.pop()!;
+    const node = requirePresent(stack.pop());
     if (node.type !== "doc" && node.type !== "text") {
       node.attrs = { ...node.attrs, id: node.attrs?.["id"] ?? createEmbeddedNodeId() };
     }
     stack.push(...(node.content ?? []));
   }
+}
+
+function requirePresent<T>(value: T): NonNullable<T> {
+  if (value == null) throw new Error("Expected a fixture value.");
+  return value;
 }

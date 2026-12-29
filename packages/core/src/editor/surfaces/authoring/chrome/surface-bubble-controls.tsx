@@ -28,6 +28,7 @@ import type {
   StructuralInteractionBubbleRendererBinding,
 } from "@/editor/interactions/interaction-bubble";
 import { useSurfaceWorkspaceRequest } from "@/editor/shell/workspaces/surface-workspace-request";
+import { PAGE_ACTIVITY_SURFACE_VARIANT } from "@/editor/surfaces/model/templates/page-activity";
 
 import { CopySurface, DeleteSurface, DuplicateSurface } from "./actions";
 import { readCourseMode, resolveSurfacePresentation } from "./surface-presentation-snapshot";
@@ -40,8 +41,8 @@ import type {
 export interface SurfaceMenuSnapshot {
   defaultActions?: {
     copyLabel?: string;
-    deleteLabel: string;
-    duplicateLabel: string;
+    deleteLabel?: string;
+    duplicateLabel?: string;
   };
   authoringChrome?: SurfaceAuthoringChrome;
   presentation?: {
@@ -90,16 +91,20 @@ export function SurfaceMenuBubbleContent({
               label={snapshot.defaultActions.copyLabel}
             />
           ) : null}
-          <DuplicateSurface
-            editor={editor}
-            {...(snapshot.surfaceId !== undefined ? { surfaceId: snapshot.surfaceId } : {})}
-            label={snapshot.defaultActions.duplicateLabel}
-          />
-          <DeleteSurface
-            editor={editor}
-            {...(snapshot.surfaceId !== undefined ? { surfaceId: snapshot.surfaceId } : {})}
-            label={snapshot.defaultActions.deleteLabel}
-          />
+          {snapshot.defaultActions.duplicateLabel ? (
+            <DuplicateSurface
+              editor={editor}
+              {...(snapshot.surfaceId !== undefined ? { surfaceId: snapshot.surfaceId } : {})}
+              label={snapshot.defaultActions.duplicateLabel}
+            />
+          ) : null}
+          {snapshot.defaultActions.deleteLabel ? (
+            <DeleteSurface
+              editor={editor}
+              {...(snapshot.surfaceId !== undefined ? { surfaceId: snapshot.surfaceId } : {})}
+              label={snapshot.defaultActions.deleteLabel}
+            />
+          ) : null}
         </>
       ) : null}
       {hasDefaultActions && hasPresentationControls ? <MenuSeparator /> : null}
@@ -173,7 +178,7 @@ export function resolveSurfaceMenuSnapshot(
   if (descriptor?.kind !== InteractionTargetKind.Surface) return null;
 
   const courseMode = readCourseMode(editor);
-  const defaultActions = surfaceDefaultActionsForMode(courseMode);
+  const defaultActions = surfaceDefaultActionsForMode(courseMode, descriptor.variant);
   const presentation = resolveSurfacePresentation(editor, descriptor.id, courseMode);
   const authoringChrome = descriptor.variant
     ? authoringChromeResolver.resolve(descriptor.variant)
@@ -202,8 +207,11 @@ export function surfaceMenuSnapshotHasControls(
 
 function surfaceDefaultActionsForMode(
   mode: string | null,
+  variant: string | null,
 ): SurfaceMenuSnapshot["defaultActions"] | undefined {
-  if (mode === "page") return undefined;
+  if (mode === "page") {
+    return variant === PAGE_ACTIVITY_SURFACE_VARIANT ? { copyLabel: "Copy activity" } : undefined;
+  }
   if (mode === "slideshow") {
     return {
       copyLabel: "Copy slide",

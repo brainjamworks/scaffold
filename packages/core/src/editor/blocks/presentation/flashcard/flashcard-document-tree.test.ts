@@ -157,17 +157,18 @@ describe("Flashcard document semantics", () => {
       expect(snapshot.itemById.has(privateId)).toBe(false);
       expect(snapshot.parentById.has(privateId)).toBe(false);
       expect(snapshot.locationById.has(privateId)).toBe(false);
-      expect(
-        snapshot.itemById
-          .get(flashcardId)
-          ?.children.some(({ id }) => id === privateId),
-      ).toBe(false);
+      expect(snapshot.itemById.get(flashcardId)?.children.some(({ id }) => id === privateId)).toBe(
+        false,
+      );
     }
     const publicDescriptions = [...snapshot.itemById.values()].map(({ label, summary }) => ({
       label,
       summary,
     }));
-    const privacyBoundary = JSON.stringify({ publicDescriptions, diagnostics: snapshot.diagnostics });
+    const privacyBoundary = JSON.stringify({
+      publicDescriptions,
+      diagnostics: snapshot.diagnostics,
+    });
     expect(privacyBoundary).not.toContain(repeatedPrivateProse);
     expect(privacyBoundary).not.toContain(longPrivateProse);
     expect(privacyBoundary).not.toContain("Private nested Block prose");
@@ -315,9 +316,7 @@ function definitions(): DocumentTreeDefinitionLookup {
           ? {
               id: definition.id,
               title: definition.title,
-              ...(definition.documentTree
-                ? { documentTree: definition.documentTree }
-                : {}),
+              ...(definition.documentTree ? { documentTree: definition.documentTree } : {}),
             }
           : undefined;
       },

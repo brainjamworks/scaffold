@@ -52,7 +52,7 @@
   .sc-assessment-slide-surface-view > [data-surface-content],
   .sc-assessment-slide-surface-view > [data-surface-content] > [data-node-view-content-react],
   .sc-assessment-slide-surface-view
-    > [data-surface-content]
+    > :where([data-surface-content])
     > [data-node-view-content-react]
     > [data-node-view-wrapper],
   .sc-assessment-slide-surface-view [data-surface-assessment-question],

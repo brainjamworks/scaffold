@@ -79,6 +79,12 @@ Change the pinned version in `OPENEDX_EXTRA_PIP_REQUIREMENTS`, rebuild the
 Review [CHANGES.md](./CHANGES.md) and the versioned GitHub Release before every
 upgrade.
 
+This alpha release targets Scaffold document format `schemaVersion: 6` and
+publication envelope `publicationVersion: 2`. Unsupported historical drafts and
+publications (including older alpha versions and removed legacy flags) are
+refused at every ingress and are never silently converted; reauthor affected
+components or run a separately authorised host migration.
+
 ## Development
 
 The adapter is intentionally thin:
@@ -150,8 +156,10 @@ Studio save/close behavior is adapter-owned:
 ## Adapter Seams
 
 - Persistence is JSON content creation/save through `create_artifact` and
-  `save_content`; the XBlock owns the stored Tiptap document. Authoring
-  mutations require Studio write permission.
+  `save_content`; `publish_content` atomically replaces the active learner-safe
+  publication envelope (`learner_content_json`) and private assessment contracts
+  (`assessment_targets_json` and `assessment_groups_json`). Authoring mutations
+  require Studio write permission.
 - Studio uses Core's portable JSON authoring path and requires no collaboration
   provider. It is treated as a single-author surface.
 - Media upload/resolve uses the Open edX contentstore for managed upload-backed
@@ -164,15 +172,45 @@ Studio save/close behavior is adapter-owned:
 
 ## Grading Boundary
 
-Browser grading is not treated as production grading. `submit_assessment` and
-`check_assessment` run through the XBlock handler and reconstruct answer keys
-from the stored Tiptap JSON.
+Browser grading is not treated as production grading. `submit_assessment`,
+`check_assessment`, and quiz attempt handlers run through the XBlock and grade
+against the published private assessment targets and groups stored in
+`assessment_targets_json` and `assessment_groups_json` by `publish_content`,
+not from browser payloads or unpublished authoring draft JSON.
 
 Server-side grading mirrors `packages/grading/src` for `mcq`, `dropdown`,
-`multiselect`, `sequencing`, `image_hotspot`, `matching`, `categorise`, and
-`fill_blanks`. Unknown future block types return an explicit unsupported error
-until their server projections are implemented.
+`multiselect`, `sequencing`, `image_hotspot`, `drag_drop`, `matching`,
+`categorise`, and `fill_blanks`. Unknown future block types or interaction
+kinds are rejected at publication and grading boundaries until their server
+contracts and graders are implemented.
 
-The XBlock derives `blockType`, `points`, `isGraded`, and `maxAttempts` from
-stored content, not from browser payloads. Ungraded practice problems can still
-return feedback but do not publish a grade event.
+The XBlock derives `blockType`, `points`, `isGraded`, `maxAttempts`,
+`feedbackMode`, `showAnswer`, and answer keys from the published assessment
+targets and groups, not from browser payloads. Ungraded practice problems can
+still return feedback (subject to `showAnswer`) but do not publish a grade
+event.
+
+## Learner Activity Boundary
+
+Ungraded learner activities (`checklist`, `flashcard`, `reveal_reflect`) persist
+through `load_learner_activity` and `save_learner_activity` in
+`Scope.user_state` (`learner_activity_snapshot_json`), isolated from
+`ScorableXBlockMixin` grades and assessment state.
+
+`scaffold_xblock/validation/schemas/learner-activity.schema.json` is a
+byte-identical vendored copy of
+`packages/contracts/generated/learner-activity.schema.json` (synced via
+`vp run @scaffold/adapter-xblock#sync:learner-activity-artifact` and checked by
+`check:learner-activity-artifact` / `verify:artifacts`). At validation time,
+`scaffold_xblock/validation/learner_activity.py` audits the root
+`x-scaffold-learner-activities` metadata and uses it in
+`extract_authorized_learner_activities` to derive allowed
+`blockId -> activityKind` pairs strictly from published `learner_content_json`
+(including nested Layers).
+
+- Saves enforce bounded per-kind state schemas, reject arbitrary `score` fields
+  and client timestamps, never emit Open edX `"grade"` events, and return
+  distinct `errorCode` values (`stale_artifact`, `unknown_kind`, `wrong_block`,
+  `malformed_state`) without mutating persisted state.
+- Loads filter orphaned block records against the active publication without
+  deleting stored history.

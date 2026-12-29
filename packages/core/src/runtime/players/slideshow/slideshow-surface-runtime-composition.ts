@@ -4,12 +4,13 @@ import type { ControlBindingRegistry } from "@/document/control-binding/control-
 import type { SurfaceId } from "@/document/model/course-structure";
 import type { SemanticTargetInteractionCoordinator } from "@/document/semantic-target-interaction/semantic-target-interaction-coordinator";
 import type { MediaPort } from "@/host/ports/media";
-import type {
-  CompiledSurfacePresentationTimeline,
-  PresentationPlaybackPosition,
-  PresentationMotionMode,
+import {
+  createPresentationPlaybackPosition,
+  resolvePresentationTranscriptState,
+  type PresentationMotionMode,
+  type PresentationPlaybackPosition,
+  type PresentationTranscriptState,
 } from "@/presentation/model";
-import { createPresentationPlaybackPosition } from "@/presentation/model";
 import type { CompiledSurfaceLearnerInteractionProgram } from "@/learner-interaction/model";
 import {
   createSurfaceLearnerInteractionRuntime,
@@ -17,7 +18,10 @@ import {
 } from "@/runtime/learner-interaction/surface-learner-interaction-runtime";
 import { projectInternalClockSurfaceTimeline } from "@/runtime/presentation/compiled-presentation-program";
 import { createPresentationCueExecutor } from "@/runtime/presentation/presentation-cue-executor";
-import type { PresentationLayerRuntime } from "@/runtime/presentation/presentation-layer-runtime";
+import type {
+  PresentationLayerApplicationPort,
+  PresentationLayerRuntime,
+} from "@/runtime/presentation/presentation-layer-runtime";
 import { createPresentationNarrationClockSource } from "@/runtime/presentation/presentation-monotonic-clock";
 import {
   createPresentationSurfaceNarrationController,
@@ -51,17 +55,7 @@ import type { RequestSurfaceChange } from "./slideshow-surface-change";
 import { createPresentationWaitSurfaceExitGuard } from "./presentation-wait-surface-exit-guard";
 import type { SurfaceExitGuard } from "./surface-exit-environment";
 
-export interface SlideshowSurfaceRuntimeProgram {
-  readonly presentation?: {
-    readonly timeline: CompiledSurfacePresentationTimeline;
-    readonly autoAdvance: boolean;
-  };
-  readonly learnerInteractions?: CompiledSurfaceLearnerInteractionProgram;
-}
-
-export type SlideshowSurfaceRuntimeProgramSource = (
-  surfaceId: SurfaceId,
-) => SlideshowSurfaceRuntimeProgram | undefined;
+import type { SlideshowSurfaceRuntimeProgram } from "@/composition/model/slideshow-surface-program";
 
 export interface CreateSlideshowSurfaceRuntimeCompositionInput {
   readonly surfaceId: SurfaceId;
@@ -72,6 +66,7 @@ export interface CreateSlideshowSurfaceRuntimeCompositionInput {
   readonly requestSurfaceChange: RequestSurfaceChange;
   readonly surfaceRoot?: HTMLElement;
   readonly presentationLayers?: PresentationLayerRuntime;
+  readonly getPresentationFocusFallback?: () => HTMLElement | null;
   readonly getPresentationMotionMode?: () => PresentationMotionMode;
   readonly mediaPort?: Pick<MediaPort, "resolve"> | null;
   readonly createNarrationAudioElement?: () => HTMLAudioElement;
@@ -109,6 +104,7 @@ export type SlideshowPresentationReturnResult = ResultType<
 export interface SlideshowPresentationControls {
   getSnapshot: PresentationPlaybackSessionWithReplaceableClock["getSnapshot"];
   getNarrationSnapshot(): SlideshowPresentationNarrationSnapshot | null;
+  getTranscriptState(): PresentationTranscriptState | null;
   subscribe: PresentationPlaybackSessionWithReplaceableClock["subscribe"];
   subscribeCueReports: PresentationPlaybackSessionWithReplaceableClock["subscribeCueReports"];
   play(): Promise<
@@ -142,7 +138,8 @@ export interface SlideshowSurfaceRuntimeComposition {
   readonly presentationSurfaceExitGuard?: SurfaceExitGuard;
   readonly presentationVisualRuntime?: PresentationVisualRuntime;
   setExecutionEnabled(enabled: boolean): void;
-  seek?(timeMs: number): Promise<SlideshowPresentationSeekResult>;
+  initialize?(): Promise<PresentationRepositionReport>;
+  seek?: (timeMs: number) => Promise<SlideshowPresentationSeekResult>;
   dispose(): void;
 }
 
@@ -155,6 +152,7 @@ export function createSlideshowSurfaceRuntimeComposition({
   requestSurfaceChange,
   surfaceRoot,
   presentationLayers,
+  getPresentationFocusFallback,
   getPresentationMotionMode,
   mediaPort = null,
   createNarrationAudioElement,
@@ -187,6 +185,7 @@ export function createSlideshowSurfaceRuntimeComposition({
   let presentationControls: SlideshowPresentationControls | undefined;
   let presentationSurfaceExitGuard: SurfaceExitGuard | undefined;
   let presentationRepositioner: PresentationSurfaceRepositioner | undefined;
+  let presentationLayerApplication: PresentationLayerApplicationPort | undefined;
   let presentationVisualRuntime: PresentationVisualRuntime | undefined;
   let narrationLoad: Promise<ResultType<void, PresentationSurfaceNarrationLoadError>> | undefined;
   try {
@@ -196,6 +195,8 @@ export function createSlideshowSurfaceRuntimeComposition({
         semanticTargets,
         controlBindings,
         origin: "configured-presentation",
+        requestSurfaceChange,
+        layerTracks: program.presentation.timeline.layerTracks,
       });
       presentationSession = createPresentationPlaybackSession({
         timeline,
@@ -225,6 +226,10 @@ export function createSlideshowSurfaceRuntimeComposition({
       });
     }
     if (program.presentation && presentationSession && surfaceRoot) {
+      presentationLayerApplication = presentationLayers?.createApplicationPort(
+        surfaceRoot,
+        getPresentationFocusFallback ? { getPresentationFocusFallback } : undefined,
+      );
       presentationVisualRuntime = createPresentationVisualRuntime({
         visualProgram: program.presentation.timeline.visualProgram,
         layerTracks: program.presentation.timeline.layerTracks,
@@ -232,8 +237,8 @@ export function createSlideshowSurfaceRuntimeComposition({
         renderer: createPresentationVisualStateRenderer({
           resolver: createVisualTargetResolver(surfaceRoot),
           driver: createAnimeVisualAnimationDriver(),
-          ...(presentationLayers
-            ? { layerApplication: presentationLayers.createApplicationPort(surfaceRoot) }
+          ...(presentationLayerApplication
+            ? { layerApplication: presentationLayerApplication }
             : {}),
         }),
         getMotionMode:
@@ -242,6 +247,13 @@ export function createSlideshowSurfaceRuntimeComposition({
     }
   } catch (error) {
     let firstDefect: unknown = error;
+    if (!presentationVisualRuntime) {
+      try {
+        presentationLayerApplication?.dispose();
+      } catch (disposeError) {
+        firstDefect ??= disposeError;
+      }
+    }
     try {
       narrationController?.dispose();
     } catch (disposeError) {
@@ -267,19 +279,32 @@ export function createSlideshowSurfaceRuntimeComposition({
   let disposed = false;
   let executionEnabled = initialExecutionEnabled;
   let presentationOperationGeneration = 0;
+  let initializePresentation: SlideshowSurfaceRuntimeComposition["initialize"];
   let seekPresentation: SlideshowSurfaceRuntimeComposition["seek"];
   let disposePresentationCoordination: () => void = () => undefined;
   let cancelPresentationCoordinationOperations: () => void = () => undefined;
 
   if (presentationSession && presentationRepositioner) {
+    const presentation = program.presentation;
+    if (!presentation) throw new Error("Slideshow Presentation runtime has no compiled program.");
     const session = presentationSession;
     const repositioner = presentationRepositioner;
     const narration = narrationController;
     const listeners = new Set<() => void>();
     let narrationError: SlideshowPresentationNarrationError | null = null;
-    let usingInternalClock = false;
+    let internalClockMode: "none" | "silent-tail" | "fallback" = "none";
+    const isUsingInternalClock = () => internalClockMode !== "none";
+    const isInAuthoredSilentTail = (timeMs: number): boolean => {
+      if (!narration) return false;
+      const narrationDurationMs = narration.getSnapshot().durationMs;
+      return (
+        narrationDurationMs !== null &&
+        narrationDurationMs < session.getSnapshot().durationMs &&
+        timeMs >= narrationDurationMs
+      );
+    };
     let narrationSnapshot: SlideshowPresentationNarrationSnapshot | null = narration
-      ? freezeNarrationSnapshot(narration.getSnapshot(), narrationError, usingInternalClock)
+      ? freezeNarrationSnapshot(narration.getSnapshot(), narrationError, isUsingInternalClock())
       : null;
     let autoAdvancePending = false;
     let suspensionAlignment:
@@ -301,7 +326,7 @@ export function createSlideshowSurfaceRuntimeComposition({
         sourceSnapshot?.status === "failed" &&
         sourceSnapshot.error?.reason === "narration-unavailable" &&
         narrationSource &&
-        !usingInternalClock &&
+        internalClockMode !== "fallback" &&
         narrationError === null
       ) {
         narrationError = Object.freeze({
@@ -312,12 +337,26 @@ export function createSlideshowSurfaceRuntimeComposition({
           cause: null,
         });
       }
-      narrationSnapshot = narration
-        ? freezeNarrationSnapshot(sourceSnapshot!, narrationError, usingInternalClock)
+      narrationSnapshot = sourceSnapshot
+        ? freezeNarrationSnapshot(sourceSnapshot, narrationError, isUsingInternalClock())
         : null;
       publish();
     };
     const getNarrationSnapshot = () => narrationSnapshot;
+    const authoredNarration = program.presentation?.timeline.narration ?? null;
+    let cachedTranscriptTimeMs: number | null = null;
+    let cachedTranscriptState: PresentationTranscriptState | null = null;
+    const getTranscriptState = (): PresentationTranscriptState | null => {
+      if (!authoredNarration?.transcript || authoredNarration.transcript.cues.length === 0) {
+        return null;
+      }
+      const timeMs = session.getSnapshot().position.timeMs;
+      if (cachedTranscriptTimeMs !== timeMs) {
+        cachedTranscriptTimeMs = timeMs;
+        cachedTranscriptState = resolvePresentationTranscriptState(authoredNarration, timeMs);
+      }
+      return cachedTranscriptState;
+    };
     const rememberNarrationError = (error: SlideshowPresentationNarrationError | null) => {
       narrationError = error;
       refreshNarrationSnapshot();
@@ -344,14 +383,28 @@ export function createSlideshowSurfaceRuntimeComposition({
     const ensureNarrationLoaded = async () => {
       if (!narration || !narrationLoad) return Result.ok();
       const result = await narrationLoad;
-      if (result.isErr() && !disposed) rememberNarrationError(result.error);
+      if (result.isErr() && !disposed && internalClockMode !== "fallback") {
+        rememberNarrationError(result.error);
+      }
       return result;
     };
+    if (narrationLoad) {
+      void narrationLoad.then((result) => {
+        if (
+          result.isErr() &&
+          !disposed &&
+          internalClockMode !== "fallback" &&
+          result.error.reason !== "cancelled"
+        ) {
+          rememberNarrationError(result.error);
+        }
+      });
+    }
     const alignNarrationToPosition = (
       position: PresentationPlaybackPosition,
       runNumber: number,
     ): Promise<ResultType<void, PresentationSurfaceNarrationSeekError>> => {
-      if (!narration || usingInternalClock) return Promise.resolve(Result.ok());
+      if (!narration || isUsingInternalClock()) return Promise.resolve(Result.ok());
       if (
         suspensionAlignment?.runNumber === runNumber &&
         suspensionAlignment.position.timeMs === position.timeMs &&
@@ -446,7 +499,7 @@ export function createSlideshowSurfaceRuntimeComposition({
     const playPresentation = async (): ReturnType<SlideshowPresentationControls["play"]> => {
       assertCompositionNotDisposed(disposed, "play");
       if (!executionEnabled) return Result.ok();
-      if (!narration || usingInternalClock) {
+      if (!narration || isUsingInternalClock()) {
         session.play();
         return Result.ok();
       }
@@ -466,6 +519,15 @@ export function createSlideshowSurfaceRuntimeComposition({
       if (loaded.isErr()) {
         session.cancelMediaStart();
         return loaded;
+      }
+      if (isInAuthoredSilentTail(current.position.timeMs)) {
+        session.cancelMediaStart();
+        session.useInternalClock();
+        internalClockMode = "silent-tail";
+        narrationError = null;
+        session.play();
+        refreshNarrationSnapshot();
+        return Result.ok();
       }
       const aligned = await alignNarrationToPosition(current.position, current.runNumber);
       if (!isCurrentOperation(generation)) {
@@ -493,7 +555,7 @@ export function createSlideshowSurfaceRuntimeComposition({
     const advancePresentation = async (): ReturnType<SlideshowPresentationControls["advance"]> => {
       assertCompositionNotDisposed(disposed, "advance");
       if (!executionEnabled) return Result.ok();
-      if (!narration || usingInternalClock) return session.advance();
+      if (!narration || isUsingInternalClock()) return session.advance();
       const eligible = session.beginAdvanceMediaStart();
       if (eligible.isErr()) return eligible;
       repositioner.cancel();
@@ -508,6 +570,15 @@ export function createSlideshowSurfaceRuntimeComposition({
         return loaded;
       }
       const held = session.getSnapshot();
+      if (isInAuthoredSilentTail(held.position.timeMs)) {
+        session.cancelMediaStart();
+        session.useInternalClock();
+        internalClockMode = "silent-tail";
+        narrationError = null;
+        const advanced = session.advance();
+        refreshNarrationSnapshot();
+        return advanced;
+      }
       const aligned = await alignNarrationToPosition(held.position, held.runNumber);
       if (!isCurrentOperation(generation)) {
         return Result.err(cancelledNarrationOperation(surfaceId, "play"));
@@ -546,42 +617,91 @@ export function createSlideshowSurfaceRuntimeComposition({
 
       const resumeAfterSeek =
         !restart && snapshot.phase === "playing" && snapshot.advancement === "advancing";
-      invalidatePresentationOperations();
-      suspensionAlignment = undefined;
-      const generation = presentationOperationGeneration;
-      repositioner.cancel();
-      if (snapshot.phase !== "stopped") {
-        session.beginReposition(restart ? "restart" : "seek");
-        session.pause();
-        session.cancelMediaStart();
-      }
-      pauseNarration(true);
-
-      if (narration && !usingInternalClock) {
-        const loaded = await ensureNarrationLoaded();
-        if (disposed || generation !== presentationOperationGeneration) {
-          return Result.ok(supersededReport(position));
+      const repositionMode = restart ? "restart" : "seek";
+      const repositionToken = presentationLayerApplication?.beginReposition?.(repositionMode);
+      let repositionTokenReleased = false;
+      const releaseRepositionToken = (applied: boolean) => {
+        if (repositionTokenReleased || repositionToken === undefined) return;
+        repositionTokenReleased = true;
+        coordinationWaiters.delete(cancelRepositionToken);
+        presentationLayerApplication?.endReposition?.(repositionToken, {
+          applied,
+          mode: repositionMode,
+        });
+      };
+      const cancelRepositionToken = () => releaseRepositionToken(false);
+      let generation = presentationOperationGeneration;
+      let repositionApplied = false;
+      let report: PresentationRepositionReport;
+      try {
+        invalidatePresentationOperations();
+        generation = presentationOperationGeneration;
+        if (repositionToken !== undefined) {
+          coordinationWaiters.add(cancelRepositionToken);
         }
-        if (loaded.isErr()) return loaded;
-        if (narration.getSnapshot().currentTimeMs !== position.timeMs) {
-          const mediaSeek = await narration.seek(position.timeMs);
+        suspensionAlignment = undefined;
+        repositioner.cancel();
+        if (snapshot.phase !== "stopped") {
+          session.beginReposition(repositionMode);
+          session.pause();
+          session.cancelMediaStart();
+        }
+        pauseNarration(true);
+
+        let enterSilentTail = false;
+        let recoverNarration = false;
+        if (narration && internalClockMode !== "fallback") {
+          const loaded = await ensureNarrationLoaded();
           if (disposed || generation !== presentationOperationGeneration) {
             return Result.ok(supersededReport(position));
           }
-          if (mediaSeek.isErr()) {
-            rememberNarrationError(mediaSeek.error);
-            return mediaSeek;
+          if (loaded.isErr()) return loaded;
+          if (isInAuthoredSilentTail(position.timeMs)) {
+            enterSilentTail = true;
+          } else {
+            const mediaSnapshot = narration.getSnapshot();
+            if (
+              mediaSnapshot.currentTimeMs !== position.timeMs ||
+              mediaSnapshot.status === "ended"
+            ) {
+              const mediaSeek = await narration.seek(position.timeMs);
+              if (disposed || generation !== presentationOperationGeneration) {
+                return Result.ok(supersededReport(position));
+              }
+              if (mediaSeek.isErr()) {
+                rememberNarrationError(mediaSeek.error);
+                return mediaSeek;
+              }
+            }
+            recoverNarration = internalClockMode === "silent-tail";
           }
         }
-      }
 
-      const report = await repositioner.reposition(position);
-      if (disposed || generation !== presentationOperationGeneration) {
-        return Result.ok(asSupersededReport(report));
-      }
-      if (report.kind === "applied") {
-        if (restart) session.restart();
-        else session.seek(position);
+        report = await repositioner.reposition(position);
+        if (disposed || generation !== presentationOperationGeneration) {
+          return Result.ok(asSupersededReport(report));
+        }
+        if (report.kind === "applied") {
+          repositionApplied = true;
+          if (restart) {
+            presentationLayerApplication?.resetReadingState?.();
+            session.restart();
+          } else {
+            session.seek(position);
+          }
+          if (enterSilentTail) {
+            session.useInternalClock();
+            internalClockMode = "silent-tail";
+            narrationError = null;
+            refreshNarrationSnapshot();
+          } else if (recoverNarration) {
+            internalClockMode = "none";
+            narrationError = null;
+            refreshNarrationSnapshot();
+          }
+        }
+      } finally {
+        releaseRepositionToken(repositionApplied);
       }
 
       const enterCheckpoint =
@@ -589,12 +709,17 @@ export function createSlideshowSurfaceRuntimeComposition({
         !restart &&
         (activateCheckpoint ||
           (resumeAfterSeek &&
-            program.presentation!.timeline.waits.some(
+            presentation.timeline.waits.some(
               (wait) => wait.atMs === position.timeMs && wait.boundary === position.side,
             )));
       if (enterCheckpoint) {
         session.play();
-      } else if (resumeAfterSeek && report.kind === "applied" && narration && !usingInternalClock) {
+      } else if (
+        resumeAfterSeek &&
+        report.kind === "applied" &&
+        narration &&
+        !isUsingInternalClock()
+      ) {
         session.beginMediaStart();
         session.useNarrationClock(createPresentationNarrationClockSource(narration));
         session.play();
@@ -618,6 +743,30 @@ export function createSlideshowSurfaceRuntimeComposition({
       return Result.ok(report);
     };
 
+    initializePresentation = async (): Promise<PresentationRepositionReport> => {
+      assertCompositionNotDisposed(disposed, "initialize");
+      const snapshot = session.getSnapshot();
+      if (
+        snapshot.phase !== "awaiting-start" ||
+        snapshot.position.timeMs !== 0 ||
+        snapshot.position.side !== "before-actions"
+      ) {
+        throw new Error(
+          "Cannot initialize Slideshow Presentation outside awaiting-start time zero.",
+        );
+      }
+      const position = createPresentationPlaybackPosition(0, "before-actions");
+      invalidatePresentationOperations();
+      suspensionAlignment = undefined;
+      const generation = presentationOperationGeneration;
+      repositioner.cancel();
+      const report = await repositioner.reposition(position);
+      if (disposed || generation !== presentationOperationGeneration) {
+        return asSupersededReport(report);
+      }
+      return report;
+    };
+
     seekPresentation = async (timeMs) => {
       assertPresentationSeekTime(timeMs);
       const position = session.resolveSeekPosition(timeMs);
@@ -627,6 +776,7 @@ export function createSlideshowSurfaceRuntimeComposition({
     presentationControls = Object.freeze({
       getSnapshot: () => session.getSnapshot(),
       getNarrationSnapshot,
+      getTranscriptState,
       subscribe(listener: () => void) {
         listeners.add(listener);
         return () => listeners.delete(listener);
@@ -656,7 +806,7 @@ export function createSlideshowSurfaceRuntimeComposition({
         pauseNarration(true);
         session.cancelMediaStart();
         session.useInternalClock();
-        usingInternalClock = true;
+        internalClockMode = "fallback";
         narrationError = null;
         const current = session.getSnapshot();
         if (current.phase === "held") {
@@ -700,7 +850,7 @@ export function createSlideshowSurfaceRuntimeComposition({
         const narrationStatus = narration?.getSnapshot().status;
         if (
           narration &&
-          !usingInternalClock &&
+          !isUsingInternalClock() &&
           (next.phase === "playing" || next.phase === "held") &&
           narrationStatus !== "idle" &&
           narrationStatus !== "loading" &&
@@ -712,7 +862,7 @@ export function createSlideshowSurfaceRuntimeComposition({
       publish();
       if (
         narration &&
-        !usingInternalClock &&
+        executionEnabled &&
         program.presentation?.autoAdvance &&
         next.phase === "held" &&
         next.hold.kind === "learner" &&
@@ -730,11 +880,12 @@ export function createSlideshowSurfaceRuntimeComposition({
         const next = narration.getSnapshot();
         if (
           next.status === "ended" &&
-          !usingInternalClock &&
+          internalClockMode === "none" &&
+          session.getSnapshot().phase !== "stopped" &&
           next.currentTimeMs < session.getSnapshot().durationMs
         ) {
           session.useInternalClock();
-          usingInternalClock = true;
+          internalClockMode = "silent-tail";
           narrationError = null;
         }
         refreshNarrationSnapshot();
@@ -753,6 +904,7 @@ export function createSlideshowSurfaceRuntimeComposition({
     ...(presentationControls ? { presentationControls } : {}),
     ...(presentationSurfaceExitGuard ? { presentationSurfaceExitGuard } : {}),
     ...(presentationVisualRuntime ? { presentationVisualRuntime } : {}),
+    ...(initializePresentation ? { initialize: initializePresentation } : {}),
     ...(seekPresentation ? { seek: seekPresentation } : {}),
     setExecutionEnabled(enabled: boolean) {
       assertCompositionNotDisposed(disposed, "change execution for");
@@ -848,7 +1000,8 @@ function resolvePresentationMotionMode(surfaceRoot: HTMLElement): PresentationMo
 }
 
 function unexpectedSurfaceChangeError(error: unknown): never {
-  const reason = (error as { readonly reason?: unknown }).reason;
+  const reason =
+    typeof error === "object" && error !== null && "reason" in error ? error.reason : undefined;
   throw new Error(`Unexpected Slideshow Surface change error "${String(reason)}".`);
 }
 

@@ -9,6 +9,7 @@ export interface TimelineItemNodeOptions {
 }
 
 export function createTimelineItemNode(options: TimelineItemNodeOptions = {}) {
+  const { addNodeView } = options;
   return Node.create({
     name: TIMELINE_ITEM_NODE,
     ...fieldContainerSpec(),
@@ -21,10 +22,10 @@ export function createTimelineItemNode(options: TimelineItemNodeOptions = {}) {
       return ["li", mergeAttributes(HTMLAttributes, { "data-node": "timeline-item" }), 0];
     },
 
-    ...(options.addNodeView
+    ...(addNodeView
       ? {
           addNodeView() {
-            return options.addNodeView!();
+            return addNodeView();
           },
         }
       : {}),

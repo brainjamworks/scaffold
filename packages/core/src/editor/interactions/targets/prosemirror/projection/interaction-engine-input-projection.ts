@@ -4,6 +4,7 @@ import type { BlockDefinitionLookup } from "@/editor/blocks/block-registry";
 import { resolveCourseSelectionProjection } from "@/editor/selection/course-selection-projection";
 
 import {
+  createInteractionActivationIntent,
   createInteractionEngineInput,
   createInteractionTargetPolicy,
   InteractionEmbeddedChildSelection,
@@ -25,10 +26,14 @@ import {
   projectExplicitInteractionOwners,
   type ExplicitInteractionOwnerProjectionOptions,
 } from "./explicit-owner-projection";
+import { findLiveDocumentNodeAtPos } from "./live-document-position";
 import { projectInteractionSelectionInput } from "./selection-input-projection";
 import { resolveBlockChromeTargetDescriptor } from "./block-chrome-target-projection";
-import { resolveStructuralChromeTargetDescriptor } from "./structural-chrome-target-projection";
-import { projectBlockTargetRef } from "./target-ref-projection";
+import {
+  projectBlockTargetRef,
+  projectStructuralTargetRef,
+  type StructuralInteractionTargetKind,
+} from "./target-ref-projection";
 import { projectBlockTargetPolicy } from "./target-policy-projection";
 
 export interface ProjectInteractionEngineInputOptions extends ExplicitInteractionOwnerProjectionOptions {
@@ -47,6 +52,36 @@ export function projectInteractionEngineInput(
     options.blockDefinitions,
   );
   const explicitOwners = projectExplicitInteractionOwners(options);
+  const explicitOwner = canonicalizeExplicitOwnerRef(
+    state,
+    explicitOwners.explicitOwner,
+    options.blockDefinitions,
+  );
+  const gestureOwner = canonicalizeExplicitOwnerRef(
+    state,
+    explicitOwners.gestureOwner,
+    options.blockDefinitions,
+  );
+  const menuOwner = canonicalizeExplicitOwnerRef(
+    state,
+    explicitOwners.menuOwner,
+    options.blockDefinitions,
+  );
+  const settingsOwner = canonicalizeExplicitOwnerRef(
+    state,
+    explicitOwners.settingsOwner,
+    options.blockDefinitions,
+  );
+  const activationIntent = options.activationIntent
+    ? createInteractionActivationIntent({
+        kind: options.activationIntent.kind,
+        target: canonicalizeExplicitOwnerRef(
+          state,
+          options.activationIntent.target,
+          options.blockDefinitions,
+        ),
+      })
+    : null;
   const contextOwner = resolveLiveContextOwnerRef(
     state,
     options.contextOwner,
@@ -58,33 +93,50 @@ export function projectInteractionEngineInput(
   const contextOwnerPolicies =
     projectInteractionContextOwnerPoliciesForTarget(state, contextOwner) ??
     projectInteractionContextOwnerPolicies(state);
-  const targetPolicies = createTargetPolicySet([
+  const explicitOwnerTargets = [
+    explicitOwner,
+    gestureOwner,
+    menuOwner,
+    settingsOwner,
+    contextOwner,
+    activationIntent?.target ?? null,
+  ];
+  const resolvedLivePolicies = createTargetPolicySet([
     ...blockPoliciesForSelection(selectionProjection),
-    ...blockPoliciesForOwnerRef(state, contextOwner, options.blockDefinitions),
+    ...explicitOwnerTargets.flatMap((target) =>
+      blockPoliciesForOwnerRef(state, target, options.blockDefinitions),
+    ),
     ...contextOwnerPolicies,
+    ...explicitOwnerTargets.flatMap(
+      (target) => projectInteractionContextOwnerPoliciesForTarget(state, target) ?? [],
+    ),
+  ]);
+  const targetPolicies = createTargetPolicySet([
+    ...resolvedLivePolicies,
     ...fallbackPoliciesForOwnerRefs(
-      { target: explicitOwners.explicitOwner },
-      { target: explicitOwners.gestureOwner },
-      { target: explicitOwners.menuOwner },
-      { supportsSettings: true, target: explicitOwners.settingsOwner },
+      resolvedLivePolicies,
+      { target: explicitOwner },
+      { target: gestureOwner },
+      { target: menuOwner },
+      { supportsSettings: true, target: settingsOwner },
       { target: contextOwner },
-      { target: options.activationIntent?.target },
+      { target: activationIntent?.target },
     ),
   ]);
 
   return createInteractionEngineInput({
-    activationIntent: options.activationIntent ?? null,
+    activationIntent,
     authoringChromeSessionActive: options.authoringChromeSessionActive ?? true,
     contextOwner,
     contextOwners,
-    explicitOwner: explicitOwners.explicitOwner,
-    gestureOwner: explicitOwners.gestureOwner,
-    menuOwner: explicitOwners.menuOwner,
+    explicitOwner,
+    gestureOwner,
+    menuOwner,
     selection: projectInteractionSelectionInput(state.selection, options.blockDefinitions),
     selectionOwner: selectionProjection.selectionOwnerBlock
       ? projectBlockTargetRef(selectionProjection.selectionOwnerBlock)
       : null,
-    settingsOwner: explicitOwners.settingsOwner,
+    settingsOwner,
     targetPolicies,
   });
 }
@@ -107,6 +159,18 @@ function blockPoliciesForOwnerRef(
   ];
 }
 
+function canonicalizeExplicitOwnerRef(
+  state: EditorState,
+  target: InteractionTargetRef | null | undefined,
+  blockDefinitions: BlockDefinitionLookup,
+): InteractionTargetRef | null {
+  if (!target) return null;
+  const ref = createInteractionTargetRef(target);
+  if (!hasStableTargetIdentity(ref)) return null;
+  if (ref.kind === InteractionTargetKind.Field) return ref;
+  return resolveLiveTargetRef(state, ref, blockDefinitions);
+}
+
 function resolveLiveContextOwnerRef(
   state: EditorState,
   target: InteractionTargetRef | null | undefined,
@@ -115,14 +179,48 @@ function resolveLiveContextOwnerRef(
   if (!target) return null;
   const ref = createInteractionTargetRef(target);
   if (!hasStableTargetIdentity(ref)) return null;
+  return resolveLiveTargetRef(state, ref, blockDefinitions);
+}
 
+function resolveLiveTargetRef(
+  state: EditorState,
+  ref: InteractionTargetRef,
+  blockDefinitions: BlockDefinitionLookup,
+): InteractionTargetRef | null {
   if (ref.kind === InteractionTargetKind.Block) {
     return resolveBlockChromeTargetDescriptor(state, ref, blockDefinitions)?.target ?? null;
   }
 
   if (ref.kind === InteractionTargetKind.Field) return null;
 
-  return resolveStructuralChromeTargetDescriptor(state, ref)?.target ?? null;
+  return resolveLiveStructuralTargetRef(state, ref, ref.kind);
+}
+
+function resolveLiveStructuralTargetRef(
+  state: EditorState,
+  ref: InteractionTargetRef,
+  kind: StructuralInteractionTargetKind,
+): InteractionTargetRef | null {
+  if (typeof ref.pos === "number" && Number.isInteger(ref.pos)) {
+    const found = findLiveDocumentNodeAtPos(state, ref.pos);
+    if (!found || found.node.type.name !== kind) return null;
+    if (ref.id && found.node.attrs["id"] !== ref.id) return null;
+    return projectStructuralTargetRef({ kind, node: found.node, pos: found.pos });
+  }
+
+  if (!ref.id) return null;
+
+  let found: InteractionTargetRef | null = null;
+  state.doc.descendants((node, pos) => {
+    if (found) return false;
+    if (node.type.name === kind && node.attrs["id"] === ref.id) {
+      found = projectStructuralTargetRef({ kind, node, pos });
+      return false;
+    }
+    return true;
+  });
+
+  return found;
 }
 
 function blockPoliciesForSelection(
@@ -141,17 +239,30 @@ function blockPoliciesForSelection(
 }
 
 function fallbackPoliciesForOwnerRefs(
+  resolvedLivePolicies: readonly InteractionTargetPolicy[],
   ...items: Array<{
     supportsSettings?: boolean;
     target: InteractionTargetRef | null | undefined;
   }>
 ): InteractionTargetPolicy[] {
   return items.flatMap((item) => {
-    const policy = item.target
-      ? fallbackPolicyForRef(item.target, {
-          supportsSettings: item.supportsSettings === true,
-        })
-      : null;
+    const target = item.target;
+    if (!target) return [];
+    const hasResolvedPolicy = resolvedLivePolicies.some((policy) =>
+      sameInteractionTarget(policy.target, target),
+    );
+    if (hasResolvedPolicy) {
+      // Surface settings are owned by shell authoring-view metadata rather than
+      // scaffoldCapabilities, so explicit Surface settings owners retain fallback support.
+      if (item.supportsSettings === true && target.kind === InteractionTargetKind.Surface) {
+        const surfaceFallback = fallbackPolicyForRef(target, { supportsSettings: true });
+        return surfaceFallback ? [surfaceFallback] : [];
+      }
+      return [];
+    }
+    const policy = fallbackPolicyForRef(target, {
+      supportsSettings: item.supportsSettings === true,
+    });
     return policy ? [policy] : [];
   });
 }
@@ -206,7 +317,9 @@ function createTargetPolicySet(
       sameInteractionTarget(existing.target, policy.target),
     );
     if (index >= 0) {
-      out[index] = mergeInteractionTargetPolicies(out[index]!, policy);
+      const existing = out[index];
+      if (!existing) throw new Error("Expected indexed interaction target policy");
+      out[index] = mergeInteractionTargetPolicies(existing, policy);
       continue;
     }
     out.push(policy);

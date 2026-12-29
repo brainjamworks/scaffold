@@ -16,7 +16,7 @@ import {
   requireFixedQuestionDefinition,
   SURFACE_REGIONS_SECTION_ID,
 } from "../../authoring/assessment-surface-draft";
-import { builtInSurfaceVariantRegistry } from "../../model/built-in-surface-variant-definitions";
+import { slideMatchingQuestionSurfaceDefinition } from "../../model/templates/assessment/slide-matching-question";
 
 /**
  * Explicit surface configuration for the slide matching question.
@@ -28,10 +28,7 @@ import { builtInSurfaceVariantRegistry } from "../../model/built-in-surface-vari
  * helpers. If the block definition drifts from this pairing, add the
  * missing controls here by hand: nothing projects them automatically.
  */
-const surfaceDefinition = builtInSurfaceVariantRegistry.get("slide-matching-question");
-if (!surfaceDefinition)
-  throw new Error('Surface variant "slide-matching-question" is not registered.');
-const expectedQuestion = requireFixedQuestionDefinition(surfaceDefinition);
+const expectedQuestion = requireFixedQuestionDefinition(slideMatchingQuestionSurfaceDefinition);
 
 const questionEditSchema = matchingConfiguration.editSchema ?? matchingConfiguration.schema;
 
@@ -94,18 +91,18 @@ const slideMatchingQuestionControls = [
 export const slideMatchingQuestionSurfaceConfiguration: ConfigurationDefinition =
   defineConfiguration({
     attr: "settings",
-    schema: surfaceDefinition.settingsSchema,
+    schema: slideMatchingQuestionSurfaceDefinition.settingsSchema,
     editSchema: slideMatchingEditSchema,
     read: ({ target }) =>
       readAssessmentSurfaceDraft({
-        surfaceDefinition,
+        surfaceDefinition: slideMatchingQuestionSurfaceDefinition,
         questionConfiguration: matchingConfiguration,
         expectedQuestion,
         target,
       }),
     apply: ({ tr, target, value }) =>
       applyAssessmentSurfaceDraft({
-        surfaceDefinition,
+        surfaceDefinition: slideMatchingQuestionSurfaceDefinition,
         questionConfiguration: matchingConfiguration,
         expectedQuestion,
         editSchema: slideMatchingEditSchema,

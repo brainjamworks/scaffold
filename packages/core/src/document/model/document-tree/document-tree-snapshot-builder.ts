@@ -98,7 +98,8 @@ export function createDocumentTreeSnapshotBuilder(input: {
         }
       }
       const byDocumentPosition = (left: EmbeddedNodeId, right: EmbeddedNodeId) =>
-        records.get(left)!.location.from - records.get(right)!.location.from;
+        requireItemRecord(records, left).location.from -
+        requireItemRecord(records, right).location.from;
       rootIds.sort(byDocumentPosition);
       for (const childIds of childIdsByParent.values()) childIds.sort(byDocumentPosition);
       const finalLabelById = createFinalLabels(records, rootIds, childIdsByParent);
@@ -107,13 +108,16 @@ export function createDocumentTreeSnapshotBuilder(input: {
       const freezeItem = (id: EmbeddedNodeId): DocumentTreeItem => {
         const existing = itemById.get(id);
         if (existing) return existing;
-        const record = records.get(id)!;
+        const record = requireItemRecord(records, id);
+        const label = finalLabelById.get(id);
+        if (label === undefined)
+          throw new Error(`The final label for document tree item "${id}" is missing.`);
         const children = Object.freeze(
           (childIdsByParent.get(id) ?? []).map((childId) => freezeItem(childId)),
         );
         const item = Object.freeze({
           ...record.item,
-          label: finalLabelById.get(id)!,
+          label,
           presentation: freezePresentation(record.item.presentation),
           children,
         });
@@ -152,11 +156,16 @@ function createFinalLabels(
   const labels = new Map<EmbeddedNodeId, string>();
   const labelSiblings = (ids: readonly EmbeddedNodeId[]) => {
     const normalized = ids.map((id) => {
-      const item = records.get(id)!.item;
+      const item = requireItemRecord(records, id).item;
       return normalizeSemanticLabel(item.label, semanticLabelFallback(item.kind, item.nodeType));
     });
     const disambiguated = disambiguateSemanticLabels(normalized);
-    ids.forEach((id, index) => labels.set(id, disambiguated[index]!));
+    ids.forEach((id, index) => {
+      const label = disambiguated[index];
+      if (label === undefined)
+        throw new Error(`The disambiguated label for document tree item "${id}" is missing.`);
+      labels.set(id, label);
+    });
   };
   labelSiblings(rootIds);
   for (const childIds of childIdsByParent.values()) labelSiblings(childIds);
@@ -211,7 +220,7 @@ function validateAuthoringAnchor(
   let ancestorId = record.parentId;
   while (ancestorId !== null) {
     if (ancestorId === anchorId) return;
-    ancestorId = records.get(ancestorId)!.parentId;
+    ancestorId = requireItemRecord(records, ancestorId).parentId;
   }
   throw new DocumentTreeSnapshotBuildError("invalid-authoring-anchor", id);
 }
@@ -317,4 +326,13 @@ function freezeReadonlyMap<Key, Value>(entries: ReadonlyMap<Key, Value>): Readon
     },
   });
   return view;
+}
+
+function requireItemRecord(
+  records: ReadonlyMap<EmbeddedNodeId, ItemRecord>,
+  id: EmbeddedNodeId,
+): ItemRecord {
+  const record = records.get(id);
+  if (!record) throw new DocumentTreeSnapshotBuildError("missing-parent", id);
+  return record;
 }

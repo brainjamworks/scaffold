@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { isRecord } from "./chart-profiles/axis-utils";
 import { describe, expect, it } from "vite-plus/test";
 
 import { cartesianGridLabelBounds } from "./chart-profiles/shared";
@@ -23,45 +24,43 @@ import {
 
 describe("chart theme baseline", () => {
   it("reads public Course/Radix values and the Flow canvas recipe from its supplied scope", () => {
-    const originalGetComputedStyle = globalThis.getComputedStyle;
-    globalThis.getComputedStyle = (() =>
-      ({
-        getPropertyValue: (name: string) =>
-          ({
-            "--accent-a3": "rgba(79, 70, 229, 0.12)",
-            "--color-panel-solid": "#fefefe",
-            "--gray-11": "#666666",
-            "--gray-12": "#111111",
-            "--gray-a4": "rgba(17, 17, 17, 0.08)",
-            "--gray-a6": "rgba(17, 17, 17, 0.16)",
-            "--shadow-4": "0 8px 24px rgba(0, 0, 0, 0.12)",
-            "--default-font-family": "Baseline Sans",
-            "--heading-font-family": "Baseline Heading",
-            "--sc-course-data-series-1": "#110000",
-            "--sc-course-data-series-2": "#220000",
-            "--sc-course-data-series-3": "#330000",
-            "--sc-course-data-series-4": "#440000",
-            "--sc-course-data-series-5": "#550000",
-            "--sc-course-data-series-6": "#660000",
-            "--sc-course-data-series-7": "#770000",
-            "--sc-course-data-series-8": "#880000",
-            "--sc-course-chart-axis-font-size": "11",
-            "--sc-course-chart-compact-font-size": "10",
-            "--sc-course-chart-supporting-font-size": "12",
-            "--sc-course-chart-body-font-size": "13",
-            "--sc-course-chart-title-font-size": "17",
-            "--sc-course-chart-bar-radius": "6",
-            "--sc-course-chart-tooltip-radius": "12",
-            "--sc-course-chart-pie-radius": "6",
-            "--sc-course-chart-symbol-size": "8",
-            "--sc-course-chart-line-width": "2.5",
-            "--sc-course-chart-line-emphasis-scale": "1.3",
-            "--sc-course-chart-series-emphasis-size": "6",
-          })[name] ?? "",
-      }) as CSSStyleDeclaration) as typeof getComputedStyle;
+    const scope = document.createElement("div");
+    const values = {
+      "--accent-a3": "rgba(79, 70, 229, 0.12)",
+      "--color-panel-solid": "#fefefe",
+      "--gray-11": "#666666",
+      "--gray-12": "#111111",
+      "--gray-a4": "rgba(17, 17, 17, 0.08)",
+      "--gray-a6": "rgba(17, 17, 17, 0.16)",
+      "--shadow-4": "0 8px 24px rgba(0, 0, 0, 0.12)",
+      "--default-font-family": "Baseline Sans",
+      "--heading-font-family": "Baseline Heading",
+      "--sc-course-data-series-1": "#110000",
+      "--sc-course-data-series-2": "#220000",
+      "--sc-course-data-series-3": "#330000",
+      "--sc-course-data-series-4": "#440000",
+      "--sc-course-data-series-5": "#550000",
+      "--sc-course-data-series-6": "#660000",
+      "--sc-course-data-series-7": "#770000",
+      "--sc-course-data-series-8": "#880000",
+      "--sc-course-chart-axis-font-size": "11",
+      "--sc-course-chart-compact-font-size": "10",
+      "--sc-course-chart-supporting-font-size": "12",
+      "--sc-course-chart-body-font-size": "13",
+      "--sc-course-chart-title-font-size": "17",
+      "--sc-course-chart-bar-radius": "6",
+      "--sc-course-chart-tooltip-radius": "12",
+      "--sc-course-chart-pie-radius": "6",
+      "--sc-course-chart-symbol-size": "8",
+      "--sc-course-chart-line-width": "2.5",
+      "--sc-course-chart-line-emphasis-scale": "1.3",
+      "--sc-course-chart-series-emphasis-size": "6",
+    };
+    for (const [name, value] of Object.entries(values)) scope.style.setProperty(name, value);
+    document.body.append(scope);
 
     try {
-      const tokens = readChartTokens({} as Element);
+      const tokens = readChartTokens(scope);
       const theme = buildChartTheme(tokens);
 
       expect(tokens).toMatchObject({
@@ -108,7 +107,7 @@ describe("chart theme baseline", () => {
         textStyle: { fontFamily: "Baseline Heading", fontSize: 17 },
       });
     } finally {
-      globalThis.getComputedStyle = originalGetComputedStyle;
+      scope.remove();
     }
   });
 
@@ -322,7 +321,7 @@ describe("chart profile responsive dispatch", () => {
     });
 
     expect(responsive["xAxis"]).toEqual({ type: "value" });
-    expect((responsive["yAxis"] as Record<string, unknown>)["type"]).toBe("category");
+    expect(requireRecord(responsive["yAxis"])["type"]).toBe("category");
     expect(responsive["dataZoom"]).toMatchObject([{ type: "inside", yAxisIndex: 0 }]);
     // Density chip discoverability for inside-pan.
     expect(responsive["graphic"]).toBeInstanceOf(Array);
@@ -374,10 +373,10 @@ describe("chart profile responsive dispatch", () => {
       height: 256,
       width: 280,
     });
-    const series = (responsive["series"] as Array<Record<string, unknown>>)[0];
+    const series = firstSeries(responsive["series"]);
     if (!series) throw new Error("Expected a responsive pie series");
-    expect((series["labelLine"] as Record<string, unknown>)["show"]).toBe(false);
-    expect((series["label"] as Record<string, unknown>)["position"]).toBe("inside");
+    expect(requireRecord(series["labelLine"])["show"]).toBe(false);
+    expect(requireRecord(series["label"])["position"]).toBe("inside");
   });
 
   it("reserves space and edge-aligns outer pie labels", () => {
@@ -402,7 +401,7 @@ describe("chart profile responsive dispatch", () => {
       height: 325,
       width: 394,
     });
-    const series = (responsive["series"] as Array<Record<string, unknown>>)[0];
+    const series = firstSeries(responsive["series"]);
     if (!series) throw new Error("Expected a responsive pie series");
 
     expect(series["radius"]).toBeLessThanOrEqual(110);
@@ -420,3 +419,13 @@ describe("chart profile responsive dispatch", () => {
     expect(applyProfileResponsive(option, undefined, { width: 100, height: 100 })).toBe(option);
   });
 });
+
+function requireRecord(value: unknown): Record<string, unknown> {
+  if (!isRecord(value)) throw new Error("Expected an option record");
+  return value;
+}
+
+function firstSeries(value: unknown): Record<string, unknown> {
+  if (!Array.isArray(value)) throw new Error("Expected a series array");
+  return requireRecord(value[0]);
+}

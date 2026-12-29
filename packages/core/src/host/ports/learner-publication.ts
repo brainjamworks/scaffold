@@ -6,7 +6,41 @@ import type {
 } from "@scaffold/contracts";
 import { Result, type Result as ResultType } from "better-result";
 
+import type { ScaffoldUnavailableContentRef } from "@/host/contracts/learner-host";
+
 export type ArtifactRevision = string;
+
+export interface LearnerPublicationDestinationComposition {
+  readonly capabilities: {
+    readonly blocks: {
+      readonly registry: {
+        readonly getByNodeType: (nodeType: string) => unknown;
+      };
+    };
+    readonly layouts: {
+      readonly registry: {
+        readonly getById: (id: string) => unknown;
+        readonly getForNode: (node: never) => unknown;
+      };
+    };
+    readonly surfaces: {
+      readonly registry: {
+        readonly get: (id: string) => unknown;
+      };
+    };
+  };
+}
+
+export type LearnerPublicationDestination =
+  | {
+      readonly status: "known";
+      readonly composition: LearnerPublicationDestinationComposition;
+      readonly destinationId?: string;
+    }
+  | {
+      readonly status: "unknown";
+      readonly destinationId?: string;
+    };
 
 export interface LearnerPublicationStatus {
   readonly currentArtifactRevision: ArtifactRevision;
@@ -20,7 +54,6 @@ export interface LearnerPublicationPayload {
     readonly id: string;
     readonly title: string;
     readonly mode: CourseMode;
-    readonly requiresScaffoldPlus: boolean;
   };
   readonly learnerContent: JSONContent;
   readonly assessmentTargets: AssessmentTargetContract[];
@@ -35,7 +68,19 @@ export type LearnerPublicationRefusal =
       readonly cause: unknown;
     }
   | { readonly reason: "forbidden"; readonly artifactId: string; readonly cause: unknown }
-  | { readonly reason: "invalid-payload"; readonly artifactId: string; readonly cause: unknown };
+  | { readonly reason: "invalid-payload"; readonly artifactId: string; readonly cause: unknown }
+  | {
+      readonly reason: "unknown-destination";
+      readonly artifactId: string;
+      readonly destinationId: string | null;
+      readonly cause: unknown;
+    }
+  | {
+      readonly reason: "unavailable-content";
+      readonly artifactId: string;
+      readonly unavailableContent: readonly ScaffoldUnavailableContentRef[];
+      readonly cause: unknown;
+    };
 
 export type LearnerPublicationStatusFailure =
   | { readonly reason: "storage-unavailable"; readonly artifactId: string; readonly cause: unknown }
@@ -74,6 +119,7 @@ export function learnerPublishFailed(failure: LearnerPublishFailure): LearnerPub
 }
 
 export interface LearnerPublicationPort {
+  readonly destination?: LearnerPublicationDestination;
   getStatus: () => Promise<LearnerPublicationStatusResult>;
   publish: (payload: LearnerPublicationPayload) => Promise<LearnerPublishResult>;
 }

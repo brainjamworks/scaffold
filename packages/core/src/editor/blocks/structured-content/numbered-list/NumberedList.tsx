@@ -1,3 +1,5 @@
+import { NumberedListDataSchema } from "@scaffold/contracts";
+import { safeGetPos } from "@/editor/prosemirror/position/node-view-position";
 import {
   NodeViewContent,
   NodeViewWrapper,
@@ -18,7 +20,7 @@ import { isValidEditorDocPos } from "@/editor/prosemirror/position/document-posi
 import { createEmbeddedNodeId } from "@/document/model/identity/stable-ids";
 import { catalogIconValue, type IconValue } from "@/schemas/media/icon";
 
-import { normalizeNumberedListData, parseNumberedListData } from "./NumberedListModel";
+import { parseNumberedListData } from "./NumberedListModel";
 import { NumberedListSection, numberedListItemOwnerId } from "./NumberedListSurface";
 import { NUMBERED_LIST_ITEM_NODE, NUMBERED_LIST_NODE, numberedListItemContent } from "./content";
 import "./NumberedList.css";
@@ -293,11 +295,7 @@ export function NumberedListItemNodeView(props: NodeViewProps) {
 }
 
 function readNodePos(props: NodeViewProps): number | undefined {
-  try {
-    return props.getPos();
-  } catch {
-    return undefined;
-  }
+  return safeGetPos(props.getPos);
 }
 
 function resolveNumberedListData(props: NodeViewProps) {
@@ -321,12 +319,9 @@ function updateParentNumberedListData(props: NodeViewProps, next: Partial<Number
   const pos = readNodePos(props);
   if (!isValidEditorDocPos(props.editor, pos)) return;
 
-  let parsed: NumberedListData;
-  try {
-    parsed = normalizeNumberedListData(next);
-  } catch {
-    return;
-  }
+  const result = NumberedListDataSchema.safeParse(next);
+  if (!result.success) return;
+  const parsed = result.data;
 
   const $pos = props.editor.state.doc.resolve(pos);
   for (let depth = $pos.depth; depth >= 0; depth -= 1) {

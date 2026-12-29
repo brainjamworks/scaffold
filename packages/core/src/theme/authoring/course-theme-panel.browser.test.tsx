@@ -1,10 +1,9 @@
 import type { PersistedCourseTheme } from "@scaffold/contracts";
-import type { Editor, JSONContent } from "@tiptap/core";
-import type { ReactNode } from "react";
+import type { Editor } from "@tiptap/core";
 import { Result } from "better-result";
 import { render as renderBrowserReact } from "vitest-browser-react";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser/context";
+import { page, userEvent } from "vite-plus/test/browser/context";
 
 import { createScaffoldDocumentContent } from "@/format/artifact";
 import { createScaffoldApplication } from "@/composition/application/create-scaffold-application";
@@ -12,76 +11,23 @@ import type { ArtifactSavePayload } from "@/host/ports";
 import { createDefaultPersistedCourseTheme } from "@/theme/course/default-course-theme";
 import "@/styles/globals.css";
 
-const contentHostMocks = vi.hoisted(() => ({ editors: [] as unknown[] }));
-
-vi.mock("@/document/authoring/CourseDocumentEditor", () => ({
-  CourseDocumentEditor: () => null,
-}));
-
-vi.mock("@/editor/shell/authoring/ContentAuthorHost", async () => {
-  const { Editor, Node } = await import("@tiptap/core");
-  const StarterKit = (await import("@tiptap/starter-kit")).default;
-  const { createElement, useEffect, useState } = await import("react");
-  const { EditorContent } = await import("@tiptap/react");
-  const { CourseDocumentNode, createCourseSectionNode, DocumentNode } =
-    await import("@/document/model/nodes");
-  const { SurfaceNode } = await import("@/editor/surfaces/model/nodes/surface-node");
-  const { getCourseDocumentAuthoringMountState } =
-    await import("@/document/authoring/prepared-authoring-mount");
-  const TestArrangementNode = Node.create({
-    name: "testArrangement",
-    group: "arrangement",
-    content: "block+",
-  });
-  const TestRegionNode = Node.create({
-    name: "testRegion",
-    group: "region",
-    content: "block+",
-  });
-
+// A missing design hides the course DOM. Observe the real editor through the host.
+const host = vi.hoisted(() => ({ editor: null as Editor | null }));
+vi.mock("@/editor/shell/authoring/ContentAuthorHost", async (importOriginal) => {
+  const { ContentAuthorHost } =
+    await importOriginal<typeof import("@/editor/shell/authoring/ContentAuthorHost")>();
   return {
-    ContentAuthorHost: ({
-      mount,
-      leftRail,
-      onChange,
-      onEditorReady,
-    }: {
-      mount: Parameters<typeof getCourseDocumentAuthoringMountState>[0];
-      leftRail?: (editor: Editor) => ReactNode;
-      onChange?: (editor: Editor) => void;
-      onEditorReady?: (editor: Editor) => void;
-    }) => {
-      const content = getCourseDocumentAuthoringMountState(mount).workingDocument as JSONContent;
-      const [editor] = useState(
-        () =>
-          new Editor({
-            extensions: [
-              DocumentNode,
-              StarterKit.configure({ document: false }),
-              CourseDocumentNode,
-              createCourseSectionNode(),
-              SurfaceNode,
-              TestArrangementNode,
-              TestRegionNode,
-            ],
-            content,
-            onUpdate: ({ editor: updatedEditor }) => onChange?.(updatedEditor),
-          }),
-      );
-
-      useEffect(() => {
-        contentHostMocks.editors.push(editor);
-        onEditorReady?.(editor);
-        return () => editor.destroy();
-      }, [editor, onEditorReady]);
-
-      return createElement(
-        "section",
-        { "data-testid": "browser-content-author-host" },
-        leftRail?.(editor),
-        createElement(EditorContent, { editor }),
-      );
-    },
+    ContentAuthorHost: (
+      props: import("@/editor/shell/authoring/ContentAuthorHost").ContentAuthorHostProps,
+    ) => (
+      <ContentAuthorHost
+        {...props}
+        onEditorReady={(editor) => {
+          host.editor = editor;
+          props.onEditorReady?.(editor);
+        }}
+      />
+    ),
   };
 });
 
@@ -102,15 +48,27 @@ describe("course theme panel browser workflow", () => {
       mode: "page",
       surfaceId: "themepage001",
     });
-    content.content![0]!.attrs!["theme"] = unavailableTheme;
-    content.content![0]!.content![0]!.content = [
-      { type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "Theme heading" }] },
-      { type: "paragraph", content: [{ type: "text", text: "Theme body copy" }] },
+    const courseDocument = content.content?.[0];
+    const surface = courseDocument?.content?.[0];
+    if (!courseDocument?.attrs || !surface) {
+      throw new Error("Expected a Course document with attributes and a Page surface");
+    }
+    courseDocument.attrs["theme"] = unavailableTheme;
+    surface.content = [
+      {
+        type: "heading",
+        attrs: { id: "themehead001", level: 1 },
+        content: [{ type: "text", text: "Theme heading" }],
+      },
+      {
+        type: "paragraph",
+        attrs: { id: "themebody001" },
+        content: [{ type: "text", text: "Theme body copy" }],
+      },
     ];
     const rendered = await renderBrowserReact(
       <ScaffoldAuthoringApp
         application={createScaffoldApplication()}
-        productAccess={{ scaffoldPlusAuthorized: false }}
         artifact={{
           id: "theme-browser-artifact",
           title: "Theme browser",
@@ -125,11 +83,12 @@ describe("course theme panel browser workflow", () => {
             },
           },
           learnerPublication: {
-            getStatus: async () => Result.ok({
-              currentArtifactRevision: "theme-browser-initial",
-              publishedArtifactRevision: null,
-              publishedAt: null,
-            }),
+            getStatus: async () =>
+              Result.ok({
+                currentArtifactRevision: "theme-browser-initial",
+                publishedArtifactRevision: null,
+                publishedAt: null,
+              }),
             publish: vi.fn(),
           },
           media: null,
@@ -138,8 +97,8 @@ describe("course theme panel browser workflow", () => {
     );
 
     try {
-      await waitForCondition(() => contentHostMocks.editors.length > 0);
-      editor = contentHostMocks.editors.at(-1) as Editor;
+      await waitForCondition(() => host.editor !== null);
+      editor = host.editor;
       const openTheme = await waitForElement<HTMLButtonElement>(
         document,
         'button[aria-label="Open course theme"]',
@@ -190,14 +149,14 @@ describe("course theme panel browser workflow", () => {
         panel,
         '[role="combobox"][id$="-defaultFontId"]',
       );
-      bodyFont.click();
+      await userEvent.click(bodyFont);
       const poppins = await waitForElement<HTMLElement>(document, '[role="option"]');
       const poppinsOption = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
         (option) => option.textContent?.includes("Poppins"),
       );
       expect(poppins.textContent).not.toBe("");
       if (!poppinsOption) throw new Error("Expected Poppins font option");
-      poppinsOption.click();
+      await userEvent.click(poppinsOption);
       await waitForCondition(
         () => readEditorTheme(editor)?.overrides.typography?.defaultFontId === "scaffold-poppins",
       );
@@ -225,13 +184,13 @@ describe("course theme panel browser workflow", () => {
         panel,
         '[role="combobox"][id$="-courseTextSize"]',
       );
-      courseTextSize.click();
+      await userEvent.click(courseTextSize);
       await waitForElement<HTMLElement>(document, '[role="option"]');
       const largerOption = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
         (option) => option.textContent?.includes("Larger"),
       );
       if (!largerOption) throw new Error("Expected Larger Course text size option");
-      largerOption.click();
+      await userEvent.click(largerOption);
       const uppercaseHeadings = requireElement<HTMLElement>(panel, '[role="checkbox"]');
       uppercaseHeadings.click();
       await waitForCondition(
@@ -264,33 +223,33 @@ describe("course theme panel browser workflow", () => {
       expect(courseTextSize.textContent).toContain("Standard");
       expect(uppercaseHeadings.getAttribute("data-state")).toBe("unchecked");
 
-      courseTextSize.click();
+      await userEvent.click(courseTextSize);
       await waitForElement<HTMLElement>(document, '[role="option"]');
       const retainedLargerOption = [
         ...document.querySelectorAll<HTMLElement>('[role="option"]'),
       ].find((option) => option.textContent?.includes("Larger"));
       if (!retainedLargerOption) throw new Error("Expected retained Larger option");
-      retainedLargerOption.click();
+      await userEvent.click(retainedLargerOption);
 
       const roundness = requireElement<HTMLButtonElement>(
         panel,
         '[role="combobox"][id$="-roundness"]',
       );
-      roundness.click();
+      await userEvent.click(roundness);
       await waitForElement<HTMLElement>(document, '[role="option"]');
       const squareOption = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
         (option) => option.textContent?.includes("Square"),
       );
       if (!squareOption) throw new Error("Expected Square roundness option");
-      squareOption.click();
+      await userEvent.click(squareOption);
       const density = requireElement<HTMLButtonElement>(panel, '[role="combobox"][id$="-density"]');
-      density.click();
+      await userEvent.click(density);
       await waitForElement<HTMLElement>(document, '[role="option"]');
       const spaciousOption = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
         (option) => option.textContent?.includes("Spacious"),
       );
       if (!spaciousOption) throw new Error("Expected Spacious density option");
-      spaciousOption.click();
+      await userEvent.click(spaciousOption);
       await waitForCondition(
         () =>
           readEditorTheme(editor)?.overrides.design?.roundness === "square" &&
@@ -350,6 +309,7 @@ describe("course theme panel browser workflow", () => {
       expect(requireElement(document, "h1").textContent).toBe("Theme heading");
       expect(requireElement(document, "p").textContent).toBe("Theme body copy");
     } finally {
+      host.editor = null;
       await rendered.unmount();
     }
   });

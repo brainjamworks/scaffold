@@ -1,19 +1,18 @@
-import {
-  EmbeddedNodeIdSchema,
-  type AssessmentProblemSnapshot,
-  type EmbeddedNodeId,
-} from "@scaffold/contracts";
+import type { AssessmentProblemSnapshot, EmbeddedNodeId } from "@scaffold/contracts";
 import type { Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
-import {
-  tryGetControlBindingRegistryForEditor,
-  type ControlBinding,
-  type ControlEvent,
-  type ControlEventListener,
-  type ControlStateReadRequest,
+import type {
+  ControlBinding,
+  ControlEvent,
+  ControlEventListener,
+  ControlStateReadRequest,
 } from "@/document/control-binding";
+import {
+  isControlOwnerPublicInEditor,
+  usePublicControlBindingRegistry,
+} from "@/document/control-binding/use-public-control-binding-registry";
 import type {
   AssessmentCommittedOperation,
   AssessmentProblemId,
@@ -25,11 +24,22 @@ type AssessmentProblemCommittedOperation = Extract<
   { readonly problemId: AssessmentProblemId }
 >["operation"];
 
+type AssessmentControlCommit =
+  | AssessmentCommittedOperation
+  | { readonly operation: string; readonly problemId: AssessmentProblemId };
+
+interface AssessmentControlStore {
+  readonly getState: AssessmentStoreApi["getState"];
+  readonly subscribeToCommittedOperations: (
+    listener: (commit: AssessmentControlCommit) => void,
+  ) => () => void;
+}
+
 interface CreateAssessmentControlBindingInput {
   readonly ownerId: EmbeddedNodeId;
   readonly problemId: AssessmentProblemId;
   readonly requireMounted: () => void;
-  readonly store: AssessmentStoreApi;
+  readonly store: AssessmentControlStore;
 }
 
 interface UseAssessmentControlBindingInput {
@@ -43,14 +53,15 @@ interface UseAssessmentControlBindingInput {
 
 export function useAssessmentControlBinding(input: UseAssessmentControlBindingInput): void {
   const { editor, enabled, problemId, store } = input;
-  const registry = tryGetControlBindingRegistryForEditor(editor);
-  const parsedOwnerId = EmbeddedNodeIdSchema.safeParse(input.node.attrs["id"]);
-  const ownerId = parsedOwnerId.success ? parsedOwnerId.data : null;
+  const { ownerId, registry } = usePublicControlBindingRegistry(editor, input.node.attrs["id"]);
   const behaviorRef = useRef(input);
-  behaviorRef.current = input;
+  useLayoutEffect(() => {
+    behaviorRef.current = input;
+  }, [input]);
 
   useEffect(() => {
     if (!enabled || !ownerId || !problemId || !registry || !store) return;
+    if (!isControlOwnerPublicInEditor(editor, ownerId)) return;
     if (isPrivateQuizChild(editor, behaviorRef.current.getPos)) return;
     if (!hasCurrentStandaloneRegistration(store, ownerId, problemId)) return;
     requireCurrentStandaloneAssessmentOwner(behaviorRef.current, ownerId, problemId);
@@ -107,21 +118,19 @@ export function createAssessmentControlBinding({
   });
 }
 
-function assessmentControlEventType(
-  operation: AssessmentProblemCommittedOperation,
-): "evaluated" | "submitted" {
-  switch (operation) {
-    case "check":
-      return "evaluated";
-    case "submit":
-      return "submitted";
-    default:
-      return unsupportedAssessmentCommittedOperation(operation);
-  }
-}
+const assessmentControlEventTypes = new Map<string, "evaluated" | "submitted">(
+  Object.entries({
+    check: "evaluated",
+    submit: "submitted",
+  } satisfies Record<AssessmentProblemCommittedOperation, "evaluated" | "submitted">),
+);
 
-function unsupportedAssessmentCommittedOperation(operation: never): never {
-  throw new Error(`Unsupported Assessment committed operation "${String(operation)}".`);
+function assessmentControlEventType(operation: string): "evaluated" | "submitted" {
+  const type = assessmentControlEventTypes.get(operation);
+  if (type === undefined) {
+    throw new Error(`Unsupported Assessment committed operation "${operation}".`);
+  }
+  return type;
 }
 
 function assessmentPhase(

@@ -250,7 +250,8 @@ jobs:
       - name: Setup Vite+
         uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
         with:
-          node-version: "24.18.0"
+          node-version: "24.24.0"
+          run-install: false
           cache: true
 
       - name: Setup Python
@@ -259,7 +260,10 @@ jobs:
           python-version: "3.12.10"
 
       - name: Install workspace dependencies
-        run: vp install
+        run: vp install --frozen-lockfile
+
+      - name: Print workspace toolchain versions
+        run: vp run doctor
 
       - name: Build workspace dependencies
         run: vp run verify:build

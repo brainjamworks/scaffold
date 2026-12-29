@@ -1,0 +1,291 @@
+@layer sc-reset, sc-base, sc-components, sc-overlays, sc-adapters;
+
+@layer sc-components {
+  .sc-course-illustrated-explanation {
+    position: relative;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    container-name: sc-course-illustrated-explanation;
+    container-type: inline-size;
+  }
+
+  .sc-course-illustrated-explanation__body,
+  .sc-course-illustrated-explanation__sections {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .sc-course-illustrated-explanation__sections > [data-node-view-content-react] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sc-illustrated-explanation-section-gap, 1.5rem);
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .sc-course-illustrated-explanation__sections > [data-node-view-content-react] > .react-renderer,
+  .sc-course-illustrated-explanation__section,
+  .sc-course-illustrated-explanation__section-surface {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .sc-course-illustrated-explanation__section-surface {
+    position: relative;
+  }
+
+  .sc-course-illustrated-explanation__section-content {
+    --sc-layout-section-inset: 0;
+    --sc-layout-section-flow-gap: var(--sc-illustrated-explanation-content-gap, 0.875rem);
+
+    min-width: 0;
+    max-width: 100%;
+    padding: 0;
+  }
+
+  .sc-course-illustrated-explanation__section-content
+    :where(h1, h2, h3, h4, h5, h6, p, li, blockquote) {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .sc-course-illustrated-explanation__section-content :where(h1, h2, h3).is-empty::before {
+    content: attr(data-placeholder);
+    float: inline-start;
+    height: 0;
+    pointer-events: none;
+    opacity: 0.45;
+  }
+
+  .sc-course-illustrated-explanation__section-surface[data-illustrated-explanation-role="media"]
+    .sc-course-image-block__stage {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  :where(
+      .sc-course-illustrated-explanation__section-surface
+    )[data-illustrated-explanation-role="media"]
+    .sc-course-image-block__stage:is(
+      [data-image-state="missing"],
+      [data-image-state="loading"],
+      [data-image-state="error"]
+    ) {
+    place-items: center;
+    min-height: 11rem;
+    padding: 1.25rem;
+    box-sizing: border-box;
+    text-align: center;
+  }
+
+  .sc-course-illustrated-explanation__section-surface[data-illustrated-explanation-role="media"]
+    .sc-course-image-block__media {
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    object-fit: cover;
+  }
+
+  .sc-course-illustrated-explanation__section-controls {
+    position: absolute;
+    top: -0.25rem;
+    inset-inline-end: 0;
+    z-index: var(--z-interactive, 5);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.125rem;
+  }
+
+  /* Reserve dedicated top clearance on media sections in authoring mode so section handle
+     and options never collide with a populated image's MediaReplaceButton or a leading
+     caption remaining after the image is removed. */
+  .sc-course-illustrated-explanation__section-surface[data-illustrated-explanation-role="media"]:has(
+      > .sc-course-illustrated-explanation__section-controls
+    ) {
+    padding-block-start: var(--sc-illustrated-explanation-media-controls-clearance, 3rem);
+  }
+
+  .sc-course-illustrated-explanation__section-surface[data-illustrated-explanation-role="media"]
+    > .sc-course-illustrated-explanation__section-controls {
+    top: 0;
+  }
+
+  /* Reserve 76px (> 44px handle + 2px gap + 24px options = 70px) so authoring headings
+     and leading explanation blocks clear the top-end controls cleanly. */
+  .sc-course-illustrated-explanation__section-surface:has(
+      > .sc-course-illustrated-explanation__section-controls
+    )
+    .sc-course-illustrated-explanation__section-content
+    :where(h1, h2, h3, h4, h5, h6),
+  :where(
+      .sc-course-illustrated-explanation__section-surface
+    )[data-illustrated-explanation-role="explanation"]:where(
+      :has(> .sc-course-illustrated-explanation__section-controls)
+    )
+    :where(.sc-course-illustrated-explanation__section-content)
+    :where(.sc-layer)[data-layer-state="active"]
+    > :where([data-node-view-content])
+    > :where([data-node-view-content-react])
+    > :first-child {
+    box-sizing: border-box;
+    padding-inline-end: var(--sc-illustrated-explanation-controls-clearance, 4.75rem);
+  }
+
+  .sc-course-illustrated-explanation__footer {
+    margin-block-start: 1rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    justify-content: flex-start;
+  }
+
+  @container sc-course-illustrated-explanation (min-width: 36rem) {
+    .sc-course-illustrated-explanation:not([data-section-count="1"])
+      .sc-course-illustrated-explanation__sections
+      > :where([data-node-view-content-react]) {
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+      column-gap: var(--sc-illustrated-explanation-column-gap, 2.25rem);
+      row-gap: var(--sc-illustrated-explanation-row-gap, 1.75rem);
+      align-items: start;
+    }
+
+    .sc-course-illustrated-explanation[data-proportion="text-wide"]:not([data-section-count="1"])
+      :where(.sc-course-illustrated-explanation__sections)
+      > :where([data-node-view-content-react]) {
+      grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    }
+
+    .sc-course-illustrated-explanation[data-proportion="media-wide"]:not([data-section-count="1"])
+      :where(.sc-course-illustrated-explanation__sections)
+      > :where([data-node-view-content-react]) {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
+    }
+
+    :where(
+        .sc-course-illustrated-explanation
+      )[data-media-position="start"][data-proportion="balanced"]:not([data-section-count="1"])
+      :where(.sc-course-illustrated-explanation__sections)
+      > :where([data-node-view-content-react]) {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    }
+
+    :where(
+        .sc-course-illustrated-explanation
+      )[data-media-position="start"][data-proportion="text-wide"]:not([data-section-count="1"])
+      :where(.sc-course-illustrated-explanation__sections)
+      > :where([data-node-view-content-react]) {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+    }
+
+    :where(
+        .sc-course-illustrated-explanation
+      )[data-media-position="start"][data-proportion="media-wide"]:not([data-section-count="1"])
+      :where(.sc-course-illustrated-explanation__sections)
+      > :where([data-node-view-content-react]) {
+      grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    }
+
+    /* Scope the Media-left column swap strictly to the first two section slots so third+
+       sections and duplicated media always flow onto full-width rows below row 1. */
+    :where(.sc-course-illustrated-explanation)[data-media-position="start"]:not(
+        [data-section-count="1"]
+      )
+      :where(.sc-course-illustrated-explanation__sections)
+      > :where([data-node-view-content-react])
+      > *:nth-child(1),
+    :where(.sc-course-illustrated-explanation):where([data-media-position="start"]):not(
+        [data-section-count="1"]
+      )
+      :where(.sc-course-illustrated-explanation__sections)
+      > :where([data-node-view-content-react])
+      > *:nth-child(1)
+      > .sc-course-illustrated-explanation__section {
+      grid-column: 2;
+      grid-row: 1;
+    }
+
+    :where(.sc-course-illustrated-explanation)[data-media-position="start"]:not(
+        [data-section-count="1"]
+      )
+      :where(.sc-course-illustrated-explanation__sections)
+      > :where([data-node-view-content-react])
+      > *:nth-child(2),
+    :where(.sc-course-illustrated-explanation):where([data-media-position="start"]):not(
+        [data-section-count="1"]
+      )
+      :where(.sc-course-illustrated-explanation__sections)
+      > :where([data-node-view-content-react])
+      > *:nth-child(2)
+      > .sc-course-illustrated-explanation__section {
+      grid-column: 1;
+      grid-row: 1;
+    }
+
+    .sc-course-illustrated-explanation:not([data-section-count="1"])
+      :where(.sc-course-illustrated-explanation__sections)
+      > :where([data-node-view-content-react])
+      > *:nth-child(n + 3),
+    :where(.sc-course-illustrated-explanation):not([data-section-count="1"])
+      :where(.sc-course-illustrated-explanation__sections)
+      > :where([data-node-view-content-react])
+      > *:nth-child(n + 3)
+      > .sc-course-illustrated-explanation__section {
+      grid-column: 1 / -1;
+      grid-row: auto;
+    }
+  }
+}
+
+@layer sc-overlays {
+  .sc-course-illustrated-explanation__section-surface .sc-app-illustrated-explanation-handle,
+  .sc-course-illustrated-explanation__section-surface .sc-app-illustrated-explanation-action {
+    position: relative;
+    z-index: 1;
+    opacity: 0;
+    pointer-events: none;
+    visibility: visible;
+  }
+
+  .sc-course-illustrated-explanation__section-surface:focus-within
+    .sc-app-illustrated-explanation-handle,
+  .sc-course-illustrated-explanation__section-surface:focus-within
+    .sc-app-illustrated-explanation-action,
+  .sc-app-illustrated-explanation-handle:focus-visible,
+  .sc-app-illustrated-explanation-action:focus-visible,
+  :where([data-authoring-frame="layout"])[data-authoring-chrome-active]
+    .sc-course-illustrated-explanation__section-surface
+    .sc-app-illustrated-explanation-handle,
+  :where([data-authoring-frame="layout"])[data-authoring-chrome-active]
+    .sc-course-illustrated-explanation__section-surface
+    .sc-app-illustrated-explanation-action {
+    opacity: 1;
+    pointer-events: auto;
+    visibility: visible;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .sc-course-illustrated-explanation__section-surface:hover
+      .sc-app-illustrated-explanation-handle,
+    .sc-course-illustrated-explanation__section-surface:hover
+      .sc-app-illustrated-explanation-action {
+      opacity: 1;
+      pointer-events: auto;
+      visibility: visible;
+    }
+  }
+
+  @media (hover: none), (pointer: coarse) {
+    .sc-course-illustrated-explanation__section-surface .sc-app-illustrated-explanation-handle,
+    .sc-course-illustrated-explanation__section-surface .sc-app-illustrated-explanation-action {
+      opacity: 1;
+      pointer-events: auto;
+      visibility: visible;
+    }
+  }
+}

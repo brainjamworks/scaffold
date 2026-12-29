@@ -7,11 +7,13 @@ import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AuthoringSaveResult, ScaffoldAuthoringEntryProps } from "@scaffold/core/authoring";
 import type { ScaffoldApplication } from "@scaffold/core/extensions";
-import { artifactSaveSucceeded } from "@scaffold/core/ports";
+import { artifactSaveFailed, artifactSaveSucceeded } from "@scaffold/core/ports";
 
+import { requirePresent } from "./test-support/require-present";
 import { applyStudioLayoutCompat } from "./layout";
 import { createScaffoldArtifact, ScaffoldArtifactSchema } from "@scaffold/core/format";
 import type { ScaffoldXBlockInnerInitPayload } from "./types";
+import { createXBlockArtifactPersistence } from "./inner/artifact-persistence-port";
 import { XBlockStudioApp } from "./inner/XBlockStudioApp";
 import type { XBlockInnerBridge } from "./inner/xblock-inner-bridge";
 
@@ -110,7 +112,7 @@ describe("applyStudioLayoutCompat", () => {
   it("uses native Open edX fullscreen when the button is available", () => {
     const mount = renderModal({ fullscreenButton: true });
     const button = document.querySelector<HTMLButtonElement>(".fullscreen-button");
-    const clickSpy = vi.spyOn(button as HTMLButtonElement, "click");
+    const clickSpy = vi.spyOn(requirePresent(button), "click");
     button?.addEventListener("click", () => {
       button.closest(".modal-type-scaffold")?.classList.add("modal-fullscreen");
     });
@@ -130,7 +132,7 @@ describe("applyStudioLayoutCompat", () => {
       alreadyFullscreen: true,
     });
     const button = document.querySelector<HTMLButtonElement>(".fullscreen-button");
-    const clickSpy = vi.spyOn(button as HTMLButtonElement, "click");
+    const clickSpy = vi.spyOn(requirePresent(button), "click");
 
     applyStudioLayoutCompat(mount);
 
@@ -151,7 +153,7 @@ describe("applyStudioLayoutCompat", () => {
 
 describe("XBlockStudioApp mounted configuration", () => {
   it("mounts the exact module-stable complete Core application", () => {
-    const data = createStudioData();
+    const data = { ...createStudioData(), uiLocale: "de" };
     const bridge = createBridgeStub();
 
     renderToStaticMarkup(createElement(XBlockStudioApp, { data, bridge }));
@@ -166,6 +168,7 @@ describe("XBlockStudioApp mounted configuration", () => {
       studioMountMocks.applications[0],
     );
     const props = studioMountMocks.authoringEntryProps[0];
+    expect(props?.uiLocale).toBe("de");
     expect(props).not.toHaveProperty("headerActions");
     const slots = props?.hostHeaderActions?.({
       preview: false,
@@ -224,27 +227,117 @@ describe("XBlockStudioApp mounted configuration", () => {
     expect(events).toEqual(["host.notifySaveStart", "saveNow", "host.notifySaveEnd", "host.done"]);
   });
 
-  it("releases the manual-operation guard when a lifecycle request rejects", async () => {
-    let saveStartCalls = 0;
-    const requestTypes: string[] = [];
-    const bridge = createBridgeStub((type) => {
-      requestTypes.push(type);
-      if (type === "host.notifySaveStart") {
-        saveStartCalls += 1;
-        if (saveStartCalls === 1) return Promise.reject(new Error("host unavailable"));
-      }
-      return Promise.resolve();
+  it("ends host Save without closing Studio on a typed refusal", async () => {
+    const report = vi.spyOn(console, "error").mockImplementation(() => {});
+    const result: AuthoringSaveResult = artifactSaveFailed({
+      reason: "forbidden",
+      artifactId: "xblock-studio-artifact",
+      cause: new Error("authoring permission required"),
+    })
+      .map(() => ({ localRevision: 1, artifactRevision: "revision-2" }))
+      .mapError((failure) => ({ reason: "persistence-failed", requestedRevision: 1, failure }));
+    studioMountMocks.saveNow.mockResolvedValueOnce(result);
+    const bridge = createBridgeStub();
+
+    clickButton(renderStudioApp(createStudioData(), bridge), "Done");
+    await vi.waitFor(() => expect(bridge.request).toHaveBeenCalledWith("host.notifySaveEnd", {}));
+    expect(bridge.request).toHaveBeenCalledTimes(2);
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it.each([{}, { success: "true" }, { success: 1 }])(
+    "ends Save and keeps Done open when the handler returns %j without boolean success",
+    async (fields) => {
+      const report = vi.spyOn(console, "error").mockImplementation(() => {});
+      const data = createStudioData();
+      const draft = requirePresent(data.artifact);
+      const artifact = { ...draft, content: requirePresent(draft.content) };
+      const bridge = createBridgeStub(async (type) =>
+        type === "persistence.saveArtifact" ? { artifactRevision: "revision-2", ...fields } : {},
+      );
+      studioMountMocks.saveNow.mockImplementation(async () =>
+        (await createXBlockArtifactPersistence(bridge).saveArtifact({ artifact }))
+          .map(({ artifactRevision }) => ({ localRevision: 1, artifactRevision }))
+          .mapError((failure) => ({ reason: "persistence-failed", requestedRevision: 1, failure })),
+      );
+
+      clickButton(renderStudioApp(data, bridge), "Done");
+      await vi.waitFor(() =>
+        expect(report).toHaveBeenCalledExactlyOnceWith(
+          "Scaffold Studio action failed",
+          expect.any(Error),
+        ),
+      );
+      expect(bridge.request.mock.calls).toEqual([
+        ["host.notifySaveStart", { message: "Saving Scaffold content" }],
+        ["persistence.saveArtifact", { artifact }],
+        ["host.notifySaveEnd", {}],
+      ]);
+    },
+  );
+
+  it("reports the original Save defect after ending host Save and keeps Done open", async () => {
+    const defect = new Error("Save invariant failed");
+    const report = vi.spyOn(console, "error").mockImplementation(() => {});
+    const events: string[] = [];
+    studioMountMocks.saveNow.mockImplementation(async () => {
+      events.push("saveNow");
+      throw defect;
     });
+    const bridge = createBridgeStub(async (type) => {
+      events.push(type);
+    });
+
+    clickButton(renderStudioApp(createStudioData(), bridge), "Done");
+    await vi.waitFor(() =>
+      expect(report).toHaveBeenCalledExactlyOnceWith("Scaffold Studio action failed", defect),
+    );
+    expect(events).toEqual(["host.notifySaveStart", "saveNow", "host.notifySaveEnd"]);
+  });
+
+  it("retains both causes when Save and the host end notification reject", async () => {
+    const defect = new Error("Save invariant failed");
+    const endDefect = new Error("Host Save UI unavailable");
+    const report = vi.spyOn(console, "error").mockImplementation(() => {});
+    studioMountMocks.saveNow.mockRejectedValueOnce(defect);
+    const bridge = createBridgeStub(async (type) => {
+      if (type === "host.notifySaveEnd") throw endDefect;
+    });
+
+    clickButton(renderStudioApp(createStudioData(), bridge), "Done");
+    await vi.waitFor(() => expect(report).toHaveBeenCalledTimes(1));
+    const reported = report.mock.calls[0]?.[1];
+    expect(reported).toBeInstanceOf(AggregateError);
+    if (!(reported instanceof AggregateError)) throw new Error("Expected both Studio failures");
+    expect(reported.errors).toEqual([defect, endDefect]);
+    expect(bridge.request).toHaveBeenCalledTimes(2);
+  });
+
+  it("releases the manual-operation guard when a lifecycle request rejects", async () => {
+    const defect = new Error("host unavailable");
+    const report = vi.spyOn(console, "error").mockImplementation(() => {});
+    const bridge = createBridgeStub();
+    bridge.request.mockRejectedValueOnce(defect);
     const host = renderStudioApp(createStudioData(), bridge);
 
     clickButton(host, "Save");
-    await waitForCondition(() => saveStartCalls === 1);
-    await new Promise((resolve) => window.setTimeout(resolve, 0));
-    clickButton(host, "Save");
-    await waitForCondition(() => studioMountMocks.saveNow.mock.calls.length === 1);
+    await vi.waitFor(() =>
+      expect(report).toHaveBeenCalledExactlyOnceWith("Scaffold Studio action failed", defect),
+    );
+    expect(bridge.request.mock.calls).toEqual([
+      ["host.notifySaveStart", { message: "Saving Scaffold content" }],
+    ]);
+    expect(studioMountMocks.saveNow).not.toHaveBeenCalled();
 
-    expect(saveStartCalls).toBe(2);
-    expect(requestTypes).toContain("host.notifySaveEnd");
+    clickButton(host, "Save");
+    await vi.waitFor(() => expect(bridge.request).toHaveBeenCalledWith("host.notifySaveEnd", {}));
+
+    expect(studioMountMocks.saveNow).toHaveBeenCalledTimes(1);
+    expect(bridge.request.mock.calls).toEqual([
+      ["host.notifySaveStart", { message: "Saving Scaffold content" }],
+      ["host.notifySaveStart", { message: "Saving Scaffold content" }],
+      ["host.notifySaveEnd", {}],
+    ]);
   });
 });
 
@@ -299,8 +392,8 @@ function clickButton(host: HTMLElement, name: string): void {
 
 function createBridgeStub(
   requestImplementation: (type: string) => Promise<unknown> = () => Promise.resolve(),
-): XBlockInnerBridge {
-  const request = vi.fn(requestImplementation) as unknown as XBlockInnerBridge["request"];
+) {
+  const request = vi.fn(requestImplementation);
   return {
     destroy: vi.fn(),
     request,
@@ -309,7 +402,7 @@ function createBridgeStub(
     requestHostScroll: vi.fn(),
     reportDirty: vi.fn(),
     reportFatalError: vi.fn(),
-  };
+  } satisfies XBlockInnerBridge;
 }
 
 function createDeferred<T>() {
@@ -330,5 +423,7 @@ async function waitForCondition(condition: () => boolean): Promise<void> {
 
 function successfulAuthoringSaveResult(): AuthoringSaveResult {
   const value = { localRevision: 1, artifactRevision: "revision-2" };
-  return artifactSaveSucceeded(value) as unknown as AuthoringSaveResult;
+  return artifactSaveSucceeded(value)
+    .map(() => value)
+    .mapError((failure) => ({ reason: "persistence-failed", requestedRevision: 1, failure }));
 }

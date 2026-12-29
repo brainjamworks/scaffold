@@ -2,6 +2,7 @@ import { describe, expect, expectTypeOf, it } from "vite-plus/test";
 
 import type {
   LearnerActivityData,
+  LearnerActivityKind,
   LearnerActivityRecord,
   LearnerActivitySnapshot,
 } from "@scaffold/contracts";
@@ -47,7 +48,7 @@ describe("LearnerActivityPort", () => {
     expectTypeOf(port.load).returns.resolves.toEqualTypeOf<LearnerActivitySnapshot | null>();
     expectTypeOf(port.save).returns.resolves.toEqualTypeOf<LearnerActivityRecord>();
     expectTypeOf<LearnerActivitySaveRecord>().toEqualTypeOf<{
-      activityKind: string;
+      activityKind: LearnerActivityKind;
       data: LearnerActivityData;
       completed: boolean;
     }>();
@@ -73,7 +74,7 @@ describe("LearnerActivityPort", () => {
       record: LearnerActivitySaveRecord;
     }>();
     expectTypeOf<LearnerActivitySaveRecord>().toEqualTypeOf<{
-      activityKind: string;
+      activityKind: LearnerActivityKind;
       data: LearnerActivityData;
       completed: boolean;
     }>();

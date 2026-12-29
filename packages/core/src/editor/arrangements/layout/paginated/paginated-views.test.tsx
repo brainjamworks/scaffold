@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { requireArrangementFixture } from "../../testing/require-arrangement-fixture";
 import { Editor, type AnyExtension, type JSONContent } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
@@ -27,14 +28,8 @@ import {
   AccordionSectionPanelNode,
   AccordionSectionTitleNode,
 } from "@/editor/arrangements/layout/accordion/accordion-section-nodes";
-import {
-  LayoutAuthoringNode,
-  SectionAuthoringNode,
-} from "@/editor/arrangements/layout/authoring/layout-nodes";
-import {
-  LayoutRuntimeNode,
-  SectionRuntimeNode,
-} from "@/editor/arrangements/layout/runtime/layout-nodes";
+import { createBuiltInLayoutAuthoringTestNodes } from "@/editor/arrangements/layout/tests/authoring-fixtures";
+import { createBuiltInLayoutRuntimeTestNodes } from "@/editor/arrangements/layout/tests/runtime-fixtures";
 import { builtInLayoutRegistry } from "@/editor/arrangements/layout/model/built-in-layout-definitions";
 import { createEmptyInsertionRowExtension } from "@/editor/suggestions/empty-row/EmptyInsertionRowExtension";
 import { InteractionTargetKind } from "@/editor/interactions/targets/model/interaction-owner-state";
@@ -47,6 +42,12 @@ import { RegionNode } from "@/editor/surfaces/model/nodes/region-node";
 import { SurfaceNode } from "@/editor/surfaces/model/nodes/surface-node";
 import { surfaceAssessmentQuestionSchemaExtensions } from "@/editor/testing/surface-assessment-schema-extensions";
 import { createTestNodeIdentityExtension } from "@/editor/testing";
+
+const { layoutNode: LayoutRuntimeNode, sectionNode: SectionRuntimeNode } =
+  createBuiltInLayoutRuntimeTestNodes();
+
+const { layoutNode: LayoutAuthoringNode, sectionNode: SectionAuthoringNode } =
+  createBuiltInLayoutAuthoringTestNodes();
 
 const editors: Editor[] = [];
 const coreCapabilities = resolveScaffoldCapabilities({
@@ -149,7 +150,7 @@ describe("paginated authoring", () => {
     expect(panels[1]?.hidden).toBe(true);
     expect(activePageViewport(panels)?.hasAttribute("data-bounded-scroll")).toBe(true);
 
-    await user.click(pageButtons[1]!);
+    await user.click(requireArrangementFixture(pageButtons[1]));
 
     await waitFor(() => {
       expect(pageButtons[0]?.getAttribute("aria-current")).toBeNull();
@@ -177,14 +178,14 @@ describe("paginated authoring", () => {
       expect(panels[0]?.querySelector("[data-empty-insertion-row]")).not.toBeNull();
     });
 
-    await user.click(pageButtons[1]!);
+    await user.click(requireArrangementFixture(pageButtons[1]));
 
     await waitFor(() => {
       expect(selectionSectionId(editor)).toBe("page00000002");
       expect(panels[1]?.querySelector("[data-empty-insertion-row]")).not.toBeNull();
     });
 
-    await user.click(pageButtons[2]!);
+    await user.click(requireArrangementFixture(pageButtons[2]));
 
     await waitFor(() => {
       expect(selectionSectionId(editor)).toBe("page00000003");
@@ -250,7 +251,7 @@ describe("paginated runtime", () => {
       value: "middle",
     });
 
-    await user.click(pageButtons[1]!);
+    await user.click(requireArrangementFixture(pageButtons[1]));
 
     await waitFor(() => {
       expect(pageButtons[1]?.getAttribute("aria-current")).toBe("page");

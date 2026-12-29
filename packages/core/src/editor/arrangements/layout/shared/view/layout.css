@@ -67,46 +67,52 @@
     margin-block: 0;
   }
 
-  [data-node="region"]
+  :where([data-node="region"])
     [data-bounded-placement="fill"]
-    .sc-layout-section[data-vertical-content-position="top"]
+    :where(.sc-layout-section)[data-vertical-content-position="top"]
     > *
-    > [data-bounded-viewport="fill"]:not(
-      :has(
-        > [data-bounded-placement="fill"],
-        > .react-renderer > [data-bounded-placement="fill"],
-        > * > .react-renderer > [data-bounded-placement="fill"],
-        > [data-node-view-content-react] > [data-bounded-placement="fill"]
+    > [data-bounded-viewport="fill"]:where(
+      :not(
+        :has(
+          > [data-bounded-placement="fill"],
+          > .react-renderer > [data-bounded-placement="fill"],
+          > * > .react-renderer > [data-bounded-placement="fill"],
+          > [data-node-view-content-react] > [data-bounded-placement="fill"]
+        )
       )
     ) {
     align-content: start;
   }
 
-  [data-node="region"]
+  :where([data-node="region"])
     [data-bounded-placement="fill"]
-    .sc-layout-section[data-vertical-content-position="middle"]
+    :where(.sc-layout-section)[data-vertical-content-position="middle"]
     > *
-    > [data-bounded-viewport="fill"]:not(
-      :has(
-        > [data-bounded-placement="fill"],
-        > .react-renderer > [data-bounded-placement="fill"],
-        > * > .react-renderer > [data-bounded-placement="fill"],
-        > [data-node-view-content-react] > [data-bounded-placement="fill"]
+    > [data-bounded-viewport="fill"]:where(
+      :not(
+        :has(
+          > [data-bounded-placement="fill"],
+          > .react-renderer > [data-bounded-placement="fill"],
+          > * > .react-renderer > [data-bounded-placement="fill"],
+          > [data-node-view-content-react] > [data-bounded-placement="fill"]
+        )
       )
     ) {
     align-content: safe center;
   }
 
-  [data-node="region"]
+  :where([data-node="region"])
     [data-bounded-placement="fill"]
-    .sc-layout-section[data-vertical-content-position="bottom"]
+    :where(.sc-layout-section)[data-vertical-content-position="bottom"]
     > *
-    > [data-bounded-viewport="fill"]:not(
-      :has(
-        > [data-bounded-placement="fill"],
-        > .react-renderer > [data-bounded-placement="fill"],
-        > * > .react-renderer > [data-bounded-placement="fill"],
-        > [data-node-view-content-react] > [data-bounded-placement="fill"]
+    > [data-bounded-viewport="fill"]:where(
+      :not(
+        :has(
+          > [data-bounded-placement="fill"],
+          > .react-renderer > [data-bounded-placement="fill"],
+          > * > .react-renderer > [data-bounded-placement="fill"],
+          > [data-node-view-content-react] > [data-bounded-placement="fill"]
+        )
       )
     ) {
     align-content: safe end;
@@ -234,7 +240,7 @@
     position: absolute;
     inset: 0;
     box-sizing: border-box;
-    border: 2px solid #2563eb;
+    border: 2px solid var(--sc-app-color-primary, currentColor);
     border-radius: inherit;
     opacity: 0;
     transition:
@@ -246,7 +252,11 @@
     opacity: 1;
   }
 
-  [data-authoring-frame="layout"][data-authoring-chrome-active]:hover > .sc-layout-outline {
-    border-color: #1d4ed8;
+  :where([data-authoring-frame="layout"])[data-authoring-chrome-active]:hover > .sc-layout-outline {
+    border-color: color-mix(
+      in srgb,
+      var(--sc-app-color-primary, currentColor),
+      var(--sc-app-color-text-primary, currentColor) 20%
+    );
   }
 }

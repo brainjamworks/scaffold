@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 
+import { requireSurfaceFixtureRecord } from "../../testing/surface-fixture-values";
+
 import { Editor, Node, type JSONContent } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { z } from "zod";
@@ -208,10 +210,12 @@ describe("setSurfaceOwnedImageChecked", () => {
           },
         ]),
       );
-      const settings = definition.settingsSchema.parse({
-        ...(created.attrs?.["settings"] as Record<string, unknown>),
-        images,
-      }) as Record<string, unknown>;
+      const settings = requireSurfaceFixtureRecord(
+        definition.settingsSchema.parse({
+          ...requireSurfaceFixtureRecord(created.attrs?.["settings"]),
+          images,
+        }),
+      );
       const editor = makeEditor({ definition, settings });
       const beforeContent = surface(editor).content;
 
@@ -237,11 +241,13 @@ describe("setSurfaceOwnedImageChecked", () => {
     "positions $id primary images without rewriting fixed content",
     (definition) => {
       const created = definition.createSurface({ surfaceId: SURFACE_ID });
-      const settings = definition.settingsSchema.parse({
-        ...(created.attrs?.["settings"] as Record<string, unknown>),
-        orientation: "reversed",
-        proportion: "two-thirds-one-third",
-      }) as Record<string, unknown>;
+      const settings = requireSurfaceFixtureRecord(
+        definition.settingsSchema.parse({
+          ...requireSurfaceFixtureRecord(created.attrs?.["settings"]),
+          orientation: "reversed",
+          proportion: "two-thirds-one-third",
+        }),
+      );
       const editor = makeEditor({ definition, settings });
       const beforeContent = surface(editor).content;
 

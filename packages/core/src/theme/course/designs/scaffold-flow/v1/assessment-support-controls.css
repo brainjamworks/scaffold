@@ -1,4 +1,4 @@
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-assessment-support-button {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-assessment-support-button {
   box-sizing: border-box;
   min-height: var(--sc-course-assessment-control-min-height, 2.75rem);
   margin: 0;
@@ -12,80 +12,82 @@
   line-height: var(--line-height-2);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
   .sc-course-assessment-support-button[data-assessment-support-intent="hint"] {
   color: var(--sc-course-state-warning-text);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
   .sc-course-assessment-support-button[data-assessment-support-intent="answer"] {
   color: var(--accent-11);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course.sc-course-theme-scaffold-flow-v1)
   .sc-course-assessment-support-button[data-assessment-support-intent="answer"][aria-pressed="true"] {
   background: var(--accent-a3);
   box-shadow: inset 0 0 0 1px var(--accent-a6);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
   .sc-course-assessment-support-button[data-assessment-support-intent="feedback"] {
   color: var(--gray-12);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .sc-course-assessment-support-button[data-assessment-support-intent="feedback"][data-has-content="true"] {
-  color: var(--accent-11);
-}
-
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
   .sc-course-assessment-support-button[data-assessment-support-outcome="correct"] {
   color: var(--sc-course-state-correct-text);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
   .sc-course-assessment-support-button[data-assessment-support-outcome="incorrect"] {
   color: var(--sc-course-state-incorrect-text);
 }
 
+:where(.sc-course.sc-course-theme-scaffold-flow-v1)
+  .sc-course-assessment-support-button[data-assessment-support-intent="feedback"][data-has-content="true"] {
+  color: var(--accent-11);
+}
+
 @media (hover: hover) and (pointer: fine) {
-  .sc-course.sc-course-theme-scaffold-flow-v1
+  :where(.sc-course.sc-course-theme-scaffold-flow-v1)
     .sc-course-assessment-support-button[data-assessment-support-intent="hint"]:hover {
     background: var(--sc-course-state-warning-background);
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1
+  :where(.sc-course.sc-course-theme-scaffold-flow-v1)
     .sc-course-assessment-support-button[data-assessment-support-intent="answer"]:hover {
     background: var(--accent-a3);
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1
+  :where(.sc-course.sc-course-theme-scaffold-flow-v1)
     .sc-course-assessment-support-button[data-assessment-support-intent="feedback"]:hover {
     background: var(--gray-a3);
   }
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-assessment-support-button:focus-visible {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  .sc-course-assessment-support-button:focus-visible {
   outline: 2px solid var(--accent-8);
   outline-offset: 2px;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-assessment-support-button__end-icon {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-assessment-support-button__end-icon {
   transition: transform 150ms ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-assessment-support-button__end-icon {
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
+    .sc-course-assessment-support-button__end-icon {
     transition: none;
   }
 }
 
 @media (forced-colors: active) {
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-assessment-support-button {
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-assessment-support-button {
     outline-color: Highlight;
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1
+  :where(.sc-course.sc-course-theme-scaffold-flow-v1)
     .sc-course-assessment-support-button[data-assessment-support-intent="answer"][aria-pressed="true"] {
     outline: 2px solid Highlight;
     outline-offset: -2px;

@@ -80,11 +80,9 @@ function createEditor(
 }
 
 function readAuthoringCataloguesStorage(editor: Editor): ScaffoldAuthoringCataloguesStorage {
-  return (
-    editor.storage as unknown as {
-      scaffoldAuthoringCatalogues: ScaffoldAuthoringCataloguesStorage;
-    }
-  ).scaffoldAuthoringCatalogues;
+  const storage = editor.storage.scaffoldAuthoringCatalogues;
+  if (!storage) throw new Error("Expected Scaffold extension storage.");
+  return storage;
 }
 
 function testLayoutCapability(id: string): LayoutCapability {

@@ -294,6 +294,7 @@ function planRuleCommands(
 
 function deepFreeze<Value>(value: Value): Value {
   if (typeof value !== "object" || value === null || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value as Record<string, unknown>)) deepFreeze(child);
+  const children: readonly unknown[] = Object.values(value);
+  for (const child of children) deepFreeze(child);
   return Object.freeze(value);
 }

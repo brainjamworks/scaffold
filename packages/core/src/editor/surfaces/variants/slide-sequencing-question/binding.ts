@@ -16,7 +16,7 @@ import {
   requireFixedQuestionDefinition,
   SURFACE_REGIONS_SECTION_ID,
 } from "../../authoring/assessment-surface-draft";
-import { builtInSurfaceVariantRegistry } from "../../model/built-in-surface-variant-definitions";
+import { slideSequencingQuestionSurfaceDefinition } from "../../model/templates/assessment/slide-sequencing-question";
 
 /**
  * Explicit surface configuration for the slide sequencing question.
@@ -28,10 +28,7 @@ import { builtInSurfaceVariantRegistry } from "../../model/built-in-surface-vari
  * helpers. If the block definition drifts from this pairing, add the
  * missing controls here by hand: nothing projects them automatically.
  */
-const surfaceDefinition = builtInSurfaceVariantRegistry.get("slide-sequencing-question");
-if (!surfaceDefinition)
-  throw new Error('Surface variant "slide-sequencing-question" is not registered.');
-const expectedQuestion = requireFixedQuestionDefinition(surfaceDefinition);
+const expectedQuestion = requireFixedQuestionDefinition(slideSequencingQuestionSurfaceDefinition);
 
 const questionEditSchema = sequencingConfiguration.editSchema ?? sequencingConfiguration.schema;
 
@@ -94,18 +91,18 @@ const slideSequencingQuestionControls = [
 export const slideSequencingQuestionSurfaceConfiguration: ConfigurationDefinition =
   defineConfiguration({
     attr: "settings",
-    schema: surfaceDefinition.settingsSchema,
+    schema: slideSequencingQuestionSurfaceDefinition.settingsSchema,
     editSchema: slideSequencingEditSchema,
     read: ({ target }) =>
       readAssessmentSurfaceDraft({
-        surfaceDefinition,
+        surfaceDefinition: slideSequencingQuestionSurfaceDefinition,
         questionConfiguration: sequencingConfiguration,
         expectedQuestion,
         target,
       }),
     apply: ({ tr, target, value }) =>
       applyAssessmentSurfaceDraft({
-        surfaceDefinition,
+        surfaceDefinition: slideSequencingQuestionSurfaceDefinition,
         questionConfiguration: sequencingConfiguration,
         expectedQuestion,
         editSchema: slideSequencingEditSchema,

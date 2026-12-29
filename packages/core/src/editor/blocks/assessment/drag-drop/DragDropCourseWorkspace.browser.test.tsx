@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { requirePresent } from "./require-present.test-helper";
 
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -71,18 +72,18 @@ describe("DragDropCourseWorkspace", () => {
     expect(tray).not.toBeNull();
     expect(unplaced).not.toBeNull();
     const workspace = document.querySelector<HTMLElement>(".sc-course-drag-drop-workspace");
-    const stage = layout!.querySelector<HTMLElement>(".sc-course-drag-drop-stage");
+    const stage = requirePresent(layout).querySelector<HTMLElement>(".sc-course-drag-drop-stage");
     expect(workspace).not.toBeNull();
     expect(stage).not.toBeNull();
-    expect(getComputedStyle(workspace!).gap).toBe("0px");
-    expect(getComputedStyle(stage!).padding).toBe("8px");
-    expect(getComputedStyle(layout!).display).toBe("grid");
-    expect(getComputedStyle(layout!).gridTemplateAreas).toContain("markers");
-    expect(getComputedStyle(layout!).gridTemplateAreas).toContain("canvas");
-    expect(getComputedStyle(unplaced!).overflowY).toBe("auto");
-    expect(getComputedStyle(unplaced!).padding).toBe("8px");
+    expect(getComputedStyle(requirePresent(workspace)).gap).toBe("0px");
+    expect(getComputedStyle(requirePresent(stage)).padding).toBe("8px");
+    expect(getComputedStyle(requirePresent(layout)).display).toBe("grid");
+    expect(getComputedStyle(requirePresent(layout)).gridTemplateAreas).toContain("markers");
+    expect(getComputedStyle(requirePresent(layout)).gridTemplateAreas).toContain("canvas");
+    expect(getComputedStyle(requirePresent(unplaced)).overflowY).toBe("auto");
+    expect(getComputedStyle(requirePresent(unplaced)).padding).toBe("8px");
     // The marker rail remains first in the DOM and in reading order.
-    expect(layout!.firstElementChild).toBe(tray);
+    expect(requirePresent(layout).firstElementChild).toBe(tray);
     expect(screen.queryByRole("button", { name: "Submit" })).toBeNull();
   });
 });

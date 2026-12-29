@@ -21,7 +21,9 @@ import type {
  * Pixel reserve above the grid for the title + subtitle + legend
  * stack. Mirrored by the legend `top` so they sit in the same band.
  */
-export function chartHeaderReserve(chart: ChartBlockData): {
+export function chartHeaderReserve(
+  chart: Pick<ChartBlockData, "title" | "subtitle" | "showLegend">,
+): {
   legendTop: number;
   gridTop: number;
 } {

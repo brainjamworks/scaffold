@@ -1,7 +1,7 @@
 import { PaletteIcon as Palette } from "@phosphor-icons/react";
 import type { CourseThemeRef } from "@scaffold/contracts";
 import type { Editor } from "@tiptap/core";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffectEvent, useLayoutEffect, useMemo, useRef } from "react";
 import { useForm } from "react-hook-form";
 
 import type {
@@ -90,7 +90,10 @@ export function CourseThemePanel({
   const designValue = designAvailable ? referenceValue(theme.design) : "";
   const colourSystemValue = colourSystemAvailable ? referenceValue(theme.colourSystem) : "";
   const selectedDesign = designs.get(theme.design);
-  const formValues = courseThemeFormValues(theme, selectedDesign, designValue, colourSystemValue);
+  const formValues = useMemo(
+    () => courseThemeFormValues(theme, selectedDesign, designValue, colourSystemValue),
+    [theme, selectedDesign, designValue, colourSystemValue],
+  );
   const form = useForm<CourseThemeFormValues>({
     defaultValues: formValues,
   });
@@ -133,69 +136,94 @@ export function CourseThemePanel({
     },
   ];
 
-  useEffect(() => {
-    const current = form.getValues();
-    if (!courseThemeFormValuesEqual(current, formValues)) {
-      form.reset(formValues);
+  const syncingForm = useRef(false);
+  const lastSync = useRef<{ editor: Editor | null; values: CourseThemeFormValues } | null>(null);
+  const syncForm = useEffectEvent((write: () => void) => {
+    // React Hook Form can carry the previous change's metadata on a programmatic write.
+    const wasSyncing = syncingForm.current;
+    syncingForm.current = true;
+    try {
+      write();
+    } finally {
+      syncingForm.current = wasSyncing;
     }
-  }, [form, formValues]);
+  });
 
-  useEffect(() => {
-    const subscription = form.watch((draft, { name, type }) => {
-      if (type !== "change" || !name) return;
+  useLayoutEffect(() => {
+    const previous = lastSync.current;
+    if (previous?.editor === editor && courseThemeFormValuesEqual(previous.values, formValues)) {
+      return;
+    }
+    lastSync.current = { editor, values: formValues };
+    if (!courseThemeFormValuesEqual(form.getValues(), formValues)) {
+      syncForm(() => form.reset(formValues));
+    }
+  }, [editor, form, formValues]);
 
+  const applyDraft = useEffectEvent(
+    (editor: Editor | null, name: keyof CourseThemeFormValues, draft: CourseThemeFormValues) => {
+      if (!editor) return false;
+
+      let changed: boolean;
       if (name === "design" || name === "colourSystem") {
-        const savedValue = name === "design" ? designValue : colourSystemValue;
         const reference = parseReference(draft[name]);
-        if (!editor || !reference) {
-          queueMicrotask(() => form.setValue(name, savedValue));
-          return;
-        }
-
-        const changed =
+        if (!reference) return false;
+        changed =
           name === "design"
             ? Boolean(designs.get(reference)) &&
               selectCourseDesign(editor, reference, designs, colourSystems)
             : Boolean(colourSystems.get(reference)) &&
               selectCourseColourSystem(editor, reference, colourSystems);
-        if (!changed) {
-          queueMicrotask(() => form.setValue(name, savedValue));
+      } else {
+        changed = isCourseTypographyField(name)
+          ? setCourseTypographyFormValue(editor, name, draft[name], designs)
+          : setCourseDesignFormValue(editor, name, draft[name], designs);
+      }
+      if (changed) notifyThemeChange(editor, onThemeChange);
+      return changed;
+    },
+  );
+  const reconcileRefusal = useEffectEvent((name: keyof CourseThemeFormValues) => {
+    if (form.getValues(name) !== formValues[name]) {
+      syncForm(() => form.setValue(name, formValues[name]));
+    }
+  });
+
+  useLayoutEffect(() => {
+    const pending = new Map<keyof CourseThemeFormValues, symbol>();
+    const unsubscribe = form.subscribe({
+      formState: { values: true },
+      callback: ({ values: draft, name, type }) => {
+        if (syncingForm.current || type !== "change" || !name) return;
+        if (
+          name !== "design" &&
+          name !== "colourSystem" &&
+          !isCourseTypographyField(name) &&
+          !isCourseDesignField(name)
+        ) {
           return;
         }
 
-        notifyThemeChange(editor, onThemeChange);
-        return;
-      }
+        const edit = Symbol();
+        pending.set(name, edit);
+        if (applyDraft(editor, name, draft)) {
+          if (pending.get(name) === edit) pending.delete(name);
+          return;
+        }
 
-      if (!isCourseTypographyField(name) && !isCourseDesignField(name)) return;
-      const savedValue = formValues[name];
-      if (!editor) {
-        queueMicrotask(() => form.setValue(name, savedValue));
-        return;
-      }
-
-      const changed = isCourseTypographyField(name)
-        ? setCourseTypographyFormValue(editor, name, draft[name], designs)
-        : setCourseDesignFormValue(editor, name, draft[name], designs);
-      if (!changed) {
-        queueMicrotask(() => form.setValue(name, savedValue));
-        return;
-      }
-
-      notifyThemeChange(editor, onThemeChange);
+        // Wait for the field's change handler to finish updating React Hook Form.
+        queueMicrotask(() => {
+          if (pending.get(name) !== edit) return;
+          pending.delete(name);
+          reconcileRefusal(name);
+        });
+      },
     });
-
-    return subscription.unsubscribe;
-  }, [
-    colourSystemValue,
-    colourSystems,
-    designValue,
-    designs,
-    editor,
-    form,
-    formValues,
-    onThemeChange,
-  ]);
+    return () => {
+      pending.clear();
+      unsubscribe();
+    };
+  }, [editor, form]);
 
   const handleAction = ({ actionId }: SettingsFormActionEvent<CourseThemeActionId>) => {
     if (!editor) return;
@@ -604,8 +632,23 @@ function courseThemeFormValuesEqual(
   left: CourseThemeFormValues,
   right: CourseThemeFormValues,
 ): boolean {
-  return (Object.keys(right) as (keyof CourseThemeFormValues)[]).every(
-    (field) => left[field] === right[field],
+  return (
+    left.design === right.design &&
+    left.colourSystem === right.colourSystem &&
+    left.defaultFontId === right.defaultFontId &&
+    left.headingFontId === right.headingFontId &&
+    left.codeFontId === right.codeFontId &&
+    left.bodyWeight === right.bodyWeight &&
+    left.headingWeight === right.headingWeight &&
+    left.courseTextSize === right.courseTextSize &&
+    left.bodyLineSpacing === right.bodyLineSpacing &&
+    left.headingLineSpacing === right.headingLineSpacing &&
+    left.headingLetterSpacing === right.headingLetterSpacing &&
+    left.uppercaseHeadings === right.uppercaseHeadings &&
+    left.roundness === right.roundness &&
+    left.stroke === right.stroke &&
+    left.shadow === right.shadow &&
+    left.density === right.density
   );
 }
 
@@ -641,23 +684,21 @@ function setCourseTypographyFormValue(
       return typeof value === "string"
         ? setCourseTypographyOverride(editor, field, value, designs)
         : false;
-    case "bodyWeight":
-      return value === "400" || value === "500" || value === "600"
-        ? setCourseTypographyOverride(editor, field, Number(value) as 400 | 500 | 600, designs)
+    case "bodyWeight": {
+      if (typeof value !== "string") return false;
+      const weight = Number(value);
+      return String(weight) === value && (weight === 400 || weight === 500 || weight === 600)
+        ? setCourseTypographyOverride(editor, field, weight, designs)
         : false;
-    case "headingWeight":
-      return value === "400" ||
-        value === "500" ||
-        value === "600" ||
-        value === "700" ||
-        value === "800"
-        ? setCourseTypographyOverride(
-            editor,
-            field,
-            Number(value) as 400 | 500 | 600 | 700 | 800,
-            designs,
-          )
+    }
+    case "headingWeight": {
+      if (typeof value !== "string") return false;
+      const weight = Number(value);
+      return String(weight) === value &&
+        (weight === 400 || weight === 500 || weight === 600 || weight === 700 || weight === 800)
+        ? setCourseTypographyOverride(editor, field, weight, designs)
         : false;
+    }
     case "courseTextSize":
       return value === "smaller" || value === "standard" || value === "larger"
         ? setCourseTypographyOverride(editor, field, value, designs)

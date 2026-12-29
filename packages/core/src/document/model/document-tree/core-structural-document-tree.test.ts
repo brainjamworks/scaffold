@@ -6,6 +6,7 @@ import { projectCourseStructure } from "../course-structure/course-structure-pro
 import type { DocumentTreeChildrenInput } from "./definition";
 import type { DocumentTreeDefinitionLookup } from "./definition-lookup";
 import { buildDocumentTree } from "./build-document-tree";
+import { DocumentTreeSnapshotBuildError } from "./document-tree-snapshot-builder";
 import { hiddenLayoutSectionDocumentTree } from "@/editor/arrangements/layout/shared/model/layout-semantic-publication";
 
 const IDS = {
@@ -648,6 +649,142 @@ describe("Core structural semantic projection", () => {
     expect(snapshot.itemById.get(IDS.block1)?.label).toBe("Author block");
     expect(snapshot.itemById.get(IDS.privateParagraph)?.label).toBe("Author published child");
   });
+
+  it("enforces duplicate-item-id for distinct physical published nodes across Layers, rich text and structure", () => {
+    const sharedId = id("dupnode00001");
+    const paragraph = (paragraphId: EmbeddedNodeId, text: string) =>
+      layerSchema.node("paragraph", { id: paragraphId }, [layerSchema.text(text)]);
+    const layer = (layerId: EmbeddedNodeId, content: readonly ProseMirrorNode[]) =>
+      layerSchema.node("layer", { id: layerId }, content);
+    const layerDoc = (layers: readonly ProseMirrorNode[]) =>
+      layerSchema.node("doc", null, [
+        layerSchema.node("courseDocument", { id: IDS.course, mode: "page" }, [
+          layerSchema.node("surface", { id: IDS.surface1, variant: "page-default" }, [
+            layerSchema.node("region", { id: IDS.region, role: "main" }, layers),
+          ]),
+        ]),
+      ]);
+    const expectDuplicateItemId = (
+      doc: ProseMirrorNode,
+      semanticDefinitions: DocumentTreeDefinitionLookup,
+    ) => {
+      expect(() => project(doc, 20, semanticDefinitions)).toThrowError(
+        DocumentTreeSnapshotBuildError,
+      );
+      expect(() => project(doc, 20, semanticDefinitions)).toThrowError(
+        expect.objectContaining({ code: "duplicate-item-id", itemId: sharedId }),
+      );
+    };
+
+    // Two distinct paragraphs in the same Layer sharing an ID.
+    expectDuplicateItemId(
+      layerDoc([
+        layer(IDS.outerLayer1, [
+          paragraph(sharedId, "First paragraph"),
+          paragraph(sharedId, "Second paragraph"),
+        ]),
+      ]),
+      createLayerDefinitions(),
+    );
+
+    // Two distinct paragraphs in different Layers sharing an ID.
+    expectDuplicateItemId(
+      layerDoc([
+        layer(IDS.outerLayer1, [paragraph(sharedId, "Layer 1 paragraph")]),
+        layer(IDS.outerLayer2, [paragraph(sharedId, "Layer 2 paragraph")]),
+      ]),
+      createLayerDefinitions(),
+    );
+
+    // Structural Layer node colliding with a rich-text paragraph (structural first, rich-text second).
+    expectDuplicateItemId(
+      layerDoc([
+        layer(sharedId, [paragraph(id("otherpara001"), "Safe")]),
+        layer(IDS.outerLayer2, [paragraph(sharedId, "Collides with Layer 1")]),
+      ]),
+      createLayerDefinitions(),
+    );
+
+    // Rich-text paragraph colliding with a structural Block in both document orders.
+    expectDuplicateItemId(
+      documentNode("page", [
+        node("surface", IDS.surface1, { variant: "page-default" }, [
+          node("region", IDS.region, { role: "main" }, [
+            node("host_block", sharedId),
+            node("paragraph", sharedId, {}, [], "Paragraph after block"),
+          ]),
+        ]),
+      ]),
+      definitions,
+    );
+    expectDuplicateItemId(
+      documentNode("page", [
+        node("surface", IDS.surface1, { variant: "page-default" }, [
+          node("region", IDS.region, { role: "main" }, [
+            node("paragraph", sharedId, {}, [], "Paragraph before block"),
+            node("host_block", sharedId),
+          ]),
+        ]),
+      ]),
+      definitions,
+    );
+  });
+
+  it("diagnoses cross-owner re-emission of the same physical rich-text node without throwing", () => {
+    const doc = documentNode("page", [
+      node("surface", IDS.surface1, { variant: "page-default" }, [
+        node("region", IDS.region, { role: "main" }, [
+          node("paragraph", IDS.cellParagraph, {}, [], "Published twice"),
+        ]),
+      ]),
+    ]);
+    const base = createDefinitions();
+    const overlappingDefinitions: DocumentTreeDefinitionLookup = Object.freeze({
+      ...base,
+      surfaces: Object.freeze({
+        get: (variant: string) => {
+          const surface = base.surfaces.get(variant);
+          if (!surface || variant !== "page-default") return surface;
+          return {
+            ...surface,
+            documentTree: {
+              projectChildren: ({ owner }: DocumentTreeChildrenInput) => {
+                let targetRelativePos = -1;
+                owner.descendants((descendant, pos) => {
+                  if (descendant.attrs["id"] === IDS.cellParagraph) {
+                    targetRelativePos = pos;
+                    return false;
+                  }
+                  return targetRelativePos === -1;
+                });
+                return [
+                  {
+                    relativePos: targetRelativePos,
+                    treeRole: "rich-text" as const,
+                    label: "Surface-claimed prose",
+                  },
+                ];
+              },
+            },
+          };
+        },
+      }),
+    });
+
+    const snapshot = project(doc, 21, overlappingDefinitions);
+
+    expect(snapshot.itemById.get(IDS.cellParagraph)?.label).toBe("Surface-claimed prose");
+    expect(snapshot.parentById.get(IDS.cellParagraph)).toBe(IDS.surface1);
+    expect(snapshot.diagnostics).toEqual([
+      {
+        code: "duplicate-published-candidate",
+        ownerId: IDS.region,
+        candidateId: IDS.cellParagraph,
+        ownerNodeType: "region",
+        candidateNodeType: "paragraph",
+      },
+    ]);
+  });
 });
 
 function project(
@@ -785,17 +922,10 @@ function node(
   return schema.node(type, { id: nodeId, ...attrs }, children);
 }
 
-function tree(
-  items: readonly {
-    id: EmbeddedNodeId;
-    kind: string;
-    label: string;
-    children: readonly unknown[];
-  }[],
-): unknown[] {
+function tree(items: ReturnType<typeof project>["roots"]): unknown[] {
   return items.map((item) => {
     const value = `${item.id}:${item.kind}:${item.label}`;
-    const children = tree(item.children as Parameters<typeof tree>[0]);
+    const children = tree(item.children);
     return children.length === 0 ? value : [value, children];
   });
 }

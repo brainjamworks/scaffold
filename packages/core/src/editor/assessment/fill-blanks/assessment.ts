@@ -208,9 +208,10 @@ export function toFillBlanksContractResponse(
   const localBlanks = readFillBlanksResponse(response).blanks;
   const currentIds = currentFillBlankIds(interaction);
   const entries = currentIds
-    ? currentIds.flatMap((blankId) =>
-        Object.hasOwn(localBlanks, blankId) ? [[blankId, localBlanks[blankId]!] as const] : [],
-      )
+    ? currentIds.flatMap((blankId) => {
+        const value = Object.hasOwn(localBlanks, blankId) ? localBlanks[blankId] : undefined;
+        return value === undefined ? [] : [[blankId, value] as const];
+      })
     : Object.entries(localBlanks);
   const blanks = entries.map(([blankId, value]) => ({
     blankId,

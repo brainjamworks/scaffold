@@ -1,4 +1,9 @@
-import { animate as animeAnimate } from "animejs";
+import {
+  animate as animeAnimate,
+  cubicBezier,
+  type AnimationParams,
+  type PercentageKeyframes,
+} from "animejs";
 
 import type {
   VisualAnimationDriver,
@@ -18,24 +23,25 @@ type AnimeAnimate = (
 ) => AnimeAnimationHandle;
 
 export function createAnimeVisualAnimationDriver({
-  animate = animeAnimate as unknown as AnimeAnimate,
+  animate,
 }: {
   readonly animate?: AnimeAnimate;
 } = {}): VisualAnimationDriver {
   return Object.freeze({
     create(input: VisualAnimationInput): VisualAnimationHandle {
       assertAnimationInput(input);
-      const animation = animate(input.element, {
+      const parameters = {
         autoplay: false,
         duration: input.durationMs,
-        ease: input.easing,
+        ease: typeof input.easing === "string" ? input.easing : cubicBezier(...input.easing),
         keyframes: Object.fromEntries(
           input.keyframes.map((keyframe) => [
             String(keyframe.offset * 100),
             toAnimeKeyframe(keyframe, input.baseTransform),
           ]),
         ),
-      });
+      } satisfies AnimationParams;
+      const animation = (animate ?? animeAnimate)(input.element, parameters);
       let cancelled = false;
 
       return Object.freeze({
@@ -95,7 +101,7 @@ function assertAnimationInput(input: VisualAnimationInput): void {
 function toAnimeKeyframe(
   keyframe: VisualKeyframe,
   baseTransform: string | undefined,
-): Readonly<Record<string, unknown>> {
+): PercentageKeyframes[string] {
   return Object.freeze({
     ...(keyframe.opacity === undefined ? {} : { opacity: keyframe.opacity }),
     ...(keyframe.transform === undefined

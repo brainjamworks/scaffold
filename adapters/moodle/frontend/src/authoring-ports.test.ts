@@ -20,7 +20,10 @@ const mocks = vi.hoisted(() => {
       list: vi.fn(),
       upload: vi.fn(),
     },
-    moodleCall: vi.fn(async () => ({ success: true, artifactRevision: "revision-2" })),
+    moodleCall: vi.fn(async (): Promise<Record<string, unknown>> => ({
+      success: true,
+      artifactRevision: "revision-2",
+    })),
     createMoodleRuntimePorts: vi.fn(),
   };
 });
@@ -63,14 +66,12 @@ describe("createMoodleAuthoringHostServices", () => {
       services.artifactCreation.createArtifactMetadata({ mode: "page" }),
     ).resolves.toEqual({
       id: "moodle-cm-42",
-      requiresScaffoldPlus: false,
       title: "Moodle activity",
     });
     await expect(
       services.artifactCreation.createArtifactMetadata({ mode: "slideshow" }),
     ).resolves.toEqual({
       id: "moodle-cm-42",
-      requiresScaffoldPlus: false,
       title: "Moodle activity",
     });
     const bundle = {
@@ -110,12 +111,14 @@ describe("createMoodleAuthoringHostServices", () => {
 
   it.each([
     {
+      reason: "invalid-payload",
       errorCode: "invalidparameter",
       message: "Invalid parameter value detected",
       debugInfo: "artifactjson must be a JSON object",
       exceptionName: "invalid_parameter_exception",
     },
     {
+      reason: "forbidden",
       errorCode: "nopermissions",
       message: "Sorry, but you do not currently have permissions to do that",
       debugInfo: null,
@@ -136,10 +139,29 @@ describe("createMoodleAuthoringHostServices", () => {
     expect(result.isErr()).toBe(true);
     if (result.isOk()) throw new Error("expected Moodle artifact save to fail");
     expect(result.error).toEqual({
-      reason: "write-aborted",
+      reason: service.reason,
       artifactId: "moodle-cm-42",
       cause,
     });
+  });
+
+  it.each([
+    { artifactRevision: "revision-2" },
+    { success: true },
+    { success: true, artifactRevision: " " },
+  ])("keeps a malformed Moodle save reply observable", async (response) => {
+    mocks.moodleCall.mockResolvedValueOnce(response);
+
+    await expect(
+      createMoodleArtifactPersistence(42).saveArtifact({
+        artifact: {
+          id: "moodle-cm-42",
+          title: "Moodle activity",
+          mode: "page",
+          content: { type: "doc", content: [] },
+        },
+      }),
+    ).rejects.toMatchObject({ cause: response });
   });
 
   it("keeps an unknown Moodle service failure observable", async () => {

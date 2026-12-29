@@ -65,9 +65,7 @@ describe("Embed presentation", () => {
 
     const root = createRoot(host);
     mountedRoots.push(root);
-    root.render(
-      <EmbedSurface data={emptyEmbedData()} editable onSubmit={() => undefined} />,
-    );
+    root.render(<EmbedSurface data={emptyEmbedData()} editable onSubmit={() => undefined} />);
 
     await waitForCondition(() => host.querySelector(".sc-course-embed__empty"));
     const empty = requiredElement<HTMLElement>(host, ".sc-course-embed__empty");

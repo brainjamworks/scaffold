@@ -105,9 +105,7 @@ describe("sidebar block", () => {
       icon: null,
       headingLevel: 2,
     });
-    expect(
-      emptySidebarData({ icon: { kind: "emoji", value: "💡" }, headingLevel: 4 }),
-    ).toEqual({
+    expect(emptySidebarData({ icon: { kind: "emoji", value: "💡" }, headingLevel: 4 })).toEqual({
       type: "sidebar",
       icon: { kind: "emoji", value: "💡" },
       headingLevel: 4,

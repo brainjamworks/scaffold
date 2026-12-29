@@ -5,6 +5,10 @@ implementation checklist and copy only the relevant shape from a blessed
 example. This keeps new Layouts aligned with the current composition and view-
 binding architecture rather than a parallel template implementation.
 
+If you are contributing an additive host Layout through
+`@scaffold/core/extensions` rather than adding a Core built-in Layout, see
+[Add A Host Extension Pack](./host-extension-packs.md).
+
 Layouts are structural arrangements, not blocks, so do not add block
 definitions for layout or section nodes. Layouts use one pure shared definition
 plus separate authoring and runtime view bindings.
@@ -13,8 +17,8 @@ regions that can contain other course blocks; blocks own repeated fields or
 atomic widgets.
 
 Use a layout for repeated structured content when each repeated item is a
-content region. A layout owns repeated `section` nodes, and each section accepts
-normal `block+` content, including course blocks. If each repeated item is only
+content region. A layout owns repeated `section` nodes. Place course blocks
+inside a Layer in the Section's content slot. If each repeated item is only
 an internal rich field owned by one course block, use [Add A Block](./add-block.md)
 instead.
 
@@ -66,10 +70,15 @@ The shared ProseMirror node types stay `layout` and `section`. The layout kind i
 
 ## Blessed Examples
 
-| Layout                                                                    | Use As                                                                                                                    |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Tabs: `packages/core/src/editor/arrangements/layout/layouts/tabs`         | Native section chrome around tab triggers, add ghost as the next tab item, and section panels as editable content fields. |
-| Timeline: `packages/core/src/editor/arrangements/layout/layouts/timeline` | Layout-specific visual rhythm with section items rendered in the layout's natural flow.                                   |
+| Layout                                                                                         | Use As                                                                 |
+| ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| [Tabs](../../packages/core/src/editor/arrangements/layout/tabs/tabs-content.ts)                | Each Section holds one or more Layers directly.                        |
+| [Accordion](../../packages/core/src/editor/arrangements/layout/accordion/accordion-content.ts) | Each Section holds a title and a panel. The panel contains the Layers. |
+
+Use [createBlankLayer or createLayerWithContent](../../packages/core/src/document/model/layers/layer-construction.ts)
+when constructing the initial content. Check the [Section schema](../../packages/core/src/editor/arrangements/layout/model/layout-nodes.ts)
+and [construction tests](../../packages/core/src/editor/arrangements/layout/model/default-layer-construction.test.ts)
+for placement and ID requirements.
 
 ## Required Shape
 

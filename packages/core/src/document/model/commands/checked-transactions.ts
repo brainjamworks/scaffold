@@ -1,5 +1,4 @@
-import type { JSONContent } from "@tiptap/core";
-import type { EmbeddedNodeId } from "@scaffold/contracts";
+import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Fragment } from "@tiptap/pm/model";
 import { Transform } from "@tiptap/pm/transform";
@@ -27,6 +26,8 @@ import {
   cloneJsonWithNewStableIds,
   type ContentIdentityRewriteLookup,
 } from "../identity/clone-with-new-ids";
+
+import { serializeDocumentNode } from "./serialize-document-node";
 
 export interface GenericCheckedMutationIssue {
   readonly kind?: never;
@@ -142,11 +143,45 @@ export function replaceRangeWithNodeChecked<TTransform extends Transform>({
   node: ProseMirrorNode;
   layerAccess: LayerMutationAccess;
 }): CheckedMutationResult<TTransform> {
+  return replaceRangeWithNodesChecked({
+    tr,
+    from,
+    to,
+    nodes: [node],
+    layerAccess,
+  });
+}
+
+export function replaceRangeWithNodesChecked<TTransform extends Transform>({
+  tr,
+  from,
+  to,
+  nodes,
+  layerAccess,
+}: {
+  tr: TTransform;
+  from: number;
+  to: number;
+  nodes: readonly ProseMirrorNode[];
+  layerAccess: LayerMutationAccess;
+}): CheckedMutationResult<TTransform> {
   assertLayerMutationAccess(tr.doc, layerAccess);
-  const nodeIssue = checkNode(node);
-  if (nodeIssue) return { ok: false, issue: nodeIssue };
-  if (node.type.name === LAYER_NODE_TYPE) {
-    return protectedLayerIssue("insert", node);
+  if (nodes.length === 0) {
+    return {
+      ok: false,
+      issue: {
+        code: "empty_replacement_nodes",
+        message: "Replacement requires at least one node.",
+      },
+    };
+  }
+
+  for (const node of nodes) {
+    const nodeIssue = checkNode(node);
+    if (nodeIssue) return { ok: false, issue: nodeIssue };
+    if (node.type.name === LAYER_NODE_TYPE) {
+      return protectedLayerIssue("insert", node);
+    }
   }
 
   if (
@@ -165,19 +200,27 @@ export function replaceRangeWithNodeChecked<TTransform extends Transform>({
     };
   }
 
-  const layerBoundaryIssue = checkLayerPlacement(tr.doc, from, to, node, layerAccess);
+  const layerBoundaryIssue = checkLayerMultiNodePlacement(tr.doc, from, to, nodes, layerAccess);
   if (layerBoundaryIssue) return { ok: false, issue: layerBoundaryIssue };
+
+  const fragment = Fragment.fromArray([...nodes]);
+  const singleNode = nodes.length === 1 ? fragment.child(0) : undefined;
+  const mutate = (candidate: Transform) =>
+    singleNode
+      ? candidate.replaceRangeWith(from, to, singleNode)
+      : candidate.replaceWith(from, to, fragment);
+  const label = singleNode ? `"${singleNode.type.name}"` : `${nodes.length} nodes`;
 
   const previewIssue = previewCheckedMutation({
     doc: tr.doc,
-    mutate: (preview) => preview.replaceRangeWith(from, to, node),
+    mutate,
     layerAccess,
     invalidCode: "invalid_document_after_replace",
-    fallbackMessage: `Replacing range with "${node.type.name}" produced an invalid document.`,
+    fallbackMessage: `Replacing range with ${label} produced an invalid document.`,
   });
   if (previewIssue) return { ok: false, issue: previewIssue };
 
-  tr.replaceRangeWith(from, to, node);
+  mutate(tr);
   tr.doc.check();
   return { ok: true, tr };
 }
@@ -293,13 +336,14 @@ export function deleteNodeChecked<TTransform extends Transform>({
   });
   if (previewIssue) return { ok: false, issue: previewIssue };
 
+  const ownerId = deletesWholeOwner ? requireStableNodeId(target.node) : null;
   const fromStep = tr.steps.length;
   mutate(tr);
   tr.doc.check();
-  if (deletesWholeOwner) {
+  if (ownerId !== null) {
     authorizeExplicitLayerStructuralSteps(tr, {
       fromStep,
-      rootIds: [requireStableNodeId(target.node), ...(replacement ? [replacement.id] : [])],
+      rootIds: replacement ? [ownerId, replacement.id] : [ownerId],
     });
   }
   return { ok: true, tr };
@@ -361,7 +405,7 @@ export function duplicateNodeChecked<TTransform extends Transform>(
     return protectedLayerIssue("duplicate", target.node);
   }
 
-  const sourceJson = target.node.toJSON() as JSONContent;
+  const sourceJson = serializeDocumentNode(target.node);
   const cloneJson = input.regenerateNodeIds
     ? cloneJsonWithNewStableIds(sourceJson, { identityRewrites: input.identityRewrites })
     : sourceJson;
@@ -382,6 +426,7 @@ export function duplicateNodeChecked<TTransform extends Transform>(
     };
   }
 
+  const cloneOwnerId = containsLayer(target.node) ? requireStableNodeId(clone) : null;
   const fromStep = tr.steps.length;
   const insertResult = insertNodeChecked({
     tr,
@@ -391,10 +436,10 @@ export function duplicateNodeChecked<TTransform extends Transform>(
   });
   if (!insertResult.ok) return insertResult;
 
-  if (containsLayer(target.node)) {
+  if (cloneOwnerId !== null) {
     authorizeExplicitLayerStructuralSteps(insertResult.tr, {
       fromStep,
-      rootIds: [requireStableNodeId(clone)],
+      rootIds: [cloneOwnerId],
     });
   }
 
@@ -438,6 +483,16 @@ function checkLayerPlacement(
   node: ProseMirrorNode,
   access: LayerMutationAccess,
 ): Extract<CheckedMutationIssue, { code: "layer_editing_refused" }> | null {
+  return checkLayerMultiNodePlacement(doc, from, to, [node], access);
+}
+
+function checkLayerMultiNodePlacement(
+  doc: ProseMirrorNode,
+  from: number,
+  to: number,
+  nodes: readonly ProseMirrorNode[],
+  access: LayerMutationAccess,
+): Extract<CheckedMutationIssue, { code: "layer_editing_refused" }> | null {
   const range = resolveCheckedLayerRange(doc, from, to, access);
   if (range.status === "error") return range.issue;
   const target = range.target;
@@ -456,16 +511,36 @@ function checkLayerPlacement(
   if (doc.resolve(from).parent !== target.layer || doc.resolve(to).parent !== target.layer) {
     return null;
   }
-  const placement = validateLayerContentPlacement({
-    target,
-    contentType: node.type.name,
-    contentIsFillOccupant: isLayerFillOccupantNode(node, blockDefinitions, layoutDefinitions),
-    existingChildIsFillOccupant: (child) =>
-      isLayerFillOccupantNode(child, blockDefinitions, layoutDefinitions),
-    from,
-    to,
-  });
-  return placement.status === "error" ? layerBoundaryIssue(placement.error) : null;
+
+  for (const node of nodes) {
+    const contentIsFillOccupant = isLayerFillOccupantNode(
+      node,
+      blockDefinitions,
+      layoutDefinitions,
+    );
+    const placement = validateLayerContentPlacement({
+      target,
+      contentType: node.type.name,
+      contentIsFillOccupant,
+      existingChildIsFillOccupant: (child) =>
+        isLayerFillOccupantNode(child, blockDefinitions, layoutDefinitions),
+      from,
+      to,
+    });
+    if (placement.status === "error") return layerBoundaryIssue(placement.error);
+    if (contentIsFillOccupant && nodes.length > 1) {
+      return layerBoundaryIssue(
+        Object.freeze({
+          reason: "content-incompatible" as const,
+          ownerId: target.ownerSlot.logicalOwner.id,
+          layerId: target.layerId,
+          contentType: node.type.name,
+          rule: "fill-occupant-must-be-exclusive" as const,
+        }),
+      );
+    }
+  }
+  return null;
 }
 
 type CheckedLayerRangeResolution =
@@ -634,11 +709,11 @@ function containsLayer(node: ProseMirrorNode): boolean {
 }
 
 function requireStableNodeId(node: ProseMirrorNode): EmbeddedNodeId {
-  const id = node.attrs["id"];
-  if (typeof id !== "string" || id.length === 0) {
+  const id = EmbeddedNodeIdSchema.safeParse(node.attrs["id"]);
+  if (!id.success) {
     throw new Error(`Structural node "${node.type.name}" has no stable identity.`);
   }
-  return id as EmbeddedNodeId;
+  return id.data;
 }
 
 export function canInsertNodeAt(doc: ProseMirrorNode, pos: number, node: ProseMirrorNode): boolean {

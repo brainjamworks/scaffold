@@ -1,3 +1,4 @@
+import type { Transaction } from "@tiptap/pm/state";
 import {
   ArrowsClockwiseIcon as ArrowsClockwise,
   CheckCircleIcon as CheckCircle,
@@ -16,6 +17,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -112,18 +114,28 @@ import { ImageHotspotAuthoringWorkspace } from "./ImageHotspotAuthoringWorkspace
 
 import "@/editor/assessment/image-hotspot/ImageHotspot.css";
 
-function edgeSafeMarkerStyle(x: number, y: number) {
+type HotspotMarkerStyle = CSSProperties & {
+  "--sc-image-hotspot-marker-x": string;
+  "--sc-image-hotspot-marker-y": string;
+};
+
+type HotspotResizeHandleStyle = CSSProperties & {
+  "--sc-image-hotspot-resize-handle-x": string;
+  "--sc-image-hotspot-resize-handle-y": string;
+};
+
+function edgeSafeMarkerStyle(x: number, y: number): HotspotMarkerStyle {
   return {
     "--sc-image-hotspot-marker-x": `${x}%`,
     "--sc-image-hotspot-marker-y": `${y}%`,
-  } as CSSProperties;
+  };
 }
 
-function resizeHandleStyle(hotspot: HotspotItem) {
+function resizeHandleStyle(hotspot: HotspotItem): HotspotResizeHandleStyle {
   return {
     "--sc-image-hotspot-resize-handle-x": `${hotspot.centerX + hotspot.radius}%`,
     "--sc-image-hotspot-resize-handle-y": `${hotspot.centerY}%`,
-  } as CSSProperties;
+  };
 }
 
 /**
@@ -263,22 +275,23 @@ function AuthorCanvas({
   const [workspaceSelectionRequestId, setWorkspaceSelectionRequestId] = useState<string | null>(
     null,
   );
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(() =>
+    isExpanded ? (selectedHotspotRequestId ?? data.hotspots[0]?.id ?? null) : null,
+  );
   const [detailsOpenId, setDetailsOpenId] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const announce = onAnnounce ?? setAnnouncement;
-  const [pendingFocusTarget, setPendingFocusTarget] = useState<string | null>(null);
+  const [focusRequest, setFocusRequest] = useState<{ target: string } | null>(null);
+  const consumedFocusRequest = useRef<typeof focusRequest>(null);
   const [draftHotspotsState, setDraftHotspotsState] = useState<HotspotItem[] | null>(null);
-  const [resolvedManagedSrc, setResolvedManagedSrc] = useState<{
-    mediaId: string;
-    url: string;
-  } | null>(null);
   const dataRef = useRef(data);
   const draftHotspotsRef = useRef<HotspotItem[] | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const fitStageRef = useRef<HTMLDivElement>(null);
   const hotspotListRef = useRef<HTMLOListElement>(null);
   const suppressNextCanvasPointerDownRef = useRef(false);
+  const markerClickTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const captureRef = useRef<{ element: HTMLElement; pointerId: number } | null>(null);
   const suppressNextMarkerClickRef = useRef<string | null>(null);
   const interactionRef = useRef({
     mode: "idle" as InteractionMode,
@@ -297,13 +310,45 @@ function AuthorCanvas({
     cy: number;
     r: number;
   } | null>(null);
-  const isInteracting = drawingPreview !== null || draftHotspotsState !== null;
   const boundedFillActive = useEditorState({
     editor,
     selector: ({ editor }) => isImageHotspotBoundedFillActive(editor, getCanvasPos),
   });
   const isBoundedCompact = !isExpanded && !isFullSlide && boundedFillActive;
   const canEditInline = isExpanded || isFullSlide || !boundedFillActive;
+  const [previousMode, setPreviousMode] = useState({ canEditInline, isExpanded });
+  const [previousHotspots, setPreviousHotspots] = useState(data.hotspots);
+  const [previousSelectionRequest, setPreviousSelectionRequest] =
+    useState(selectedHotspotRequestId);
+  const modeChanged =
+    previousMode.canEditInline !== canEditInline || previousMode.isExpanded !== isExpanded;
+  const hotspotsChanged = previousHotspots !== data.hotspots;
+  const selectionRequestChanged = previousSelectionRequest !== selectedHotspotRequestId;
+
+  if (modeChanged || hotspotsChanged || selectionRequestChanged) {
+    setPreviousMode({ canEditInline, isExpanded });
+    setPreviousHotspots(data.hotspots);
+    setPreviousSelectionRequest(selectedHotspotRequestId);
+    if (modeChanged && !canEditInline) {
+      setSelectedId(null);
+      setDetailsOpenId(null);
+      setDraftHotspotsState(null);
+      setDrawingPreview(null);
+    }
+    if (isExpanded && (modeChanged || hotspotsChanged)) {
+      setDetailsOpenId(null);
+      setSelectedId(
+        selectedId && data.hotspots.some((hotspot) => hotspot.id === selectedId)
+          ? selectedId
+          : (data.hotspots[0]?.id ?? null),
+      );
+    }
+    if (isExpanded && selectedHotspotRequestId && (modeChanged || selectionRequestChanged)) {
+      setSelectedId(selectedHotspotRequestId);
+    }
+  }
+
+  const isInteracting = drawingPreview !== null || draftHotspotsState !== null;
   const fitStrategy = "contain";
   const visibleHotspots = draftHotspotsState ?? data.hotspots;
 
@@ -312,7 +357,9 @@ function AuthorCanvas({
   }, [data]);
 
   useEffect(() => {
-    if (!pendingFocusTarget) return;
+    if (!focusRequest || consumedFocusRequest.current === focusRequest) return;
+    consumedFocusRequest.current = focusRequest;
+    const pendingFocusTarget = focusRequest.target;
     const root =
       popoverPortalContainerRef?.current instanceof HTMLElement
         ? popoverPortalContainerRef.current
@@ -322,37 +369,7 @@ function AuthorCanvas({
         ? "[data-image-hotspot-add-region]"
         : `[data-hotspot-author-marker-id="${CSS.escape(pendingFocusTarget)}"], [data-workspace-hotspot-id="${CSS.escape(pendingFocusTarget)}"] button`;
     root?.querySelector<HTMLElement>(selector)?.focus();
-    setPendingFocusTarget(null);
-  }, [data.hotspots, pendingFocusTarget, popoverPortalContainerRef]);
-
-  useEffect(() => {
-    if (canEditInline) return;
-    setSelectedId(null);
-    setDetailsOpenId(null);
-    setDraftHotspotsState(null);
-    draftHotspotsRef.current = null;
-    setDrawingPreview(null);
-    interactionRef.current = {
-      ...interactionRef.current,
-      mode: "idle",
-      activeId: null,
-    };
-    suppressNextMarkerClickRef.current = null;
-  }, [canEditInline]);
-
-  useEffect(() => {
-    if (!isExpanded) return;
-    setDetailsOpenId(null);
-    setSelectedId((current) => {
-      if (current && data.hotspots.some((h) => h.id === current)) return current;
-      return data.hotspots[0]?.id ?? null;
-    });
-  }, [data.hotspots, isExpanded]);
-
-  useEffect(() => {
-    if (!isExpanded || !selectedHotspotRequestId) return;
-    setSelectedId(selectedHotspotRequestId);
-  }, [isExpanded, selectedHotspotRequestId]);
+  }, [data.hotspots, focusRequest, popoverPortalContainerRef]);
 
   useEffect(() => {
     if (!isExpanded || !selectedId) return;
@@ -366,19 +383,23 @@ function AuthorCanvas({
   const externalSrc = image?.mode === "external" ? image.src : null;
   const managedMediaId = image?.mode === "managed" ? image.mediaId : null;
 
-  // Resolve managed images through the media port. External image
-  // URLs are derived directly during render, so this effect only handles
-  // the async branch.
-  useEffect(() => {
-    if (!managedMediaId) return undefined;
+  const request = useMemo(
+    () => ({ blockId, managedMediaId, externalSrc, mediaPort }),
+    [blockId, managedMediaId, externalSrc, mediaPort],
+  );
+  const [resolvedManagedSrc, setResolvedManagedSrc] = useState<{
+    request: typeof request;
+    url: string;
+  } | null>(null);
+
+  useLayoutEffect(() => {
+    const { managedMediaId, mediaPort } = request;
+    if (!managedMediaId || !mediaPort) return;
     let cancelled = false;
     void (async () => {
       try {
-        if (!mediaPort) {
-          throw new Error("No media port configured.");
-        }
         const url = await mediaPort.resolve(managedMediaId);
-        if (!cancelled) setResolvedManagedSrc({ mediaId: managedMediaId, url });
+        if (!cancelled) setResolvedManagedSrc({ request, url });
       } catch {
         if (!cancelled) setResolvedManagedSrc(null);
       }
@@ -386,13 +407,51 @@ function AuthorCanvas({
     return () => {
       cancelled = true;
     };
-  }, [managedMediaId, mediaPort]);
+  }, [request]);
 
   const resolvedSrc =
-    externalSrc ??
-    (managedMediaId && resolvedManagedSrc?.mediaId === managedMediaId
-      ? resolvedManagedSrc.url
-      : null);
+    externalSrc ?? (resolvedManagedSrc?.request === request ? resolvedManagedSrc.url : null);
+
+  const clearMarkerClickSuppression = useCallback(() => {
+    if (markerClickTimeoutRef.current !== null) clearTimeout(markerClickTimeoutRef.current);
+    markerClickTimeoutRef.current = null;
+    suppressNextMarkerClickRef.current = null;
+  }, []);
+
+  const releaseCapture = useCallback(() => {
+    const capture = captureRef.current;
+    captureRef.current = null;
+    if (capture?.element.hasPointerCapture?.(capture.pointerId)) {
+      capture.element.releasePointerCapture(capture.pointerId);
+    }
+  }, []);
+
+  const gestureScope = useMemo(
+    () => ({ canEditInline, presentation, request }),
+    [canEditInline, presentation, request],
+  );
+  const [previousGestureScope, setPreviousGestureScope] = useState(gestureScope);
+  if (previousGestureScope !== gestureScope) {
+    setPreviousGestureScope(gestureScope);
+    setDraftHotspotsState(null);
+    setDrawingPreview(null);
+    setFocusRequest(null);
+  }
+
+  useLayoutEffect(() => {
+    return () => {
+      draftHotspotsRef.current = null;
+      interactionRef.current = { ...interactionRef.current, mode: "idle", activeId: null };
+      suppressNextCanvasPointerDownRef.current = false;
+      clearMarkerClickSuppression();
+      releaseCapture();
+    };
+  }, [clearMarkerClickSuppression, gestureScope, releaseCapture]);
+
+  const capturePointer = (element: HTMLElement, pointerId: number) => {
+    captureRef.current = { element, pointerId };
+    element.setPointerCapture?.(pointerId);
+  };
 
   const announceMutationResult = (
     result: ReturnType<NonNullable<AuthoringNodeTarget["transact"]>> | null | undefined,
@@ -519,7 +578,7 @@ function AuthorCanvas({
     if (!announceMutationResult(result, `Region ${index + 1} deleted.`)) return;
     if (selectedId === id) setSelectedId(focusId === "add" ? null : focusId);
     if (detailsOpenId === id) setDetailsOpenId(null);
-    setPendingFocusTarget(focusId);
+    setFocusRequest({ target: focusId });
   };
 
   const toggleCorrect = (id: string) => {
@@ -531,7 +590,7 @@ function AuthorCanvas({
   };
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>, aspectRatio: number) => {
-    if (e.button !== 0 || !containerRef.current) return;
+    if (e.button !== 0 || captureRef.current || !containerRef.current) return;
     e.preventDefault();
     e.stopPropagation();
 
@@ -574,7 +633,7 @@ function AuthorCanvas({
         activeId: selected.id,
         resizeOrigin: { cx: selected.centerX, cy: selected.centerY },
       };
-      containerRef.current.setPointerCapture(e.pointerId);
+      capturePointer(containerRef.current, e.pointerId);
       return;
     }
 
@@ -594,7 +653,7 @@ function AuthorCanvas({
         pointerStart: { x: e.clientX, y: e.clientY },
         moved: true,
       };
-      containerRef.current.setPointerCapture(e.pointerId);
+      capturePointer(containerRef.current, e.pointerId);
       return;
     }
 
@@ -610,11 +669,11 @@ function AuthorCanvas({
       drawRadius: 0,
     };
     setDrawingPreview({ cx: pct.x, cy: pct.y, r: 0 });
-    containerRef.current.setPointerCapture(e.pointerId);
+    capturePointer(containerRef.current, e.pointerId);
   };
 
   const onMarkerPointerDown = (hotspot: HotspotItem, e: PointerEvent<HTMLButtonElement>) => {
-    if (e.button !== 0 || !containerRef.current) return;
+    if (e.button !== 0 || captureRef.current || !containerRef.current) return;
     e.preventDefault();
     e.stopPropagation();
 
@@ -630,12 +689,13 @@ function AuthorCanvas({
       pointerStart: { x: e.clientX, y: e.clientY },
       moved: false,
     };
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+    capturePointer(e.currentTarget, e.pointerId);
   };
 
   const onPointerMove = (e: PointerEvent<HTMLElement>, aspectRatio: number) => {
     let i = interactionRef.current;
-    if (i.mode === "idle" || !containerRef.current) return;
+    if (captureRef.current?.pointerId !== e.pointerId || i.mode === "idle" || !containerRef.current)
+      return;
     const pct = eventToPercent(e, containerRef.current);
 
     if (i.mode === "drawing") {
@@ -688,6 +748,9 @@ function AuthorCanvas({
       suppressNextCanvasPointerDownRef.current = false;
       return;
     }
+    const capture = captureRef.current;
+    if (capture?.pointerId !== e.pointerId) return;
+    if (e.type === "lostpointercapture" && e.target !== capture.element) return;
     const cancelled = e.type === "pointercancel" || e.type === "lostpointercapture";
 
     if (i.mode === "drawing" && !cancelled && i.drawRadius >= MIN_RADIUS) {
@@ -708,19 +771,14 @@ function AuthorCanvas({
     }
 
     if (!cancelled && i.mode === "moving" && i.moveInitiator === "marker" && i.moved) {
+      clearMarkerClickSuppression();
       suppressNextMarkerClickRef.current = i.activeId;
-      setTimeout(() => {
-        if (suppressNextMarkerClickRef.current === i.activeId) {
-          suppressNextMarkerClickRef.current = null;
-        }
-      }, 0);
+      markerClickTimeoutRef.current = setTimeout(clearMarkerClickSuppression, 0);
     }
 
     setDrawingPreview(null);
     interactionRef.current = { ...i, mode: "idle", activeId: null };
-    if (containerRef.current?.hasPointerCapture(e.pointerId)) {
-      containerRef.current.releasePointerCapture(e.pointerId);
-    }
+    releaseCapture();
   };
 
   const onDetailsPointerDownOutside = (event: { target: EventTarget | null }) => {
@@ -733,7 +791,7 @@ function AuthorCanvas({
   const selectedHotspotIndex = selectedId
     ? visibleHotspots.findIndex((h) => h.id === selectedId)
     : -1;
-  const selectedHotspot = selectedHotspotIndex >= 0 ? visibleHotspots[selectedHotspotIndex]! : null;
+  const selectedHotspot = visibleHotspots[selectedHotspotIndex] ?? null;
 
   // Empty-state CTA when no image picked yet. Dashed-border pill +
   // ink-hover, matching every other "add" affordance (Add choice / Add
@@ -795,6 +853,7 @@ function AuthorCanvas({
               event: PointerEvent<HTMLDivElement>,
               surface: { aspectRatio: number },
             ) => onPointerMove(event, surface.aspectRatio),
+            onSurfaceLostPointerCapture: onPointerUp,
             onSurfacePointerUp: (
               event: PointerEvent<HTMLDivElement>,
               _surface: { aspectRatio: number },
@@ -943,7 +1002,7 @@ function AuthorCanvas({
                       e.stopPropagation();
                       if (suppressNextMarkerClickRef.current === h.id) {
                         e.preventDefault();
-                        suppressNextMarkerClickRef.current = null;
+                        clearMarkerClickSuppression();
                         return;
                       }
                       setSelectedId(h.id);
@@ -1273,8 +1332,17 @@ function ImageHotspotDefinitionFields({
   const [altDraft, setAltDraft] = useState(alt);
   const [limitDraft, setLimitDraft] = useState(maxClicks === null ? "" : String(maxClicks));
 
-  useEffect(() => setAltDraft(alt), [alt]);
-  useEffect(() => setLimitDraft(maxClicks === null ? "" : String(maxClicks)), [maxClicks]);
+  const [previousAlt, setPreviousAlt] = useState(alt);
+  if (alt !== previousAlt) {
+    setPreviousAlt(alt);
+    setAltDraft(alt);
+  }
+
+  const [previousMaxClicks, setPreviousMaxClicks] = useState(maxClicks);
+  if (maxClicks !== previousMaxClicks) {
+    setPreviousMaxClicks(maxClicks);
+    setLimitDraft(maxClicks === null ? "" : String(maxClicks));
+  }
 
   const commitAlt = () => {
     const next = altDraft.trim();
@@ -1464,14 +1532,19 @@ function HotspotEditorContent({
     () => ({
       kind: "attr" as const,
       read: () => readHotspotFeedbackDocument(target, hotspot.id),
-      write: (nextDocument: ScaffoldRichTextDocument) => {
-        target?.transact((tr, owner) =>
-          setImageHotspotFeedbackChecked({
-            tr,
-            target: owner,
-            hotspotId: hotspot.id,
-            feedback: richTextDocumentToAssessmentFeedback(nextDocument),
-          }),
+      write: (
+        nextDocument: ScaffoldRichTextDocument,
+        dispatch: (transaction: Transaction) => void,
+      ) => {
+        target?.transact(
+          (tr, owner) =>
+            setImageHotspotFeedbackChecked({
+              tr,
+              target: owner,
+              hotspotId: hotspot.id,
+              feedback: richTextDocumentToAssessmentFeedback(nextDocument),
+            }),
+          dispatch,
         );
       },
     }),
@@ -1482,10 +1555,23 @@ function HotspotEditorContent({
     [feedback?.document, hotspot.id],
   );
 
-  useEffect(() => setLabelDraft(hotspot.label), [hotspot.id, hotspot.label]);
-  useEffect(() => setCenterXDraft(String(hotspot.centerX)), [hotspot.centerX, hotspot.id]);
-  useEffect(() => setCenterYDraft(String(hotspot.centerY)), [hotspot.centerY, hotspot.id]);
-  useEffect(() => setRadiusDraft(String(hotspot.radius)), [hotspot.id, hotspot.radius]);
+  const [previousHotspot, setPreviousHotspot] = useState(hotspot);
+  if (hotspot !== previousHotspot) {
+    setPreviousHotspot(hotspot);
+    const selectionChanged = hotspot.id !== previousHotspot.id;
+    if (selectionChanged || hotspot.label !== previousHotspot.label) {
+      setLabelDraft(hotspot.label);
+    }
+    if (selectionChanged || hotspot.centerX !== previousHotspot.centerX) {
+      setCenterXDraft(String(hotspot.centerX));
+    }
+    if (selectionChanged || hotspot.centerY !== previousHotspot.centerY) {
+      setCenterYDraft(String(hotspot.centerY));
+    }
+    if (selectionChanged || hotspot.radius !== previousHotspot.radius) {
+      setRadiusDraft(String(hotspot.radius));
+    }
+  }
 
   const commitLabel = () => {
     const next = labelDraft.trim();
@@ -1726,13 +1812,18 @@ function MissFeedbackEditor({
         const model = owner ? resolveImageHotspotAuthoringModel(owner) : null;
         return toTiptapRichTextDocument(model?.assessment.missFeedback?.document);
       },
-      write: (nextDocument: ScaffoldRichTextDocument) => {
-        target?.transact((tr, owner) =>
-          setImageHotspotMissFeedbackChecked({
-            tr,
-            target: owner,
-            feedback: richTextDocumentToAssessmentFeedback(nextDocument),
-          }),
+      write: (
+        nextDocument: ScaffoldRichTextDocument,
+        dispatch: (transaction: Transaction) => void,
+      ) => {
+        target?.transact(
+          (tr, owner) =>
+            setImageHotspotMissFeedbackChecked({
+              tr,
+              target: owner,
+              feedback: richTextDocumentToAssessmentFeedback(nextDocument),
+            }),
+          dispatch,
         );
       },
     }),

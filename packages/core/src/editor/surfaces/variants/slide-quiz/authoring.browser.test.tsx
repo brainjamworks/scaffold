@@ -1,3 +1,8 @@
+import { DragDropCanvasDataSchema } from "@scaffold/contracts";
+import {
+  requireSurfaceFixtureElement,
+  requireSurfaceFixtureValue,
+} from "../../testing/surface-fixture-values";
 import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
@@ -140,7 +145,9 @@ describe("full-slide Quiz authoring", () => {
     const picker = page.getByRole("dialog").element();
     expect(picker).toHaveAttribute("data-authoring-chrome", "popover");
     await userEvent.click(page.getByRole("button", { name: "Dropdown" }));
-    await waitForCondition(() => structure(editor!).questionTypes.length === 2);
+    await waitForCondition(
+      () => structure(requireSurfaceFixtureValue(editor)).questionTypes.length === 2,
+    );
 
     expect(structure(editor)).toEqual({
       quizCount: 1,
@@ -160,7 +167,9 @@ describe("full-slide Quiz authoring", () => {
 
     const idsBeforeDuplicate = structure(editor).questionIds;
     await userEvent.click(page.getByRole("button", { name: "Duplicate question" }));
-    await waitForCondition(() => structure(editor!).questionTypes.length === 3);
+    await waitForCondition(
+      () => structure(requireSurfaceFixtureValue(editor)).questionTypes.length === 3,
+    );
     expect(structure(editor)).toEqual({
       quizCount: 1,
       questionIds: expect.arrayContaining(idsBeforeDuplicate),
@@ -173,11 +182,15 @@ describe("full-slide Quiz authoring", () => {
     expect(new Set(structure(editor).questionIds).size).toBe(3);
 
     await userEvent.click(page.getByRole("button", { name: "Delete question" }));
-    await waitForCondition(() => structure(editor!).questionTypes.length === 2);
+    await waitForCondition(
+      () => structure(requireSurfaceFixtureValue(editor)).questionTypes.length === 2,
+    );
     await userEvent.click(page.getByRole("button", { name: "Question 2 options" }));
     await userEvent.click(page.getByRole("menuitem", { name: "Move earlier" }));
     await waitForCondition(
-      () => structure(editor!).questionTypes[0] === SURFACE_DROPDOWN_QUESTION_NODE_TYPE,
+      () =>
+        structure(requireSurfaceFixtureValue(editor)).questionTypes[0] ===
+        SURFACE_DROPDOWN_QUESTION_NODE_TYPE,
     );
     expect(structure(editor).questionTypes).toEqual([
       SURFACE_DROPDOWN_QUESTION_NODE_TYPE,
@@ -206,9 +219,10 @@ describe("full-slide Quiz authoring", () => {
 
     const dialog = page.getByRole("dialog", { name: "Drag and Drop settings" }).element();
     await userEvent.click(page.getByRole("button", { name: "Attempts" }));
-    const maxAttempts = page
-      .getByRole("spinbutton", { name: "Max attempts" })
-      .element() as HTMLInputElement;
+    const maxAttempts = requireSurfaceFixtureElement(
+      page.getByRole("spinbutton", { name: "Max attempts" }).element(),
+      HTMLInputElement,
+    );
 
     expect(maxAttempts).toBeDisabled();
     expect(dialog).toHaveTextContent("Managed by quiz");
@@ -230,15 +244,27 @@ describe("full-slide Quiz authoring", () => {
     await waitForCondition(() => host.querySelector('[data-testid="quiz-authoring-rail"]'));
     const before = structuredClone(quizQuestions(editor)[0]);
     await userEvent.click(page.getByRole("button", { name: "Duplicate question" }));
-    await waitForCondition(() => quizQuestions(editor!).length === 2);
+    await waitForCondition(() => quizQuestions(requireSurfaceFixtureValue(editor)).length === 2);
 
     const [source, copy] = quizQuestions(editor);
     expect(source).toEqual(before);
-    expect(markerIds(copy!)).not.toEqual(markerIds(source!));
-    expect(new Set([...markerIds(source!), ...markerIds(copy!)]).size).toBe(4);
+    expect(markerIds(requireSurfaceFixtureValue(copy))).not.toEqual(
+      markerIds(requireSurfaceFixtureValue(source)),
+    );
+    expect(
+      new Set([
+        ...markerIds(requireSurfaceFixtureValue(source)),
+        ...markerIds(requireSurfaceFixtureValue(copy)),
+      ]).size,
+    ).toBe(4);
     expect(copy?.attrs?.["assessment"]).toMatchObject({
-      correctPlacements: markerIds(copy!).map((markerId) => ({ markerId })),
-      feedbackByMarkerId: { [markerIds(copy!)[1]!]: expect.anything() },
+      correctPlacements: markerIds(requireSurfaceFixtureValue(copy)).map((markerId) => ({
+        markerId,
+      })),
+      feedbackByMarkerId: {
+        [requireSurfaceFixtureValue(markerIds(requireSurfaceFixtureValue(copy))[1])]:
+          expect.anything(),
+      },
     });
   });
 
@@ -348,7 +374,7 @@ describe("full-slide Quiz authoring", () => {
     );
     expect(surface.querySelector('[data-testid="quiz-stage-selector"]')).toBeNull();
 
-    await userEvent.click(page.getByRole("button", { name: "Multiple choice" }));
+    await userEvent.click(page.getByRole("button", { name: /^Multiple choice\b/ }));
     await waitForCondition(() => surface.querySelector('[data-testid="quiz-stage-selector"]'));
     expect(structure(editor).questionTypes).toEqual([SURFACE_MULTIPLE_CHOICE_QUESTION_NODE_TYPE]);
     expect(surface.querySelector('[data-testid="quiz-add-question-stage"]')).toBeNull();
@@ -506,7 +532,7 @@ function quizQuestions(currentEditor: Editor): JSONContent[] {
 function quizQuestionsInDocument(document: JSONContent): JSONContent[] {
   const pending = [document];
   while (pending.length > 0) {
-    const node = pending.shift()!;
+    const node = requireSurfaceFixtureValue(pending.shift());
     if (node.type === SURFACE_QUIZ_NODE_TYPE) return node.content ?? [];
     pending.push(...(node.content ?? []));
   }
@@ -515,7 +541,7 @@ function quizQuestionsInDocument(document: JSONContent): JSONContent[] {
 
 function markerIds(question: JSONContent): string[] {
   const canvas = question.content?.find((child) => child.type === "drag_drop_canvas");
-  const data = canvas?.attrs?.["data"] as { markers?: Array<{ id: string }> } | undefined;
+  const data = DragDropCanvasDataSchema.parse(canvas?.attrs?.["data"]);
   if (!data?.markers) throw new Error("Expected Drag and Drop marker data.");
   return data.markers.map(({ id }) => id);
 }

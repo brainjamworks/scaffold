@@ -1,5 +1,6 @@
 import { ImageIcon as ImagePlaceholder } from "@phosphor-icons/react";
 import {
+  useCallback,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -19,9 +20,14 @@ import type { AnnotatedFigureAnnotationProjection } from "./annotated-figure-doc
 import {
   mediaLoadingMessage,
   mediaMissingMessage,
+  mediaUnavailableMessage,
 } from "@/editor/media/accessibility/media-accessibility";
 import { resolveMediaFitSize, type MediaFitSize } from "@/editor/media/model/media-fit-size";
 import { presentationVisualTargetAttributes } from "@/runtime/presentation/visual/presentation-visual-target-attributes";
+import {
+  matchesPresentationTargetMarkerFilter,
+  type PresentationTargetMarkerFilter,
+} from "@/runtime/presentation/visual/runtime-visual-target-eligibility";
 
 interface AnnotatedFigureNaturalSize {
   height: number;
@@ -40,9 +46,11 @@ export function AnnotatedFigureSurface({
   emptyAction,
   expandAction,
   fileUrl,
+  imageKey,
   draggingPinId,
   stageRef,
   onActivatePin,
+  onImageError,
   onPinPointerCancel,
   onPinPointerDown,
   onPinKeyDown,
@@ -50,6 +58,7 @@ export function AnnotatedFigureSurface({
   onPinPointerUp,
   onStageClick,
   markAnnotationTargets = false,
+  onPinElementChange,
   pinActivationLabel,
   presentation = "compact",
   renderPinActivator,
@@ -60,16 +69,19 @@ export function AnnotatedFigureSurface({
   emptyAction?: ReactNode;
   expandAction?: ReactNode;
   fileUrl: string | null;
+  imageKey?: string | null;
   draggingPinId?: string | null;
   stageRef?: RefObject<HTMLDivElement | null>;
   onActivatePin?: (pinId: string) => void;
+  onImageError?: (failedUrl: string) => void;
+  onPinElementChange?: (pinId: string, element: HTMLElement | null) => void;
   onPinPointerCancel?: (pinId: string, event: ReactPointerEvent<HTMLButtonElement>) => void;
   onPinPointerDown?: (pinId: string, event: ReactPointerEvent<HTMLButtonElement>) => void;
   onPinKeyDown?: (pinId: string, event: ReactKeyboardEvent<HTMLButtonElement>) => void;
   onPinPointerMove?: (pinId: string, event: ReactPointerEvent<HTMLButtonElement>) => void;
   onPinPointerUp?: (pinId: string, event: ReactPointerEvent<HTMLButtonElement>) => void;
   onStageClick?: (event: ReactMouseEvent<HTMLDivElement>) => void;
-  markAnnotationTargets?: boolean;
+  markAnnotationTargets?: PresentationTargetMarkerFilter;
   pinActivationLabel?: (
     annotation: Pick<AnnotatedFigureAnnotationProjection, "id" | "number" | "x" | "y">,
   ) => string;
@@ -81,10 +93,31 @@ export function AnnotatedFigureSurface({
 }) {
   const hasSource = data.source !== null;
   const fitStageRef = useRef<HTMLDivElement | null>(null);
+  const imgRef = useRef<HTMLImageElement | null>(null);
   const [naturalSize, setNaturalSize] = useState<AnnotatedFigureNaturalSize | null>(null);
   const [fitSize, setFitSize] = useState<AnnotatedFigureFitSize | null>(null);
-  const activeNaturalSize = naturalSize?.source === fileUrl ? naturalSize : null;
-  const activeFitSize = fitSize?.source === fileUrl ? fitSize : null;
+  const [failedImageKey, setFailedImageKey] = useState<string | null>(null);
+
+  const sourceDescriptor =
+    data.source === null
+      ? "null"
+      : data.source.mode === "external"
+        ? `external:${data.source.src}`
+        : `managed:${data.source.mediaId}`;
+  const attemptIdentity = fileUrl ? (imageKey ?? `${sourceDescriptor}\u0000${fileUrl}`) : null;
+  const [attempt, setAttempt] = useState({ identity: attemptIdentity, generation: 0 });
+  if (attempt.identity !== attemptIdentity) {
+    setAttempt({ identity: attemptIdentity, generation: attempt.generation + 1 });
+  }
+  const activeImageKey = attemptIdentity ? `${attempt.generation}:${attemptIdentity}` : null;
+
+  const isLocalImageError = activeImageKey !== null && failedImageKey === activeImageKey;
+  const effectiveErrorMessage =
+    errorMessage ?? (isLocalImageError ? mediaUnavailableMessage("image") : null);
+  const activeNaturalSize =
+    !effectiveErrorMessage && naturalSize?.source === activeImageKey ? naturalSize : null;
+  const activeFitSize =
+    !effectiveErrorMessage && fitSize?.source === activeImageKey ? fitSize : null;
   const canvasStyle = useMemo(
     () =>
       ({
@@ -103,7 +136,7 @@ export function AnnotatedFigureSurface({
 
   useLayoutEffect(() => {
     const fitStage = fitStageRef.current;
-    if (!fileUrl || !fitStage || !activeNaturalSize) {
+    if (!activeImageKey || effectiveErrorMessage || !fitStage || !activeNaturalSize) {
       setFitSize(null);
       return undefined;
     }
@@ -127,13 +160,13 @@ export function AnnotatedFigureSurface({
         if (!nextSize) return null;
         if (
           current &&
-          current.source === fileUrl &&
+          current.source === activeImageKey &&
           Math.abs(current.width - nextSize.width) < 0.5 &&
           Math.abs(current.height - nextSize.height) < 0.5
         ) {
           return current;
         }
-        return { ...nextSize, source: fileUrl };
+        return { ...nextSize, source: activeImageKey };
       });
     };
 
@@ -143,7 +176,7 @@ export function AnnotatedFigureSurface({
     const resizeObserver = new ResizeObserver(updateFitSize);
     resizeObserver.observe(fitStage);
     return () => resizeObserver.disconnect();
-  }, [activeNaturalSize, fileUrl]);
+  }, [activeImageKey, activeNaturalSize, effectiveErrorMessage]);
 
   return (
     <div
@@ -154,12 +187,12 @@ export function AnnotatedFigureSurface({
       aria-label="Annotated figure image"
       contentEditable={false}
     >
-      {errorMessage ? (
+      {effectiveErrorMessage ? (
         <div className="sc-course-annotated-figure__empty" role="alert">
           <ImagePlaceholder size={20} weight="regular" aria-hidden />
-          <span>{errorMessage}</span>
+          <span>{effectiveErrorMessage}</span>
         </div>
-      ) : fileUrl ? (
+      ) : fileUrl && activeImageKey ? (
         <div
           ref={stageRef}
           className={
@@ -173,17 +206,39 @@ export function AnnotatedFigureSurface({
           tabIndex={-1}
         >
           <img
+            key={activeImageKey}
+            ref={imgRef}
             src={fileUrl}
             alt={data.alt}
             className="sc-course-annotated-figure__img"
             draggable={false}
             onLoad={(event) => {
+              if (
+                event.currentTarget !== imgRef.current ||
+                !event.currentTarget.isConnected ||
+                event.currentTarget.getAttribute("src") !== fileUrl
+              ) {
+                return;
+              }
               setFitSize(null);
               setNaturalSize({
                 height: event.currentTarget.naturalHeight,
-                source: fileUrl,
+                source: activeImageKey,
                 width: event.currentTarget.naturalWidth,
               });
+            }}
+            onError={(event) => {
+              if (
+                event.currentTarget !== imgRef.current ||
+                !event.currentTarget.isConnected ||
+                event.currentTarget.getAttribute("src") !== fileUrl
+              ) {
+                return;
+              }
+              setFitSize(null);
+              setNaturalSize(null);
+              setFailedImageKey(activeImageKey);
+              onImageError?.(fileUrl);
             }}
           />
 
@@ -192,7 +247,11 @@ export function AnnotatedFigureSurface({
               key={annotation.id}
               annotation={annotation}
               isDragging={draggingPinId === annotation.id}
-              markPresentationTarget={markAnnotationTargets}
+              markPresentationTarget={matchesPresentationTargetMarkerFilter(
+                markAnnotationTargets,
+                annotation.id,
+              )}
+              {...(onPinElementChange ? { onElementChange: onPinElementChange } : {})}
               {...(pinActivationLabel ? { activationLabel: pinActivationLabel(annotation) } : {})}
               {...(renderPinActivator ? { renderActivator: renderPinActivator } : {})}
               {...(onActivatePin ? { onActivate: () => onActivatePin(annotation.id) } : {})}
@@ -263,6 +322,7 @@ function AnnotatedFigurePinMarker({
   activationLabel,
   isDragging,
   onActivate,
+  onElementChange,
   onPointerCancel,
   onPointerDown,
   onPointerMove,
@@ -276,6 +336,7 @@ function AnnotatedFigurePinMarker({
   isDragging: boolean;
   markPresentationTarget: boolean;
   onActivate?: () => void;
+  onElementChange?: (pinId: string, element: HTMLElement | null) => void;
   onPointerCancel?: (event: ReactPointerEvent<HTMLButtonElement>) => void;
   onPointerDown?: (event: ReactPointerEvent<HTMLButtonElement>) => void;
   onPointerMove?: (event: ReactPointerEvent<HTMLButtonElement>) => void;
@@ -286,6 +347,12 @@ function AnnotatedFigurePinMarker({
     activator: ReactElement,
   ) => ReactNode;
 }) {
+  const setPinRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      onElementChange?.(annotation.id, element);
+    },
+    [annotation.id, onElementChange],
+  );
   const activator = onActivate ? (
     <button
       type="button"
@@ -315,21 +382,24 @@ function AnnotatedFigurePinMarker({
 
   return (
     <div
+      ref={setPinRef}
       data-pin={annotation.id}
       data-dragging={isDragging ? "true" : "false"}
       {...(markPresentationTarget ? presentationVisualTargetAttributes(annotation.id) : {})}
       style={{ left: `${annotation.x}%`, top: `${annotation.y}%` }}
       className="sc-course-annotated-figure__pin"
     >
-      {activator ? (
-        renderActivator ? (
-          renderActivator(annotation, activator)
+      <span className="sc-course-annotated-figure__pin-body">
+        {activator ? (
+          renderActivator ? (
+            renderActivator(annotation, activator)
+          ) : (
+            activator
+          )
         ) : (
-          activator
-        )
-      ) : (
-        <span className="sc-course-annotated-figure__pin-number">{annotation.number}</span>
-      )}
+          <span className="sc-course-annotated-figure__pin-number">{annotation.number}</span>
+        )}
+      </span>
     </div>
   );
 }

@@ -1,4 +1,11 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  type ReactNode,
+} from "react";
 import { useStore } from "zustand";
 
 import type { LearnerActivityPort } from "@/host/ports/learner-activity";
@@ -26,6 +33,7 @@ interface LearnerActivityRuntimeScope {
   readonly artifactId: string;
   readonly learnerActivityPort: LearnerActivityPort | null;
   readonly store: LearnerActivityStoreApi;
+  setEventReportingActive(active: boolean): void;
 }
 
 function createLearnerActivityRuntimeScope(
@@ -36,10 +44,11 @@ function createLearnerActivityRuntimeScope(
 ): LearnerActivityRuntimeScope | null {
   if (!artifactId) return null;
 
+  let eventReportingActive = false;
   const store = createLearnerActivityStore({
     artifactId,
     learnerActivityPort,
-    getLearningEventSession,
+    getLearningEventSession: () => (eventReportingActive ? getLearningEventSession() : null),
   });
   if (initialSnapshot !== undefined) {
     try {
@@ -48,7 +57,14 @@ function createLearnerActivityRuntimeScope(
       store.setState({ hydration: { status: "error", error: errorMessage(error) } });
     }
   }
-  return { artifactId, learnerActivityPort, store };
+  return {
+    artifactId,
+    learnerActivityPort,
+    store,
+    setEventReportingActive(active) {
+      eventReportingActive = active;
+    },
+  };
 }
 
 export function LearnerActivityRuntimeProvider({
@@ -84,6 +100,14 @@ export function LearnerActivityRuntimeProvider({
     );
     setScope(currentScope);
   }
+
+  useLayoutEffect(() => {
+    if (!currentScope) return;
+
+    // Pending saves still reconcile in their store, but only the committed scope can report.
+    currentScope.setEventReportingActive(true);
+    return () => currentScope.setEventReportingActive(false);
+  }, [currentScope]);
 
   useEffect(() => {
     if (

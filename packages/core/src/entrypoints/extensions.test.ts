@@ -12,10 +12,31 @@ import type {
   BlockCapability,
   BlockDefinition,
   BlockDefinitionInput,
+  BuiltInThemeFontId,
+  CourseApprovedDesignTokenProperty,
+  CourseAssignedSemanticState,
+  CourseBuiltInDesignRootClassName,
+  CourseColourSystemRegistry,
+  CourseColourSystemRevision,
+  CourseDataSeriesPalette,
+  CourseDataSeriesPalettes,
+  CourseDesignRadixConfig,
+  CourseDesignThemeRegistry,
+  CourseDesignThemeRevision,
+  CourseDesignTokenOverrides,
+  CourseSemanticScaleAssignments,
+  CourseThemeAuthorValueMappings,
+  CourseThemeExtension,
+  CourseThemeNonColourAuthorValues,
+  CourseThemeRegistries,
+  CreateScaffoldApplicationOptions,
   DocumentTreeDefinition,
   LayoutDefinition,
   LayoutSectionDefinition,
   LayoutCapability,
+  RadixAccentColour,
+  RadixColourScaleName,
+  RadixGrayColour,
   ResolvedBlockCapabilities,
   ResolvedLayoutCapabilities,
   ResolvedScaffoldCapabilities,
@@ -58,7 +79,28 @@ type ExtensionTypeSurface = {
   blockDefinition: BlockDefinition;
   blockInsertVariant: ExtensionBlockInsertVariantDefinition;
   blockCapability: BlockCapability;
+  builtInThemeFontId: BuiltInThemeFontId;
+  courseApprovedDesignTokenProperty: CourseApprovedDesignTokenProperty;
+  courseAssignedSemanticState: CourseAssignedSemanticState;
+  courseBuiltInDesignRootClassName: CourseBuiltInDesignRootClassName;
+  courseColourSystemRegistry: CourseColourSystemRegistry;
+  courseColourSystemRevision: CourseColourSystemRevision;
+  courseDataSeriesPalette: CourseDataSeriesPalette;
+  courseDataSeriesPalettes: CourseDataSeriesPalettes;
+  courseDesignRadixConfig: CourseDesignRadixConfig;
+  courseDesignThemeRegistry: CourseDesignThemeRegistry;
+  courseDesignThemeRevision: CourseDesignThemeRevision;
+  courseDesignTokenOverrides: CourseDesignTokenOverrides;
+  courseSemanticScaleAssignments: CourseSemanticScaleAssignments;
+  courseThemeAuthorValueMappings: CourseThemeAuthorValueMappings;
+  courseThemeExtension: CourseThemeExtension;
+  courseThemeNonColourAuthorValues: CourseThemeNonColourAuthorValues;
+  courseThemeRegistries: CourseThemeRegistries;
+  createApplicationOptions: CreateScaffoldApplicationOptions;
   layoutCapability: LayoutCapability;
+  radixAccentColour: RadixAccentColour;
+  radixColourScaleName: RadixColourScaleName;
+  radixGrayColour: RadixGrayColour;
   surfaceCapability: SurfaceCapability;
   surfaceDefinition: SurfaceVariantDefinition;
   surfaceAuthoringViewBinding: SurfaceAuthoringViewBinding;
@@ -106,10 +148,13 @@ type SurfaceRuntimeRequiredExtensionProps = Pick<
 >;
 
 describe("@scaffold/core/extensions", () => {
-  it("publishes only the supported composition factories and editor accessor", () => {
+  it("publishes only the supported extension API", () => {
     expect(Object.keys(extensions).sort()).toEqual([
+      "createEmbeddedNodeId",
+      "createHostBlockNodeView",
       "createScaffoldApplication",
       "createScaffoldCapabilitiesStorageExtension",
+      "creativeSceneExtensionPack",
       "defineBlock",
       "defineScaffoldExtensionPack",
       "getScaffoldAuthoringCataloguesForEditor",
@@ -128,9 +173,14 @@ describe("@scaffold/core/extensions", () => {
     expectTypeOf<keyof ScaffoldExtensionPack>().toEqualTypeOf<
       "blocks" | "id" | "layouts" | "surfaces"
     >();
-    expectTypeOf<keyof ScaffoldApplication>().toEqualTypeOf<
-      "capabilities" | "authoring" | "runtime"
+    expectTypeOf<keyof CreateScaffoldApplicationOptions>().toEqualTypeOf<
+      "courseThemes" | "packs"
     >();
+    expectTypeOf<keyof ScaffoldApplication>().toEqualTypeOf<
+      "authoring" | "capabilities" | "courseThemes" | "runtime"
+    >();
+    expectTypeOf<keyof CourseThemeExtension>().toEqualTypeOf<"colourSystems" | "designs">();
+    expectTypeOf<keyof CourseThemeRegistries>().toEqualTypeOf<"colourSystems" | "designs">();
     expectTypeOf<keyof ResolvedScaffoldCapabilities>().toEqualTypeOf<
       "blocks" | "contentIdentity" | "documentTree" | "layouts" | "surfaces"
     >();
@@ -138,13 +188,19 @@ describe("@scaffold/core/extensions", () => {
     expectTypeOf<keyof ResolvedLayoutCapabilities>().toEqualTypeOf<"registry">();
     expectTypeOf<keyof ResolvedSurfaceCapabilities>().toEqualTypeOf<"registry">();
     expectTypeOf<keyof ScaffoldAuthoringComposition>().toEqualTypeOf<
-      "blocks" | "capabilities" | "catalogues" | "documentTree" | "layouts" | "surfaces"
+      | "blocks"
+      | "capabilities"
+      | "catalogues"
+      | "courseThemes"
+      | "documentTree"
+      | "layouts"
+      | "surfaces"
     >();
     expectTypeOf<keyof ScaffoldAuthoringBlockComposition>().toEqualTypeOf<"extensions">();
     expectTypeOf<keyof ScaffoldAuthoringLayoutComposition>().toEqualTypeOf<"views">();
     expectTypeOf<keyof ScaffoldAuthoringSurfaceComposition>().toEqualTypeOf<"chrome" | "views">();
     expectTypeOf<keyof ScaffoldRuntimeComposition>().toEqualTypeOf<
-      "blocks" | "capabilities" | "documentTree" | "layouts" | "surfaces"
+      "blocks" | "capabilities" | "courseThemes" | "documentTree" | "layouts" | "surfaces"
     >();
     expectTypeOf<keyof ScaffoldRuntimeBlockComposition>().toEqualTypeOf<"extensions">();
     expectTypeOf<keyof ScaffoldRuntimeLayoutComposition>().toEqualTypeOf<"views">();

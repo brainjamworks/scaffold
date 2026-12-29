@@ -2,12 +2,13 @@ import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import type { Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Result } from "better-result";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
+import type { ControlEventListener } from "@/document/control-binding";
 import {
-  tryGetControlBindingRegistryForEditor,
-  type ControlEventListener,
-} from "@/document/control-binding";
+  isControlOwnerPublicInEditor,
+  usePublicControlBindingRegistry,
+} from "@/document/control-binding/use-public-control-binding-registry";
 
 import { TIMELINE_ITEM_NODE, TIMELINE_NODE } from "./content";
 import type { TimelineRuntimeController } from "./timeline-runtime-controller";
@@ -24,16 +25,16 @@ interface TimelineControlBindingInput {
 /** Mounts one runtime carousel binding over settled Timeline geometry. */
 export function useTimelineControlBinding(input: TimelineControlBindingInput): void {
   const { controller, editor, enabled, ownerId } = input;
-  const registry = tryGetControlBindingRegistryForEditor(editor);
+  const { ownerId: mountedOwnerId, registry } = usePublicControlBindingRegistry(editor, ownerId);
   const listenersRef = useRef(new Set<ControlEventListener>());
   const behaviorRef = useRef(input);
-  behaviorRef.current = input;
+  useLayoutEffect(() => {
+    behaviorRef.current = input;
+  }, [input]);
 
   useEffect(() => {
-    if (!enabled || !registry) return;
-    const parsedOwnerId = EmbeddedNodeIdSchema.safeParse(ownerId);
-    if (!parsedOwnerId.success) return;
-    const mountedOwnerId = parsedOwnerId.data;
+    if (!enabled || !registry || !mountedOwnerId) return;
+    if (!isControlOwnerPublicInEditor(editor, mountedOwnerId)) return;
     const listeners = listenersRef.current;
     const unsubscribeChanges = controller.subscribeToChanges((change) => {
       if (change.origin !== "learner") return;
@@ -95,7 +96,7 @@ export function useTimelineControlBinding(input: TimelineControlBindingInput): v
         listeners.clear();
       }
     };
-  }, [controller, editor, enabled, ownerId, registry]);
+  }, [controller, editor, enabled, mountedOwnerId, registry]);
 }
 
 function requireCurrentTimelineItem(

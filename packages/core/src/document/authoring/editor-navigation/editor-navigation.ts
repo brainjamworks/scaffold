@@ -23,16 +23,33 @@ export interface EditorNavigationEditor {
   focus(): void;
 }
 
+export type EditorNavigationScrollFailure = {
+  readonly kind: "target-unavailable" | "frame-missing" | "layer-hidden" | "interrupted";
+  readonly id: EmbeddedNodeId;
+};
+
 export interface EditorNavigationEnvironment {
   presentSurface(surfaceId: EmbeddedNodeId): Promise<void>;
   createActivationTransaction(location: DocumentItemLocation): Transaction | null;
-  bringIntoView(location: DocumentItemLocation, behavior: "instant" | "smooth"): Promise<void>;
+  bringIntoView(
+    location: DocumentItemLocation,
+    behavior: "instant" | "smooth",
+  ): Promise<void | EditorNavigationScrollFailure>;
+  cancelPendingScroll?(): void;
 }
 
 export interface EditorNavigationOptions {
   readonly origin: Extract<EditorSelectionOrigin, "document-outline" | "presentation-timeline">;
   readonly focusEditor?: boolean;
   readonly signal?: AbortSignal;
+  /**
+   * Controls behavior when navigation is requested while no editor/environment
+   * is mounted (headless or after `clearEnvironment()`). Defaults to `"throw"`,
+   * keeping direct unmounted navigation observable; `"interrupt"` settles as a
+   * typed `{ kind: "interrupted", id }` without swallowing defects thrown by a
+   * mounted environment.
+   */
+  readonly missingEnvironmentPolicy?: "throw" | "interrupt";
 }
 
 type EditorNavigationReachedOwnerReason = Extract<
@@ -112,6 +129,7 @@ export class EditorNavigationCoordinator {
     this.#requestToken += 1;
     this.#requestAbortController?.abort();
     this.#requestAbortController = null;
+    this.#environment?.cancelPendingScroll?.();
   }
 
   async showTarget(
@@ -119,6 +137,7 @@ export class EditorNavigationCoordinator {
     options: EditorNavigationOptions,
   ): Promise<EditorNavigationResult> {
     this.#requestAbortController?.abort();
+    this.#environment?.cancelPendingScroll?.();
     const requestAbortController = new AbortController();
     this.#requestAbortController = requestAbortController;
     const token = ++this.#requestToken;
@@ -134,6 +153,12 @@ export class EditorNavigationCoordinator {
       if (!activationTarget) return { kind: "missing", id };
 
       while (true) {
+        if (
+          options.missingEnvironmentPolicy === "interrupt" &&
+          (!this.#editor || !this.#environment)
+        ) {
+          return { kind: "interrupted", id };
+        }
         const activation = await this.#targetInteractions.activate(activationTarget.id, {
           origin: options.origin,
           signal: requestAbortController.signal,
@@ -255,21 +280,12 @@ export class EditorNavigationCoordinator {
     const authoringTarget = this.#resolveAuthoringTarget(currentTarget);
     if (!authoringTarget) return { kind: "missing", id: request.requestedId };
 
-    let preflightTransaction: Transaction | null;
-    try {
-      preflightTransaction = environment.createActivationTransaction(authoringTarget.location);
-    } catch {
+    if (!environment.createActivationTransaction(authoringTarget.location)) {
       return { kind: "interrupted", id: request.requestedId };
     }
-    if (!preflightTransaction) {
-      return { kind: "interrupted", id: request.requestedId };
-    }
+    if (!this.#isCurrent(token)) return { kind: "interrupted", id: request.requestedId };
 
-    try {
-      await environment.bringIntoView(authoringTarget.location, "smooth");
-    } catch {
-      return { kind: "interrupted", id: request.requestedId };
-    }
+    const scrollFailure = await environment.bringIntoView(authoringTarget.location, "smooth");
     if (!this.#isCurrent(token)) return { kind: "interrupted", id: request.requestedId };
 
     const selectionTarget = this.#resolve(target.id);
@@ -287,13 +303,9 @@ export class EditorNavigationCoordinator {
     if (!sameNavigationActivation(authoringSelectionTarget, authoringTarget)) {
       return { kind: "interrupted", id: request.requestedId };
     }
-    let transaction: Transaction | null;
-    try {
-      transaction = environment.createActivationTransaction(authoringSelectionTarget.location);
-    } catch {
-      return { kind: "interrupted", id: request.requestedId };
-    }
-    if (!transaction) {
+    if (scrollFailure) return { kind: "interrupted", id: request.requestedId };
+    const transaction = environment.createActivationTransaction(authoringSelectionTarget.location);
+    if (!transaction || !this.#isCurrent(token)) {
       return { kind: "interrupted", id: request.requestedId };
     }
     setEditorSelectionTransactionMeta(transaction, {

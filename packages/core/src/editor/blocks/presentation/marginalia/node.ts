@@ -10,6 +10,7 @@ export interface MarginaliaNodeOptions {
 }
 
 export function createMarginaliaNode(options: MarginaliaNodeOptions = {}) {
+  const { addNodeView } = options;
   return Node.create({
     name: "marginalia",
     group: `block ${COURSE_BLOCK_CONTENT}`,
@@ -47,10 +48,10 @@ export function createMarginaliaNode(options: MarginaliaNodeOptions = {}) {
       return ["div", mergeAttributes(HTMLAttributes, { "data-node": "marginalia" }), 0];
     },
 
-    ...(options.addNodeView
+    ...(addNodeView
       ? {
           addNodeView() {
-            return options.addNodeView!();
+            return addNodeView();
           },
         }
       : {}),

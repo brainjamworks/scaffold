@@ -1,15 +1,18 @@
-import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
+import type { EmbeddedNodeId } from "@scaffold/contracts";
 import type { Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Result } from "better-result";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
-import { tryGetControlBindingRegistryForEditor } from "@/document/control-binding";
 import type {
   ControlBinding,
   ControlCommandResult,
   ControlEvent,
 } from "@/document/control-binding";
+import {
+  isControlOwnerPublicInEditor,
+  usePublicControlBindingRegistry,
+} from "@/document/control-binding/use-public-control-binding-registry";
 
 import type {
   PdfEmbedRuntimeController,
@@ -34,15 +37,15 @@ export interface UsePdfEmbedControlBindingInput {
 /** Registers one runtime PDF owner after its first page has been presented. */
 export function usePdfEmbedControlBinding(input: UsePdfEmbedControlBindingInput): void {
   const { controller, editor, enabled, ownerId } = input;
-  const registry = tryGetControlBindingRegistryForEditor(editor);
+  const { ownerId: mountedOwnerId, registry } = usePublicControlBindingRegistry(editor, ownerId);
   const behaviorRef = useRef(input);
-  behaviorRef.current = input;
+  useLayoutEffect(() => {
+    behaviorRef.current = input;
+  }, [input]);
 
   useEffect(() => {
-    if (!enabled || !registry || !controller.isReady()) return;
-    const parsedOwnerId = EmbeddedNodeIdSchema.safeParse(ownerId);
-    if (!parsedOwnerId.success) return;
-    const mountedOwnerId = parsedOwnerId.data;
+    if (!enabled || !registry || !mountedOwnerId || !controller.isReady()) return;
+    if (!isControlOwnerPublicInEditor(editor, mountedOwnerId)) return;
     return registry.register(
       createPdfEmbedControlBinding({
         controller,
@@ -50,7 +53,7 @@ export function usePdfEmbedControlBinding(input: UsePdfEmbedControlBindingInput)
         requireMounted: () => requireCurrentPdfOwner(behaviorRef.current, mountedOwnerId),
       }),
     );
-  }, [controller, editor, enabled, ownerId, registry]);
+  }, [controller, editor, enabled, mountedOwnerId, registry]);
 }
 
 /** Adapts the render-confirmed PDF page authority without owning view state. */

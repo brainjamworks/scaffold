@@ -143,7 +143,7 @@ function keyframes(
   baseline: Omit<SurfaceTransitionKeyframe, "offset">,
   settled: Omit<SurfaceTransitionKeyframe, "offset">,
 ): ResolvedSurfaceTransition["keyframes"] {
-  return Object.freeze([
+  return Object.freeze<[SurfaceTransitionKeyframe, SurfaceTransitionKeyframe]>([
     Object.freeze({
       offset: 0,
       outgoing: freezeLayer(baseline.outgoing),
@@ -154,7 +154,7 @@ function keyframes(
       outgoing: freezeLayer(settled.outgoing),
       incoming: freezeLayer(settled.incoming),
     }),
-  ]) as unknown as ResolvedSurfaceTransition["keyframes"];
+  ]);
 }
 
 function settledScene(outgoing: SurfaceTransitionLayerState): SurfaceTransitionScene {
@@ -183,7 +183,10 @@ function lerp(from: number, to: number, progress: number): number {
 }
 
 function freezeLayer(layer: SurfaceTransitionLayerState): SurfaceTransitionLayerState {
-  return Object.freeze({ ...layer, clipInsetPercent: Object.freeze({ ...layer.clipInsetPercent }) });
+  return Object.freeze({
+    ...layer,
+    clipInsetPercent: Object.freeze({ ...layer.clipInsetPercent }),
+  });
 }
 
 function assertTransition(transition: SurfaceTransitionV1): void {

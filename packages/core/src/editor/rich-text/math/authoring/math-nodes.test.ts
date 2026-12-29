@@ -50,7 +50,7 @@ describe("math nodes", () => {
     editor.destroy();
   });
 
-  it("inlineMath lives inside a paragraph", () => {
+  it("round-trips inline TeX through HTML inside a paragraph", () => {
     const editor = makeEditor();
     editor.commands.setContent({
       type: "doc",
@@ -59,16 +59,20 @@ describe("math nodes", () => {
           type: "paragraph",
           content: [
             { type: "text", text: "when " },
-            { type: "inlineMath", attrs: { latex: "x>0" } },
+            { type: "inlineMath", attrs: { latex: "\\frac{x}{2}>0" } },
             { type: "text", text: " the function..." },
           ],
         },
       ],
     });
+    const html = editor.getHTML();
+    expect(html).toContain('data-type="inline-math"');
+    editor.commands.setContent(html);
     const para = editor.getJSON().content?.[0] as JSONContent | undefined;
     expect(para?.type).toBe("paragraph");
-    const types = (para?.content ?? []).map((c) => c.type);
-    expect(types).toContain("inlineMath");
+    expect(para?.content?.find((child) => child.type === "inlineMath")?.attrs?.["latex"]).toBe(
+      "\\frac{x}{2}>0",
+    );
     editor.destroy();
   });
 });

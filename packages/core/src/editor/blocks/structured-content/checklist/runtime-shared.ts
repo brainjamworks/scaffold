@@ -13,14 +13,8 @@ export interface ChecklistActivityData {
 }
 
 export function readChecklistActivityData(data: unknown): ChecklistActivityData {
-  const raw =
-    data !== null && typeof data === "object" && !Array.isArray(data)
-      ? (data as Record<string, unknown>)
-      : {};
-  const checked =
-    raw["checked"] !== null && typeof raw["checked"] === "object" && !Array.isArray(raw["checked"])
-      ? readBooleanRecord(raw["checked"] as Record<string, unknown>)
-      : EMPTY_CHECKED;
+  const raw = isRecord(data) ? data : {};
+  const checked = isRecord(raw["checked"]) ? readBooleanRecord(raw["checked"]) : EMPTY_CHECKED;
 
   return { checked };
 }
@@ -31,4 +25,8 @@ function readBooleanRecord(value: Record<string, unknown>): Record<string, boole
     if (entry === true) result[key] = true;
   }
   return result;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }

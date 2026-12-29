@@ -8,8 +8,10 @@ import {
 } from "@phosphor-icons/react";
 import {
   Fragment,
+  useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -17,6 +19,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
+  MarkerPresetIdSchema,
   type DragDropCanvasData,
   type DragDropMarker,
   type DragDropPrivateAssessment,
@@ -62,9 +65,10 @@ const DRAG_THRESHOLD_PX = 4;
 
 function markerVisualOptions(includeCustom: boolean): readonly SelectOption[] {
   return [
-    ...DRAG_DROP_MARKER_PRESETS.map(
-      (preset): SelectOption => ({ value: preset, label: PRESET_LABELS[preset] }),
-    ),
+    ...DRAG_DROP_MARKER_PRESETS.map((preset): SelectOption => ({
+      value: preset,
+      label: PRESET_LABELS[preset],
+    })),
     ...(includeCustom ? [{ value: "custom", label: "Custom icon" } as const] : []),
   ];
 }
@@ -125,7 +129,16 @@ type PointerInteraction =
  * the expanded presentation. Marker details live in the inspector, on
  * demand — never as an always-visible form wall.
  */
-export function DragDropAuthoringCanvas({
+export function DragDropAuthoringCanvas(props: DragDropAuthoringCanvasProps) {
+  return (
+    <DragDropAuthoringCanvasContent
+      key={props.presentation === "bounded" ? "bounded" : "editable"}
+      {...props}
+    />
+  );
+}
+
+function DragDropAuthoringCanvasContent({
   assessment,
   customIconSrc = () => null,
   data,
@@ -148,9 +161,14 @@ export function DragDropAuthoringCanvas({
   const isExpanded = presentation === "expanded";
   const isBounded = presentation === "bounded";
   const surfaceState = useRef<SpatialImageSurfaceState | null>(null);
+  const setSurfaceState = useCallback((state: SpatialImageSurfaceState | null) => {
+    surfaceState.current = state;
+  }, []);
   const fitStageRef = useRef<HTMLDivElement>(null);
   const fieldLabelId = useId();
-  const [selectedId, setSelectedId] = useState<EmbeddedDataId | null>(null);
+  const [selectedId, setSelectedId] = useState<EmbeddedDataId | null>(() =>
+    isExpanded ? (data.markers[0]?.id ?? null) : null,
+  );
   const [armedRepositionId, setArmedRepositionId] = useState<EmbeddedDataId | null>(null);
   const [draftPlacement, setDraftPlacement] = useState<Readonly<{
     markerId: EmbeddedDataId;
@@ -166,26 +184,14 @@ export function DragDropAuthoringCanvas({
   const markerListRef = useRef<HTMLOListElement>(null);
 
   const editable = !isBounded;
-  const isInteracting =
-    interaction.current.mode === "moving" ||
-    interaction.current.mode === "resizing" ||
-    interaction.current.mode === "drawing";
-
-  useEffect(() => {
-    if (!isExpanded) return;
-    setSelectedId((current) => {
-      if (current && data.markers.some((marker) => marker.id === current)) return current;
-      return data.markers[0]?.id ?? null;
-    });
-  }, [data.markers, isExpanded]);
-
-  useEffect(() => {
-    if (editable) return;
-    setSelectedId(null);
-    setArmedRepositionId(null);
-    setDraftPlacement(null);
-    interaction.current = { mode: "idle" };
-  }, [editable]);
+  const isInteracting = draftPlacement !== null || drawPreview !== null;
+  const [selectionContext, setSelectionContext] = useState({ markers: data.markers, isExpanded });
+  if (selectionContext.markers !== data.markers || selectionContext.isExpanded !== isExpanded) {
+    setSelectionContext({ markers: data.markers, isExpanded });
+    if (isExpanded && !data.markers.some((marker) => marker.id === selectedId)) {
+      setSelectedId(data.markers[0]?.id ?? null);
+    }
+  }
 
   useEffect(() => {
     if (!isExpanded || !selectedId) return;
@@ -285,12 +291,9 @@ export function DragDropAuthoringCanvas({
     if (!editable) return;
     const point = surfaceState.current?.pointFromClient({ x: event.clientX, y: event.clientY });
     if (!point) return;
-    const markerElement = (event.target as HTMLElement).closest<HTMLElement>(
-      "[data-authoring-marker-id]",
-    );
-    const handleElement = (event.target as HTMLElement).closest<HTMLElement>(
-      "[data-authoring-resize-handle]",
-    );
+    const target = event.target instanceof Element ? event.target : null;
+    const markerElement = target?.closest("[data-authoring-marker-id]");
+    const handleElement = target?.closest("[data-authoring-resize-handle]");
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
     } catch {
@@ -301,7 +304,10 @@ export function DragDropAuthoringCanvas({
       setDraftPlacement({ markerId: selectedId, geometry: placementFor(selectedId) });
       return;
     }
-    const markerId = (markerElement?.dataset["authoringMarkerId"] ?? null) as EmbeddedDataId | null;
+    const markerId =
+      data.markers.find(
+        (marker) => marker.id === markerElement?.getAttribute("data-authoring-marker-id"),
+      )?.id ?? null;
     if (markerId || armedRepositionId) {
       interaction.current = {
         mode: "pressing",
@@ -483,35 +489,36 @@ export function DragDropAuthoringCanvas({
       }}
     >
       {(state) => {
-        surfaceState.current = state;
+        const { naturalSize } = state;
         return (
           <>
+            <CommittedSpatialState state={state} setSurfaceState={setSurfaceState} />
             {!isBounded ? canvasToolbar : null}
-            {state.naturalSize ? (
+            {naturalSize ? (
               <svg
                 aria-hidden="true"
                 className="sc-app-drag-drop-placement-overlay"
                 focusable="false"
                 preserveAspectRatio="none"
-                viewBox={`0 0 ${state.naturalSize.width} ${state.naturalSize.height}`}
+                viewBox={`0 0 ${naturalSize.width} ${naturalSize.height}`}
               >
                 {placements.map((placement) => (
                   <g key={placement.markerId}>
                     <circle
                       className="sc-app-drag-drop-placement-zone__contrast"
                       data-selected={editable && placement.markerId === selectedId ? "" : undefined}
-                      cx={(placement.geometry.centerX / 100) * state.naturalSize!.width}
-                      cy={(placement.geometry.centerY / 100) * state.naturalSize!.height}
-                      r={(placement.geometry.radius / 100) * state.naturalSize!.width}
+                      cx={(placement.geometry.centerX / 100) * naturalSize.width}
+                      cy={(placement.geometry.centerY / 100) * naturalSize.height}
+                      r={(placement.geometry.radius / 100) * naturalSize.width}
                       vectorEffect="non-scaling-stroke"
                     />
                     <circle
                       className="sc-app-drag-drop-placement-zone"
                       data-authoring-placement-zone=""
                       data-selected={editable && placement.markerId === selectedId ? "" : undefined}
-                      cx={(placement.geometry.centerX / 100) * state.naturalSize!.width}
-                      cy={(placement.geometry.centerY / 100) * state.naturalSize!.height}
-                      r={(placement.geometry.radius / 100) * state.naturalSize!.width}
+                      cx={(placement.geometry.centerX / 100) * naturalSize.width}
+                      cy={(placement.geometry.centerY / 100) * naturalSize.height}
+                      r={(placement.geometry.radius / 100) * naturalSize.width}
                       vectorEffect="non-scaling-stroke"
                     />
                   </g>
@@ -520,16 +527,16 @@ export function DragDropAuthoringCanvas({
                   <g>
                     <circle
                       className="sc-app-drag-drop-placement-zone__contrast sc-app-drag-drop-placement-zone__contrast--preview"
-                      cx={(drawPreview.center.x / 100) * state.naturalSize.width}
-                      cy={(drawPreview.center.y / 100) * state.naturalSize.height}
-                      r={(drawPreview.radius / 100) * state.naturalSize.width}
+                      cx={(drawPreview.center.x / 100) * naturalSize.width}
+                      cy={(drawPreview.center.y / 100) * naturalSize.height}
+                      r={(drawPreview.radius / 100) * naturalSize.width}
                       vectorEffect="non-scaling-stroke"
                     />
                     <circle
                       className="sc-app-drag-drop-placement-zone sc-app-drag-drop-placement-zone--preview"
-                      cx={(drawPreview.center.x / 100) * state.naturalSize.width}
-                      cy={(drawPreview.center.y / 100) * state.naturalSize.height}
-                      r={(drawPreview.radius / 100) * state.naturalSize.width}
+                      cx={(drawPreview.center.x / 100) * naturalSize.width}
+                      cy={(drawPreview.center.y / 100) * naturalSize.height}
+                      r={(drawPreview.radius / 100) * naturalSize.width}
                       vectorEffect="non-scaling-stroke"
                     />
                   </g>
@@ -685,7 +692,10 @@ export function DragDropAuthoringCanvas({
                 if (next === "custom") {
                   onRequestCustomIcon?.(onSetDefaultMarkerVisual);
                 } else {
-                  onSetDefaultMarkerVisual({ kind: "preset", preset: next as MarkerPresetId });
+                  onSetDefaultMarkerVisual({
+                    kind: "preset",
+                    preset: MarkerPresetIdSchema.parse(next),
+                  });
                 }
               }}
               options={markerVisualOptions(Boolean(onRequestCustomIcon))}
@@ -866,8 +876,16 @@ function MarkerRowEditor({
   const [labelDraft, setLabelDraft] = useState(marker.label);
   const [radiusDraft, setRadiusDraft] = useState(String(placement.radius));
 
-  useEffect(() => setLabelDraft(marker.label), [marker.label]);
-  useEffect(() => setRadiusDraft(String(placement.radius)), [placement.radius]);
+  const [previousLabel, setPreviousLabel] = useState(marker.label);
+  if (marker.label !== previousLabel) {
+    setPreviousLabel(marker.label);
+    setLabelDraft(marker.label);
+  }
+  const [previousRadius, setPreviousRadius] = useState(placement.radius);
+  if (placement.radius !== previousRadius) {
+    setPreviousRadius(placement.radius);
+    setRadiusDraft(String(placement.radius));
+  }
 
   const commitLabel = () => {
     const next = labelDraft.trim();
@@ -935,7 +953,7 @@ function MarkerRowEditor({
               onRequestCustomIcon?.();
             } else {
               onUpdateMarker(marker.id, {
-                visualOverride: { kind: "preset", preset: next as MarkerPresetId },
+                visualOverride: { kind: "preset", preset: MarkerPresetIdSchema.parse(next) },
               });
             }
           }}
@@ -1066,14 +1084,16 @@ function move(markers: readonly DragDropMarker[], from: number, to: number): Emb
   return ids;
 }
 
-function markerOverlayStyle(x: number, y: number): CSSProperties {
+function markerOverlayStyle(x: number, y: number): CSSProperties & Record<`--${string}`, string> {
   return {
     "--sc-drag-drop-marker-x": `${x}%`,
     "--sc-drag-drop-marker-y": `${y}%`,
-  } as CSSProperties;
+  };
 }
 
-function resizeHandleStyle(geometry: SpatialPlacementCircle): CSSProperties {
+function resizeHandleStyle(
+  geometry: SpatialPlacementCircle,
+): CSSProperties & Record<`--${string}`, string> {
   const handleX =
     geometry.centerX + geometry.radius <= 98
       ? geometry.centerX + geometry.radius
@@ -1081,5 +1101,21 @@ function resizeHandleStyle(geometry: SpatialPlacementCircle): CSSProperties {
   return {
     "--sc-drag-drop-resize-handle-x": `${Math.min(100, Math.max(0, handleX))}%`,
     "--sc-drag-drop-resize-handle-y": `${geometry.centerY}%`,
-  } as CSSProperties;
+  };
+}
+
+function CommittedSpatialState({
+  state,
+  setSurfaceState,
+}: {
+  state: SpatialImageSurfaceState;
+  setSurfaceState: (state: SpatialImageSurfaceState | null) => void;
+}) {
+  useLayoutEffect(() => {
+    setSurfaceState(state);
+    return () => {
+      setSurfaceState(null);
+    };
+  }, [state, setSurfaceState]);
+  return null;
 }

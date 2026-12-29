@@ -40,25 +40,42 @@ export function createScaffoldCapabilitiesStorageExtension(
   });
 }
 
-export function getScaffoldCapabilitiesForEditor(editor: Editor): ResolvedScaffoldCapabilities {
-  const editorStorage = editor.storage as unknown as Record<string, unknown>;
-  const storage = editorStorage[SCAFFOLD_CAPABILITIES_STORAGE] as
-    | Partial<ScaffoldCapabilitiesStorage>
-    | undefined;
+export function tryGetScaffoldCapabilitiesForEditor(
+  editor: Editor,
+): ResolvedScaffoldCapabilities | null {
+  const storage = editor.storage.scaffoldCapabilities;
 
-  if (!storage?.capabilities) {
+  return storage?.capabilities ?? null;
+}
+
+export function getScaffoldCapabilitiesForEditor(editor: Editor): ResolvedScaffoldCapabilities {
+  const capabilities = tryGetScaffoldCapabilitiesForEditor(editor);
+
+  if (!capabilities) {
     throw new Error("Scaffold capabilities extension is not installed for this editor");
   }
 
-  return storage.capabilities;
+  return capabilities;
+}
+
+export function tryGetScaffoldCapabilitiesForState(
+  state: EditorState,
+): ResolvedScaffoldCapabilities | null {
+  return scaffoldCapabilitiesPluginKey.getState(state) ?? null;
 }
 
 export function getScaffoldCapabilitiesForState(state: EditorState): ResolvedScaffoldCapabilities {
-  const capabilities = scaffoldCapabilitiesPluginKey.getState(state);
+  const capabilities = tryGetScaffoldCapabilitiesForState(state);
 
   if (!capabilities) {
     throw new Error("Scaffold capabilities plugin is not installed for this editor state");
   }
 
   return capabilities;
+}
+
+declare module "@tiptap/core" {
+  interface Storage {
+    scaffoldCapabilities?: ScaffoldCapabilitiesStorage;
+  }
 }

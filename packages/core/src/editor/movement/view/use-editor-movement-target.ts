@@ -114,14 +114,9 @@ function resolveStructuralMovementTargetAtPos(
   };
 }
 
-const STRUCTURAL_MOVEMENT_SOURCE_KINDS = new Set<string>([
-  InteractionTargetKind.Layout,
-  InteractionTargetKind.Section,
-]);
-
 function structuralKindForNodeTypeName(name: string): StructuralInteractionTargetKind | null {
-  return STRUCTURAL_MOVEMENT_SOURCE_KINDS.has(name)
-    ? (name as StructuralInteractionTargetKind)
+  return name === InteractionTargetKind.Layout || name === InteractionTargetKind.Section
+    ? name
     : null;
 }
 

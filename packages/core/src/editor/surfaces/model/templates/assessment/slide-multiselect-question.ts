@@ -85,12 +85,13 @@ function resolveMultiselectQuestion(surface: JSONContent): JSONContent {
     surface,
     SLIDE_MULTISELECT_QUESTION_FIXED_CHILDREN,
   );
-  if (!result.exact) {
+  const child = result.exact ? result.children[0] : undefined;
+  if (!child) {
     throw new Error(
       `Surface "${SLIDE_MULTISELECT_QUESTION_VARIANT_ID}" must contain exactly one multi-select question.`,
     );
   }
-  return result.children[0]!;
+  return child;
 }
 
 export const slideMultiselectQuestionSurfaceDefinition = {

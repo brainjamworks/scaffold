@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { EmbeddedNodeId } from "@scaffold/contracts";
+import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { Result } from "better-result";
 import userEvent from "@testing-library/user-event";
@@ -424,12 +424,78 @@ describe("DocumentNavigator", () => {
     expect(surfaceActions.openSettings).toHaveBeenCalledWith(surface.id);
 
     await user.click(screen.getByRole("button", { name: "More actions for Introduction" }));
+    expect(screen.getByRole("menuitem", { name: "Duplicate Surface" })).toHaveAccessibleDescription(
+      "Narration and transcript cues are not copied.",
+    );
     await user.click(screen.getByRole("menuitem", { name: "Duplicate Surface" }));
     expect(surfaceActions.duplicateSurface).toHaveBeenCalledWith(surface.id);
 
     await user.click(screen.getByRole("button", { name: "More actions for Section 1" }));
+    expect(
+      screen.getByRole("menuitem", { name: "Duplicate Course Section" }),
+    ).toHaveAccessibleDescription("Narration and transcript cues are not copied.");
     await user.click(screen.getByRole("menuitem", { name: "Duplicate Course Section" }));
     expect(structureAuthoring.duplicateCourseSection).toHaveBeenCalledWith(section.id);
+  });
+
+  it("cancels SurfaceCard inline rename on Escape without dismissing an overlay, restores focus, and lets a subsequent Escape propagate", async () => {
+    const user = userEvent.setup();
+    const surface = item("surface-1", "surface", "Introduction");
+    const section = item("section-1", "course-section", "Section 1", [surface]);
+    const controller = new FakeDocumentOwners(snapshotFromRoots([section]));
+    const viewport = new DocumentOutlineRowViewport();
+    const viewController = new DocumentTreeViewController({
+      tree: controller,
+      navigation: controller,
+      origin: "document-outline",
+      viewport,
+    });
+    const authoring = {
+      read: vi.fn(() => ({ ok: true as const, value: "Introduction" })),
+      write: vi.fn(() => ({ ok: true as const })),
+    };
+
+    const overlayDismiss = vi.fn();
+    const onDocumentKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        overlayDismiss();
+      }
+    };
+    document.addEventListener("keydown", onDocumentKeyDown);
+
+    try {
+      render(
+        <DocumentNavigator
+          authoring={authoring}
+          tree={controller}
+          navigation={controller}
+          viewController={viewController}
+          viewport={viewport}
+        />,
+      );
+
+      await user.click(screen.getByRole("button", { name: "More actions for Introduction" }));
+      await user.click(screen.getByRole("menuitem", { name: "Rename Surface" }));
+
+      const input = screen.getByLabelText("Surface name");
+      await user.click(input);
+      await user.clear(input);
+      await user.type(input, "Temporary draft");
+
+      await user.keyboard("{Escape}");
+
+      expect(screen.queryByLabelText("Surface name")).toBeNull();
+      expect(overlayDismiss).not.toHaveBeenCalled();
+      expect(authoring.write).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Select Surface Introduction" }),
+      );
+
+      await user.keyboard("{Escape}");
+      expect(overlayDismiss).toHaveBeenCalledTimes(1);
+    } finally {
+      document.removeEventListener("keydown", onDocumentKeyDown);
+    }
   });
 });
 
@@ -453,7 +519,7 @@ function DocumentNavigatorHarness(props: ComponentProps<typeof DocumentNavigator
 }
 
 function id(value: string): EmbeddedNodeId {
-  return value.padEnd(12, "0") as EmbeddedNodeId;
+  return EmbeddedNodeIdSchema.parse(value.padEnd(12, "0"));
 }
 
 function item(

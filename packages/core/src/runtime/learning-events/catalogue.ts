@@ -80,7 +80,7 @@ export const LEARNING_EVENT_EXTENSIONS = Object.freeze({
   progress: "https://w3id.org/xapi/cmi5/result/extensions/progress",
 });
 
-const LEARNING_EVENT_LEARNER_ACTIVITY_KINDS = ["flashcard", "checklist"] as const;
+const LEARNING_EVENT_LEARNER_ACTIVITY_KINDS = ["flashcard", "checklist", "reveal_reflect"] as const;
 export type LearningEventLearnerActivityKind =
   (typeof LEARNING_EVENT_LEARNER_ACTIVITY_KINDS)[number];
 
@@ -901,10 +901,16 @@ export interface FlashcardRatedLearningEvent {
   readonly total: number;
 }
 
+export interface RevealReflectRevealedLearningEvent {
+  readonly kind: "reveal-reflect-revealed";
+  readonly hasReflection: boolean;
+}
+
 export type LearnerActivityLearningEvent =
   | ChecklistItemToggledLearningEvent
   | FlashcardFlippedLearningEvent
-  | FlashcardRatedLearningEvent;
+  | FlashcardRatedLearningEvent
+  | RevealReflectRevealedLearningEvent;
 
 function learnerActivityLearningEventParts(input: LearnerActivityLearningEventInput): {
   readonly object: LearningEventActivity;
@@ -989,6 +995,22 @@ function flashcardRatedEventValue(
   };
 }
 
+function revealReflectRevealedEventValue(
+  input: LearnerActivityLearningEventInput,
+  event: RevealReflectRevealedLearningEvent,
+) {
+  if (input.activityKind !== "reveal_reflect") {
+    throw new Error("Reveal and reflect events require reveal_reflect learner activities");
+  }
+  if (typeof event.hasReflection !== "boolean") {
+    throw new Error("Reveal and reflect event hasReflection must be a boolean");
+  }
+  return {
+    action: "insight-revealed",
+    hasReflection: event.hasReflection,
+  };
+}
+
 function learnerActivityEventValue(input: LearnerActivityLearningEventInput) {
   switch (input.event?.kind) {
     case "checklist-item-toggled":
@@ -997,6 +1019,9 @@ function learnerActivityEventValue(input: LearnerActivityLearningEventInput) {
       return flashcardFlippedEventValue(input, input.event);
     case "flashcard-rated":
       return flashcardRatedEventValue(input, input.event);
+    case "reveal-reflect-revealed":
+      return revealReflectRevealedEventValue(input, input.event);
+    case undefined:
     default:
       return undefined;
   }
@@ -1282,13 +1307,19 @@ const LearnerActivityEventSchema = z.union([
       total: PositiveIntegerSchema,
     })
     .strict(),
+  z
+    .object({
+      kind: z.literal("reveal-reflect-revealed"),
+      hasReflection: z.boolean(),
+    })
+    .strict(),
 ]);
 
 const LearnerActivityInputSchema = z
   .object({
     type: z.enum(["learner-activity.interacted", "learner-activity.completed"]),
     blockId: NonBlankIdentitySchema,
-    activityKind: z.enum(["flashcard", "checklist"]),
+    activityKind: z.enum(["flashcard", "checklist", "reveal_reflect"]),
     event: LearnerActivityEventSchema.optional(),
   })
   .strict();

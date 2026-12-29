@@ -145,7 +145,7 @@ export const DragDropPayloadSchema = z
   })
   .strict()
   .superRefine((payload, context) => {
-    const markerIds = new Set(payload.canvas.markers.map((marker) => marker.id));
+    const markerIds = new Set<string>(payload.canvas.markers.map((marker) => marker.id));
     const answerIds = new Set(
       payload.assessment.correctPlacements.map((placement) => placement.markerId),
     );
@@ -169,7 +169,7 @@ export const DragDropPayloadSchema = z
       }
     });
     Object.keys(payload.assessment.feedbackByMarkerId).forEach((markerId) => {
-      if (!markerIds.has(markerId as EmbeddedDataId)) {
+      if (!markerIds.has(markerId)) {
         context.addIssue({
           code: z.ZodIssueCode.custom,
           message: `feedback key references missing marker "${markerId}"`,

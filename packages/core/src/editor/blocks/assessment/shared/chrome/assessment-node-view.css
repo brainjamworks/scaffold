@@ -33,21 +33,21 @@
     row-gap: var(--sc-assessment-bounded-row-gap, 0);
   }
 
-  .sc-assessment-node-view[data-bounded-placement="fill"]
+  :where(.sc-assessment-node-view)[data-bounded-placement="fill"]
     > .sc-course-assessment-shell
     [data-slot="assessment-title"] {
     grid-column: 1 / 2;
     grid-row: 1;
   }
 
-  .sc-assessment-node-view[data-bounded-placement="fill"]
+  :where(.sc-assessment-node-view)[data-bounded-placement="fill"]
     > .sc-course-assessment-shell
     [data-slot="assessment-instructions"] {
     grid-column: 2 / -1;
     grid-row: 1;
   }
 
-  .sc-assessment-node-view[data-bounded-placement="fill"]
+  :where(.sc-assessment-node-view)[data-bounded-placement="fill"]
     > .sc-course-assessment-shell
     [data-slot="assessment-prompt"] {
     grid-column: 1 / -1;
@@ -58,7 +58,7 @@
     overscroll-behavior: contain;
   }
 
-  .sc-assessment-node-view[data-bounded-placement="fill"]
+  :where(.sc-assessment-node-view)[data-bounded-placement="fill"]
     > .sc-course-assessment-shell
     [data-slot="assessment-actions-group"] {
     grid-column: 1 / -1;

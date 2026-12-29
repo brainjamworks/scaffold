@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { requireAssessmentElement } from "@/editor/blocks/assessment/shared/testing/assessment-fixtures";
 import { Editor } from "@tiptap/core";
 import type { Content, JSONContent } from "@tiptap/core";
 import UniqueID from "@tiptap/extension-unique-id";
@@ -598,7 +599,9 @@ describe("composite fill_blanks node", () => {
 
     await waitFor(() => {
       expect(blankDescription()).toBe("Entered answer");
-      expect((screen.getByText("Submit") as HTMLButtonElement).disabled).toBe(false);
+      expect(requireAssessmentElement(screen.getByText("Submit"), HTMLButtonElement).disabled).toBe(
+        false,
+      );
     });
     fireEvent.click(screen.getByText("Submit"));
 
@@ -665,14 +668,14 @@ describe("composite fill_blanks node", () => {
 
     await waitFor(() => {
       expect(blankDescription()).toBe("Entered answer");
-      expect((screen.getByText("Submit") as HTMLButtonElement).disabled).toBe(false);
+      expect(requireAssessmentElement(screen.getByText("Submit"), HTMLButtonElement).disabled).toBe(
+        false,
+      );
     });
     fireEvent.click(screen.getByText("Submit"));
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Show answer" })).toBeInstanceOf(
-        HTMLButtonElement,
-      );
+      expect(screen.getByRole("button", { name: "Show answer" })).toBeInstanceOf(HTMLButtonElement);
     });
     fireEvent.click(screen.getByRole("button", { name: "Show answer" }));
 
@@ -686,10 +689,7 @@ describe("composite fill_blanks node", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Show answer" }));
     await waitFor(() => {
-      expect(screen.getByDisplayValue("London")).toHaveAttribute(
-        "data-course-state",
-        "incorrect",
-      );
+      expect(screen.getByDisplayValue("London")).toHaveAttribute("data-course-state", "incorrect");
       expect(screen.queryByDisplayValue("Paris")).toBeNull();
     });
 
@@ -752,10 +752,9 @@ describe("composite fill_blanks node", () => {
     const paragraph = body?.content?.[0] as JSONContent | undefined;
     const inline = paragraph?.content as JSONContent[] | undefined;
     expect(inline?.map((part) => part.type)).toEqual(["text", "fill_blank", "text"]);
-    const blankId = inline?.[1]?.attrs?.["id"] as string | undefined;
-    expect(block?.attrs?.["assessment"]?.blanksById?.[blankId ?? ""]?.acceptedAnswers).toEqual([
-      "Paris",
-    ]);
+    const blankId: unknown = inline?.[1]?.attrs?.["id"];
+    if (typeof blankId !== "string") throw new TypeError("Expected the saved blank ID");
+    expect(block?.attrs?.["assessment"]?.blanksById?.[blankId]?.acceptedAnswers).toEqual(["Paris"]);
     expect(inline?.[1]?.attrs?.["placeholder"]).toBe("");
     editor.destroy();
   });

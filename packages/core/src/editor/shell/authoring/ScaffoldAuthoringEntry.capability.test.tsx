@@ -29,18 +29,19 @@ describe("ScaffoldAuthoringEntry capability failure", () => {
       <ScaffoldAuthoringEntry
         application={testApplication}
         artifact={null}
-        productAccess={{ scaffoldPlusAuthorized: false }}
         services={{
           artifactCreation: { createArtifactMetadata: vi.fn() },
           artifactPersistence: {
             saveArtifact: vi.fn(async () => Result.ok({ artifactRevision: "revision-created" })),
           },
           learnerPublication: {
-            getStatus: vi.fn(async () => Result.ok({
-              currentArtifactRevision: "revision-created",
-              publishedArtifactRevision: null,
-              publishedAt: null,
-            })),
+            getStatus: vi.fn(async () =>
+              Result.ok({
+                currentArtifactRevision: "revision-created",
+                publishedArtifactRevision: null,
+                publishedAt: null,
+              }),
+            ),
             publish: vi.fn(),
           },
           media: null,
@@ -48,7 +49,7 @@ describe("ScaffoldAuthoringEntry capability failure", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Create page" }));
+    await user.click(screen.getByRole("button", { name: "Create Flow" }));
 
     const unavailable = await screen.findByRole("alert", {
       name: "Document creation couldn’t load",

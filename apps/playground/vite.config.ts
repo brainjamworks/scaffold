@@ -5,6 +5,10 @@ const singletonDependencies = ["react", "react-dom", "@tiptap/core", "@tiptap/re
 
 export default defineConfig(() => ({
   plugins: [react()],
+  build: {
+    // Keep font payloads independently cacheable, including the smallest KaTeX faces.
+    assetsInlineLimit: (path) => (/\.(?:woff2?|ttf|otf|eot)$/i.test(path) ? false : undefined),
+  },
   test: {
     setupFiles: ["./vitest.setup.ts"],
   },

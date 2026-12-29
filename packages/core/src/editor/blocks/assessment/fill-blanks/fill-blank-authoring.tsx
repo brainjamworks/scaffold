@@ -1,3 +1,4 @@
+import type { Transaction } from "@tiptap/pm/state";
 import {
   ArrowUUpLeftIcon as ArrowUUpLeft,
   BracketsCurlyIcon as BracketsCurly,
@@ -120,13 +121,22 @@ function FillBlankAuthoringNodeView(props: NodeViewProps) {
             ) ?? EmptyScaffoldRichTextDocument)
           : EmptyScaffoldRichTextDocument;
       },
-      write: (nextDocument: ScaffoldRichTextDocument) => {
+      write: (
+        nextDocument: ScaffoldRichTextDocument,
+        dispatch: (transaction: Transaction) => void,
+      ) => {
         const latest = latestTargetContext.current;
         const currentPos = resolveFillBlankPos(latest.editor, latest.getPos);
         if (currentPos === null) return;
-        updateBlankAssessment(latest.editor, currentPos, blank.id, {
-          feedback: richTextDocumentToAssessmentFeedback(nextDocument),
-        });
+        updateBlankAssessment(
+          latest.editor,
+          currentPos,
+          blank.id,
+          {
+            feedback: richTextDocumentToAssessmentFeedback(nextDocument),
+          },
+          dispatch,
+        );
       },
     }),
     [blank.id],
@@ -468,22 +478,28 @@ function updateBlankAssessment(
   pos: number | null,
   blankId: string,
   patch: Partial<FillBlankPrivateAssessmentEntry>,
+  dispatch: (transaction: Transaction) => void = (transaction) => editor.view.dispatch(transaction),
 ) {
   if (pos === null || !blankId) return;
   const parent = resolveAssessmentAttrParent(editor, pos, FILL_BLANKS_ASSESSMENT_OWNER_NODE_TYPES);
   if (!parent) return;
   const assessment = FillBlanksPrivateAssessmentSchema.parse(parent.node.attrs["assessment"] ?? {});
   const current = assessment.blanksById[blankId] ?? defaultBlankAssessment();
-  setAssessmentAttr(editor, parent, {
-    ...assessment,
-    blanksById: {
-      ...assessment.blanksById,
-      [blankId]: FillBlankPrivateAssessmentEntrySchema.parse({
-        ...current,
-        ...patch,
-      }),
+  setAssessmentAttr(
+    editor,
+    parent,
+    {
+      ...assessment,
+      blanksById: {
+        ...assessment.blanksById,
+        [blankId]: FillBlankPrivateAssessmentEntrySchema.parse({
+          ...current,
+          ...patch,
+        }),
+      },
     },
-  });
+    dispatch,
+  );
 }
 
 function removeFillBlankAssessmentInTransaction(

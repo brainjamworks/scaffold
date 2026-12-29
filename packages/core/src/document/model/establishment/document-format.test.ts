@@ -1,3 +1,4 @@
+import { requireFixture } from "./test-fixtures";
 import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -41,7 +42,7 @@ describe("document format establishment", () => {
     if (result.status !== "current") return;
 
     expect(result.canonicalDocument).not.toBe(source);
-    source.content![0]!.attrs!["mode"] = "slideshow";
+    requireFixture(requireFixture(requireFixture(source.content)[0]).attrs)["mode"] = "slideshow";
     expect(result.canonicalDocument.content?.[0]?.attrs?.["mode"]).toBe("page");
   });
 
@@ -84,5 +85,4 @@ describe("document format establishment", () => {
       ],
     });
   });
-
 });

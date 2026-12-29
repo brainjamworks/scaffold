@@ -1,0 +1,179 @@
+@layer sc-reset, sc-base, sc-components, sc-overlays, sc-adapters;
+
+@layer sc-components {
+  .sc-course-editorial-lead {
+    position: relative;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    container-name: sc-course-editorial-lead;
+    container-type: inline-size;
+  }
+
+  .sc-course-editorial-lead__rule {
+    display: block;
+    width: 3rem;
+    height: 3px;
+    margin-block-end: 1.25rem;
+  }
+
+  .sc-course-editorial-lead[data-alignment="center"] .sc-course-editorial-lead__rule {
+    margin-inline: auto;
+  }
+
+  .sc-course-editorial-lead__body,
+  .sc-course-editorial-lead__sections {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .sc-course-editorial-lead__sections > [data-node-view-content-react] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sc-editorial-lead-section-gap, 1.5rem);
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .sc-course-editorial-lead__sections > [data-node-view-content-react] > .react-renderer,
+  .sc-course-editorial-lead__section,
+  .sc-course-editorial-lead__section-surface {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .sc-course-editorial-lead__section-surface {
+    position: relative;
+  }
+
+  .sc-course-editorial-lead__section-content {
+    --sc-layout-section-inset: 0;
+    --sc-layout-section-flow-gap: var(--sc-editorial-lead-content-gap, 0.875rem);
+
+    min-width: 0;
+    max-width: 100%;
+    padding: 0;
+  }
+
+  .sc-course-editorial-lead__section-content :where(h1, h2, h3, h4, h5, h6, p, li, blockquote) {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .sc-course-editorial-lead__section-content :where(h1, h2, h3).is-empty::before {
+    content: attr(data-placeholder);
+    float: inline-start;
+    height: 0;
+    pointer-events: none;
+    opacity: 0.45;
+  }
+
+  .sc-course-editorial-lead__section-controls {
+    position: absolute;
+    top: -0.25rem;
+    inset-inline-end: 0;
+    z-index: var(--z-interactive, 5);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.125rem;
+  }
+
+  /* Reserve 76px (> 44px handle + 2px gap + 24px options = 70px) so authoring headings
+     and leading section text clear the top-end controls cleanly. */
+  .sc-course-editorial-lead__section-surface:has(> .sc-course-editorial-lead__section-controls)
+    .sc-course-editorial-lead__section-content
+    :where(h1, h2, h3, h4, h5, h6),
+  .sc-course-editorial-lead__section-surface:where(
+      :has(> .sc-course-editorial-lead__section-controls)
+    )
+    :where(.sc-course-editorial-lead__section-content)
+    :where(.sc-layer)[data-layer-state="active"]
+    > :where([data-node-view-content])
+    > :where([data-node-view-content-react])
+    > :first-child {
+    box-sizing: border-box;
+    padding-inline-end: var(--sc-editorial-lead-controls-clearance, 4.75rem);
+  }
+
+  .sc-course-editorial-lead__footer {
+    margin-block-start: 1rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    justify-content: flex-start;
+  }
+
+  .sc-course-editorial-lead[data-alignment="center"] .sc-course-editorial-lead__footer {
+    justify-content: center;
+  }
+
+  @container sc-course-editorial-lead (min-width: 36rem) {
+    .sc-course-editorial-lead[data-alignment="start"]:not([data-section-count="1"])
+      :where(.sc-course-editorial-lead__sections)
+      > :where([data-node-view-content-react]) {
+      grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+      column-gap: var(--sc-editorial-lead-column-gap, 2.5rem);
+      row-gap: var(--sc-editorial-lead-row-gap, 1.75rem);
+      align-items: start;
+    }
+
+    :where(.sc-course-editorial-lead)[data-alignment="start"]:not([data-section-count="1"])
+      :where(.sc-course-editorial-lead__sections)
+      > :where([data-node-view-content-react])
+      > *:nth-child(n + 3),
+    :where(.sc-course-editorial-lead):where([data-alignment="start"]):not([data-section-count="1"])
+      :where(.sc-course-editorial-lead__sections)
+      > :where([data-node-view-content-react])
+      > *:nth-child(n + 3)
+      > .sc-course-editorial-lead__section {
+      grid-column: 1 / -1;
+    }
+  }
+}
+
+@layer sc-overlays {
+  .sc-course-editorial-lead__section-surface .sc-app-editorial-lead-handle,
+  .sc-course-editorial-lead__section-surface .sc-app-editorial-lead-action {
+    position: relative;
+    z-index: 1;
+    opacity: 0;
+    pointer-events: none;
+    visibility: visible;
+  }
+
+  .sc-course-editorial-lead__section-surface:focus-within .sc-app-editorial-lead-handle,
+  .sc-course-editorial-lead__section-surface:focus-within .sc-app-editorial-lead-action,
+  .sc-app-editorial-lead-handle:focus-visible,
+  .sc-app-editorial-lead-action:focus-visible,
+  :where([data-authoring-frame="layout"])[data-authoring-chrome-active]
+    .sc-course-editorial-lead__section-surface
+    .sc-app-editorial-lead-handle,
+  :where([data-authoring-frame="layout"])[data-authoring-chrome-active]
+    .sc-course-editorial-lead__section-surface
+    .sc-app-editorial-lead-action {
+    opacity: 1;
+    pointer-events: auto;
+    visibility: visible;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .sc-course-editorial-lead__section-surface:hover .sc-app-editorial-lead-handle,
+    .sc-course-editorial-lead__section-surface:hover .sc-app-editorial-lead-action {
+      opacity: 1;
+      pointer-events: auto;
+      visibility: visible;
+    }
+  }
+
+  @media (hover: none), (pointer: coarse) {
+    .sc-course-editorial-lead__section-surface .sc-app-editorial-lead-handle,
+    .sc-course-editorial-lead__section-surface .sc-app-editorial-lead-action {
+      opacity: 1;
+      pointer-events: auto;
+      visibility: visible;
+    }
+  }
+}

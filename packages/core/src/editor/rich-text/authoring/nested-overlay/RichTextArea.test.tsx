@@ -1,3 +1,4 @@
+import type { Transaction } from "@tiptap/pm/state";
 // @vitest-environment happy-dom
 
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
@@ -6,7 +7,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { RichTextBubbleMenuProps } from "@/editor/shell/bubbles/rich-text/RichTextBubbleMenu";
-import type { ScaffoldRichTextDocument } from "@/schemas/rich-text";
+import { ScaffoldRichTextDocumentSchema, type ScaffoldRichTextDocument } from "@/schemas/rich-text";
 
 import { RichTextArea } from "./RichTextArea";
 
@@ -69,9 +70,11 @@ afterEach(() => {
 describe("RichTextArea", () => {
   it("presents the nested attr editor as an accessible multiline textbox without taking focus", async () => {
     const outerEditor = makeOuterEditor(richTextDoc("Initial feedback"));
-    const write = vi.fn((nextDocument: ScaffoldRichTextDocument) => {
-      writeAttrDocument(outerEditor, nextDocument);
-    });
+    const write = vi.fn(
+      (nextDocument: ScaffoldRichTextDocument, dispatch: (transaction: Transaction) => void) => {
+        writeAttrDocument(outerEditor, nextDocument, dispatch);
+      },
+    );
 
     render(
       <section data-testid="authoring-container">
@@ -112,7 +115,10 @@ describe("RichTextArea", () => {
     nestedEditor.commands.setTextSelection("Initial feedback".length + 1);
     nestedEditor.commands.insertContent(" saved");
 
-    expect(write).toHaveBeenLastCalledWith(richTextDoc("Initial feedback saved"));
+    expect(write).toHaveBeenLastCalledWith(
+      richTextDoc("Initial feedback saved"),
+      expect.any(Function),
+    );
     expect(attrDocument(outerEditor)).toEqual(richTextDoc("Initial feedback saved"));
   });
 
@@ -186,17 +192,19 @@ function richTextDoc(text: string): ScaffoldRichTextDocument {
 }
 
 function attrDocument(editor: Editor): ScaffoldRichTextDocument | null | undefined {
-  return editor.state.doc.nodeAt(findNodePos(editor))?.attrs["document"] as
-    | ScaffoldRichTextDocument
-    | null
-    | undefined;
+  const value: unknown = editor.state.doc.nodeAt(findNodePos(editor))?.attrs["document"];
+  return value == null ? value : ScaffoldRichTextDocumentSchema.parse(value);
 }
 
-function writeAttrDocument(editor: Editor, document: ScaffoldRichTextDocument): void {
+function writeAttrDocument(
+  editor: Editor,
+  document: ScaffoldRichTextDocument,
+  dispatch: (transaction: Transaction) => void = (transaction) => editor.view.dispatch(transaction),
+): void {
   const pos = findNodePos(editor);
   const node = editor.state.doc.nodeAt(pos);
   if (!node) throw new Error("Missing attr target");
-  editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, document }));
+  dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, document }));
 }
 
 function findNodePos(editor: Editor): number {

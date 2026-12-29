@@ -32,6 +32,7 @@ export function CourseSectionGroup({
   onDeleteSurface,
   onDuplicateSection,
   onDuplicateSurface,
+  onMoveSurface,
   onRenameSection,
   onRenameSurface,
   onSurfaceSettings,
@@ -54,6 +55,7 @@ export function CourseSectionGroup({
   readonly onDeleteSection: (item: DocumentTreeItem) => void;
   readonly onDeleteSurface?: (item: DocumentTreeItem) => void;
   readonly onDuplicateSection: (item: DocumentTreeItem) => void;
+  readonly onMoveSurface?: (item: DocumentTreeItem, opener: HTMLButtonElement) => void;
   readonly onDuplicateSurface?: (item: DocumentTreeItem) => void;
   readonly onRenameSection: (item: DocumentTreeItem) => void;
   readonly onRenameSurface?: (item: DocumentTreeItem, value: string) => boolean;
@@ -153,6 +155,7 @@ export function CourseSectionGroup({
         >
           {projectionIntoSection?.edge === "start" ? projectionGhost : null}
           {surfaces.flatMap((surface) => {
+            const movable = canDragSurface(surface);
             const projectBefore =
               destination &&
               "beforeSurfaceId" in destination &&
@@ -179,13 +182,14 @@ export function CourseSectionGroup({
                   />
                 ) : null}
                 <SurfaceCard
-                  draggable={canDragSurface(surface)}
+                  draggable={movable}
                   item={surface}
                   selected={surface.id === selectedSurfaceId}
                   registerSelectionControl={(element) =>
                     registerSurfaceControl(surface.id, element)
                   }
                   onSelect={onSelectSurface}
+                  {...(onMoveSurface && movable ? { onMove: onMoveSurface } : {})}
                   onShowStructure={onShowSurfaceStructure}
                   {...(onDeleteSurface ? { onDelete: onDeleteSurface } : {})}
                   {...(onDuplicateSurface ? { onDuplicate: onDuplicateSurface } : {})}

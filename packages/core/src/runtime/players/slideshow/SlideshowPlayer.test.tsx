@@ -10,7 +10,11 @@ import {
   type RenderOptions,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
+import {
+  EmbeddedDataIdSchema,
+  EmbeddedNodeIdSchema,
+  type SurfacePresentationNarrationTranscriptV1,
+} from "@scaffold/contracts";
 import type { Editor as TiptapEditor, JSONContent } from "@tiptap/core";
 import { StrictMode, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -21,7 +25,6 @@ import {
   type ScaffoldRuntimeComposition,
 } from "@/composition/runtime/scaffold-runtime-composition";
 import { createEmbeddedNodeId } from "@/document/model/identity/stable-ids";
-import type { ScaffoldProductAccess } from "@/host/contracts/product-access";
 import { projectCourseStructure, type SurfaceId } from "@/document/model/course-structure";
 import { AssessmentRuntimeProvider } from "@/runtime/assessment/AssessmentRuntimeProvider";
 import { ScaffoldArtifactIdentityProvider } from "@/host/providers/ScaffoldArtifactIdentityProvider";
@@ -42,8 +45,11 @@ import type {
   SurfaceExitGuardSnapshot,
 } from "./surface-exit-environment";
 import type { SurfaceExitEnvironmentAvailability } from "./SurfaceExitEnvironmentProvider";
+import { requirePresent, resizeObserverEntry } from "./slideshow-test-fixtures";
 
-const surfaceExitEnvironmentProbe = vi.hoisted(() => ({ availability: null as unknown }));
+const surfaceExitEnvironmentProbe = vi.hoisted(() => ({
+  availability: null as SurfaceExitEnvironmentAvailability | null,
+}));
 
 vi.mock("../../renderer/CourseDocumentRuntimeRenderer", async (importOriginal) => {
   const actual =
@@ -62,7 +68,6 @@ vi.mock("../../renderer/CourseDocumentRuntimeRenderer", async (importOriginal) =
 });
 
 const runtimeComposition = createCoreScaffoldRuntimeComposition();
-const coreProductAccess = { scaffoldPlusAuthorized: false } as const;
 
 let restoreFullscreenHarness: (() => void) | null = null;
 
@@ -107,15 +112,7 @@ class ResizeObserverStub implements ResizeObserver {
       return;
     }
 
-    this.callback(
-      [
-        {
-          target: this.target,
-          contentRect: { width, height },
-        } as ResizeObserverEntry,
-      ],
-      this,
-    );
+    this.callback([resizeObserverEntry(this.target, width, height)], this);
   }
 }
 
@@ -185,7 +182,7 @@ function sectionedSlideshowDocumentContent(
   );
   courseDocument.content = sections.flatMap((section) => [
     { type: "courseSection", attrs: { id: section.id, title: section.title } },
-    ...section.surfaces.map(({ id }) => surfaceById.get(id)!),
+    ...section.surfaces.map(({ id }) => requirePresent(surfaceById.get(id))),
   ]);
   return content;
 }
@@ -298,11 +295,11 @@ function installFullscreenHarness({ requestError }: { requestError?: Error } = {
 
 function installFullscreenHarnessForDocument(
   ownerDocument: Document,
-  ownerWindow: Window,
+  ownerWindow: Window & typeof globalThis,
   { requestError }: { requestError?: Error } = {},
 ) {
-  const OwnerEvent = (ownerWindow as Window & typeof globalThis).Event;
-  const OwnerHTMLElement = (ownerWindow as Window & typeof globalThis).HTMLElement;
+  const OwnerEvent = ownerWindow.Event;
+  const OwnerHTMLElement = ownerWindow.HTMLElement;
   const fullscreenEnabledDescriptor = Object.getOwnPropertyDescriptor(
     ownerDocument,
     "fullscreenEnabled",
@@ -369,12 +366,11 @@ function TestSlideshowPlayer(
   props: Omit<SlideshowPlayerProps, "preparedDocument" | "structure"> & {
     readonly composition: ScaffoldRuntimeComposition;
     readonly initialContent: JSONContent;
-    readonly productAccess?: ScaffoldProductAccess;
   },
 ) {
-  const { composition, initialContent, productAccess = coreProductAccess, ...playerProps } = props;
+  const { composition, initialContent, ...playerProps } = props;
   normalizeRuntimeFixtureIds(initialContent);
-  const readiness = checkRuntimeDocumentReadiness(initialContent, composition, productAccess);
+  const readiness = checkRuntimeDocumentReadiness(initialContent, composition);
   if (readiness.status !== "supported") {
     throw new Error(`Expected a prepared Slideshow fixture, received ${readiness.status}.`);
   }
@@ -395,7 +391,7 @@ function normalizeRuntimeFixtureIds(content: JSONContent): void {
   const seen = new Set<string>();
   const stack = [content];
   while (stack.length > 0) {
-    const node = stack.pop()!;
+    const node = requirePresent(stack.pop());
     if (node.type !== "doc" && node.type !== "text") {
       const id = node.attrs?.id;
       if (!EmbeddedNodeIdSchema.safeParse(id).success || seen.has(String(id))) {
@@ -408,9 +404,8 @@ function normalizeRuntimeFixtureIds(content: JSONContent): void {
 }
 
 function surfaceExitEnvironmentFromRenderer(): SurfaceExitEnvironment {
-  const availability =
-    surfaceExitEnvironmentProbe.availability as SurfaceExitEnvironmentAvailability;
-  if (availability.status !== "available") {
+  const availability = surfaceExitEnvironmentProbe.availability;
+  if (availability?.status !== "available") {
     throw new Error("Slideshow renderer did not receive the Surface Exit Environment");
   }
   return availability.environment;
@@ -587,6 +582,36 @@ describe("SlideshowPlayer", () => {
     expect(surfaceById("slide_000001").getAttribute("data-runtime-surface-visible")).toBe("true");
   });
 
+  it("mounts the renderer but withholds slide content and navigation until compilation finishes", async () => {
+    const onRendererReady = vi.fn();
+    const props = {
+      composition: runtimeComposition,
+      artifactId: "artifact-slideshow",
+      initialContent: slideshowDocumentContent([
+        { id: "slide_000001", text: "First slide content" },
+        { id: "slide_000002", text: "Second slide content" },
+      ]),
+      onRendererReady,
+    };
+    const playerView = (pending: boolean) => (
+      <CourseThemeProvider theme={createDefaultPersistedCourseTheme()} appearance="light">
+        <TestSlideshowPlayer {...props} programPending={pending} />
+      </CourseThemeProvider>
+    );
+    const view = renderTest(playerView(true));
+    const player = screen.getByTestId("slideshow-player");
+    expect(player).toHaveAttribute("aria-busy", "true");
+    expect(player).toHaveAttribute("inert");
+    expect(player).not.toBeVisible();
+    await waitFor(() => expect(onRendererReady).toHaveBeenCalledTimes(1));
+    expect(player.querySelector('[aria-label="Next slide"]')).toBeDisabled();
+    view.rerender(playerView(false));
+    expect(player).not.toHaveAttribute("aria-busy");
+    expect(player).not.toHaveAttribute("inert");
+    expect(player).toBeVisible();
+    expect(buttonByName("Next slide")).toBeEnabled();
+  });
+
   it("requests fullscreen for the slideshow viewport", async () => {
     const user = userEvent.setup();
     const { requestFullscreen } = installFullscreenHarness();
@@ -759,7 +784,7 @@ describe("SlideshowPlayer", () => {
   });
 
   it("hands Author Preview a playback port whose snapshot is stable between reads", async () => {
-    let presentationPort: PresentationPreviewPlaybackPort | null = null;
+    const portProbe: { current: PresentationPreviewPlaybackPort | null } = { current: null };
     render(
       <TestSlideshowPlayer
         composition={runtimeComposition}
@@ -788,13 +813,13 @@ describe("SlideshowPlayer", () => {
           },
         })}
         onPresentationPreviewPortChange={(port) => {
-          presentationPort = port ?? presentationPort;
+          portProbe.current = port ?? portProbe.current;
         }}
       />,
     );
 
-    await waitFor(() => expect(presentationPort).not.toBeNull());
-    const port = presentationPort as unknown as PresentationPreviewPlaybackPort;
+    await waitFor(() => expect(portProbe.current).not.toBeNull());
+    const port = requirePresent(portProbe.current);
 
     // useSyncExternalStore force-re-renders forever when this identity is not held.
     expect(port.getSnapshot()).toBe(port.getSnapshot());
@@ -802,11 +827,12 @@ describe("SlideshowPlayer", () => {
 
   it("uses the viewport owner document and retargets distinct content and chrome hosts", async () => {
     const frame = document.createElement("iframe");
+    frame.srcdoc = "<!doctype html><html><body></body></html>";
     frame.dataset.testSlideshowOwnerDocument = "";
     document.body.append(frame);
     const ownerDocument = frame.contentDocument;
-    const ownerWindow = frame.contentWindow;
-    if (ownerDocument === null || ownerWindow === null) {
+    const ownerWindow = ownerDocument?.defaultView;
+    if (ownerDocument === null || ownerWindow == null) {
       throw new Error("Expected Slideshow iframe owner document and window");
     }
 
@@ -1005,14 +1031,18 @@ describe("SlideshowPlayer", () => {
     await user.click(await screen.findByRole("button", { name: "Enter fullscreen" }));
     await waitFor(() => expect(ResizeObserverStub.instances).toHaveLength(3));
 
-    const observer = ResizeObserverStub.instances[2]!;
+    const observer = requirePresent(ResizeObserverStub.instances[2]);
     const viewport = document.body.querySelector(".sc-slideshow-player__viewport");
     expect(observer.observe).toHaveBeenCalledWith(viewport);
 
     observer.emit(1920, 1080);
 
-    const stage = document.body.querySelector<HTMLElement>(".sc-slideshow-player__stage")!;
-    const canvas = document.body.querySelector<HTMLElement>(".sc-slideshow-player__canvas")!;
+    const stage = requirePresent(
+      document.body.querySelector<HTMLElement>(".sc-slideshow-player__stage"),
+    );
+    const canvas = requirePresent(
+      document.body.querySelector<HTMLElement>(".sc-slideshow-player__canvas"),
+    );
     await waitFor(() => expect(stage.style.width).toBe("1920px"));
     expect(stage.style.height).toBe("1080px");
     expect(canvas.style.transform).toBe("scale(1.875)");
@@ -1052,7 +1082,7 @@ describe("SlideshowPlayer", () => {
 
     await waitFor(() => expect(onRendererReady).toHaveBeenCalledTimes(1));
     expect(ResizeObserverStub.instances).toHaveLength(2);
-    const observer = ResizeObserverStub.instances[0]!;
+    const observer = requirePresent(ResizeObserverStub.instances[0]);
     const viewport = document.body.querySelector(".sc-slideshow-player__viewport");
     expect(observer.observe).toHaveBeenCalledOnce();
     expect(observer.observe).toHaveBeenCalledWith(viewport);
@@ -1064,8 +1094,12 @@ describe("SlideshowPlayer", () => {
         document.body.querySelector<HTMLElement>(".sc-slideshow-player__stage")?.style.width,
       ).toBe("512px");
     });
-    const stage = document.body.querySelector<HTMLElement>(".sc-slideshow-player__stage")!;
-    const canvas = document.body.querySelector<HTMLElement>(".sc-slideshow-player__canvas")!;
+    const stage = requirePresent(
+      document.body.querySelector<HTMLElement>(".sc-slideshow-player__stage"),
+    );
+    const canvas = requirePresent(
+      document.body.querySelector<HTMLElement>(".sc-slideshow-player__canvas"),
+    );
     expect(stage.style.height).toBe("288px");
     expect(canvas.style.width).toBe("1024px");
     expect(canvas.style.height).toBe("576px");
@@ -1105,7 +1139,7 @@ describe("SlideshowPlayer", () => {
     expect(document.body.querySelector(".sc-slideshow-player__stage")).toBeNull();
     expect(screen.queryByTestId("course-document-runtime-renderer")).toBeNull();
 
-    const observer = ResizeObserverStub.instances[0]!;
+    const observer = requirePresent(ResizeObserverStub.instances[0]);
     observer.emit(1024, 288);
     await waitFor(() =>
       expect(screen.getByTestId("course-document-runtime-renderer")).toBeInTheDocument(),
@@ -1134,7 +1168,7 @@ describe("SlideshowPlayer", () => {
     expect(stage).not.toBeNull();
     expect(screen.queryByTestId("course-document-runtime-renderer")).toBeNull();
 
-    const observer = ResizeObserverStub.instances[0]!;
+    const observer = requirePresent(ResizeObserverStub.instances[0]);
     expect(observer.observe).toHaveBeenCalledOnce();
     expect(observer.observe).toHaveBeenCalledWith(stage);
 
@@ -1169,9 +1203,11 @@ describe("SlideshowPlayer", () => {
     );
 
     await waitFor(() => expect(onRendererReady).toHaveBeenCalledTimes(1));
-    const observer = ResizeObserverStub.instances[0]!;
+    const observer = requirePresent(ResizeObserverStub.instances[0]);
     const stage = document.body.querySelector(".sc-slideshow-player__stage");
-    const canvas = document.body.querySelector<HTMLElement>(".sc-slideshow-player__canvas")!;
+    const canvas = requirePresent(
+      document.body.querySelector<HTMLElement>(".sc-slideshow-player__canvas"),
+    );
     expect(observer.observe).toHaveBeenCalledWith(stage);
     expect(canvas.style.transform).toBe("scale(0.5)");
     expect(
@@ -1186,12 +1222,11 @@ describe("SlideshowPlayer", () => {
     const initialContent = slideshowDocumentContent([
       { id: "slide_000001", text: "Invalid slide" },
     ]);
-    initialContent.content![0]!.attrs!.surfaceSize = "fluid";
+    requirePresent(requirePresent(requirePresent(initialContent.content)[0]).attrs).surfaceSize =
+      "fluid";
     normalizeRuntimeFixtureIds(initialContent);
 
-    expect(
-      checkRuntimeDocumentReadiness(initialContent, runtimeComposition, coreProductAccess),
-    ).toEqual(
+    expect(checkRuntimeDocumentReadiness(initialContent, runtimeComposition)).toEqual(
       expect.objectContaining({
         status: "invalid-learner-content",
       }),
@@ -1287,7 +1322,7 @@ describe("SlideshowPlayer", () => {
     );
 
     await waitFor(() => expect(readyEditors).toHaveLength(1));
-    const editor = readyEditors[0]!;
+    const editor = requirePresent(readyEditors[0]);
     const initialJSON = editor.getJSON();
     const guard = controllableQuizExitGuard(EmbeddedNodeIdSchema.parse("slide_000001"));
     surfaceExitEnvironmentFromRenderer().registerGuard(guard.guard);
@@ -1685,6 +1720,54 @@ describe("SlideshowPlayer", () => {
     expect(await screen.findByRole("button", { name: "Pause presentation" })).toBeInTheDocument();
   });
 
+  it.each(["pending", "failed"])("allows playback with %s narration metadata", async (status) => {
+    const user = userEvent.setup();
+    const media = createTestNarrationAudio();
+    vi.stubGlobal("Audio", function AudioStub() {
+      return media.audio;
+    });
+
+    render(
+      <TestSlideshowPlayer
+        composition={runtimeComposition}
+        initialContent={slideshowDocumentContent([
+          { id: "slide_000001", text: "Slow narration slide" },
+        ])}
+        surfaceRuntimeProgramSource={(surfaceId) =>
+          narratedSurfaceProgram(surfaceId, {
+            source: { mode: "external", src: "https://media.example.test/narration.mp3" },
+            language: "en",
+            cues: [
+              {
+                id: EmbeddedDataIdSchema.parse("slowcue00001"),
+                startMs: 0,
+                endMs: 3_000,
+                text: "Opening line.",
+              },
+            ],
+          })
+        }
+      />,
+    );
+
+    const play = await screen.findByRole("button", { name: "Play presentation" });
+    expect(play).toBeEnabled();
+    expect(screen.getByText("Loading narration…")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show transcript" })).toBeEnabled();
+
+    await waitFor(() => expect(media.audio.src).toContain("narration.mp3"));
+    if (status === "failed") {
+      media.fail(4);
+      expect(await screen.findByText(/Narration is unavailable/)).toBeInTheDocument();
+    } else {
+      await user.click(play);
+    }
+    await user.click(screen.getByRole("button", { name: "Continue without narration" }));
+    await waitFor(() => expect(screen.queryByText(/Narration is unavailable/)).toBeNull());
+    expect(screen.queryByText("Loading narration…")).toBeNull();
+    expect(await screen.findByRole("button", { name: "Pause presentation" })).toBeInTheDocument();
+  });
+
   it("keeps unavailable narration recoverable in the mounted Slideshow", async () => {
     const user = userEvent.setup();
     const media = createTestNarrationAudio();
@@ -1772,10 +1855,174 @@ describe("SlideshowPlayer", () => {
     expect(screen.queryByTestId("authoring-agent-dock")).toBeNull();
     expect(document.body.querySelector('[data-authoring-chrome="bubble"]')).toBeNull();
     expect(document.body.querySelector('[data-authoring-chrome="menu"]')).toBeNull();
+    expect(screen.queryByRole("button", { name: /captions/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /transcript/i })).toBeNull();
+    expect(screen.queryByTestId("slideshow-captions")).toBeNull();
+  });
+
+  it("renders accessible captions and transcript controls sampled from the shared playback clock across pause and seek", async () => {
+    const user = userEvent.setup();
+    const media = createTestNarrationAudio();
+    vi.stubGlobal("Audio", function AudioStub() {
+      return media.audio;
+    });
+
+    const source = {
+      mode: "external" as const,
+      src: "https://media.example.test/narration.mp3",
+    };
+
+    render(
+      <TestSlideshowPlayer
+        composition={runtimeComposition}
+        initialContent={slideshowDocumentContent([
+          { id: "slide_000001", text: "Captioned narration slide" },
+        ])}
+        surfaceRuntimeProgramSource={(surfaceId) =>
+          narratedSurfaceProgram(surfaceId, {
+            source,
+            language: "en-GB",
+            cues: [
+              {
+                id: EmbeddedDataIdSchema.parse("cue000000001"),
+                startMs: 0,
+                endMs: 3_000,
+                text: "First caption cue.",
+              },
+              {
+                id: EmbeddedDataIdSchema.parse("cue000000002"),
+                startMs: 4_000,
+                endMs: 8_000,
+                text: "Second caption cue.",
+              },
+            ],
+          })
+        }
+      />,
+    );
+
+    await waitFor(() => expect(media.audio.src).toContain("narration.mp3"));
+    media.confirmMetadata(10);
+
+    // Captions region is visible with BCP 47 language and active cue at t=0.
+    const captionsRegion = await screen.findByRole("region", { name: "Captions" });
+    expect(captionsRegion).toHaveAttribute("lang", "en-GB");
+    expect(captionsRegion).toHaveTextContent("First caption cue.");
+
+    // Open transcript panel and verify active cue indicator.
+    const transcriptToggle = screen.getByRole("button", { name: "Show transcript" });
+    expect(transcriptToggle).toHaveAttribute("aria-expanded", "false");
+    await user.click(transcriptToggle);
+    expect(screen.getByRole("button", { name: "Hide transcript" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    const transcriptRegion = screen.getByRole("region", { name: "Narration transcript" });
+    expect(transcriptRegion).toHaveFocus();
+    expect(transcriptRegion).toHaveAttribute("lang", "en-GB");
+    const firstCueButton = screen.getByRole("button", { name: /First caption cue\./ });
+    const secondCueButton = screen.getByRole("button", { name: /Second caption cue\./ });
+    expect(firstCueButton).toHaveAttribute("aria-current", "time");
+    expect(secondCueButton).not.toHaveAttribute("aria-current");
+
+    // Start playback, then pause, then seek by clicking the second cue in the transcript.
+    await user.click(screen.getByRole("button", { name: "Play presentation" }));
+    media.confirmPlay();
+    await screen.findByRole("button", { name: "Pause presentation" });
+    await user.click(screen.getByRole("button", { name: "Pause presentation" }));
+    await screen.findByRole("button", { name: "Play presentation" });
+    expect(captionsRegion).toHaveTextContent("First caption cue.");
+
+    await user.click(secondCueButton);
+    await waitFor(() => expect(media.native.currentTime).toBe(4));
+    media.confirmSeek(4);
+
+    await waitFor(() => expect(captionsRegion).toHaveTextContent("Second caption cue."));
+    expect(secondCueButton).toHaveAttribute("aria-current", "time");
+    expect(firstCueButton).not.toHaveAttribute("aria-current");
+
+    await user.click(firstCueButton);
+    await waitFor(() => expect(media.native.currentTime).toBe(0));
+    media.confirmSeek(0);
+    await waitFor(() => expect(captionsRegion).toHaveTextContent("First caption cue."));
+    await user.keyboard("{Escape}");
+    expect(transcriptToggle).toHaveFocus();
+    expect(transcriptRegion).not.toBeInTheDocument();
+
+    // Toggle captions off and back on.
+    await user.click(screen.getByRole("button", { name: "Hide captions" }));
+    expect(screen.queryByRole("region", { name: "Captions" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Show captions" }));
+    expect(screen.getByRole("region", { name: "Captions" })).toHaveTextContent(
+      "First caption cue.",
+    );
+  });
+
+  it("visibly indicates stale transcript cues when narration asset was replaced", async () => {
+    const user = userEvent.setup();
+    const media = createTestNarrationAudio();
+    vi.stubGlobal("Audio", function AudioStub() {
+      return media.audio;
+    });
+
+    render(
+      <TestSlideshowPlayer
+        composition={runtimeComposition}
+        initialContent={slideshowDocumentContent([
+          { id: "slide_000001", text: "Stale transcript slide" },
+        ])}
+        surfaceRuntimeProgramSource={(surfaceId) =>
+          narratedSurfaceProgram(surfaceId, {
+            source: { mode: "external", src: "https://media.example.test/old-narration.mp3" },
+            language: "en",
+            cues: [
+              {
+                id: EmbeddedDataIdSchema.parse("cue000000001"),
+                startMs: 0,
+                endMs: 3_000,
+                text: "Outdated cue.",
+              },
+            ],
+          })
+        }
+      />,
+    );
+
+    await waitFor(() => expect(media.audio.src).toContain("narration.mp3"));
+    media.confirmMetadata(10);
+
+    const captions = await screen.findByRole("region", { name: "Captions" });
+    expect(captions).toHaveAttribute("data-stale", "true");
+    expect(captions).toHaveTextContent("Captions may be out of date");
+
+    await user.click(screen.getByRole("button", { name: "Show transcript" }));
+    expect(
+      screen
+        .getByRole("region", { name: "Narration transcript" })
+        .textContent?.replace(/\s+/g, " ")
+        .trim(),
+    ).toMatch(/earlier recording/i);
   });
 });
 
-function narratedSurfaceProgram(surfaceId: SurfaceId) {
+function narratedSurfaceProgram(
+  surfaceId: SurfaceId,
+  transcript?: SurfacePresentationNarrationTranscriptV1,
+) {
+  const narration = transcript
+    ? {
+        source: {
+          mode: "external" as const,
+          src: "https://media.example.test/narration.mp3",
+        },
+        transcript,
+      }
+    : {
+        source: {
+          mode: "external" as const,
+          src: "https://media.example.test/narration.mp3",
+        },
+      };
   return Object.freeze({
     presentation: Object.freeze({
       autoAdvance: false,
@@ -1785,12 +2032,7 @@ function narratedSurfaceProgram(surfaceId: SurfaceId) {
         transition: null,
         layerTracks: Object.freeze([]),
         layerTrackByOwnerId: new Map(),
-        narration: Object.freeze({
-          source: Object.freeze({
-            mode: "external" as const,
-            src: "https://media.example.test/narration.mp3",
-          }),
-        }),
+        narration,
         cues: Object.freeze([]),
         waits: Object.freeze([]),
         visualProgram: Object.freeze({
@@ -1868,7 +2110,14 @@ function createTestNarrationAudio() {
       audio.dispatchEvent(new Event("seeked"));
     },
     fail(code: number) {
-      native.error = { code } as MediaError;
+      native.error = {
+        code,
+        message: "",
+        MEDIA_ERR_ABORTED: 1,
+        MEDIA_ERR_NETWORK: 2,
+        MEDIA_ERR_DECODE: 3,
+        MEDIA_ERR_SRC_NOT_SUPPORTED: 4,
+      };
       audio.dispatchEvent(new Event("error"));
     },
   };

@@ -8,27 +8,41 @@ does not own persistence, LMS protocols, private branding, or arbitrary host CSS
 
 A persisted Course theme and application appearance are different concepts:
 
-- `theme` belongs to the Course document. It contains exact, versioned references to one built-in
-  design and one built-in colour system, plus strict sparse non-colour overrides.
-- Scaffold owns the design and colour-system registries and their definitions. Integrations do not
-  inject visual definitions, presets, fonts, CSS strings, or generator callbacks.
+- `theme` belongs to the Course document. It contains exact, versioned `{ id, revision }`
+  references to one Course design and one Course colour system, plus strict sparse non-colour
+  author overrides.
+- The built-in default design ID `"scaffold-flow"` (`revision: "1"`) identifies a Course design
+  theme only; it is separate from course `mode` and separate from product Flow creation (which
+  creates responsive Page content).
+- Core owns the built-in design and colour-system registries (`scaffold-flow@1`, `pocket-atlas@1`,
+  `scaffold-indigo@1`). Hosts may opt in to additive, pure-data `CourseDesignThemeRevision` and
+  `CourseColourSystemRevision` definitions (including allowlisted `tokenOverrides`) through
+  `createScaffoldApplication({ courseThemes })` on `@scaffold/core/extensions`. Persisted documents
+  and host definitions never inject raw CSS strings, arbitrary fonts, or executable generator
+  callbacks, and duplicate revisions fail deterministically at composition time.
 - Persisted Course state does not contain resolved style data, copied definition values, or an
   application appearance setting.
-- An unavailable exact reference remains explicit until the author deliberately selects or resets
-  to a supported value; it is not silently replaced.
+- When a saved host design or colour system is unavailable, the saved reference is preserved
+  untouched: authoring surfaces explicit author feedback while rendering with a safe built-in
+  default, learner runtime falls back silently to the safe default, and reinstalling the host theme
+  restores the saved appearance immediately.
 - Authoring application mode belongs to the author's local Scaffold preference.
-- Course Preview mode is temporary authoring-session state.
+- Course Preview mode follows the current authoring application colour mode without changing the
+  persisted Course theme.
 - Learner mode comes from the host when supplied and otherwise follows the browser preference.
 
-Course presentation is applied through a scoped Course boundary. Page, Slideshow, charts, and
-Course-owned overlays consume the selected design and colour system. Scaffold chrome and app-owned
-overlays retain application appearance. Explicit authored presentation remains separate.
+Course presentation is applied through a scoped Course boundary (`CourseThemeProvider` and
+`CourseThemePortalBoundary`). Page, Slideshow, charts, and Course-owned overlays consume the
+selected design and colour system from the immutable application scope. Scaffold chrome and
+app-owned overlays retain application appearance. Explicit authored presentation remains separate.
 
 ## Generic extensions
 
-`@scaffold/core/extensions` remains the supported entrypoint for generic block, layout, and surface
-extension contracts. Those content-structure extensions are independent of the application-owned
-Course design and colour-system registries.
+`@scaffold/core/extensions` is the supported entrypoint for host content-structure extension packs
+(Blocks, Layouts, and Surfaces via `defineScaffoldExtensionPack`) and opt-in host Course themes
+(`createScaffoldApplication({ packs, courseThemes })`). Each `createScaffoldApplication` call
+returns an isolated, immutable application scope so simultaneous hosts never leak capabilities or
+themes across boundaries.
 
 ## Supported imports
 

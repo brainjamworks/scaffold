@@ -321,7 +321,11 @@ describe("Slideshow Surface transitions", () => {
     const structure = unsectionedStructure(SURFACE_1, SURFACE_2);
     const base = { structure, sourceSurfaceId: SURFACE_1, destinationSurfaceId: SURFACE_2 };
     expect(
-      createSlideshowSurfaceTransitionState({ ...base, transition: undefined, motionMode: "normal" }),
+      createSlideshowSurfaceTransitionState({
+        ...base,
+        transition: undefined,
+        motionMode: "normal",
+      }),
     ).toBeNull();
     expect(
       createSlideshowSurfaceTransitionState({

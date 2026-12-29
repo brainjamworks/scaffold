@@ -34,6 +34,31 @@ export type LayoutSectionStructure = Readonly<{
   nodeTypes: readonly [string, ...string[]];
 }>;
 
+export interface LayoutSectionPolicyContext {
+  readonly layout: ProseMirrorNode;
+  readonly section: ProseMirrorNode;
+  readonly sectionIndex: number;
+}
+
+export interface LayoutSectionReorderPolicyContext extends LayoutSectionPolicyContext {
+  readonly sourceIndex: number;
+  readonly targetIndex: number;
+}
+
+/**
+ * Feature-owned section policy evaluated at shared layout command, target
+ * projection, arrangement menu, and settings sheet boundaries without global
+ * layout-id dispatch.
+ */
+export interface LayoutSectionPolicy {
+  readonly canDuplicate?: (context: LayoutSectionPolicyContext) => boolean;
+  readonly canDelete?: (context: LayoutSectionPolicyContext) => boolean;
+  readonly canMove?: (context: LayoutSectionPolicyContext) => boolean;
+  readonly canReorder?: (context: LayoutSectionReorderPolicyContext) => boolean;
+  readonly supportsMenu?: (context: LayoutSectionPolicyContext) => boolean;
+  readonly supportsSettings?: (context: LayoutSectionPolicyContext) => boolean;
+}
+
 export interface LayoutSectionDefinition {
   /** Label used by generic layout chrome, e.g. "event", "tab", "section". */
   readonly label: string;
@@ -45,6 +70,8 @@ export interface LayoutSectionDefinition {
   readonly compositionSlot?: LayoutSectionCompositionSlot;
   /** Optional feature-owned direct-child structure for contextual validation. */
   readonly structure?: LayoutSectionStructure;
+  /** Optional feature-owned section policy for structural commands and authoring surfaces. */
+  readonly policy?: LayoutSectionPolicy;
   readonly create: (input: CreateLayoutSectionInput) => JSONContent;
 }
 
@@ -103,7 +130,11 @@ export interface RegisteredLayoutDefinition extends LayoutDefinition {
   readonly section?: RegisteredLayoutSectionDefinition;
 }
 
-export function defineLayout(definition: LayoutDefinition): RegisteredLayoutDefinition {
+export function defineLayout(
+  definition: Omit<LayoutDefinition, "control"> & {
+    readonly control?: ControlDefinition | undefined;
+  },
+): RegisteredLayoutDefinition {
   const {
     control: controlInput,
     section: sectionInput,
@@ -140,10 +171,12 @@ export function defineLayout(definition: LayoutDefinition): RegisteredLayoutDefi
               ],
             })
           : undefined;
+        const policy = sectionInput.policy ? Object.freeze({ ...sectionInput.policy }) : undefined;
         return Object.freeze({
           ...sectionInput,
           compositionSlot,
           ...(structure ? { structure } : {}),
+          ...(policy ? { policy } : {}),
           ...(sectionQuickMenu ? { quickMenu: sectionQuickMenu } : {}),
           ...(registeredSectionSettingsSheet
             ? { settingsSheet: registeredSectionSettingsSheet }
@@ -183,4 +216,48 @@ export function getLayoutKindFromAttrs(attrs: Record<string, unknown>): string |
   const variant = attrs["variant"];
   if (typeof variant === "string" && variant.length > 0) return variant;
   return null;
+}
+
+export function canDuplicateLayoutSection(
+  definition: RegisteredLayoutDefinition | null | undefined,
+  context: LayoutSectionPolicyContext,
+): boolean {
+  return definition?.section?.policy?.canDuplicate?.(context) ?? true;
+}
+
+export function canDeleteLayoutSection(
+  definition: RegisteredLayoutDefinition | null | undefined,
+  context: LayoutSectionPolicyContext,
+): boolean {
+  return definition?.section?.policy?.canDelete?.(context) ?? true;
+}
+
+export function canMoveLayoutSection(
+  definition: RegisteredLayoutDefinition | null | undefined,
+  context: LayoutSectionPolicyContext,
+): boolean {
+  return definition?.section?.policy?.canMove?.(context) ?? true;
+}
+
+export function canReorderLayoutSection(
+  definition: RegisteredLayoutDefinition | null | undefined,
+  context: LayoutSectionReorderPolicyContext,
+): boolean {
+  if (!canMoveLayoutSection(definition, context)) return false;
+  return definition?.section?.policy?.canReorder?.(context) ?? true;
+}
+
+export function sectionSupportsSettings(
+  definition: RegisteredLayoutDefinition | null | undefined,
+  context: LayoutSectionPolicyContext,
+): boolean {
+  if (!definition?.section?.settingsSheet) return false;
+  return definition.section.policy?.supportsSettings?.(context) ?? true;
+}
+
+export function sectionSupportsMenu(
+  definition: RegisteredLayoutDefinition | null | undefined,
+  context: LayoutSectionPolicyContext,
+): boolean {
+  return definition?.section?.policy?.supportsMenu?.(context) ?? true;
 }

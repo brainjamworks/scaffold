@@ -7,6 +7,7 @@ import type {
   LearnerPublishResult,
 } from "@scaffold/core/ports";
 
+import { parseXBlockPublicationStatus } from "../publication-status";
 import { createXBlockLearnerPublicationPort } from "./learner-publication-port";
 import type { XBlockInnerBridge } from "./xblock-inner-bridge";
 
@@ -22,7 +23,6 @@ const payload: LearnerPublicationPayload = {
     id: "usage-v1",
     title: "Published title",
     mode: "page",
-    requiresScaffoldPlus: false,
   },
   learnerContent: { type: "doc", content: [] },
   assessmentTargets: [],
@@ -41,21 +41,23 @@ class PublicationBridge implements XBlockInnerBridge {
   reportDirty(): void {}
   reportFatalError(): void {}
 
-  request<TResult = unknown>(
-    type: "publication.publish",
-    requestPayload: unknown,
-  ): Promise<TResult> {
+  request(type: "publication.publish", requestPayload: unknown): Promise<unknown> {
     this.requests.push({ type, payload: requestPayload });
-    return Promise.resolve(this.response as TResult);
+    return Promise.resolve(this.response);
   }
 }
 
 describe("createXBlockLearnerPublicationPort", () => {
-  it("publishes without saving and adopts the authoritative status", async () => {
+  it.each([
+    "2026-08-10T10:00:00Z",
+    "2026-08-10T10:00:00.123456Z",
+    "2024-02-29T10:00:00.1-05:30",
+    "2026-08-10T10:00:00+00:00",
+  ])("adopts the authoritative status with timestamp %s", async (publishedAt) => {
     const publishedStatus = {
       currentArtifactRevision: "revision-1",
       publishedArtifactRevision: "revision-1",
-      publishedAt: "2026-08-10T10:00:00Z",
+      publishedAt,
     };
     const bridge = new PublicationBridge({
       success: true,
@@ -67,6 +69,68 @@ describe("createXBlockLearnerPublicationPort", () => {
     expect(publicationValue(await port.publish(payload))).toEqual(publishedStatus);
     expect(publicationValue(await port.getStatus())).toEqual(publishedStatus);
     expect(bridge.requests).toEqual([{ type: "publication.publish", payload }]);
+  });
+
+  it.each([{}, { success: "true" }, { success: 1 }])(
+    "rejects %j without boolean success and preserves the cached status",
+    async (fields) => {
+      const port = createXBlockLearnerPublicationPort(
+        new PublicationBridge({
+          ...fields,
+          publicationStatus: {
+            currentArtifactRevision: "revision-2",
+            publishedArtifactRevision: "revision-2",
+            publishedAt: "2026-08-10T10:00:00Z",
+          },
+        }),
+        initialStatus,
+      );
+
+      await expect(port.publish(payload)).rejects.toThrow("XBlock Publish response");
+      expect(publicationValue(await port.getStatus())).toBe(initialStatus);
+    },
+  );
+
+  it("accepts paired nulls when reading an unpublished status", () => {
+    expect(parseXBlockPublicationStatus(initialStatus)).toEqual(initialStatus);
+  });
+
+  it.each([
+    { currentArtifactRevision: " " },
+    { publishedArtifactRevision: "" },
+    { publishedArtifactRevision: " \t" },
+    { publishedAt: "" },
+    { publishedAt: " \n" },
+    { publishedAt: "yesterday" },
+    { publishedAt: "2026-08-10T10:00:00" },
+    { publishedAt: "2026-02-29T10:00:00Z" },
+    { publishedAt: "2026-04-31T10:00:00+01:00" },
+    { publishedAt: "2026-08-10T24:00:00Z" },
+    { publishedAt: "2026-08-10T10:00:00+01:60" },
+    { publishedAt: null },
+    { publishedArtifactRevision: null, publishedAt: null },
+    { publishedArtifactRevision: "other-revision" },
+  ])("rejects malformed successful Publish fields %j and preserves the cache", async (fields) => {
+    const previousStatus = {
+      currentArtifactRevision: "revision-1",
+      publishedArtifactRevision: "earlier-revision",
+      publishedAt: "2026-08-09T10:00:00Z",
+    };
+    const port = createXBlockLearnerPublicationPort(
+      new PublicationBridge({
+        success: true,
+        publicationStatus: {
+          currentArtifactRevision: "revision-1",
+          publishedArtifactRevision: "revision-1",
+          publishedAt: "2026-08-10T10:00:00Z",
+          ...fields,
+        },
+      }),
+      previousStatus,
+    );
+
+    await expect(port.publish(payload)).rejects.toThrow(/publication status|confirm publication/);
+    expect(publicationValue(await port.getStatus())).toBe(previousStatus);
   });
 
   it("returns a typed stale refusal and retains the previous status", async () => {

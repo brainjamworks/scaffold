@@ -346,9 +346,7 @@ describe("block frame contract", () => {
 
     expect(setBlockFrameHorizontalAlignmentInTransaction(editor.state.tr, -1, "center")).toBeNull();
     expect(setBlockFrameHorizontalAlignmentInTransaction(editor.state.tr, 2, "center")).toBeNull();
-    expect(
-      setBlockFrameHorizontalAlignmentInTransaction(editor.state.tr, 0, "top" as "left"),
-    ).toBeNull();
+    expect(setBlockFrameHorizontalAlignmentInTransaction(editor.state.tr, 0, "top")).toBeNull();
     expect(setBlockFrameHorizontalAlignmentInTransaction(editor.state.tr, 0, "left")).toBeNull();
     editor.destroy();
   });

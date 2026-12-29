@@ -10,6 +10,7 @@ export interface ChapterEpigraphNodeOptions {
 }
 
 export function createChapterEpigraphNode(options: ChapterEpigraphNodeOptions = {}) {
+  const { addNodeView } = options;
   return Node.create({
     name: "chapter_epigraph",
     group: `block ${COURSE_BLOCK_CONTENT}`,
@@ -51,10 +52,10 @@ export function createChapterEpigraphNode(options: ChapterEpigraphNodeOptions = 
       ];
     },
 
-    ...(options.addNodeView
+    ...(addNodeView
       ? {
           addNodeView() {
-            return options.addNodeView!();
+            return addNodeView();
           },
         }
       : {}),

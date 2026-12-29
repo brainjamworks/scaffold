@@ -4,6 +4,7 @@ export * from "./CourseThemeProvider";
 export * from "./default-course-theme";
 export * from "./designs/registry";
 export * from "./designs/scaffold-flow/v1/definition";
+export * from "./registries";
 export * from "./resolve-course-theme";
 export * from "./semantic-states";
 export type { ScaffoldColorMode } from "../state/color-mode";

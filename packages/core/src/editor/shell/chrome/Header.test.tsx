@@ -13,6 +13,52 @@ function EditableHeader({ initialTitle }: { initialTitle: string }) {
 }
 
 describe("Header", () => {
+  it("announces save transitions in one pre-mounted region and clears it on owner changes", () => {
+    const props = { title: "Course title", onTitleChange: vi.fn(), saveOwner: {} };
+    const { rerender } = render(<Header {...props} />);
+    const status = screen.getByRole("status");
+    expect(status).toBeEmptyDOMElement();
+
+    rerender(<Header {...props} saveState="saving" />);
+    expect(status.textContent).toBe("Saving");
+    expect(document.querySelectorAll('[aria-live="polite"]')).toHaveLength(1);
+
+    rerender(<Header {...props} saveState="error" />);
+    expect(status.textContent).toBe("Save failed. Try saving again.");
+    expect(screen.getByText("Save failed")).toBeVisible();
+
+    rerender(<Header {...props} saveState="saving" />);
+    expect(status.textContent).toBe("Saving");
+    rerender(<Header {...props} saveState="saved" />);
+    expect(status.textContent).toBe("Saved");
+    const message = status.firstChild;
+    rerender(<Header {...props} title="Renamed" saveState="saved" />);
+    expect(status.firstChild).toBe(message);
+
+    rerender(<Header {...props} saveOwner={{}} saveState="saved" />);
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status).toBeEmptyDOMElement();
+  });
+
+  it("shows and announces actionable refusals for the current save", () => {
+    const props = { title: "Course title", onTitleChange: vi.fn(), saveOwner: {} };
+    const { rerender } = render(<Header {...props} />);
+    const status = screen.getByRole("status");
+    const first = "Save denied. Ask your course administrator for editing access.";
+    const second = "The platform rejected this draft. Check your recent changes and save again.";
+
+    rerender(<Header {...props} saveState="error" saveFailureMessage={first} />);
+    expect(status).toBeVisible();
+    expect(status).toHaveTextContent(first);
+
+    rerender(<Header {...props} saveState="error" saveFailureMessage={second} />);
+    expect(status).toHaveTextContent(second);
+
+    rerender(<Header {...props} saveState="saving" />);
+    expect(status).toHaveTextContent("Saving");
+    expect(status).toHaveClass("sc-sr-only");
+  });
+
   it("identifies the document title field for browser form heuristics", () => {
     render(<Header title="Course title" onTitleChange={vi.fn()} />);
 

@@ -1,3 +1,4 @@
+import { requireArrangementFixture } from "../../testing/require-arrangement-fixture";
 import { Editor, Node, type JSONContent } from "@tiptap/core";
 import UniqueID from "@tiptap/extension-unique-id";
 import { EditorContent } from "@tiptap/react";
@@ -80,7 +81,7 @@ const TestSectionArrangementNode = Node.create({
 
 afterEach(async () => {
   while (mounted.length > 0) {
-    const harness = mounted.pop()!;
+    const harness = requireArrangementFixture(mounted.pop());
     await harness.rendered.unmount();
     harness.editor.destroy();
     harness.host.remove();
@@ -263,7 +264,11 @@ async function mountAccordionAuthoringHarness(): Promise<AccordionAuthoringHarne
     editor,
     host,
     rendered,
-    handle: (index) => requiredElement(itemsInDom()[index]!, "[data-authoring-move-handle]"),
+    handle: (index) =>
+      requiredElement(
+        requireArrangementFixture(itemsInDom()[index]),
+        "[data-authoring-move-handle]",
+      ),
     itemsInDom,
     sectionIdsInDocument: () => sectionIdsInDocument(editor),
   };
@@ -362,7 +367,7 @@ async function waitForElement(root: ParentNode, selector: string): Promise<HTMLE
     element = root.querySelector<HTMLElement>(selector);
     return element;
   }, `element ${selector}`);
-  return element!;
+  return requireArrangementFixture(element);
 }
 
 async function startPointerDrag(

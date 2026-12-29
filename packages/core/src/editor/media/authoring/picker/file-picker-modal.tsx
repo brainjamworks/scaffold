@@ -15,8 +15,7 @@ import {
   TableIcon as Spreadsheet,
 } from "@phosphor-icons/react";
 import type { Icon } from "@phosphor-icons/react";
-import { FocusScope } from "@radix-ui/react-focus-scope";
-import { inertOthers } from "aria-hidden";
+import { FocusScope } from "@/ui/components/FocusScope/FocusScope";
 import {
   useCallback,
   useEffect,
@@ -29,6 +28,7 @@ import {
 } from "react";
 import { RemoveScroll } from "react-remove-scroll";
 
+import { inertOthers } from "@/ui/overlays/inert-others";
 import { Button } from "@/ui/components/Button/Button";
 import * as Dialog from "@/ui/components/Dialog/Dialog";
 import { Input, Label } from "@/ui/components/Input/Input";
@@ -236,11 +236,6 @@ function isImageType(t: MediaUploadType): boolean {
 const LIBRARY_ERROR_COPY = "Files couldn’t be loaded. Try again or upload a new file.";
 const UPLOAD_ERROR_COPY = "Upload failed. Check the file and try again.";
 
-function filePickerUploadError(error: unknown): string {
-  if (error instanceof MediaUploadValidationError) return error.message;
-  return UPLOAD_ERROR_COPY;
-}
-
 /* ──────────────────────────────────────────────────────────────────────────
  * Public types
  * ────────────────────────────────────────────────────────────────────── */
@@ -299,8 +294,10 @@ export function FilePickerModal({
   );
   const initialFilter = useMemo<MediaUploadType>(() => {
     if (defaultMediaType && filters.includes(defaultMediaType)) return defaultMediaType;
-    return filters[0]!;
-  }, [defaultMediaType, filters]);
+    const first = filters[0];
+    if (!first) throw new Error(`Missing media filters for picker kind "${kind}".`);
+    return first;
+  }, [defaultMediaType, filters, kind]);
 
   const [filter, setFilter] = useState<MediaUploadType>(initialFilter);
   const [view, setView] = useState<ViewMode>(browseEnabled ? "browse" : "upload");
@@ -317,13 +314,9 @@ export function FilePickerModal({
   const [overlayElement, setOverlayElement] = useState<HTMLDivElement | null>(null);
   const [contentElement, setContentElement] = useState<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const libraryRequestRef = useRef<{
-    key: FilePickerKind;
-    sequence: number;
-  } | null>(null);
+  const libraryRequestRef = useRef<number | null>(null);
   const libraryRequestSequenceRef = useRef(0);
   const uploadRequestSequenceRef = useRef(0);
-  const lastOpenRef = useRef(false);
   const fallbackReturnFocusRef = useRef<HTMLElement | null>(null);
   const idPrefix = `file-picker-${safeDomId(useId())}`;
   const errorId = `${idPrefix}-error`;
@@ -341,54 +334,84 @@ export function FilePickerModal({
     );
   }, [contentElement, overlayElement]);
 
-  useEffect(() => {
-    if (open && !lastOpenRef.current) {
+  useLayoutEffect(() => {
+    return () => {
+      uploadRequestSequenceRef.current += 1;
+      libraryRequestRef.current = null;
+    };
+  }, [open, mediaPort, kind]);
+
+  useLayoutEffect(() => {
+    if (open) {
       fallbackReturnFocusRef.current =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
     }
-    lastOpenRef.current = open;
+  }, [open]);
 
-    if (!open) {
-      uploadRequestSequenceRef.current += 1;
-      // eslint-disable-next-line react-hooks/set-state-in-effect
+  const [previousInputs, setPreviousInputs] = useState({
+    open,
+    initialFilter,
+    mediaPort,
+    kind,
+    allowExternalUrl,
+  });
+  const sourceChanged = previousInputs.mediaPort !== mediaPort || previousInputs.kind !== kind;
+  if (
+    previousInputs.open !== open ||
+    previousInputs.initialFilter !== initialFilter ||
+    previousInputs.allowExternalUrl !== allowExternalUrl ||
+    sourceChanged
+  ) {
+    setPreviousInputs({ open, initialFilter, mediaPort, kind, allowExternalUrl });
+
+    if (!open || sourceChanged) {
       setError(null);
       setProgress(null);
       setPendingFile(null);
-      setUrl("");
-      setAlt("");
-      setExternalTitle("");
       setDragActive(false);
-      setFilter(initialFilter);
       setLibrary(null);
       setLibraryError(null);
-      libraryRequestRef.current = null;
-      setView(browseEnabled ? "browse" : "upload");
+      setLibraryLoading(false);
     }
-  }, [open, initialFilter, browseEnabled]);
+    if (!open || previousInputs.kind !== kind || !allowExternalUrl) setUrl("");
+    if (!open || previousInputs.kind !== kind) {
+      setAlt("");
+      setExternalTitle("");
+    }
+    if (!open || (view === "url" && !allowExternalUrl)) {
+      setError(null);
+      setView(browseEnabled ? "browse" : "upload");
+    } else if (sourceChanged && view === "browse" && !browseEnabled) {
+      setView("upload");
+    }
+    if (!open || previousInputs.kind !== kind || !filters.includes(filter)) {
+      setFilter(initialFilter);
+    }
+  }
 
   const refreshLibrary = useCallback(() => {
     const list = mediaPort?.list;
     if (!list) return;
-    if (libraryRequestRef.current?.key === kind) return;
+    if (libraryRequestRef.current !== null) return;
 
     const sequence = libraryRequestSequenceRef.current + 1;
     libraryRequestSequenceRef.current = sequence;
-    libraryRequestRef.current = { key: kind, sequence };
+    libraryRequestRef.current = sequence;
     setLibraryLoading(true);
     setLibraryError(null);
 
     void list({ kind })
       .then((items) => {
-        if (libraryRequestRef.current?.sequence !== sequence) return;
+        if (libraryRequestRef.current !== sequence) return;
         setLibrary(items);
       })
       .catch(() => {
-        if (libraryRequestRef.current?.sequence !== sequence) return;
+        if (libraryRequestRef.current !== sequence) return;
         setLibrary([]);
         setLibraryError(LIBRARY_ERROR_COPY);
       })
       .finally(() => {
-        if (libraryRequestRef.current?.sequence !== sequence) return;
+        if (libraryRequestRef.current !== sequence) return;
         libraryRequestRef.current = null;
         setLibraryLoading(false);
       });
@@ -431,36 +454,54 @@ export function FilePickerModal({
   );
 
   const handleFile = async (file: File) => {
+    if (!mediaPort) return;
     const sequence = uploadRequestSequenceRef.current + 1;
     uploadRequestSequenceRef.current = sequence;
     setError(null);
     setProgress(0);
     setPendingFile(file);
-    try {
-      if (!mediaPort) throw new Error("No upload destination is configured.");
-      const inferred = validateMediaUploadFile(file, filter);
-      const result = await mediaPort.upload(file, { mediaType: inferred }, (pct) => {
-        if (uploadRequestSequenceRef.current === sequence) setProgress(pct);
-      });
+
+    const recoverUpload = (message: string) => {
       if (uploadRequestSequenceRef.current !== sequence) return;
-      const accepted = onResolved({
-        source: "upload",
-        mediaType: inferred,
-        upload: result,
-        ...collectMetadata(),
-      });
-      if (accepted !== false) {
-        handleOpenChange(false);
-      } else {
-        setProgress(null);
-        setPendingFile(null);
-      }
-    } catch (e) {
-      if (uploadRequestSequenceRef.current !== sequence) return;
-      setError(filePickerUploadError(e));
+      setError(message);
       setProgress(null);
       setPendingFile(null);
+    };
+
+    let inferred: MediaUploadType;
+    try {
+      inferred = validateMediaUploadFile(file, filter);
+    } catch (error) {
+      if (!(error instanceof MediaUploadValidationError)) throw error;
+      recoverUpload(error.message);
+      return;
     }
+
+    const upload = mediaPort.upload(file, { mediaType: inferred }, (pct) => {
+      if (uploadRequestSequenceRef.current === sequence) setProgress(pct);
+    });
+    let result: MediaUploadResult;
+    try {
+      result = await upload;
+    } catch {
+      recoverUpload(UPLOAD_ERROR_COPY);
+      return;
+    }
+
+    if (uploadRequestSequenceRef.current !== sequence) return;
+    setProgress(null);
+    setPendingFile(null);
+    const accepted = onResolved({
+      source: "upload",
+      mediaType: inferred,
+      upload: result,
+      ...collectMetadata(),
+    });
+    if (accepted !== false) handleOpenChange(false);
+  };
+
+  const startUpload = (file: File) => {
+    void handleFile(file).catch((error: unknown) => globalThis.reportError(error));
   };
 
   const handleUrl = () => {
@@ -495,7 +536,7 @@ export function FilePickerModal({
     event.preventDefault();
     setDragActive(false);
     const file = event.dataTransfer.files?.[0];
-    if (file) void handleFile(file);
+    if (file) startUpload(file);
   };
 
   const VIEW_OPTIONS: {
@@ -605,6 +646,7 @@ export function FilePickerModal({
                           items={filteredLibrary}
                           spec={activeSpec}
                           onPick={handleBrowseSelect}
+                          onRetry={refreshLibrary}
                           onUploadClick={() => setView("upload")}
                         />
                       ) : option.value === "upload" ? (
@@ -653,7 +695,7 @@ export function FilePickerModal({
                 onChange={(event) => {
                   const file = event.target.files?.[0];
                   event.currentTarget.value = "";
-                  if (file) void handleFile(file);
+                  if (file) startUpload(file);
                 }}
               />
 
@@ -709,11 +751,10 @@ function ViewSwitcher({
 
   return (
     <div role="tablist" aria-label="Source" className="sc-file-picker-tabs">
-      {options.map(({ value: v, label, icon: IconComponent }) => {
+      {options.map(({ value: v, label, icon: IconComponent }, index) => {
         const active = value === v;
-        const index = options.findIndex((option) => option.value === v);
-        const prev = options[(index - 1 + options.length) % options.length]!;
-        const next = options[(index + 1) % options.length]!;
+        const prev = options[(index - 1 + options.length) % options.length]?.value ?? v;
+        const next = options[(index + 1) % options.length]?.value ?? v;
         return (
           <button
             key={v}
@@ -727,16 +768,16 @@ function ViewSwitcher({
             onKeyDown={(event) => {
               if (event.key === "ArrowLeft") {
                 event.preventDefault();
-                focusTab(event, prev.value);
+                focusTab(event, prev);
               } else if (event.key === "ArrowRight") {
                 event.preventDefault();
-                focusTab(event, next.value);
+                focusTab(event, next);
               } else if (event.key === "Home") {
                 event.preventDefault();
-                focusTab(event, options[0]!.value);
+                focusTab(event, options[0]?.value ?? v);
               } else if (event.key === "End") {
                 event.preventDefault();
-                focusTab(event, options[options.length - 1]!.value);
+                focusTab(event, options.at(-1)?.value ?? v);
               }
             }}
             className={cn("sc-file-picker-tab", active && "is-active")}
@@ -760,6 +801,7 @@ function BrowsePane({
   items,
   spec,
   onPick,
+  onRetry,
   onUploadClick,
 }: {
   loading: boolean;
@@ -767,6 +809,7 @@ function BrowsePane({
   items: MediaListItem[];
   spec: FilterSpec;
   onPick: (item: MediaListItem) => void;
+  onRetry: () => void;
   onUploadClick: () => void;
 }) {
   if (loading && items.length === 0) {
@@ -787,6 +830,9 @@ function BrowsePane({
         >
           {error}
         </p>
+        <Button type="button" variant="secondary" size="sm" onClick={onRetry}>
+          Retry loading files
+        </Button>
         <Button type="button" variant="secondary" size="sm" onClick={onUploadClick}>
           Upload a new file instead
         </Button>

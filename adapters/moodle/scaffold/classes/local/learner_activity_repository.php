@@ -41,6 +41,10 @@ class learner_activity_repository {
      * TABLE.
      */
     private const TABLE = 'scaffold_learner_activity';
+    /**
+     * BLOCK ID PATTERN.
+     */
+    private const BLOCK_ID_PATTERN = '/^[0-9A-Z_a-z-]{12}$/';
 
     /** @var \moodle_database Moodle database connection. */
     private $database;
@@ -333,20 +337,23 @@ class learner_activity_repository {
                 : $this->empty_snapshot($artifactid);
 
             $this->validate_authorized_activities($authorizedactivities, $artifactid);
-            $validatedrecord = $this->validate_requested_record($requestedrecord);
+            $this->assert_requested_record_shape($requestedrecord);
+            if (!learner_activity_validator::is_installed_kind($requestedrecord['activityKind'])) {
+                throw new \invalid_parameter_exception('Learner activity kind is not supported');
+            }
             if (!array_key_exists($blockid, $authorizedactivities)) {
                 throw new \invalid_parameter_exception('Learner activity blockId is not authorized for this activity');
             }
-            if ($authorizedactivities[$blockid] !== $validatedrecord['activityKind']) {
+            if ($authorizedactivities[$blockid] !== $requestedrecord['activityKind']) {
                 throw new \invalid_parameter_exception('Learner activity kind does not match the authorized activity');
             }
+            $validatedrecord = $this->validate_requested_record($requestedrecord);
 
             $timemodified = self::next_modified_time($row ? (int) $row->timemodified : null);
             $authoritativerecord = $validatedrecord + [
                 'updatedAt' => self::changed_at($timemodified),
             ];
-            learner_activity_validator::validate_definition(
-                'LearnerActivityRecord',
+            learner_activity_validator::validate_record_for_kind(
                 $authoritativerecord,
                 'learnerActivityRecord',
             );
@@ -470,13 +477,87 @@ class learner_activity_repository {
      * @param string $artifactid Scaffold artifact ID.
      */
     private function validate_snapshot(array $snapshot, string $artifactid): void {
-        learner_activity_validator::validate_definition(
-            'LearnerActivitySnapshot',
-            $snapshot,
-            'learnerActivitySnapshot',
-        );
+        try {
+            learner_activity_validator::validate_definition(
+                'LearnerActivitySnapshot',
+                $snapshot,
+                'learnerActivitySnapshot',
+            );
+        } catch (\invalid_parameter_exception $exception) {
+            $this->rethrow_precise_snapshot_activity_error($snapshot);
+            throw $exception;
+        }
         if (($snapshot['artifactId'] ?? null) !== $artifactid) {
             throw new \invalid_parameter_exception('Learner activity snapshot artifactId does not match activity');
+        }
+    }
+
+    /**
+     * Re-validates activity entries against their installed kind definitions after snapshot validation fails.
+     *
+     * Validates the snapshot envelope structurally so envelope, key, and unknown-kind errors are preserved
+     * without inspecting localized exception messages.
+     *
+     * @param array $snapshot Candidate snapshot.
+     */
+    private function rethrow_precise_snapshot_activity_error(array $snapshot): void {
+        $activities = $snapshot['activities'] ?? null;
+        $entries = null;
+        if ($activities instanceof \stdClass) {
+            $entries = get_object_vars($activities);
+        } else if (is_array($activities) && !array_is_list($activities)) {
+            $entries = $activities;
+        }
+        if ($entries === null) {
+            return;
+        }
+
+        $envelope = $snapshot;
+        $envelope['activities'] = (object) [];
+        try {
+            learner_activity_validator::validate_definition(
+                'LearnerActivitySnapshot',
+                $envelope,
+                'learnerActivitySnapshot',
+            );
+        } catch (\invalid_parameter_exception) {
+            return;
+        }
+
+        foreach ($entries as $blockid => $record) {
+            $key = (string) $blockid;
+            if (preg_match(self::BLOCK_ID_PATTERN, $key) !== 1) {
+                return;
+            }
+            $kind = null;
+            if ($record instanceof \stdClass && property_exists($record, 'activityKind')) {
+                $kind = $record->activityKind;
+            } else if (is_array($record) && array_key_exists('activityKind', $record)) {
+                $kind = $record['activityKind'];
+            }
+            if (!learner_activity_validator::is_installed_kind($kind)) {
+                return;
+            }
+            learner_activity_validator::validate_record_for_kind(
+                $record,
+                'learnerActivitySnapshot.activities.' . $key,
+            );
+        }
+    }
+
+    /**
+     * Asserts that a requested save record has the exact allowed envelope keys.
+     *
+     * @param array $record Record.
+     */
+    private function assert_requested_record_shape(array $record): void {
+        if (
+            count($record) !== 3
+            || !array_key_exists('activityKind', $record)
+            || !array_key_exists('data', $record)
+            || !array_key_exists('completed', $record)
+        ) {
+            throw new \invalid_parameter_exception('Learner activity save record has an invalid shape');
         }
     }
 
@@ -487,18 +568,10 @@ class learner_activity_repository {
      * @return array
      */
     private function validate_requested_record(array $record): array {
-        if (
-            count($record) !== 3
-            || !array_key_exists('activityKind', $record)
-            || !array_key_exists('data', $record)
-            || !array_key_exists('completed', $record)
-        ) {
-            throw new \invalid_parameter_exception('Learner activity save record has an invalid shape');
-        }
+        $this->assert_requested_record_shape($record);
 
         $candidate = $record + ['updatedAt' => null];
-        learner_activity_validator::validate_definition(
-            'LearnerActivityRecord',
+        learner_activity_validator::validate_record_for_kind(
             $candidate,
             'learnerActivityRecord',
         );
@@ -512,24 +585,22 @@ class learner_activity_repository {
      * @param string $artifactid Scaffold artifact ID.
      */
     private function validate_authorized_activities(array $authorizedactivities, string $artifactid): void {
-        $records = (object) [];
-        foreach ($authorizedactivities as $blockid => $activitykind) {
-            if (!is_string($blockid)) {
-                throw new \invalid_parameter_exception('Authorized learner activity blockId must be a string');
-            }
-            $records->{$blockid} = (object) [
-                'activityKind' => $activitykind,
-                'data' => (object) [],
-                'completed' => false,
-                'updatedAt' => null,
-            ];
-        }
-
         $this->validate_snapshot([
             'snapshotVersion' => self::SNAPSHOT_VERSION,
             'artifactId' => $artifactid,
-            'activities' => $records,
+            'activities' => (object) [],
         ], $artifactid);
+
+        foreach ($authorizedactivities as $blockid => $activitykind) {
+            if (!is_string($blockid) || !preg_match(self::BLOCK_ID_PATTERN, $blockid)) {
+                throw new \invalid_parameter_exception('Authorized learner activity blockId must be a valid embedded node id');
+            }
+            learner_activity_validator::validate_definition(
+                'LearnerActivityKind',
+                $activitykind,
+                'authorizedActivities.' . $blockid,
+            );
+        }
     }
 
     /**

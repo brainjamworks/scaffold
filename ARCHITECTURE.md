@@ -70,9 +70,14 @@ Core uses explicit, closed-world construction for its built-in editor features:
 - Mounted application or composition object identity participates in editor
   session lifetime. Replacing it establishes a new session; ordinary content
   updates using the same configuration identity retain the existing session.
-- Layout feature modules export pure definitions. An immutable definition
-  registry is keyed by persisted layout variant, with separate authoring and
-  runtime view registries.
+- Layout model registration supplies pure definitions keyed by persisted
+  variant. Authoring and runtime each register their own view bindings against
+  the installed immutable definition registry. Each composition builds its
+  view registry from those bindings and passes it to its Layout and Section
+  node factory. Lane fixtures use the same factories with explicit bindings.
+  [Model definitions](packages/core/src/editor/arrangements/layout/model/built-in-layout-definitions.ts) ·
+  [Authoring construction](packages/core/src/composition/authoring/create-authoring-composition.ts) ·
+  [Runtime construction](packages/core/src/composition/runtime/create-runtime-composition.ts)
 - A complete Surface capability keeps one `SurfaceVariantDefinition`, one
   `SurfaceAuthoringViewBinding`, and one `SurfaceRuntimeViewBinding` together:
 
@@ -132,16 +137,59 @@ Core uses explicit, closed-world construction for its built-in editor features:
   and learner runtime. Their editor counterparts under `editor/presentation`
   and `editor/learner-interaction` are authoring owners and cannot reach runtime
   implementations directly.
+- `composition/model/slideshow-surface-program.ts` describes the combined
+  program consumed by preview and learner playback. Only `AuthorPreviewStage`
+  may dynamically load `ScaffoldAuthorPreviewApp`. Preparation uses the neutral
+  program contract. The editor-scoped semantic document, Layer runtime and
+  plugin lifetime live together in `runtime/foundation/runtime-semantic-document.ts`.
+  Runtime composition installs this extension and players read the same instance.
 - Reusable Layer mutation facts, typed refusals, placement rules, and structural
   transaction authorization belong to `document/model/layers`. The
   `document/authoring/layers` adapter owns capability and open-Layer lookup from
   live editor state plus Tiptap plugin installation, and passes immutable facts
-  down to the shared policy.
+  down to the shared policy. The installed Layout registry satisfies the
+  Layer model's structural lookup directly. A lookup can miss and exposes only
+  optional bounded placement and Section metadata. Section metadata includes
+  the composition slot and optional ordered child structure, using the
+  existing placement and document-tree types. This keeps Layer policy clear of
+  the full Layout definition and its authoring configuration callbacks.
+  Configuration access owns the callback types it consumes and the settings
+  sheet re-exports its existing names.
+  [Layer lookup](packages/core/src/document/model/layers/layer-layout-definition-lookup.ts) ·
+  [Configuration access](packages/core/src/editor/configuration/configuration-access.ts) ·
+  [Settings sheet](packages/core/src/editor/configuration/settings-sheet.ts)
 
 Provider-neutral persisted schemas belong in Contracts. Any schema,
 configuration, or Tiptap adaptation module that remains in Core is classified
 by its exact editor-local role; those folder names receive no blanket shared
 ownership or dependency-rule exemption.
+
+### Feature module boundaries
+
+- The Creative Scene authoring NodeView coordinates scene identity, selection
+  and geometry drafts, media picking and checked scene edits. Its rich-text
+  preview can move behind a read-only rendering interface. Stage image
+  resolution and load state can move behind a view-local media hook with
+  cleanup and stale-result protection. Keep picker completion, selection and
+  edit commits coordinated by the NodeView so a late result cannot update a
+  replaced scene or revive a stale draft.
+  [Creative Scene authoring view](packages/core/src/editor/blocks/creative/creative-scene/CreativeSceneAuthoringView.tsx)
+- The atomic Image Hotspot authoring canvas owns image-relative geometry,
+  drawing, moving, resizing, and the bridge from local drafts to persisted
+  assessment edits. Definition fields and the compact region editor popover
+  are extraction seams using the canvas's existing values and callbacks.
+  Preserve stable owner resolution, pointer capture and cancellation, the
+  transaction at gesture completion, and selection and focus restoration.
+  [Image Hotspot canvas](packages/core/src/editor/blocks/assessment/image-hotspot/image-hotspot-canvas.tsx)
+- The presentation playback machine coordinates Surface advancement, waits,
+  media startup, seek and cue execution. Pure clock projection and wait
+  queries can move to runtime helpers. The serial cue worker can move to a
+  sibling actor module under the same machine lifecycle. Keep one playback
+  clock per Surface, with Layers consuming its position. Preserve cue report,
+  navigation and boundary-release ordering, run identity, cancellation of
+  obsolete work and subscription disposal.
+  [Playback machine](packages/core/src/runtime/presentation/presentation-playback-machine.ts) ·
+  [Playback session](packages/core/src/runtime/presentation/presentation-playback-session.ts)
 
 ## Scaffold Documents
 
@@ -154,9 +202,31 @@ learner response state are separate:
   and are handled through host-provided ports.
 - Learner projections must not expose private answer-key data.
 
-The current authored document format is pre-1.0 and may change. Hosts should
-load persisted authored JSON through the public format boundary before handing
-it to the editor.
+Image Hotspot authoring and runtime share a read-only ProseMirror ancestor
+lookup for the nearest owning assessment node and its position. Authoring owns
+private attribute access and edits. Learner summary feedback validates the
+public result returned through the assessment path. Shared assessment controls
+live with their feature under `editor/assessment/shared`, with reusable course
+UI under `ui/components/course`.
+[Ancestor lookup](packages/core/src/editor/prosemirror/position/document-position.ts) ·
+[Shared assessment code](packages/core/src/editor/assessment/shared) ·
+[Learner summary feedback](packages/core/src/editor/blocks/assessment/shared/nodes/assessment-summary-feedback-runtime.tsx) ·
+[Publication projection](packages/core/src/authoring/publication/document-projection.ts)
+
+The current authored document format is pre-1.0 (`schemaVersion: 6`) and may
+change. Hosts should load persisted authored JSON through the public format
+boundary before handing it to the editor.
+
+Scaffold is the open authoring and runtime engine; authorization, tenancy, and
+entitlement enforcement belong exclusively to each host platform (such as
+Moodle, Open edX, or a separate hosted product) rather than to Core or
+Contracts. Under alpha format policy, Core, Contracts, Playground, and the LMS
+adapters accept only the current v6 document format and current publication
+envelopes, rejecting unsupported historical drafts and publications (including
+pre-v6 formats, stale native drafts, and removed legacy flags) at every ingress.
+Historical or restricted data is never silently converted to unrestricted
+content; sites must reauthor affected content or run a separately authorised
+host migration outside the open engine.
 
 ## Public Boundaries
 
@@ -178,13 +248,37 @@ import { ... } from "@scaffold/grading";
 The public package surface is pre-1.0 and should be treated as evolving until
 the first stable release.
 
+The public Format interactions example builds detached content using the
+Surface factories and Tabs builder. It shares the Tabs Section control
+declaration and neutral learner-interaction configuration projection with
+production code. Playground can use the example to seed local content and
+inspect compiled controls without loading the mounted authoring, workspace or
+preview lanes.
+[Format entrypoint](packages/core/src/entrypoints/format.ts) ·
+[Interactions example](packages/core/src/format/examples/interactions-fixture.ts) ·
+[Configuration projection](packages/core/src/learner-interaction/model/learner-interaction-configuration-projection.ts)
+
 ## Course Themes And Colour Modes
 
-Scaffold separates persisted course presentation from surrounding application chrome:
+Core app chrome owns creation UI, toolbars, editing affordances and local
+appearance preference. Course content owns document and interaction semantics,
+Surface playback and scoped course presentation shared by Preview and learner
+runtime. Hosts own native shells, permission checks, transport, persistence
+and packaging. Reuse UI primitives and interaction mechanics where callers
+share behavior. Keep styles scoped to the owning component, course theme or
+host integration.
+[App theme](packages/core/src/theme/app/AppThemeProvider.tsx) ·
+[Course theme](packages/core/src/theme/course/CourseThemeProvider.tsx) ·
+[CSS and localisation](documentation/engineering/frontend-standards.md#css-and-localisation)
 
-- A course theme belongs to the authored document. It stores the selected preset identity,
-  publication-level author colours, per-slot dark derivation/customisation provenance, typography,
-  design controls, recipe provenance, and complete resolved light/dark snapshots.
+- A course theme belongs to the authored document (`courseDocument.attrs.theme`). It stores
+  `schemaVersion: 1`, exact `{ id, revision }` references to one Course design and one Course
+  colour system, and sparse approved non-colour author overrides (`typography` and `design`).
+  Persisted documents never store arbitrary colour values, raw CSS, or resolved light/dark style
+  snapshots.
+- The built-in default design ID `"scaffold-flow"` (`revision: "1"`) is a persisted Course design
+  theme identifier, distinct from course `mode` and distinct from product Flow creation (which
+  creates responsive `page` content and does not revive any retired Flow/Sequence mode).
 - Authoring application colour mode belongs to local author preference. It changes the full-screen
   Scaffold authoring chrome and editing canvas, is not initialized from an LMS, and is not persisted
   in the course document.
@@ -192,19 +286,31 @@ Scaffold separates persisted course presentation from surrounding application ch
   contextual light/dark response that learner runtime receives from its host without changing the
   persisted course theme.
 - Learner colour mode is supplied by the host when available and otherwise follows the browser
-  preference. It selects the saved light or dark course appearance without rematerialising it.
+  preference. It selects the light or dark Course appearance for the active design and colour
+  system without mutating persisted document state.
 
-Contracts owns the portable persisted shape. Core owns built-in presets, recipe validation,
-materialisation, catalogue fallback, semantic token projection, and the scoped DOM/chart/overlay
-application seams. Authors edit eleven publication roles; Core materialises those anchors into
-semantic output. Information, success, warning, and error families remain preset-owned rather than
-being inferred from brand colours.
+Contracts owns the portable persisted shape (`PersistedCourseThemeSchema`). Core owns the built-in
+design registry (`scaffold-flow@1`, `pocket-atlas@1`), built-in colour-system registry
+(`scaffold-indigo@1`, `pocket-atlas@1`), validation, deterministic theme resolution
+(`resolveCourseTheme` and `resolveCourseThemeWithFallback`), semantic-state and data-series token
+projection, and the scoped DOM/portal application seams (`CourseThemeProvider`,
+`CourseThemePortalBoundary`, `useCourseTheme`). Semantic state scales (`info`, `warning`,
+`success`, `error`, `correct`, `incorrect`, `completed`) remain colour-system-owned rather than
+being inferred from arbitrary author colours.
 
-Hosts may add structured preset and font definitions through `themeExtension` on the public
-authoring and runtime entries. Extensions are data, not arbitrary CSS or executable generators.
-An unavailable or invalid host preset falls back silently to Scaffold Default in learner runtime;
-the saved snapshot is not mutated and becomes active again if the extension returns. Core contains
-no private host branding and has no LMS-specific dependency.
+Hosts may opt in to additive Course design and colour-system definitions through
+`createScaffoldApplication({ courseThemes })` on `@scaffold/core/extensions` (and may pass
+explicit `designs` / `colourSystems` registries to `CourseThemeProvider`). Host theme definitions
+are pure structured data reusing the existing `CourseDesignThemeRevision` and
+`CourseColourSystemRevision` contracts, including optional built-in style base reuse
+(`baseRootClassName`) and allowlisted `tokenOverrides`; raw CSS in documents or theme definitions
+and executable generators are rejected. Each `ScaffoldApplication` resolves its own immutable
+`courseThemes` registries shared across authoring, Preview, and learner runtime so simultaneous
+hosts remain isolated and duplicate `(id, revision)` registrations fail deterministically. When a
+saved host design or colour system is missing, the persisted reference is never mutated: authoring
+shows explicit author feedback while rendering with a safe built-in default, learner runtime falls
+back silently to the safe built-in default, and reinstalling the host theme restores the saved
+appearance immediately. Core contains no private host branding and has no LMS-specific dependency.
 
 ### Host-owned React contexts
 
@@ -216,7 +322,11 @@ learner-runtime consumers rather than owned by the learner runtime.
 Persistence is not part of `ScaffoldServicesProvider` or
 `ScaffoldRuntimePorts`. Authoring saves explicitly through
 `services.artifactPersistence`; learner runtime does not receive an artifact
-persistence service.
+persistence service. XBlock Studio assembles artifact persistence in its
+authoring services. The student port assembly supplies media, assessment,
+learner activity and, when configured, learning events.
+[XBlock authoring ports](adapters/xblock/frontend/src/inner/authoring-ports.ts) ·
+[XBlock learner ports](adapters/xblock/frontend/src/inner/ports.ts)
 
 `ScaffoldArtifactIdentityProvider` is a separate internal, host-owned context
 shared by authoring and learner runtime. It normalizes artifact identity,
@@ -229,6 +339,9 @@ shims. Consumers should use `ScaffoldServicesProvider`; artifact identity
 remains internal.
 
 ## Verification Ownership
+
+[Frontend engineering standards](documentation/engineering/frontend-standards.md)
+cover frontend implementation, review and enforcement across Core and hosts.
 
 Dependency-cruiser owns JavaScript/TypeScript source dependency and
 reachability evidence only. It does not analyze PHP or Python adapter code.

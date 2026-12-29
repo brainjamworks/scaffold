@@ -86,9 +86,9 @@ export function pieResponsive(
   // reserve room when a legend is present.
   const hasTitle = Boolean(chart.title);
   const hasSubtitle = Boolean(chart.subtitle);
-  const headerTop =
-    hasTitle || hasSubtitle ? chartHeaderReserve(chart as ChartBlockData).gridTop : 0;
-  const hasLegend = isRecord(option["legend"]) && option["legend"]["show"] !== false;
+  const headerTop = hasTitle || hasSubtitle ? chartHeaderReserve(chart).gridTop : 0;
+  const legend = option["legend"];
+  const hasLegend = isRecord(legend) && legend["show"] !== false;
   const bottomReserve = hasLegend ? LEGEND_BOTTOM_RESERVE : 0;
   const availableHeight = Math.max(0, viewport.height - headerTop - bottomReserve);
   const availableWidth = Math.max(0, viewport.width - 32);
@@ -110,7 +110,7 @@ export function pieResponsive(
 
   const legendOption = hasLegend
     ? {
-        ...(option["legend"] as Record<string, unknown>),
+        ...legend,
         // type: 'scroll' keeps the legend on a single row with
         // pagination arrows when it overflows — never wraps under
         // (or into) the slice at narrow widths.
@@ -181,8 +181,8 @@ export function extractCurrentChart(
   const title = isRecord(option["title"]) ? option["title"] : null;
   const legend = isRecord(option["legend"]) ? option["legend"] : null;
   return {
-    title: (title?.["text"] as string | undefined) ?? "",
-    subtitle: (title?.["subtext"] as string | undefined) ?? "",
+    title: typeof title?.["text"] === "string" ? title["text"] : "",
+    subtitle: typeof title?.["subtext"] === "string" ? title["subtext"] : "",
     showLegend: legend?.["show"] === true,
-  } as Pick<ChartBlockData, "title" | "subtitle" | "showLegend">;
+  };
 }

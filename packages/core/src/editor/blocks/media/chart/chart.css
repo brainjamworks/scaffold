@@ -21,7 +21,57 @@
     width: 100%;
     height: 100%;
     min-width: 0;
-    min-height: 16rem;
+    min-height: 0;
+  }
+
+  .sc-course-chart__content {
+    display: grid;
+    min-width: 0;
+    min-height: 0;
+    justify-items: start;
+    gap: var(--space-2);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .sc-course-chart__plot {
+    position: relative;
+    display: grid;
+    width: 100%;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    /* Supply an intrinsic plot height in flow and let fixed frames constrain it. */
+    contain: size;
+    contain-intrinsic-height: 16rem;
+  }
+
+  .sc-course-chart__visual[aria-hidden="true"] {
+    visibility: hidden;
+  }
+
+  .sc-course-chart__data {
+    position: absolute;
+    inset: 0;
+    grid-area: 1 / 1;
+    overflow: auto;
+  }
+
+  .sc-course-chart__data:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+  }
+
+  .sc-course-chart__data table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: start;
+  }
+
+  .sc-course-chart__data :is(th, td) {
+    padding: var(--space-1) var(--space-2);
+    border-block-end: 1px solid var(--gray-a7);
+    overflow-wrap: anywhere;
+    text-align: start;
   }
 
   .sc-course-chart__fallback {

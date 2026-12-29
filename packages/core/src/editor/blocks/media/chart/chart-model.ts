@@ -24,10 +24,6 @@ import { chartTypeDefinitions } from "./chart-types";
 
 const ChartSettingsTableColumnTypeSchema = z.enum(["number", "text"]);
 type ChartSettingsTableColumnType = z.infer<typeof ChartSettingsTableColumnTypeSchema>;
-type ChartEncodingFor<TChartType extends ChartType> = Extract<
-  ChartEncoding,
-  { chartType: TChartType }
->;
 
 export const ChartSettingsTableSchema = z
   .object({
@@ -279,9 +275,8 @@ function createChartEncodingFromSettingsMapping({
 
   switch (chartType) {
     case "bar": {
-      const current = (
-        base.chartType === "bar" ? base : defaultEncoding
-      ) as ChartEncodingFor<"bar">;
+      if (base.chartType !== "bar") throw new Error("Expected bar encoding");
+      const current = base;
       return {
         ...current,
         x: ref(mapping.category, current.x, anyColumn),
@@ -289,9 +284,8 @@ function createChartEncodingFromSettingsMapping({
       };
     }
     case "line": {
-      const current = (
-        base.chartType === "line" ? base : defaultEncoding
-      ) as ChartEncodingFor<"line">;
+      if (base.chartType !== "line") throw new Error("Expected line encoding");
+      const current = base;
       return {
         ...current,
         x: ref(mapping.category, current.x, anyColumn),
@@ -299,9 +293,8 @@ function createChartEncodingFromSettingsMapping({
       };
     }
     case "area": {
-      const current = (
-        base.chartType === "area" ? base : defaultEncoding
-      ) as ChartEncodingFor<"area">;
+      if (base.chartType !== "area") throw new Error("Expected area encoding");
+      const current = base;
       return {
         ...current,
         x: ref(mapping.category, current.x, anyColumn),
@@ -309,9 +302,8 @@ function createChartEncodingFromSettingsMapping({
       };
     }
     case "combo": {
-      const current = (
-        base.chartType === "combo" ? base : defaultEncoding
-      ) as ChartEncodingFor<"combo">;
+      if (base.chartType !== "combo") throw new Error("Expected combo encoding");
+      const current = base;
       return {
         ...current,
         x: ref(mapping.category, current.x, anyColumn),
@@ -320,9 +312,8 @@ function createChartEncodingFromSettingsMapping({
       };
     }
     case "pie": {
-      const current = (
-        base.chartType === "pie" ? base : defaultEncoding
-      ) as ChartEncodingFor<"pie">;
+      if (base.chartType !== "pie") throw new Error("Expected pie encoding");
+      const current = base;
       return {
         ...current,
         label: ref(mapping.label, current.label, anyColumn),
@@ -330,9 +321,8 @@ function createChartEncodingFromSettingsMapping({
       };
     }
     case "donut": {
-      const current = (
-        base.chartType === "donut" ? base : defaultEncoding
-      ) as ChartEncodingFor<"donut">;
+      if (base.chartType !== "donut") throw new Error("Expected donut encoding");
+      const current = base;
       return {
         ...current,
         label: ref(mapping.label, current.label, anyColumn),
@@ -340,9 +330,8 @@ function createChartEncodingFromSettingsMapping({
       };
     }
     case "scatter": {
-      const current = (
-        base.chartType === "scatter" ? base : defaultEncoding
-      ) as ChartEncodingFor<"scatter">;
+      if (base.chartType !== "scatter") throw new Error("Expected scatter encoding");
+      const current = base;
       return {
         ...current,
         x: ref(mapping.xValue, current.x, numberColumn),
@@ -350,9 +339,8 @@ function createChartEncodingFromSettingsMapping({
       };
     }
     case "heatmap": {
-      const current = (
-        base.chartType === "heatmap" ? base : defaultEncoding
-      ) as ChartEncodingFor<"heatmap">;
+      if (base.chartType !== "heatmap") throw new Error("Expected heatmap encoding");
+      const current = base;
       return {
         ...current,
         x: ref(mapping.xCategory, current.x, categoryColumn),
@@ -361,9 +349,8 @@ function createChartEncodingFromSettingsMapping({
       };
     }
     case "histogram": {
-      const current = (
-        base.chartType === "histogram" ? base : defaultEncoding
-      ) as ChartEncodingFor<"histogram">;
+      if (base.chartType !== "histogram") throw new Error("Expected histogram encoding");
+      const current = base;
       return {
         ...current,
         value: ref(mapping.value, current.value, numberColumn),

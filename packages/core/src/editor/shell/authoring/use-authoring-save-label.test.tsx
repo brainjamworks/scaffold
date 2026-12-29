@@ -12,7 +12,7 @@ import {
   type AuthoringSaveController,
 } from "./authoring-save-controller";
 import type { AuthoringDocumentState } from "./use-authoring-document";
-import { useAuthoringSaveLabel } from "./use-authoring-save-label";
+import { authoringSaveFailureMessage, useAuthoringSaveLabel } from "./use-authoring-save-label";
 
 afterEach(() => vi.useRealTimers());
 
@@ -76,6 +76,44 @@ describe("useAuthoringSaveLabel", () => {
       requestedRevision: 1,
     });
   });
+
+  it.each([
+    {
+      reason: "forbidden",
+      message: "Save denied. Ask your course administrator for editing access.",
+    },
+    {
+      reason: "invalid-payload",
+      message: "The platform rejected this draft. Check your recent changes and save again.",
+    },
+  ] as const)(
+    "shows guidance for $reason until explicit Save recovers",
+    async ({ reason, message }) => {
+      const failure = { reason, artifactId: "save-label", cause: new Error("Private host detail") };
+      const saveArtifact = vi
+        .fn()
+        .mockResolvedValueOnce(Result.err(failure))
+        .mockResolvedValueOnce(Result.ok({ artifactRevision: "saved-1" }));
+      const controller = createAuthoringSaveController(valid(0), { saveArtifact }, noop);
+      const hook = renderHook(() => {
+        const snapshot = useSyncExternalStore(
+          controller.subscribe.bind(controller),
+          controller.getSnapshot.bind(controller),
+        );
+        return authoringSaveFailureMessage({ status: "ready", controller, snapshot });
+      });
+
+      await act(async () => controller.saveNow());
+      expect(hook.result.current).toBe(message);
+      expect(controller.getSnapshot().lastFailure).toMatchObject({ failure });
+
+      await act(async () => controller.saveNow());
+      expect(hook.result.current).toBeUndefined();
+      expect(saveArtifact).toHaveBeenCalledTimes(2);
+      expect(saveArtifact.mock.calls[1]).toEqual(saveArtifact.mock.calls[0]);
+      expect(controller.getSnapshot().lastSaved).toMatchObject({ artifactRevision: "saved-1" });
+    },
+  );
 
   it("derives an invalid-document error directly from the save owner", () => {
     const controller = createAuthoringSaveController(

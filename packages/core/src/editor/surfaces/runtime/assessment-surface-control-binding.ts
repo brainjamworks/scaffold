@@ -1,9 +1,12 @@
-import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
+import type { EmbeddedNodeId } from "@scaffold/contracts";
 import type { Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
-import { tryGetControlBindingRegistryForEditor } from "@/document/control-binding";
+import {
+  isControlOwnerPublicInEditor,
+  usePublicControlBindingRegistry,
+} from "@/document/control-binding/use-public-control-binding-registry";
 import { createAssessmentControlBinding } from "@/editor/assessment/shared/runtime/assessment-control-binding";
 import type { AssessmentProblemId, AssessmentStoreApi } from "@/runtime/assessment/types";
 
@@ -22,14 +25,15 @@ export function useAssessmentSurfaceControlBinding(
   input: UseAssessmentSurfaceControlBindingInput,
 ): void {
   const { assessmentTargetId, editor, enabled, problemId, store } = input;
-  const registry = tryGetControlBindingRegistryForEditor(editor);
-  const parsedOwnerId = EmbeddedNodeIdSchema.safeParse(input.node.attrs["id"]);
-  const ownerId = parsedOwnerId.success ? parsedOwnerId.data : null;
+  const { ownerId, registry } = usePublicControlBindingRegistry(editor, input.node.attrs["id"]);
   const behaviorRef = useRef(input);
-  behaviorRef.current = input;
+  useLayoutEffect(() => {
+    behaviorRef.current = input;
+  });
 
   useEffect(() => {
     if (!enabled || !ownerId || !problemId || !registry || !store) return;
+    if (!isControlOwnerPublicInEditor(editor, ownerId)) return;
     if (!hasCurrentSurfaceAssessmentRegistration(store, assessmentTargetId, problemId)) return;
     requireCurrentSurfaceAssessmentOwner(
       behaviorRef.current,
@@ -51,7 +55,7 @@ export function useAssessmentSurfaceControlBinding(
           ),
       }),
     );
-  }, [assessmentTargetId, enabled, ownerId, problemId, registry, store]);
+  }, [assessmentTargetId, editor, enabled, ownerId, problemId, registry, store]);
 }
 
 function requireCurrentSurfaceAssessmentOwner(

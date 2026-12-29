@@ -73,17 +73,15 @@ export function sceneAt(
     ) {
       continue;
     }
-    applySegment(
-      mutableByTargetId.get(segment.targetId)!,
-      segment,
-      resolvedPosition.timeMs,
-      motionMode,
-    );
+    const state = mutableByTargetId.get(segment.targetId);
+    if (state === undefined) throw new Error(`Missing visual scene target "${segment.targetId}".`);
+    applySegment(state, segment, resolvedPosition.timeMs, motionMode);
   }
 
   const targetStates = new Map<EmbeddedNodeId, PresentationTargetSceneState>();
   for (const target of program.targetById.values()) {
-    const state = mutableByTargetId.get(target.targetId)!;
+    const state = mutableByTargetId.get(target.targetId);
+    if (state === undefined) throw new Error(`Missing visual scene target "${target.targetId}".`);
     targetStates.set(
       target.targetId,
       Object.freeze({
@@ -102,10 +100,11 @@ export function sceneAt(
   });
 }
 
-function selectedLayersAt(
+export function selectedLayersAt(
   tracks: readonly CompiledOwnerLayerTrack[],
   position: PresentationPlaybackPosition,
 ): ReadonlyMap<EmbeddedNodeId, EmbeddedNodeId> {
+  const resolvedPosition = createPresentationPlaybackPosition(position.timeMs, position.side);
   const selectedLayerByOwnerId = new Map<EmbeddedNodeId, EmbeddedNodeId>();
   for (const track of tracks) {
     let selectedLayerId = track.initialLayerId;
@@ -113,7 +112,7 @@ function selectedLayersAt(
       if (
         comparePresentationPlaybackPositions(
           presentationActionStartPosition(entry.atMs),
-          position,
+          resolvedPosition,
         ) > 0
       ) {
         break;

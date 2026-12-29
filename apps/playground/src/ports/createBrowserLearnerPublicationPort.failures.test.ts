@@ -20,7 +20,6 @@ const payload: LearnerPublicationPayload = {
     id: artifactId,
     title: "Published page",
     mode: "page",
-    requiresScaffoldPlus: false,
   },
   learnerContent: { type: "doc", content: [] },
   assessmentTargets: [],

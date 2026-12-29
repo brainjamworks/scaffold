@@ -1,4 +1,4 @@
-import { IconPicker } from "@/editor/media/authoring/icon-picker/IconPicker";
+import { AuthoringIconAction } from "@/editor/media/authoring/icon-picker/AuthoringIconAction";
 import { IconRenderer } from "@/ui/icons/IconRenderer";
 
 import type { SidebarIconControlProps } from "./Sidebar";
@@ -9,27 +9,18 @@ export function renderSidebarAuthoringIconControl({
   value,
 }: SidebarIconControlProps) {
   return (
-    <IconPicker
+    <AuthoringIconAction
       value={value}
       fallbackValue={fallbackValue}
-      align="start"
-      side="bottom"
       onValueChange={onValueChange}
-      renderTrigger={({ displayValue }) => (
-        <button
-          type="button"
-          aria-label="Choose sidebar icon"
-          contentEditable={false}
-          onClick={(event) => event.stopPropagation()}
-          onMouseDown={(event) => event.stopPropagation()}
-          className="sc-app-sidebar-icon-trigger"
-        >
-          <IconRenderer
-            value={displayValue}
-            fallbackValue={fallbackValue}
-            className="sc-app-sidebar-icon-trigger__glyph"
-          />
-        </button>
+      className="sc-app-sidebar-icon-trigger"
+      label="Choose sidebar icon"
+      renderGlyph={(displayValue) => (
+        <IconRenderer
+          value={displayValue}
+          fallbackValue={fallbackValue}
+          className="sc-app-sidebar-icon-trigger__glyph"
+        />
       )}
     />
   );

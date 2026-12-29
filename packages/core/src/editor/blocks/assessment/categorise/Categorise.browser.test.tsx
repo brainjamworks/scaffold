@@ -1,6 +1,7 @@
+import { requirePresent } from "../drag-drop/require-present.test-helper";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser/context";
+import { page, userEvent } from "vite-plus/test/browser/context";
 
 import "@/styles/globals.css";
 import "@/editor/assessment/categorise/Categorise.css";
@@ -36,6 +37,7 @@ describe("Pocket Atlas Categorise recipe", () => {
   it.each(["light", "dark"] as const)(
     "distinguishes learner items, categories and interaction states in %s mode",
     async (appearance) => {
+      await page.viewport(1024, 768);
       const host = document.createElement("div");
       host.style.width = "56rem";
       document.body.append(host);
@@ -213,7 +215,7 @@ function parseRgb(value: string): [number, number, number] {
     .map(Number);
   if (!channels || channels.length !== 3)
     throw new Error(`Expected RGB colour, received: ${value}`);
-  return channels as [number, number, number];
+  return [requirePresent(channels[0]), requirePresent(channels[1]), requirePresent(channels[2])];
 }
 
 function relativeLuminance([red, green, blue]: [number, number, number]): number {
@@ -221,5 +223,9 @@ function relativeLuminance([red, green, blue]: [number, number, number]): number
     const normalized = channel / 255;
     return normalized <= 0.03928 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
   });
-  return linear[0]! * 0.2126 + linear[1]! * 0.7152 + linear[2]! * 0.0722;
+  return (
+    requirePresent(linear[0]) * 0.2126 +
+    requirePresent(linear[1]) * 0.7152 +
+    requirePresent(linear[2]) * 0.0722
+  );
 }

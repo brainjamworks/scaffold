@@ -67,12 +67,29 @@ export function createPresentationVisualStateRenderer({
   let disposed = false;
 
   function clear(): void {
-    for (const active of activeByTargetId.values()) active.handle.cancel();
+    let firstDefect: unknown;
+    for (const active of activeByTargetId.values()) {
+      try {
+        active.handle.cancel();
+      } catch (error) {
+        firstDefect ??= error;
+      }
+    }
     activeByTargetId.clear();
+    try {
+      layerApplication?.clear();
+    } catch (error) {
+      firstDefect ??= error;
+    }
     for (const [element, baseline] of baselines) restoreElement(element, baseline);
     baselines.clear();
-    resolver.clear();
+    try {
+      resolver.clear();
+    } catch (error) {
+      firstDefect ??= error;
+    }
     surfaceId = null;
+    if (firstDefect !== undefined) throw firstDefect;
   }
 
   return Object.freeze({
@@ -107,12 +124,12 @@ export function createPresentationVisualStateRenderer({
         }
 
         const element = resolution.element;
-        rememberBaseline(baselines, element);
-        applyAvailability(element, state, baselines.get(element)!);
+        const baseline = rememberBaseline(baselines, element);
+        applyAvailability(element, state, baseline);
         applyPaint({
           state,
           element,
-          baseline: baselines.get(element)!,
+          baseline,
           driver,
           activeByTargetId,
         });
@@ -131,8 +148,19 @@ export function createPresentationVisualStateRenderer({
     clear,
     dispose(): void {
       if (disposed) return;
-      clear();
       disposed = true;
+      let firstDefect: unknown;
+      try {
+        clear();
+      } catch (error) {
+        firstDefect = error;
+      }
+      try {
+        layerApplication?.dispose();
+      } catch (error) {
+        firstDefect ??= error;
+      }
+      if (firstDefect !== undefined) throw firstDefect;
     },
   });
 }
@@ -192,13 +220,7 @@ function applyPaint({
     return;
   }
 
-  const input = resolveAnimationInput(
-    state as PresentationTargetSceneState & {
-      readonly paint: Extract<PresentationTargetSceneState["paint"], { kind: "transition" }>;
-    },
-    element,
-    baseline,
-  );
+  const input = resolveAnimationInput(state.paint, element, baseline);
   const current = activeByTargetId.get(state.targetId);
   const active =
     current?.segmentId === state.paint.segmentId && current.element === element
@@ -212,13 +234,10 @@ function applyPaint({
 }
 
 function resolveAnimationInput(
-  state: PresentationTargetSceneState & {
-    readonly paint: Extract<PresentationTargetSceneState["paint"], { kind: "transition" }>;
-  },
+  paint: Extract<PresentationTargetSceneState["paint"], { kind: "transition" }>,
   element: HTMLElement,
   baseline: ElementBaseline,
 ): VisualAnimationInput {
-  const { paint } = state;
   switch (paint.visual.kind) {
     case "reveal":
     case "hide":
@@ -349,9 +368,9 @@ function restoreTransientPaint(element: HTMLElement, baseline: ElementBaseline):
   element.style.outlineOffset = baseline.outlineOffset;
 }
 
-function resolvePresentationEasing(easing: PresentationEasingV1): string {
+function resolvePresentationEasing(easing: PresentationEasingV1): VisualAnimationInput["easing"] {
   if (easing.kind === "cubic-bezier") {
-    return `cubicBezier(${easing.x1}, ${easing.y1}, ${easing.x2}, ${easing.y2})`;
+    return [easing.x1, easing.y1, easing.x2, easing.y2];
   }
   switch (easing.preset) {
     case "linear":
@@ -359,32 +378,32 @@ function resolvePresentationEasing(easing: PresentationEasingV1): string {
     case "ease-in":
       return "in(2)";
     case "ease-out":
-      return "cubicBezier(0.23, 1, 0.32, 1)";
+      return [0.23, 1, 0.32, 1];
     case "ease-in-out":
-      return "cubicBezier(0.77, 0, 0.175, 1)";
+      return [0.77, 0, 0.175, 1];
   }
 }
 
 function rememberBaseline(
   baselines: Map<HTMLElement, ElementBaseline>,
   element: HTMLElement,
-): void {
-  if (baselines.has(element)) return;
-  baselines.set(
-    element,
-    Object.freeze({
-      presentationAvailability: element.getAttribute(PRESENTATION_AVAILABILITY_ATTRIBUTE),
-      ariaHidden: element.getAttribute("aria-hidden"),
-      inert: element.getAttribute("inert"),
-      pointerEvents: element.style.pointerEvents,
-      opacity: element.style.opacity,
-      transform: element.style.transform,
-      authoredTransform: resolveAuthoredTransform(element),
-      clipPath: element.style.clipPath,
-      outline: element.style.outline,
-      outlineOffset: element.style.outlineOffset,
-    }),
-  );
+): ElementBaseline {
+  const existing = baselines.get(element);
+  if (existing) return existing;
+  const baseline = Object.freeze({
+    presentationAvailability: element.getAttribute(PRESENTATION_AVAILABILITY_ATTRIBUTE),
+    ariaHidden: element.getAttribute("aria-hidden"),
+    inert: element.getAttribute("inert"),
+    pointerEvents: element.style.pointerEvents,
+    opacity: element.style.opacity,
+    transform: element.style.transform,
+    authoredTransform: resolveAuthoredTransform(element),
+    clipPath: element.style.clipPath,
+    outline: element.style.outline,
+    outlineOffset: element.style.outlineOffset,
+  });
+  baselines.set(element, baseline);
+  return baseline;
 }
 
 function resolveAuthoredTransform(element: HTMLElement): string {

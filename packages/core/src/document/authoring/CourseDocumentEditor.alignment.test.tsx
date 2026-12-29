@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { requirePresent } from "./testing/require-present";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { Editor, JSONContent } from "@tiptap/core";
 import { undo } from "@tiptap/pm/history";
@@ -239,7 +240,6 @@ describe("CourseDocumentEditor unified alignment", () => {
             artifactId="artifact-parity"
             composition={coreRuntimeComposition}
             initialContent={content}
-            productAccess={{ scaffoldPlusAuthorized: false }}
             onReady={onRuntimeReady}
           />
         </div>
@@ -510,7 +510,7 @@ function fixtureId(value: string) {
 function assignMissingFixtureIds(document: JSONContent): JSONContent {
   const stack = [document];
   while (stack.length > 0) {
-    const node = stack.pop()!;
+    const node = requirePresent(stack.pop());
     if (node.type !== "doc" && node.type !== "text" && node.attrs?.["id"] == null) {
       node.attrs = { ...node.attrs, id: createEmbeddedNodeId() };
     }

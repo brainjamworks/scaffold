@@ -1,10 +1,14 @@
 // @vitest-environment happy-dom
 
+import { requirePresent } from "@/document/authoring/testing/require-present";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import type { ScaffoldAuthoringPublishState } from "../authoring/authoring-publication-controller";
+import type {
+  AuthoringPublicationSnapshot,
+  ScaffoldAuthoringPublishState,
+} from "../authoring/authoring-publication-controller";
 import { AuthoringPublishAction } from "./AuthoringPublishAction";
 
 const policyCases: ReadonlyArray<{
@@ -59,10 +63,10 @@ const policyCases: ReadonlyArray<{
     presentation: "primary",
   },
   {
-    state: "requires-scaffold-plus",
+    state: "unknown-destination",
     label: "Publish",
     enabled: false,
-    description: "Scaffold Plus is required to publish.",
+    description: "Destination capabilities are unknown and cannot be verified for publishing.",
     presentation: "primary",
   },
   {
@@ -117,6 +121,87 @@ const policyCases: ReadonlyArray<{
 ];
 
 describe("AuthoringPublishAction", () => {
+  it("announces progress, retryable failure and success without replaying the new owner's status", async () => {
+    const props = { publishOwner: {}, onPublish: vi.fn() };
+    const { rerender } = render(<AuthoringPublishAction {...props} publishState="loading" />);
+    const status = screen.getByRole("status");
+    expect(status).toBeEmptyDOMElement();
+
+    rerender(<AuthoringPublishAction {...props} publishState="published" />);
+    expect(status).toBeEmptyDOMElement();
+    rerender(<AuthoringPublishAction {...props} publishState="unpublished" />);
+    const action = screen.getByRole("button", { name: "Publish changes" });
+    await userEvent.click(action);
+
+    rerender(<AuthoringPublishAction {...props} publishState="publishing" />);
+    expect(action).toHaveFocus();
+    expect(status.textContent).toBe("Publishing…");
+    rerender(<AuthoringPublishAction {...props} publishState="error" />);
+    expect(status.textContent).toBe("Publishing failed. Try again.");
+    expect(action).toHaveAccessibleDescription("Publishing failed. Try again.");
+
+    await userEvent.keyboard("{Enter}");
+    expect(props.onPublish).toHaveBeenCalledTimes(2);
+    rerender(<AuthoringPublishAction {...props} publishState="publishing" />);
+    expect(status.textContent).toBe("Publishing…");
+    rerender(<AuthoringPublishAction {...props} publishState="published" />);
+    expect(status.textContent).toBe("Publication complete. This version is now live for learners.");
+    const message = status.firstChild;
+    rerender(<AuthoringPublishAction {...props} onPublish={vi.fn()} publishState="published" />);
+    expect(status.firstChild).toBe(message);
+
+    rerender(<AuthoringPublishAction {...props} publishOwner={{}} publishState="published" />);
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status).toBeEmptyDOMElement();
+    expect(action).toHaveFocus();
+  });
+
+  it("announces an immediate failure and a successful publication even if the draft is unsaved", () => {
+    const props = { onPublish: vi.fn(), publishOwner: {} };
+    const publication: AuthoringPublicationSnapshot = {
+      publishState: "not-published",
+      inFlight: null,
+      lastFailure: null,
+      status: {
+        currentArtifactRevision: "revision-1",
+        publishedArtifactRevision: null,
+        publishedAt: null,
+      },
+    };
+    const { rerender } = render(
+      <AuthoringPublishAction {...props} publication={publication} publishState="not-published" />,
+    );
+    const status = screen.getByRole("status");
+    const rejected: AuthoringPublicationSnapshot = {
+      ...publication,
+      publishState: "forbidden",
+      lastFailure: {
+        reason: "publication-failed",
+        failure: { reason: "forbidden", artifactId: "course", cause: null },
+      },
+    };
+    rerender(<AuthoringPublishAction {...props} publication={rejected} publishState="forbidden" />);
+    expect(status.textContent).toBe("Publishing is not permitted.");
+    rerender(
+      <AuthoringPublishAction {...props} publication={publication} publishState="not-published" />,
+    );
+    expect(status).toBeEmptyDOMElement();
+    const published: AuthoringPublicationSnapshot = {
+      ...publication,
+      status: {
+        currentArtifactRevision: "revision-1",
+        publishedArtifactRevision: "revision-1",
+        publishedAt: "2026-12-28T00:00:00.000Z",
+      },
+      publishState: "unsaved",
+    };
+    rerender(<AuthoringPublishAction {...props} publication={published} publishState="unsaved" />);
+    expect(status.textContent).toBe("Publication complete. This version is now live for learners.");
+    expect(screen.getByRole("button")).toHaveAccessibleDescription(
+      "Save changes before publishing.",
+    );
+  });
+
   it.each(policyCases)(
     "presents $state through the Core publication policy",
     ({ description, enabled, label, presentation, state }) => {
@@ -135,7 +220,9 @@ describe("AuthoringPublishAction", () => {
       if (description) {
         const descriptionId = action.getAttribute("aria-describedby");
         expect(descriptionId).not.toBeNull();
-        expect(document.getElementById(descriptionId!)).toHaveTextContent(description);
+        expect(document.getElementById(requirePresent(descriptionId))).toHaveTextContent(
+          description,
+        );
       } else {
         expect(action).not.toHaveAttribute("aria-describedby");
       }

@@ -123,11 +123,9 @@ function createEditor(capabilities: ResolvedScaffoldCapabilities): Editor {
 }
 
 function readCapabilitiesStorage(editor: Editor): ScaffoldCapabilitiesStorage {
-  return (
-    editor.storage as unknown as {
-      scaffoldCapabilities: ScaffoldCapabilitiesStorage;
-    }
-  ).scaffoldCapabilities;
+  const storage = editor.storage.scaffoldCapabilities;
+  if (!storage) throw new Error("Expected Scaffold extension storage.");
+  return storage;
 }
 
 function testLayoutCapability(id: string): LayoutCapability {

@@ -5,13 +5,13 @@ import {
   LightbulbIcon as Lightbulb,
 } from "@phosphor-icons/react";
 import {
+  useCallback,
   useRef,
   useLayoutEffect,
   useState,
   type CSSProperties,
   type ElementType,
   type ReactNode,
-  type RefObject,
   type RefAttributes,
 } from "react";
 import { flushSync } from "react-dom";
@@ -23,12 +23,12 @@ import { zIndex } from "@/ui/overlays/z-index";
 import { iconSm, iconXs } from "@/ui/tokens/icon-sizes";
 import { AssessmentSupportButton } from "@/ui/components/course/AssessmentSupportButton/AssessmentSupportButton";
 
-import { AssessmentRuntimePopoverShell } from "./AssessmentRuntimePopoverShell";
+import { AssessmentRuntimePopoverShell } from "@/editor/assessment/shared/chrome/AssessmentRuntimePopoverShell";
 import "./assessment-hints.css";
 
 export interface HintsAuthorPopoverRenderProps {
   activeIndex: number;
-  contentRef: RefObject<HTMLDivElement | null>;
+  contentRef: (element: HTMLDivElement | null) => void;
   hasVisibleHints: boolean;
   onAddHint: () => void;
   onDeleteHint: () => void;
@@ -113,8 +113,12 @@ export function Hints({
 }: HintsProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [open, setOpen] = useState(false);
-  const contentRef = useRef<HTMLDivElement | null>(null);
-  const pendingPagerFocusRef = useRef<"next" | "previous" | null>(null);
+  const [contentElement, setContentElement] = useState<HTMLDivElement | null>(null);
+  const captureContentElement = useCallback((element: Element | null) => {
+    setContentElement(element instanceof HTMLDivElement ? element : null);
+  }, []);
+  const [pagerFocus, setPagerFocus] = useState<{ preferred: "next" | "previous" } | null>(null);
+  const consumedPagerFocus = useRef<typeof pagerFocus>(null);
 
   const revealedHints = isEditable ? hintsTotal : hintsShown;
   const hasVisibleHints = revealedHints > 0;
@@ -125,7 +129,7 @@ export function Hints({
 
   const goToPreviousHint = () => {
     const nextIndex = Math.max(0, visibleActiveIndex - 1);
-    pendingPagerFocusRef.current = nextIndex === 0 ? "next" : "previous";
+    setPagerFocus({ preferred: nextIndex === 0 ? "next" : "previous" });
     setActiveIndex(nextIndex);
   };
 
@@ -133,12 +137,12 @@ export function Hints({
     if (!isEditable) {
       if (visibleActiveIndex < hintsShown - 1) {
         const nextIndex = visibleActiveIndex + 1;
-        pendingPagerFocusRef.current = nextIndex >= pagerTotal - 1 ? "previous" : "next";
+        setPagerFocus({ preferred: nextIndex >= pagerTotal - 1 ? "previous" : "next" });
         setActiveIndex(nextIndex);
         return;
       }
       if (hintsShown < hintsTotal) {
-        pendingPagerFocusRef.current = hintsShown >= pagerTotal - 1 ? "previous" : "next";
+        setPagerFocus({ preferred: hintsShown >= pagerTotal - 1 ? "previous" : "next" });
         setActiveIndex(hintsShown);
         onReveal();
       }
@@ -146,25 +150,28 @@ export function Hints({
     }
 
     const nextIndex = pagerTotal > 0 ? Math.min(pagerTotal - 1, visibleActiveIndex + 1) : 0;
-    pendingPagerFocusRef.current = nextIndex >= pagerTotal - 1 ? "previous" : "next";
+    setPagerFocus({ preferred: nextIndex >= pagerTotal - 1 ? "previous" : "next" });
     setActiveIndex(nextIndex);
   };
 
   useLayoutEffect(() => {
-    const preferred = pendingPagerFocusRef.current;
-    const root = contentRef.current;
-    if (!preferred || !root || !open) return;
+    if (!pagerFocus || consumedPagerFocus.current === pagerFocus || !contentElement || !open) {
+      return;
+    }
+    const { preferred } = pagerFocus;
 
     const labels =
       preferred === "next" ? ["Next hint", "Previous hint"] : ["Previous hint", "Next hint"];
     const target = labels
-      .map((label) => root.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`))
+      .map((label) =>
+        contentElement.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`),
+      )
       .find((button) => button && !button.disabled);
 
     if (!target) return;
-    pendingPagerFocusRef.current = null;
+    consumedPagerFocus.current = pagerFocus;
     target.focus();
-  }, [hintsShown, open, revealedHints, visibleActiveIndex]);
+  }, [contentElement, hintsShown, open, pagerFocus, revealedHints, visibleActiveIndex]);
 
   const addHint = () => {
     setActiveIndex(hintsTotal);
@@ -271,7 +278,7 @@ export function Hints({
           {isEditable ? (
             renderAuthorPopover?.({
               activeIndex: visibleActiveIndex,
-              contentRef,
+              contentRef: setContentElement,
               hasVisibleHints,
               onAddHint: addHint,
               onDeleteHint: deleteActiveHint,
@@ -282,7 +289,7 @@ export function Hints({
           ) : (
             <HintPopover.Portal>
               <HintPopover.Content
-                ref={contentRef}
+                ref={captureContentElement}
                 role="dialog"
                 aria-label={
                   hasVisibleHints ? `Hint ${visibleActiveIndex + 1} of ${pagerTotal}` : "Hints"

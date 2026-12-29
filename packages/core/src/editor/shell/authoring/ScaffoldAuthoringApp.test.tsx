@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { requirePresent } from "@/document/authoring/testing/require-present";
 
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -7,10 +8,13 @@ import {
   EmbeddedNodeIdSchema,
   McqSettingsSchema,
   ScaffoldArtifactSchema,
+  ScaffoldDocumentContentSchema,
+  PresentationConfigurationV1Schema,
+  EmbeddedDataIdSchema,
   type EmbeddedNodeId,
   type ScaffoldDocumentContent,
 } from "@scaffold/contracts";
-import { StrictMode, type ReactElement, type ReactNode } from "react";
+import { StrictMode, type ReactNode } from "react";
 import { Result } from "better-result";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import {
@@ -25,7 +29,9 @@ import { createScaffoldDocumentContent } from "@/format/artifact";
 import { ScaffoldUnavailableAgentIntegration } from "@/editor/shell/agent/ScaffoldUnavailableAgentIntegration";
 import type { AuthorPreviewTransport } from "./author-preview-session-controller";
 
-import { documentAuthoringPluginKey } from "@/document/authoring/document-authoring-storage";
+import type { ScaffoldAuthorPreviewAppProps } from "@/runtime/app/ScaffoldAuthorPreviewApp";
+import type { ScaffoldLearnerAppProps } from "@/runtime/app/ScaffoldLearnerApp";
+import type { LearnerInteractionTurnReport } from "@/learner-interaction/model";
 import { createFakeWorkspaceDocumentOwners } from "@/editor/shell/workspaces/testing/fake-workspace-document-owners";
 import { type CourseDocumentAuthoringMount } from "@/document/authoring/prepared-authoring-mount";
 import type {
@@ -33,9 +39,32 @@ import type {
   ArtifactSavePayload,
   LearnerPublicationPayload,
   LearnerPublicationPort,
+  LearnerPublicationStatusResult,
 } from "@/host/ports";
 import type { ScaffoldAuthoringHostServices } from "@/host/contracts";
 import { createDefaultPersistedCourseTheme } from "@/theme/course/default-course-theme";
+
+interface MockContentAuthorHostProps {
+  agentIntegration?: unknown;
+  agentOpen?: boolean;
+  authoringNavigatorDock?: (editor: unknown) => ReactNode;
+  mount?: CourseDocumentAuthoringMount;
+  onAgentClose?: () => void;
+  onChange?: (editor: unknown) => void;
+  onEditorReady?: (editor: unknown) => void;
+  onDocumentError?: (failure: unknown) => void;
+  leftRail?: (editor: unknown) => ReactNode;
+  onUpdate?: (
+    content: unknown,
+    unavailableContent: readonly unknown[],
+    sourceDocument: object,
+  ) => void;
+  onUnavailableContentChange?: (content: unknown) => void;
+  rightRail?: (editor: unknown) => ReactNode;
+  courseAppearance?: unknown;
+  bottomWorkspace?: ReactNode;
+  stagePreview?: ReactNode;
+}
 
 const mocks = vi.hoisted(() => {
   return {
@@ -56,14 +85,39 @@ const mocks = vi.hoisted(() => {
     authorPreviewModuleError: null as unknown,
     authorPreviewMounts: 0,
     learnerModuleReads: 0,
-    learnerAppProps: [] as Array<Record<string, unknown>>,
-    contentAuthorHostProps: [] as Array<Record<string, unknown>>,
+    learnerAppProps: [] as Array<
+      ScaffoldLearnerAppProps &
+        Partial<Pick<ScaffoldAuthorPreviewAppProps, "authorPreviewRuntimeMount">>
+    >,
+    getDocumentOwners:
+      vi.fn<() => ReturnType<typeof createFakeWorkspaceDocumentOwners> | undefined>(),
+    previewTransports: [] as AuthorPreviewTransport[],
+    contentAuthorHostProps: [] as Array<{
+      [Key in keyof MockContentAuthorHostProps]-?: MockContentAuthorHostProps[Key] | undefined;
+    }>,
     contentAuthorHostRenderCount: 0,
     renderBottomWorkspace: false,
     autoOpenWorkspace: true,
     stubLearnerInteractionSave: false,
     learnerInteractionSaves: [] as Array<Record<string, unknown>>,
     savedBundles: [] as Array<ArtifactSavePayload>,
+  };
+});
+
+vi.mock("@/document/authoring/document-authoring-storage", () => ({
+  documentAuthoringPluginKey: { getState: mocks.getDocumentOwners },
+}));
+
+vi.mock("@/editor/shell/workspaces/SurfaceWorkspacesPanel", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/editor/shell/workspaces/SurfaceWorkspacesPanel")>();
+  const { createElement } = await import("react");
+  return {
+    ...actual,
+    SurfaceWorkspacesPanel: (props: Parameters<typeof actual.SurfaceWorkspacesPanel>[0]) => {
+      if (props.previewTransport) mocks.previewTransports.push(props.previewTransport);
+      return createElement(actual.SurfaceWorkspacesPanel, props);
+    },
   };
 });
 
@@ -188,27 +242,7 @@ vi.mock("./ContentAuthorHost", async () => {
       courseAppearance,
       bottomWorkspace,
       stagePreview,
-    }: {
-      agentIntegration?: unknown;
-      agentOpen?: boolean;
-      authoringNavigatorDock?: (editor: unknown) => ReactNode;
-      mount?: CourseDocumentAuthoringMount;
-      onAgentClose?: () => void;
-      onChange?: (editor: unknown) => void;
-      onEditorReady?: (editor: unknown) => void;
-      onDocumentError?: (failure: unknown) => void;
-      leftRail?: (editor: unknown) => ReactNode;
-      onUpdate?: (
-        content: unknown,
-        unavailableContent: readonly unknown[],
-        sourceDocument: object,
-      ) => void;
-      onUnavailableContentChange?: (content: unknown) => void;
-      rightRail?: (editor: unknown) => ReactNode;
-      courseAppearance?: unknown;
-      bottomWorkspace?: ReactNode;
-      stagePreview?: ReactNode;
-    }) => {
+    }: MockContentAuthorHostProps) => {
       mocks.contentAuthorHostRenderCount += 1;
       mocks.contentAuthorHostProps.push({
         agentIntegration,
@@ -218,6 +252,7 @@ vi.mock("./ContentAuthorHost", async () => {
         leftRail,
         onAgentClose,
         onChange,
+        onEditorReady,
         onDocumentError,
         onUpdate,
         onUnavailableContentChange,
@@ -232,7 +267,7 @@ vi.mock("./ContentAuthorHost", async () => {
       const workspaceRequest = useSurfaceWorkspaceRequest();
       useEffect(() => {
         if (mocks.autoOpenWorkspace) {
-          workspaceRequest?.open("timeline", "workspace001" as never);
+          workspaceRequest?.open("timeline", EmbeddedNodeIdSchema.parse("workspace001"));
         }
       }, [workspaceRequest]);
 
@@ -245,7 +280,8 @@ vi.mock("./ContentAuthorHost", async () => {
           "button",
           {
             type: "button",
-            onClick: () => workspaceRequest?.open("timeline", "workspace001" as never),
+            onClick: () =>
+              workspaceRequest?.open("timeline", EmbeddedNodeIdSchema.parse("workspace001")),
           },
           "Request timeline workspace",
         ),
@@ -253,7 +289,8 @@ vi.mock("./ContentAuthorHost", async () => {
           "button",
           {
             type: "button",
-            onClick: () => workspaceRequest?.open("interactions", "workspace001" as never),
+            onClick: () =>
+              workspaceRequest?.open("interactions", EmbeddedNodeIdSchema.parse("workspace001")),
           },
           "Request interactions workspace",
         ),
@@ -279,7 +316,7 @@ vi.mock("@/runtime/app/ScaffoldLearnerApp", async () => {
   const React = await import("react");
   const { createElement } = React;
 
-  const ScaffoldLearnerApp = (props: Record<string, unknown>) => {
+  const ScaffoldLearnerApp = (props: ScaffoldLearnerAppProps) => {
     mocks.learnerAppProps.push(props);
     return createElement("section", {
       "data-testid": "scaffold-learner-app",
@@ -298,7 +335,7 @@ vi.mock("@/runtime/app/ScaffoldAuthorPreviewApp", async () => {
   const React = await import("react");
   const { createElement } = React;
 
-  const ScaffoldAuthorPreviewApp = (props: Record<string, unknown>) => {
+  const ScaffoldAuthorPreviewApp = (props: ScaffoldAuthorPreviewAppProps) => {
     mocks.authorPreviewMounts += 1;
     mocks.learnerAppProps.push(props);
     return createElement("section", {
@@ -343,6 +380,7 @@ const coreMcqInsert = coreMcqDefinition.insert;
 const privateAssessmentDefinition = defineBlock({
   ...coreMcqDefinition,
   nodeType: PRIVATE_ASSESSMENT_NODE_TYPE,
+  title: "Private assessment fixture",
   capabilities: {
     ...coreMcqDefinition.capabilities,
     assessment: {
@@ -365,8 +403,12 @@ const privateAssessmentDefinition = defineBlock({
     },
   },
   insert: {
-    ...coreMcqDefinition.insert,
     id: "private-assessment-fixture",
+    category: "assessment",
+    title: "Private assessment fixture",
+    description: "Private assessment fixture block for preview projection tests",
+    icon: coreMcqInsert.icon,
+    keywords: ["private", "assessment", "fixture"],
     content: () => ({ type: PRIVATE_ASSESSMENT_NODE_TYPE }),
   },
 });
@@ -400,9 +442,6 @@ import {
 import type { ScaffoldAuthoringHostActionsContext } from "./AuthoringHeaderActions";
 import { ScaffoldAuthoringEntry } from "./ScaffoldAuthoringEntry";
 
-const coreProductAccess = { scaffoldPlusAuthorized: false } as const;
-const plusProductAccess = { scaffoldPlusAuthorized: true } as const;
-
 function successfulArtifactSaveResult(
   artifactRevision = "test-saved-revision",
   title?: string,
@@ -414,8 +453,7 @@ function successfulArtifactSaveResult(
 }
 
 function ScaffoldAuthoringApp(
-  props: Omit<ScaffoldAuthoringAppProps, "productAccess" | "services"> & {
-    readonly productAccess?: ScaffoldAuthoringAppProps["productAccess"];
+  props: Omit<ScaffoldAuthoringAppProps, "services"> & {
     readonly services: Omit<ScaffoldAuthoringHostServices, "learnerPublication"> & {
       readonly learnerPublication?: LearnerPublicationPort;
     };
@@ -427,13 +465,7 @@ function ScaffoldAuthoringApp(
     ...props.services,
     learnerPublication,
   };
-  return (
-    <PublicScaffoldAuthoringApp
-      {...props}
-      productAccess={props.productAccess ?? coreProductAccess}
-      services={services}
-    />
-  );
+  return <PublicScaffoldAuthoringApp {...props} services={services} />;
 }
 
 function createDefaultLearnerPublicationPort(): LearnerPublicationPort {
@@ -455,6 +487,8 @@ function createDefaultLearnerPublicationPort(): LearnerPublicationPort {
 
 beforeEach(() => {
   localStorage.clear();
+  mocks.getDocumentOwners.mockReset();
+  mocks.previewTransports.length = 0;
   mocks.authorPreviewMounts = 0;
   mocks.authorPreviewModuleError = null;
   mocks.learnerModuleReads = 0;
@@ -516,7 +550,10 @@ function pageDocumentWithParagraph(surfaceId: string, text: string): JSONContent
 
 function pageDocumentWithEmptyQuiz(): JSONContent {
   const document = pageDocumentWithParagraph("authorsurf01", "Published learner content");
-  document.content![0]!.content![0]!.content!.push({
+  requirePresent(
+    requirePresent(requirePresent(requirePresent(requirePresent(document.content)[0]).content)[0])
+      .content,
+  ).push({
     type: "quiz",
     attrs: { id: "quizempty001", settings: {} },
   });
@@ -582,31 +619,19 @@ function presentationPreviewDocument(surfaceId: EmbeddedNodeId): {
     presentation: { actionIds: [], disabledReason: null },
     children: [],
   };
+  const owners = createFakeWorkspaceDocumentOwners([surfaceId]);
   const semantics = {
-    revision: 0,
-    mode: "slideshow" as const,
+    ...owners.documentTree.getSnapshot(),
     roots: [surface],
     itemById: new Map([[surfaceId, surface]]),
-    parentById: new Map([[surfaceId, null]]),
-    locationById: new Map(),
-    diagnostics: [],
   };
-  const owners = createFakeWorkspaceDocumentOwners([surfaceId]);
   vi.spyOn(owners.documentTree, "getSnapshot").mockReturnValue(semantics);
-  vi.spyOn(documentAuthoringPluginKey, "getState").mockReturnValue(
-    owners as unknown as NonNullable<ReturnType<typeof documentAuthoringPluginKey.getState>>,
-  );
-  return { document: document as ScaffoldDocumentContent, surfaceId };
+  mocks.getDocumentOwners.mockReturnValue(owners);
+  return { document: ScaffoldDocumentContentSchema.parse(document), surfaceId };
 }
 
 function currentAuthorPreviewTransport(): AuthorPreviewTransport {
-  const workspace = mocks.contentAuthorHostProps.at(-1)?.["bottomWorkspace"] as
-    | ReactElement<{ previewTransport: AuthorPreviewTransport }>
-    | undefined;
-  if (!workspace?.props.previewTransport) {
-    throw new Error("expected the mounted Author Preview transport");
-  }
-  return workspace.props.previewTransport;
+  return requirePresent(mocks.previewTransports.at(-1));
 }
 
 function installFakeDocumentOwners(
@@ -617,9 +642,7 @@ function installFakeDocumentOwners(
   } = {},
 ) {
   const owners = createFakeWorkspaceDocumentOwners(surfaceIds, options);
-  vi.spyOn(documentAuthoringPluginKey, "getState").mockReturnValue(
-    owners as unknown as NonNullable<ReturnType<typeof documentAuthoringPluginKey.getState>>,
-  );
+  mocks.getDocumentOwners.mockReturnValue(owners);
   return owners.editorNavigation;
 }
 
@@ -638,6 +661,16 @@ function slideshowDocumentWithSurfaces(
   return first;
 }
 
+function readAssessmentAttrs(value: unknown): Record<string, unknown> {
+  if (value === undefined) return {};
+  if (!isAssessmentAttrs(value)) throw new Error("Expected assessment attributes");
+  return value;
+}
+
+function isAssessmentAttrs(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
 function privateAssessmentDocument(): JSONContent {
   const document = createScaffoldDocumentContent({ mode: "page", surfaceId: "privatesurf1" });
   const surface = document.content?.[0]?.content?.[0];
@@ -649,14 +682,14 @@ function privateAssessmentDocument(): JSONContent {
     id: "privassess01",
     settings: McqSettingsSchema.parse({}),
     assessment: {
-      ...((privateAssessment.attrs?.["assessment"] as Record<string, unknown> | undefined) ?? {}),
+      ...readAssessmentAttrs(privateAssessment.attrs?.["assessment"]),
       privateAnswer: "must-not-reach-preview",
     },
   };
   const pending = [...(privateAssessment.content ?? [])];
   let embeddedIndex = 0;
   while (pending.length > 0) {
-    const node = pending.pop()!;
+    const node = requirePresent(pending.pop());
     if (node.type !== "text") {
       embeddedIndex += 1;
       node.attrs = { ...node.attrs, id: `privch${String(embeddedIndex).padStart(6, "0")}` };
@@ -765,14 +798,8 @@ function renderSaveCoordinatorHarness(
   const update = (content: JSONContent) => {
     mocks.authorJSON = content;
     const props = mocks.contentAuthorHostProps.at(-1);
-    const onChange = props?.["onChange"] as ((editor: typeof mocks.fakeEditor) => void) | undefined;
-    const onUpdate = props?.["onUpdate"] as
-      | ((
-          nextContent: JSONContent,
-          unavailableContent: readonly [],
-          sourceDocument: object,
-        ) => void)
-      | undefined;
+    const onChange = props?.["onChange"];
+    const onUpdate = props?.["onUpdate"];
     if (!onUpdate) throw new Error("authoring update callback is unavailable");
     act(() => {
       onChange?.(mocks.fakeEditor);
@@ -780,9 +807,7 @@ function renderSaveCoordinatorHarness(
     });
   };
   const invalidate = () => {
-    const onDocumentError = mocks.contentAuthorHostProps.at(-1)?.["onDocumentError"] as
-      | ((failure: unknown) => void)
-      | undefined;
+    const onDocumentError = mocks.contentAuthorHostProps.at(-1)?.["onDocumentError"];
     if (!onDocumentError) throw new Error("authoring error callback is unavailable");
     act(() => onDocumentError({ status: "canonicalization-failed", issues: [] }));
   };
@@ -1126,7 +1151,7 @@ describe("ScaffoldAuthoringApp Surface workspaces", () => {
 describe("ScaffoldAuthoringApp StrictMode lifecycle", () => {
   it("keeps the top Preview lifecycle usable after StrictMode replay", async () => {
     const user = userEvent.setup();
-    const surfaceId = "previewsurf6" as EmbeddedNodeId;
+    const surfaceId = EmbeddedNodeIdSchema.parse("previewsurf6");
     const input = presentationPreviewDocument(surfaceId);
     mocks.authorPreviewModuleError = new Error("preview chunk unavailable");
 
@@ -1198,9 +1223,10 @@ describe("ScaffoldAuthoringApp StrictMode lifecycle", () => {
 
 describe("ScaffoldAuthoringApp preview", () => {
   it("refuses timeline transport outside Preview without preparing a runtime", async () => {
-    const surfaceId = "previewsurf5" as EmbeddedNodeId;
+    const surfaceId = EmbeddedNodeIdSchema.parse("previewsurf5");
     const input = presentationPreviewDocument(surfaceId);
 
+    mocks.renderBottomWorkspace = true;
     render(
       <ScaffoldAuthoringApp
         application={testApplication}
@@ -1272,9 +1298,7 @@ describe("ScaffoldAuthoringApp preview", () => {
     await user.click(screen.getByRole("button", { name: "Switch to preview" }));
     await screen.findByTestId("scaffold-learner-app");
 
-    const mount = mocks.learnerAppProps.at(-1)?.["authorPreviewRuntimeMount"] as
-      | { readonly initialSurfaceId: EmbeddedNodeId }
-      | undefined;
+    const mount = mocks.learnerAppProps.at(-1)?.["authorPreviewRuntimeMount"];
     expect(mount?.initialSurfaceId).toBe(secondSurfaceId);
     expect(semanticController.getSelectionSnapshot().selectedId).not.toBe(secondSurfaceId);
     expect(semanticController.showTargetCalls).toEqual([]);
@@ -1285,9 +1309,7 @@ describe("ScaffoldAuthoringApp preview", () => {
       firstSurfaceId,
     );
     await waitFor(() => {
-      const refreshedMount = mocks.learnerAppProps.at(-1)?.["authorPreviewRuntimeMount"] as
-        | { readonly initialSurfaceId: EmbeddedNodeId }
-        | undefined;
+      const refreshedMount = mocks.learnerAppProps.at(-1)?.["authorPreviewRuntimeMount"];
       expect(refreshedMount?.initialSurfaceId).toBe(firstSurfaceId);
     });
     expect(screen.getByRole("button", { name: "Switch to editing" })).toBeInTheDocument();
@@ -1333,27 +1355,22 @@ describe("ScaffoldAuthoringApp preview", () => {
 
     await user.click(screen.getByRole("button", { name: "Switch to preview" }));
     await screen.findByTestId("scaffold-learner-app");
-    const initialMount = mocks.learnerAppProps.at(-1)?.["authorPreviewRuntimeMount"] as
-      | {
-          programSource(
-            surfaceId: EmbeddedNodeId,
-          ): { presentation?: { timeline?: { durationMs?: number } } } | undefined;
-        }
-      | undefined;
-    expect(initialMount?.programSource(surfaceId)?.presentation?.timeline?.durationMs).toBe(1_000);
+    const initialMount = mocks.learnerAppProps.at(-1)?.["authorPreviewRuntimeMount"];
+    expect(initialMount?.programSource?.(surfaceId)?.presentation?.timeline?.durationMs).toBe(
+      1_000,
+    );
 
     const updated = structuredClone(input.document) as JSONContent;
-    const presentation = updated.content?.[0]?.attrs?.["presentation"] as
-      | { surfaces: Array<{ surfaceId: EmbeddedNodeId; durationMs: number }> }
-      | undefined;
-    if (!presentation?.surfaces[0]) throw new Error("expected Presentation configuration");
-    presentation.surfaces[0].durationMs = 2_000;
+    const courseDocument = requirePresent(updated.content?.[0]);
+    const presentation = PresentationConfigurationV1Schema.parse(
+      courseDocument.attrs?.["presentation"],
+    );
+    requirePresent(presentation.surfaces[0]).durationMs = 2_000;
+    courseDocument.attrs = { ...courseDocument.attrs, presentation };
     mocks.authorJSON = updated;
     const host = mocks.contentAuthorHostProps.at(-1);
-    const onChange = host?.["onChange"] as ((editor: typeof mocks.fakeEditor) => void) | undefined;
-    const onUpdate = host?.["onUpdate"] as
-      | ((content: JSONContent, unavailable: readonly [], sourceDocument: object) => void)
-      | undefined;
+    const onChange = host?.["onChange"];
+    const onUpdate = host?.["onUpdate"];
     if (!onUpdate) throw new Error("expected the authoring update owner");
     act(() => {
       onChange?.(mocks.fakeEditor);
@@ -1361,15 +1378,9 @@ describe("ScaffoldAuthoringApp preview", () => {
     });
 
     await waitFor(() => {
-      const refreshedMount = mocks.learnerAppProps.at(-1)?.["authorPreviewRuntimeMount"] as
-        | {
-            programSource(
-              surfaceId: EmbeddedNodeId,
-            ): { presentation?: { timeline?: { durationMs?: number } } } | undefined;
-          }
-        | undefined;
+      const refreshedMount = mocks.learnerAppProps.at(-1)?.["authorPreviewRuntimeMount"];
       expect(refreshedMount).not.toBe(initialMount);
-      expect(refreshedMount?.programSource(surfaceId)?.presentation?.timeline?.durationMs).toBe(
+      expect(refreshedMount?.programSource?.(surfaceId)?.presentation?.timeline?.durationMs).toBe(
         2_000,
       );
     });
@@ -1377,15 +1388,15 @@ describe("ScaffoldAuthoringApp preview", () => {
     await getActions().saveNow();
 
     expect(saveArtifact).toHaveBeenCalledOnce();
-    const savedPresentation = getSavedPayload().artifact.content.content?.[0]?.attrs?.[
-      "presentation"
-    ] as { surfaces?: Array<{ durationMs?: number }> } | undefined;
+    const savedPresentation = PresentationConfigurationV1Schema.parse(
+      getSavedPayload().artifact.content.content?.[0]?.attrs?.["presentation"],
+    );
     expect(savedPresentation?.surfaces?.[0]?.durationMs).toBe(2_000);
     expect(screen.getByRole("button", { name: "Switch to editing" })).toBeInTheDocument();
     expect(mocks.contentAuthorHostProps.at(-1)?.["stagePreview"]).toBeTruthy();
   });
 
-  it("mounts saved Interaction rules without a Presentation program and reports the latest real turn", async () => {
+  it("keeps Interaction reports with their runtime across a same-Surface Preview refresh", async () => {
     const user = userEvent.setup();
     const content = slideshowDocumentWithLearnerRule("activated");
     const surfaceId = EmbeddedNodeIdSchema.parse("publishsurf1");
@@ -1412,49 +1423,73 @@ describe("ScaffoldAuthoringApp preview", () => {
     await user.click(screen.getByRole("button", { name: "Switch to preview" }));
     await screen.findByTestId("scaffold-learner-app");
 
-    const mount = mocks.learnerAppProps.at(-1)?.["authorPreviewRuntimeMount"] as
-      | {
-          initialSurfaceId: EmbeddedNodeId;
-          programSource: (
-            surfaceId: EmbeddedNodeId,
-          ) => { presentation?: unknown; learnerInteractions?: unknown } | undefined;
-          onLearnerInteractionReportsPortChange: (port: {
-            subscribeReports: (listener: (report: unknown) => void) => () => void;
-          }) => void;
-        }
-      | undefined;
+    const mount = mocks.learnerAppProps.at(-1)?.["authorPreviewRuntimeMount"];
     expect(mount?.initialSurfaceId).toBe(surfaceId);
-    expect(mount?.programSource(surfaceId)).toMatchObject({ learnerInteractions: {} });
-    expect(mount?.programSource(surfaceId)).not.toHaveProperty("presentation");
+    expect(mount?.programSource?.(surfaceId)).toMatchObject({ learnerInteractions: {} });
+    expect(mount?.programSource?.(surfaceId)).not.toHaveProperty("presentation");
 
-    let publishReport: ((report: unknown) => void) | null = null;
-    act(() => {
-      mount?.onLearnerInteractionReportsPortChange({
-        subscribeReports(listener) {
-          publishReport = listener;
-          return () => {
-            publishReport = null;
-          };
-        },
-      });
-    });
-    act(() => {
-      publishReport?.({
-        turnNumber: 1,
-        event: { targetId: surfaceId, type: "activated" },
-        ruleEvaluations: [{ kind: "matched", ruleId: "publishrule1", conditions: [] }],
-        commandExecutions: [
-          {
-            address: { ruleId: "publishrule1", commandIndex: 0 },
-            outcome: { kind: "succeeded" },
+    const attachReports = (runtime: typeof mount) => {
+      const subscribed = vi.fn<(report: LearnerInteractionTurnReport) => void>();
+      const unsubscribe = vi.fn();
+      act(() => {
+        requirePresent(runtime?.onLearnerInteractionReportsPortChange)({
+          subscribeReports(listener) {
+            subscribed.mockImplementation(listener);
+            return unsubscribe;
           },
-        ],
-        end: "completed",
+        });
       });
+      return { publish: subscribed, unsubscribe };
+    };
+    const report: LearnerInteractionTurnReport = {
+      turnNumber: 1,
+      event: { targetId: surfaceId, type: "activated" },
+      ruleEvaluations: [
+        { kind: "matched", ruleId: EmbeddedDataIdSchema.parse("publishrule1"), conditions: [] },
+      ],
+      commandExecutions: [
+        {
+          address: { ruleId: EmbeddedDataIdSchema.parse("publishrule1"), commandIndex: 0 },
+          outcome: { kind: "succeeded" },
+        },
+      ],
+      end: "completed",
+    };
+    const editorMount = requirePresent(mocks.contentAuthorHostProps.at(-1)?.mount);
+    const latestTurn = () => screen.queryByRole("region", { name: "Latest interaction turn" });
+    const retired = attachReports(mount);
+    act(() => retired.publish(report));
+    expect(latestTurn()).toHaveTextContent("Turn 1");
+
+    const apply = (updated: JSONContent) => {
+      mocks.authorJSON = updated;
+      const host = requirePresent(mocks.contentAuthorHostProps.at(-1));
+      act(() => {
+        host.onChange?.(mocks.fakeEditor);
+        requirePresent(host.onUpdate)(updated, [], {});
+      });
+    };
+    apply(structuredClone(content));
+    expect(mocks.learnerAppProps.at(-1)?.["authorPreviewRuntimeMount"]).toBe(mount);
+    expect(latestTurn()).toHaveTextContent("Turn 1");
+
+    apply(slideshowDocumentWithLearnerRule("activated", false));
+    await waitFor(() => {
+      expect(mocks.learnerAppProps.at(-1)?.["authorPreviewRuntimeMount"]).not.toBe(mount);
     });
-    expect(screen.getByRole("region", { name: "Latest interaction turn" })).toHaveTextContent(
-      "Turn 1",
-    );
+    const refreshed = mocks.learnerAppProps.at(-1)?.["authorPreviewRuntimeMount"];
+    expect(refreshed?.initialSurfaceId).toBe(surfaceId);
+    expect(retired.unsubscribe).toHaveBeenCalledOnce();
+    expect(mocks.contentAuthorHostProps.at(-1)?.mount).toBe(editorMount);
+    expect(latestTurn()).toBeNull();
+
+    const current = attachReports(refreshed);
+    act(() => retired.publish({ ...report, turnNumber: 2 }));
+    expect(latestTurn()).toBeNull();
+    act(() => current.publish({ ...report, turnNumber: 3 }));
+    expect(latestTurn()).toHaveTextContent("Turn 3");
+    act(() => retired.publish({ ...report, turnNumber: 4 }));
+    expect(latestTurn()).toHaveTextContent("Turn 3");
     expect(saveArtifact).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("tab", { name: "Timeline" }));
@@ -1476,7 +1511,6 @@ describe("ScaffoldAuthoringApp preview", () => {
       <ScaffoldAuthoringApp
         application={testApplication}
         artifact={{ id: "artifact-invalid-structure", title: "Invalid", mode: "page", content }}
-        productAccess={coreProductAccess}
         services={{
           artifactPersistence: { saveArtifact: vi.fn(async () => successfulArtifactSaveResult()) },
           media: null,
@@ -1489,46 +1523,50 @@ describe("ScaffoldAuthoringApp preview", () => {
     expect(unavailable).not.toHaveTextContent("Scaffold content has invalid Course Structure.");
   });
 
-  it("refuses a Plus-required artifact before mounting authoring", () => {
-    const content = pageDocumentWithParagraph("authorsurf01", "Protected authoring content");
-    content.content![0]!.attrs!["requiresScaffoldPlus"] = true;
+  it("refuses a historical v5 artifact before mounting authoring without saving", () => {
+    const content = pageDocumentWithParagraph("authorsurf01", "Historical v5 content");
+    requirePresent(requirePresent(requirePresent(content.content)[0]).attrs)["schemaVersion"] = 5;
     const saveArtifact = vi.fn(async () => successfulArtifactSaveResult());
 
     render(
       <ScaffoldAuthoringApp
         application={testApplication}
-        artifact={{ id: "artifact-plus-required", title: "Plus", mode: "page", content }}
-        productAccess={coreProductAccess}
+        artifact={{ id: "artifact-legacy-v5", title: "Legacy v5", mode: "page", content }}
         services={{ artifactPersistence: { saveArtifact }, media: null }}
       />,
     );
 
     expect(screen.getByTestId("scaffold-authoring-unavailable")).toHaveTextContent(
-      "This course requires Scaffold Plus.",
+      "This document uses a Scaffold format this editor does not support.",
     );
     expect(screen.queryByTestId("content-author-host")).toBeNull();
     expect(saveArtifact).not.toHaveBeenCalled();
   });
 
-  it("mounts a Plus-required artifact after product access succeeds", async () => {
-    const content = pageDocumentWithParagraph("authorsurf01", "Protected authoring content");
-    content.content![0]!.attrs!["requiresScaffoldPlus"] = true;
+  it.each([false, true])(
+    "refuses a v6 artifact carrying legacy requiresScaffoldPlus=%s without converting or saving",
+    (legacyFlag) => {
+      const content = pageDocumentWithParagraph("authorsurf01", "Legacy flagged content");
+      requirePresent(requirePresent(requirePresent(content.content)[0]).attrs)[
+        "requiresScaffoldPlus"
+      ] = legacyFlag;
+      const saveArtifact = vi.fn(async () => successfulArtifactSaveResult());
 
-    render(
-      <ScaffoldAuthoringApp
-        application={testApplication}
-        artifact={{ id: "artifact-plus-authorized", title: "Plus", mode: "page", content }}
-        productAccess={plusProductAccess}
-        services={{
-          artifactPersistence: { saveArtifact: vi.fn(async () => successfulArtifactSaveResult()) },
-          media: null,
-        }}
-      />,
-    );
+      render(
+        <ScaffoldAuthoringApp
+          application={testApplication}
+          artifact={{ id: "artifact-legacy-flag", title: "Legacy flag", mode: "page", content }}
+          services={{ artifactPersistence: { saveArtifact }, media: null }}
+        />,
+      );
 
-    expect(await screen.findByTestId("content-author-host")).toBeInTheDocument();
-    expect(screen.queryByTestId("scaffold-authoring-unavailable")).toBeNull();
-  });
+      expect(screen.getByTestId("scaffold-authoring-unavailable")).toHaveTextContent(
+        "The saved course structure is invalid.",
+      );
+      expect(screen.queryByTestId("content-author-host")).toBeNull();
+      expect(saveArtifact).not.toHaveBeenCalled();
+    },
+  );
 
   it("synchronizes the live persisted theme from every editor document update", async () => {
     vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
@@ -1550,9 +1588,7 @@ describe("ScaffoldAuthoringApp preview", () => {
         }}
       />,
     );
-    const onChange = mocks.contentAuthorHostProps.at(-1)?.["onChange"] as
-      | ((editor: typeof mocks.fakeEditor) => void)
-      | undefined;
+    const onChange = mocks.contentAuthorHostProps.at(-1)?.["onChange"];
     expect(onChange).toBeTypeOf("function");
 
     const unavailableTheme = {
@@ -1561,13 +1597,16 @@ describe("ScaffoldAuthoringApp preview", () => {
       colourSystem: { id: "unavailable-colours", revision: "3" },
       overrides: {},
     };
-    mocks.authorJSON.content![0]!.attrs!["theme"] = unavailableTheme;
-    mocks.fakeEditor.state.doc.firstChild.attrs = mocks.authorJSON.content![0]!.attrs!;
+    requirePresent(requirePresent(requirePresent(mocks.authorJSON.content)[0]).attrs)["theme"] =
+      unavailableTheme;
+    mocks.fakeEditor.state.doc.firstChild.attrs = requirePresent(
+      requirePresent(requirePresent(mocks.authorJSON.content)[0]).attrs,
+    );
     act(() => onChange?.(mocks.fakeEditor));
     await userEvent.setup().click(screen.getByRole("button", { name: "Open course theme" }));
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Saved design unavailable-design@7 is unavailable.",
-    );
+    expect(
+      await screen.findByText("Saved design unavailable-design@7 is unavailable."),
+    ).toBeVisible();
   });
 
   it("opens the course Theme panel without a separate preview colour mode", async () => {
@@ -1672,9 +1711,7 @@ describe("ScaffoldAuthoringApp preview", () => {
     );
 
     const initialProps = mocks.contentAuthorHostProps.at(-1);
-    const onUpdate = initialProps?.["onUpdate"] as
-      | ((content: JSONContent, unavailableContent: readonly [], sourceDocument: object) => void)
-      | undefined;
+    const onUpdate = initialProps?.["onUpdate"];
     expect(onUpdate).toBeTypeOf("function");
     expect(mocks.fakeEditor.getJSON).not.toHaveBeenCalled();
     mocks.fakeEditor.getJSON.mockClear();
@@ -1717,9 +1754,7 @@ describe("ScaffoldAuthoringApp preview", () => {
         services={{ artifactPersistence: { saveArtifact }, media: null }}
       />,
     );
-    const onChange = mocks.contentAuthorHostProps.at(-1)?.["onChange"] as
-      | ((editor: typeof mocks.fakeEditor) => void)
-      | undefined;
+    const onChange = mocks.contentAuthorHostProps.at(-1)?.["onChange"];
 
     act(() => onChange?.(mocks.fakeEditor));
     vi.advanceTimersByTime(500);
@@ -1750,9 +1785,7 @@ describe("ScaffoldAuthoringApp preview", () => {
       </StrictMode>,
     );
 
-    const onUpdate = mocks.contentAuthorHostProps.at(-1)?.["onUpdate"] as
-      | ((content: JSONContent, unavailableContent: readonly [], sourceDocument: object) => void)
-      | undefined;
+    const onUpdate = mocks.contentAuthorHostProps.at(-1)?.["onUpdate"];
     expect(onUpdate).toBeTypeOf("function");
 
     act(() => onUpdate?.(pageDocumentWithParagraph("authorsurf01", "StrictMode edit"), [], {}));
@@ -1913,7 +1946,9 @@ describe("ScaffoldAuthoringApp preview", () => {
     expect(harness.getActions().title).toBe("Persisted title");
     expect(saveArtifact).toHaveBeenCalledTimes(1);
 
-    act(() => vi.advanceTimersByTime(500));
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
     expect(saveArtifact).toHaveBeenCalledTimes(1);
 
     let secondSave!: ReturnType<typeof harness.saveNow>;
@@ -2097,10 +2132,8 @@ describe("ScaffoldAuthoringApp preview", () => {
     );
 
     const props = mocks.contentAuthorHostProps.at(-1);
-    const onUpdate = props?.["onUpdate"] as
-      | ((content: JSONContent, unavailableContent: readonly [], sourceDocument: object) => void)
-      | undefined;
-    const onDocumentError = props?.["onDocumentError"] as ((failure: unknown) => void) | undefined;
+    const onUpdate = props?.["onUpdate"];
+    const onDocumentError = props?.["onDocumentError"];
     act(() => {
       onUpdate?.(mocks.authorJSON, [], {});
       onDocumentError?.({
@@ -2138,9 +2171,7 @@ describe("ScaffoldAuthoringApp preview", () => {
       />,
     );
 
-    const onDocumentError = mocks.contentAuthorHostProps.at(-1)?.["onDocumentError"] as
-      | ((failure: unknown) => void)
-      | undefined;
+    const onDocumentError = mocks.contentAuthorHostProps.at(-1)?.["onDocumentError"];
     act(() => onDocumentError?.({ status: "canonicalization-failed", issues: [] }));
     await user.click(screen.getByRole("button", { name: "Save now" }));
 
@@ -2164,9 +2195,7 @@ describe("ScaffoldAuthoringApp preview", () => {
       />,
     );
 
-    const onDocumentError = mocks.contentAuthorHostProps.at(-1)?.["onDocumentError"] as
-      | ((failure: unknown) => void)
-      | undefined;
+    const onDocumentError = mocks.contentAuthorHostProps.at(-1)?.["onDocumentError"];
     act(() => onDocumentError?.({ status: "canonicalization-failed", issues: [] }));
 
     expect(screen.getByRole("button", { name: "Switch to preview" })).toBeDisabled();
@@ -2192,9 +2221,7 @@ describe("ScaffoldAuthoringApp preview", () => {
       />,
     );
 
-    const onDocumentError = mocks.contentAuthorHostProps.at(-1)?.["onDocumentError"] as
-      | ((failure: unknown) => void)
-      | undefined;
+    const onDocumentError = mocks.contentAuthorHostProps.at(-1)?.["onDocumentError"];
     act(() => {
       onDocumentError?.({ status: "canonicalization-failed", issues: [] });
       screen.getByRole("button", { name: "Change title" }).click();
@@ -2242,10 +2269,11 @@ describe("ScaffoldAuthoringApp preview", () => {
     expect(publish).not.toHaveBeenCalled();
   });
 
-  it("previews a course while omitting a newly inserted empty quiz", async () => {
+  it("omits an existing empty Quiz from the Preview payload passed to the learner host", async () => {
     const user = userEvent.setup();
     const saveArtifact = vi.fn(async () => successfulArtifactSaveResult("revision-1"));
     mocks.authorJSON = pageDocumentWithEmptyQuiz();
+    expect(findJsonNode(mocks.authorJSON, "quiz")?.attrs?.["id"]).toBe("quizempty001");
 
     render(
       <ScaffoldAuthoringApp
@@ -2263,12 +2291,12 @@ describe("ScaffoldAuthoringApp preview", () => {
     await user.click(screen.getByRole("button", { name: "Switch to preview" }));
 
     expect(await screen.findByTestId("scaffold-learner-app")).toBeInTheDocument();
-    const publication = (
-      mocks.learnerAppProps.at(-1)?.["bootstrap"] as
-        | { publication?: { learnerContent?: JSONContent } }
-        | undefined
-    )?.publication;
-    expect(findJsonNode(publication?.learnerContent, "quiz")).toBeUndefined();
+    const publication = mocks.learnerAppProps.at(-1)?.bootstrap.publication;
+    if (publication?.status !== "supported") throw new Error("Expected a supported Preview");
+    expect(findJsonNode(publication.learnerContent, "paragraph")?.content?.[0]?.text).toBe(
+      "Published learner content",
+    );
+    expect(findJsonNode(publication.learnerContent, "quiz")).toBeUndefined();
     expect(saveArtifact).not.toHaveBeenCalled();
     expect(screen.queryByRole("alert")).toBeNull();
   });
@@ -2321,78 +2349,94 @@ describe("ScaffoldAuthoringApp preview", () => {
     expect(screen.getAllByRole("button", { name: "Publish" })).toHaveLength(1);
   });
 
-  it("publishes once under rapid activation and emits one success notification", async () => {
-    const publishResult = createDeferred<
-      ReturnType<
-        typeof Result.ok<{
-          currentArtifactRevision: string;
-          publishedArtifactRevision: string;
-          publishedAt: string;
-        }>
-      >
-    >();
-    const saveArtifact = vi.fn(async () => successfulArtifactSaveResult("revision-2"));
-    const publish = vi.fn(() => publishResult.promise);
+  it.each([false, true])(
+    "publishes once under rapid activation and announces success with newer draft = %s",
+    async (hasNewerDraft) => {
+      const publishResult = createDeferred<
+        ReturnType<
+          typeof Result.ok<{
+            currentArtifactRevision: string;
+            publishedArtifactRevision: string;
+            publishedAt: string;
+          }>
+        >
+      >();
+      const saveArtifact = vi.fn(async () => successfulArtifactSaveResult("revision-2"));
+      const publish = vi.fn(() => publishResult.promise);
 
-    render(
-      <ScaffoldAuthoringApp
-        application={testApplication}
-        artifact={{
-          id: "artifact-core-publication",
-          title: "Draft",
-          mode: "page",
-          content: mocks.authorJSON,
-        }}
-        services={{
-          artifactPersistence: { saveArtifact },
-          learnerPublication: {
-            getStatus: async () =>
-              Result.ok({
-                currentArtifactRevision: "revision-1",
-                publishedArtifactRevision: null,
-                publishedAt: null,
-              }),
-            publish,
-          },
-          media: null,
-        }}
-        hostHeaderActions={({ saveNow }) => ({
-          beforePublish: (
-            <button type="button" onClick={() => void saveNow()}>
-              Save changes
-            </button>
-          ),
-        })}
-      />,
-    );
+      render(
+        <ScaffoldAuthoringApp
+          application={testApplication}
+          artifact={{
+            id: "artifact-core-publication",
+            title: "Draft",
+            mode: "page",
+            content: mocks.authorJSON,
+          }}
+          services={{
+            artifactPersistence: { saveArtifact },
+            learnerPublication: {
+              getStatus: async () =>
+                Result.ok({
+                  currentArtifactRevision: "revision-1",
+                  publishedArtifactRevision: null,
+                  publishedAt: null,
+                }),
+              publish,
+            },
+            media: null,
+          }}
+          hostHeaderActions={({ saveNow }) => ({
+            beforePublish: (
+              <button type="button" onClick={() => void saveNow()}>
+                Save changes
+              </button>
+            ),
+          })}
+        />,
+      );
 
-    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    const publishAction = screen.getByRole("button", { name: "Publish" });
-    await waitFor(() => expect(publishAction).toHaveAttribute("aria-disabled", "false"));
+      await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+      const publishAction = screen.getByRole("button", { name: "Publish" });
+      await waitFor(() => expect(publishAction).toHaveAttribute("aria-disabled", "false"));
 
-    act(() => {
-      publishAction.click();
-      publishAction.click();
-    });
-    expect(publish).toHaveBeenCalledTimes(1);
+      act(() => {
+        publishAction.click();
+        publishAction.click();
+      });
+      expect(publish).toHaveBeenCalledTimes(1);
 
-    publishResult.resolve(
-      Result.ok({
-        currentArtifactRevision: "revision-2",
-        publishedArtifactRevision: "revision-2",
-        publishedAt: "2026-08-11T12:00:00.000Z",
-      }),
-    );
+      if (hasNewerDraft) {
+        const onUpdate = mocks.contentAuthorHostProps.at(-1)?.["onUpdate"];
+        mocks.authorJSON = pageDocumentWithParagraph("authorsurf01", "A newer unsaved draft");
+        act(() => onUpdate?.(mocks.authorJSON, [], {}));
+      }
 
-    expect(await screen.findByText("Publication complete")).toBeVisible();
-    expect(screen.getByText("This version is now live for learners.")).toBeVisible();
-    expect(document.querySelectorAll(".sc-app-notification")).toHaveLength(1);
-    expect(screen.getByRole("button", { name: "Published" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
-    expect(screen.queryByTestId("scaffold-learner-app")).toBeNull();
-  });
+      publishResult.resolve(
+        Result.ok({
+          currentArtifactRevision: "revision-2",
+          publishedArtifactRevision: "revision-2",
+          publishedAt: "2026-08-11T12:00:00.000Z",
+        }),
+      );
+
+      expect(await screen.findByText("Publication complete")).toBeVisible();
+      expect(screen.getByText("This version is now live for learners.")).toBeVisible();
+      expect(
+        screen.getByText("Publication complete. This version is now live for learners."),
+      ).toHaveAttribute("role", "status");
+      const notification = document.querySelector(".sc-app-notification");
+      expect(notification).toHaveAttribute("aria-live", "off");
+      expect(notification).not.toHaveAttribute("role");
+      expect(document.querySelectorAll(".sc-app-notification")).toHaveLength(1);
+      expect(getCorePublishAction()).toHaveAttribute(
+        "data-publish-state",
+        hasNewerDraft ? "unsaved" : "published",
+      );
+      expect(getCorePublishAction()).toHaveAttribute("aria-disabled", "true");
+      expect(screen.queryByTestId("scaffold-learner-app")).toBeNull();
+    },
+  );
 
   it("updates one publication notification when a failed publication is retried", async () => {
     const saveArtifact = vi.fn(async () => successfulArtifactSaveResult("revision-2"));
@@ -2455,12 +2499,143 @@ describe("ScaffoldAuthoringApp preview", () => {
     await userEvent.click(screen.getByRole("button", { name: "Publish" }));
     expect(await screen.findByText("Publication failed")).toBeVisible();
     expect(screen.getByText("Try again.")).toBeVisible();
+    expect(
+      screen.getByText("Publishing failed. Try again.", { selector: '[role="status"]' }),
+    ).toHaveAttribute("aria-live", "polite");
 
     await userEvent.click(screen.getByRole("button", { name: "Publish" }));
     expect(await screen.findByText("Publication complete")).toBeVisible();
     expect(screen.getByText("This version is now live for learners.")).toBeVisible();
     expect(publish).toHaveBeenCalledTimes(2);
     expect(document.querySelectorAll(".sc-app-notification")).toHaveLength(1);
+  });
+
+  it("retries a failed publication status read with the keyboard in the same editor", async () => {
+    const user = userEvent.setup();
+    const retry = createDeferred<LearnerPublicationStatusResult>();
+    const getStatus = vi
+      .fn<LearnerPublicationPort["getStatus"]>()
+      .mockResolvedValueOnce(
+        Result.err({
+          reason: "read-aborted",
+          artifactId: "artifact-status-retry",
+          cause: new DOMException("Storage paused", "AbortError"),
+        }),
+      )
+      .mockReturnValueOnce(retry.promise);
+    const publish = vi.fn<LearnerPublicationPort["publish"]>();
+
+    render(
+      <ScaffoldAuthoringApp
+        application={testApplication}
+        artifact={{
+          id: "artifact-status-retry",
+          title: "Draft",
+          mode: "page",
+          content: mocks.authorJSON,
+        }}
+        services={{
+          artifactPersistence: { saveArtifact: vi.fn() },
+          learnerPublication: { getStatus, publish },
+          media: null,
+        }}
+      />,
+    );
+
+    const action = await screen.findByRole("button", { name: "Retry publication status" });
+    expect(action).toHaveAccessibleDescription("Publication status could not be loaded.");
+    expect(
+      screen.getByText("Publication status could not be loaded. Retry publication status.", {
+        selector: '[role="status"]',
+      }),
+    ).toHaveAttribute("aria-live", "polite");
+    action.focus();
+    await user.keyboard("{Enter}");
+    expect(action).toHaveFocus();
+    expect(action).toHaveAttribute("aria-busy", "true");
+    expect(action).toHaveAttribute("aria-disabled", "true");
+    expect(
+      screen.getByText("Retrying publication status.", { selector: '[role="status"]' }),
+    ).toHaveAttribute("aria-live", "polite");
+    await user.keyboard("{Enter}");
+    expect(getStatus).toHaveBeenCalledTimes(2);
+    expect(publish).not.toHaveBeenCalled();
+
+    await act(async () => {
+      retry.resolve(
+        Result.ok({
+          currentArtifactRevision: "revision-1",
+          publishedArtifactRevision: "revision-1",
+          publishedAt: "2026-08-10T12:00:00.000Z",
+        }),
+      );
+    });
+    expect(screen.getByRole("button", { name: "Published" })).toBe(action);
+    expect(action).toHaveFocus();
+    expect(
+      screen.getByText("Publication status loaded.", { selector: '[role="status"]' }),
+    ).toHaveAttribute("aria-live", "polite");
+    expect(
+      screen.queryByText("Publication complete. This version is now live for learners."),
+    ).not.toBeInTheDocument();
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  it("announces failure when publishing B returns C after A was live", async () => {
+    const saveArtifact = vi.fn(async () => successfulArtifactSaveResult("revision-2"));
+    const publish = vi.fn(async (_payload: LearnerPublicationPayload) =>
+      Result.ok({
+        currentArtifactRevision: "revision-2",
+        publishedArtifactRevision: "revision-3",
+        publishedAt: "2026-08-11T12:00:00.000Z",
+      }),
+    );
+
+    render(
+      <ScaffoldAuthoringApp
+        application={testApplication}
+        artifact={{
+          id: "artifact-publication-not-activated",
+          title: "Draft",
+          mode: "page",
+          content: mocks.authorJSON,
+        }}
+        services={{
+          artifactPersistence: { saveArtifact },
+          learnerPublication: {
+            getStatus: async () =>
+              Result.ok({
+                currentArtifactRevision: "revision-1",
+                publishedArtifactRevision: "revision-1",
+                publishedAt: "2026-08-10T12:00:00.000Z",
+              }),
+            publish,
+          },
+          media: null,
+        }}
+        hostHeaderActions={({ saveNow }) => ({
+          beforePublish: (
+            <button type="button" onClick={() => void saveNow()}>
+              Save changes
+            </button>
+          ),
+        })}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(getCorePublishAction()).toHaveAttribute("data-publish-state", "unpublished"),
+    );
+    await userEvent.click(getCorePublishAction());
+    expect(await screen.findByText("Publication failed")).toBeVisible();
+    expect(publish.mock.calls[0]?.[0].sourceArtifactRevision).toBe("revision-2");
+    expect(
+      screen.getByText("Publishing failed. Try again.", { selector: '[role="status"]' }),
+    ).toHaveAttribute("aria-live", "polite");
+    expect(
+      screen.queryByText("Publication complete. This version is now live for learners."),
+    ).toBeNull();
   });
 
   it("starts a new notification operation after published content changes", async () => {
@@ -2474,7 +2649,7 @@ describe("ScaffoldAuthoringApp preview", () => {
       }),
     );
 
-    render(
+    const { rerender } = render(
       <ScaffoldAuthoringApp
         application={testApplication}
         artifact={{
@@ -2513,9 +2688,7 @@ describe("ScaffoldAuthoringApp preview", () => {
     expect(await screen.findByText("Publication complete")).toBeVisible();
 
     mocks.authorJSON = pageDocumentWithParagraph("authorsurf01", "A separate publication");
-    const onUpdate = mocks.contentAuthorHostProps.at(-1)?.["onUpdate"] as
-      | ((content: JSONContent, unavailableContent: readonly [], sourceDocument: object) => void)
-      | undefined;
+    const onUpdate = mocks.contentAuthorHostProps.at(-1)?.["onUpdate"];
     act(() => onUpdate?.(mocks.authorJSON, [], {}));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() =>
@@ -2525,6 +2698,20 @@ describe("ScaffoldAuthoringApp preview", () => {
 
     await waitFor(() => expect(publish).toHaveBeenCalledTimes(2));
     expect(document.querySelectorAll(".sc-app-notification")).toHaveLength(2);
+
+    rerender(
+      <ScaffoldAuthoringApp
+        application={testApplication}
+        artifact={{
+          id: "replacement-artifact",
+          title: "Replacement",
+          mode: "page",
+          content: mocks.authorJSON,
+        }}
+        services={{ artifactPersistence: { saveArtifact }, media: null }}
+      />,
+    );
+    await waitFor(() => expect(document.querySelectorAll(".sc-app-notification")).toHaveLength(0));
   });
 
   it("publishes only the latest successfully saved canonical generation", async () => {
@@ -2574,9 +2761,7 @@ describe("ScaffoldAuthoringApp preview", () => {
       expect(getCorePublishAction()).toHaveAttribute("data-publish-state", "not-published"),
     );
     mocks.authorJSON = pageDocumentWithParagraph("authorsurf01", "Unsaved generation");
-    const onUpdate = mocks.contentAuthorHostProps.at(-1)?.["onUpdate"] as
-      | ((content: JSONContent, unavailableContent: readonly [], sourceDocument: object) => void)
-      | undefined;
+    const onUpdate = mocks.contentAuthorHostProps.at(-1)?.["onUpdate"];
     act(() => onUpdate?.(mocks.authorJSON, [], {}));
 
     expect(publish).not.toHaveBeenCalled();
@@ -2593,7 +2778,6 @@ describe("ScaffoldAuthoringApp preview", () => {
         id: "artifact-explicit-publication",
         title: "Draft",
         mode: "page",
-        requiresScaffoldPlus: false,
       },
       learnerContent: mocks.authorJSON,
       assessmentTargets: [],
@@ -2659,9 +2843,7 @@ describe("ScaffoldAuthoringApp preview", () => {
 
     const repairedContent = slideshowDocumentWithLearnerRule("activated");
     delete repairedContent.content?.[0]?.attrs?.["learnerInteractions"];
-    const onUpdate = mocks.contentAuthorHostProps.at(-1)?.["onUpdate"] as
-      | ((content: JSONContent, unavailableContent: readonly [], sourceDocument: object) => void)
-      | undefined;
+    const onUpdate = mocks.contentAuthorHostProps.at(-1)?.["onUpdate"];
     act(() => onUpdate?.(repairedContent, [], {}));
     await user.click(screen.getByRole("button", { name: "Save interactions" }));
     await waitFor(() => expect(saveArtifact).toHaveBeenCalledTimes(2));
@@ -2778,12 +2960,8 @@ describe("ScaffoldAuthoringApp preview", () => {
       />,
     );
 
-    const onUpdate = mocks.contentAuthorHostProps.at(-1)?.["onUpdate"] as
-      | ((content: JSONContent, unavailableContent: readonly [], sourceDocument: object) => void)
-      | undefined;
-    const onDocumentError = mocks.contentAuthorHostProps.at(-1)?.["onDocumentError"] as
-      | ((failure: unknown) => void)
-      | undefined;
+    const onUpdate = mocks.contentAuthorHostProps.at(-1)?.["onUpdate"];
+    const onDocumentError = mocks.contentAuthorHostProps.at(-1)?.["onDocumentError"];
     act(() => onUpdate?.(mocks.authorJSON, [], {}));
     await user.click(screen.getByRole("button", { name: "Save now" }));
     expect(saveArtifact).toHaveBeenCalledTimes(1);
@@ -2829,9 +3007,7 @@ describe("ScaffoldAuthoringApp preview", () => {
     );
 
     mocks.authorJSON = pageDocumentWithParagraph("authorsurf01", "Fresh editor content");
-    const onUpdate = mocks.contentAuthorHostProps.at(-1)?.["onUpdate"] as
-      | ((content: JSONContent, unavailableContent: readonly [], sourceDocument: object) => void)
-      | undefined;
+    const onUpdate = mocks.contentAuthorHostProps.at(-1)?.["onUpdate"];
     act(() => onUpdate?.(mocks.authorJSON, [], {}));
     mocks.fakeEditor.getJSON.mockClear();
     await user.click(screen.getByRole("button", { name: "Save now" }));
@@ -2844,7 +3020,10 @@ describe("ScaffoldAuthoringApp preview", () => {
   it("opens and saves unavailable canonical content without persisting compatibility nodes", async () => {
     const user = userEvent.setup();
     const content = pageDocumentWithParagraph("authorsurf01", "Editable");
-    content.content![0]!.content![0]!.content!.push({
+    requirePresent(
+      requirePresent(requirePresent(requirePresent(requirePresent(content.content)[0]).content)[0])
+        .content,
+    ).push({
       type: "plus_private_block",
       attrs: { id: "plusblock001", private: "preserve exactly" },
     });
@@ -2884,7 +3063,10 @@ describe("ScaffoldAuthoringApp preview", () => {
   it("refuses learner preview with safe details without persisting unavailable content", async () => {
     const user = userEvent.setup();
     const content = pageDocumentWithParagraph("authorsurf01", "Editable");
-    content.content![0]!.content![0]!.content!.push({
+    requirePresent(
+      requirePresent(requirePresent(requirePresent(requirePresent(content.content)[0]).content)[0])
+        .content,
+    ).push({
       type: "plus_private_block",
       attrs: {
         id: "plusblock001",
@@ -2936,9 +3118,7 @@ describe("ScaffoldAuthoringApp preview", () => {
         }}
       />,
     );
-    const onUpdate = mocks.contentAuthorHostProps.at(-1)?.["onUpdate"] as
-      | ((content: JSONContent, unavailableContent: readonly [], sourceDocument: object) => void)
-      | undefined;
+    const onUpdate = mocks.contentAuthorHostProps.at(-1)?.["onUpdate"];
     mocks.fakeEditor.getJSON.mockClear();
 
     act(() => {
@@ -3011,12 +3191,14 @@ describe("ScaffoldAuthoringApp preview", () => {
     const user = userEvent.setup();
     const initialContent = structuredClone(mocks.authorJSON);
     const workingContent = structuredClone(initialContent);
-    workingContent.content![0]!.attrs!["theme"] = {
+    requirePresent(requirePresent(requirePresent(workingContent.content)[0]).attrs)["theme"] = {
       ...createDefaultPersistedCourseTheme(),
       overrides: { design: { roundness: "square" } },
     };
     mocks.authorJSON = workingContent;
-    mocks.fakeEditor.state.doc.firstChild.attrs = workingContent.content![0]!.attrs!;
+    mocks.fakeEditor.state.doc.firstChild.attrs = requirePresent(
+      requirePresent(requirePresent(workingContent.content)[0]).attrs,
+    );
 
     render(
       <ScaffoldAuthoringApp
@@ -3035,9 +3217,7 @@ describe("ScaffoldAuthoringApp preview", () => {
     );
 
     const initialMount = mocks.contentAuthorHostProps.at(-1)?.["mount"];
-    const onUpdate = mocks.contentAuthorHostProps.at(-1)?.["onUpdate"] as
-      | ((content: JSONContent, unavailableContent: readonly [], sourceDocument: object) => void)
-      | undefined;
+    const onUpdate = mocks.contentAuthorHostProps.at(-1)?.["onUpdate"];
     act(() => onUpdate?.(workingContent, [], {}));
 
     const previewButton = screen.getByRole("button", { name: "Switch to preview" });
@@ -3145,7 +3325,7 @@ describe("ScaffoldAuthoringApp preview", () => {
       },
     });
     await screen.findByTestId("scaffold-learner-app");
-    expect(mocks.learnerAppProps.at(-1)?.["productAccess"]).toBe(coreProductAccess);
+    expect("productAccess" in (mocks.learnerAppProps.at(-1) ?? {})).toBe(false);
     expect(mocks.learnerAppProps.at(-1)?.["services"]).toEqual({ media: null });
     expect(accept).not.toHaveBeenCalled();
   });
@@ -3194,7 +3374,7 @@ describe("ScaffoldAuthoringApp preview", () => {
 
   it("does not publish a late Preview after top-level preparation is cancelled", async () => {
     const user = userEvent.setup();
-    const surfaceId = "previewsurf1" as EmbeddedNodeId;
+    const surfaceId = EmbeddedNodeIdSchema.parse("previewsurf1");
     const input = presentationPreviewDocument(surfaceId);
     const servicesResult = createDeferred<{ media: null }>();
     const createPreviewServices = vi.fn(() => servicesResult.promise);
@@ -3236,7 +3416,7 @@ describe("ScaffoldAuthoringApp preview", () => {
 
   it("keeps an expected preview-service failure in Editing", async () => {
     const user = userEvent.setup();
-    const surfaceId = "previewsurf2" as EmbeddedNodeId;
+    const surfaceId = EmbeddedNodeIdSchema.parse("previewsurf2");
     const input = presentationPreviewDocument(surfaceId);
     const cause = new Error("preview service unavailable");
 
@@ -3267,7 +3447,7 @@ describe("ScaffoldAuthoringApp preview", () => {
 
   it("keeps an oversized Preview payload in Editing", async () => {
     const user = userEvent.setup();
-    const surfaceId = "previewsurf4" as EmbeddedNodeId;
+    const surfaceId = EmbeddedNodeIdSchema.parse("previewsurf4");
     const input = presentationPreviewDocument(surfaceId);
     const paragraph = findJsonNode(input.document, "paragraph");
     if (!paragraph) throw new Error("expected a Presentation paragraph");
@@ -3334,7 +3514,6 @@ describe("ScaffoldAuthoringApp preview", () => {
       <ScaffoldAuthoringEntry
         application={testApplication}
         artifact={null}
-        productAccess={coreProductAccess}
         services={{
           artifactPersistence: {
             saveArtifact: vi.fn(async () => Result.ok({ artifactRevision: "revision-1" })),
@@ -3351,10 +3530,11 @@ describe("ScaffoldAuthoringApp preview", () => {
     expect(
       screen.getByText("Choose how learners will move through your content."),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Create slideshow (beta)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create Flow" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create Slides (beta)" })).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Slideshow is currently in beta. You can use it now, but features and layouts may change.",
+        "Slides is currently in beta. You can use it now, but features and layouts may change.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByTestId("content-author-host")).toBeNull();
@@ -3364,7 +3544,6 @@ describe("ScaffoldAuthoringApp preview", () => {
     const user = userEvent.setup();
     const createArtifactMetadata = vi.fn(async (_input: { mode: "page" | "slideshow" }) => ({
       id: "artifact-new-slideshow",
-      requiresScaffoldPlus: false,
       title: "Untitled",
     }));
     const saveArtifact = vi.fn(async (_payload: ArtifactSavePayload) =>
@@ -3375,7 +3554,6 @@ describe("ScaffoldAuthoringApp preview", () => {
       <ScaffoldAuthoringEntry
         application={testApplication}
         artifact={null}
-        productAccess={coreProductAccess}
         services={{
           artifactPersistence: { saveArtifact },
           artifactCreation: { createArtifactMetadata },
@@ -3385,7 +3563,7 @@ describe("ScaffoldAuthoringApp preview", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Create slideshow (beta)" }));
+    await user.click(screen.getByRole("button", { name: "Create Slides (beta)" }));
 
     await screen.findByTestId("content-author-host");
 
@@ -3405,8 +3583,13 @@ describe("ScaffoldAuthoringApp preview", () => {
       variant: "slide-cover",
     });
     expect(savedBundle.artifact.content.content?.[0]?.attrs).toMatchObject({
-      requiresScaffoldPlus: false,
+      mode: "slideshow",
+      surfaceSize: "16x9",
+      overflowMode: "clip",
     });
+    expect(savedBundle.artifact.content.content?.[0]?.attrs).not.toHaveProperty(
+      "requiresScaffoldPlus",
+    );
     expect(findJsonNode(savedBundle.artifact.content, "courseSection")?.attrs).toMatchObject({
       title: "Section 1",
     });
@@ -3417,7 +3600,6 @@ describe("ScaffoldAuthoringApp preview", () => {
     const user = userEvent.setup();
     const createArtifactMetadata = vi.fn(async () => ({
       id: "artifact-new-page",
-      requiresScaffoldPlus: false,
       title: "Untitled",
     }));
     const saveArtifact = vi.fn(async () => Result.ok({ artifactRevision: "revision-created" }));
@@ -3433,7 +3615,6 @@ describe("ScaffoldAuthoringApp preview", () => {
       <ScaffoldAuthoringEntry
         application={testApplication}
         artifact={null}
-        productAccess={coreProductAccess}
         services={{
           artifactPersistence: { saveArtifact },
           artifactCreation: { createArtifactMetadata },
@@ -3451,7 +3632,7 @@ describe("ScaffoldAuthoringApp preview", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Create page" }));
+    await user.click(screen.getByRole("button", { name: "Create Flow" }));
     await screen.findByTestId("content-author-host");
     await waitFor(() =>
       expect(getCorePublishAction()).toHaveAttribute("data-publish-state", "not-published"),
@@ -3475,7 +3656,6 @@ describe("ScaffoldAuthoringApp preview", () => {
       <ScaffoldAuthoringEntry
         application={testApplication}
         artifact={null}
-        productAccess={coreProductAccess}
         services={{
           artifactPersistence: {
             saveArtifact: vi.fn(async () => Result.ok({ artifactRevision: "revision-1" })),
@@ -3487,7 +3667,7 @@ describe("ScaffoldAuthoringApp preview", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Create page" }));
+    await user.click(screen.getByRole("button", { name: "Create Flow" }));
 
     await waitFor(() => {
       expect(screen.getByText("Document could not be created. Try again.")).toBeInTheDocument();

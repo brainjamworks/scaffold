@@ -137,6 +137,27 @@ describe("quick menu descriptors", () => {
     ]);
   });
 
+  it("preserves visibleWhen predicates on derived quick-menu controls", () => {
+    const visibleWhen = { name: "sectionRole", equals: "explanation" } as const;
+    const quickMenu = deriveQuickMenuDefinition({
+      attr: "options",
+      schema: z.object({ highlight: z.string() }),
+      controls: [
+        {
+          kind: "select",
+          name: "highlight",
+          label: "Illustration highlight",
+          visibleWhen,
+          options: [{ value: "top", label: "Top" }],
+          placement: { quickMenu: { presentation: "menu" } },
+        },
+      ],
+    });
+
+    expect(quickMenu?.controls).toHaveLength(1);
+    expect(quickMenu?.controls[0]?.visibleWhen).toBe(visibleWhen);
+  });
+
   it("freezes owned projection records while preserving borrowed values", () => {
     const schema = z.object({ mode: z.string(), visible: z.boolean() });
     const options = [{ value: "compact", label: "Compact" }];

@@ -1,14 +1,17 @@
 /* dnd-kit Feedback owns overlay geometry and drop animation, but its default
    StyleInjector inserts these constant rules inside the activation event. Core
    supplies them up front and configures the pinned package patch for external
-   styles so pointer activation performs no document-wide stylesheet mutation. */
-:is(:root, :host) [data-dnd-dragging] {
+   styles so pointer activation performs no document-wide stylesheet mutation.
+   Feedback can lift the source itself and clone it as a placeholder. Its fixed
+   geometry, motion and hit-test overrides must win over inline source styles. */
+:is([data-scaffold-drag-feedback="source"], .sc-interaction-feedback-overlay)[data-dnd-dragging] {
   position: fixed !important;
   z-index: calc(infinity);
   top: var(--dnd-top, 0px) !important;
   right: unset !important;
   bottom: unset !important;
   left: var(--dnd-left, 0px) !important;
+  margin: 0 !important;
   width: var(--dnd-width, auto);
   max-width: var(--dnd-width, auto);
   height: var(--dnd-height, auto);
@@ -20,45 +23,30 @@
   will-change: translate;
 }
 
-:is(:root, :host) [data-dnd-placeholder] {
+[data-scaffold-drag-feedback="source"][data-dnd-placeholder] {
   transition: none;
 }
 
-:is(:root, :host) [data-dnd-placeholder="hidden"] {
+[data-scaffold-drag-feedback="source"][data-dnd-placeholder="hidden"] {
   visibility: hidden;
 }
 
-[data-dnd-dragging] * {
+:is([data-scaffold-drag-feedback="source"], .sc-interaction-feedback-overlay)[data-dnd-dragging] * {
   pointer-events: none !important;
 }
 
-[data-dnd-dragging]:not([data-dnd-dropping]) {
+:is(
+    [data-scaffold-drag-feedback="source"],
+    .sc-interaction-feedback-overlay
+  )[data-dnd-dragging]:where(:not([data-dnd-dropping])) {
   translate: var(--dnd-translate) !important;
 }
 
-[data-dnd-dragging][style*="--dnd-scale"] {
-  scale: var(--dnd-scale) !important;
-  transform-origin: var(--dnd-transform-origin) !important;
-}
-
-@layer dnd-kit {
-  :where([data-dnd-dragging][popover]) {
-    overflow: visible;
-    margin: unset;
-    padding: unset;
-    border: unset;
-    background: unset;
-    color: inherit;
-  }
-
-  :where([data-dnd-dragging][popover]:is(input, button)) {
-    border: revert;
-    background: revert;
-  }
-}
-
-[data-dnd-dragging]::backdrop,
-[data-dnd-overlay]:not([data-dnd-dragging]) {
+:is(
+    [data-scaffold-drag-feedback="source"],
+    .sc-interaction-feedback-overlay
+  )[data-dnd-dragging]::backdrop,
+.sc-interaction-feedback-overlay:not([data-dnd-dragging]) {
   display: none;
   visibility: hidden;
 }
@@ -85,8 +73,33 @@
 
   @media (prefers-reduced-motion: reduce) {
     .sc-interaction-drag-overlay,
-    [data-interaction-drag-placeholder] {
+    [data-scaffold-drag-feedback="source"][data-interaction-drag-placeholder] {
       transition: none;
     }
+  }
+}
+
+@layer sc-overlays {
+  :where(
+    :is(
+        [data-scaffold-drag-feedback="source"],
+        .sc-interaction-feedback-overlay
+      )[data-dnd-dragging][popover]
+  ) {
+    overflow: visible;
+    padding: unset;
+    border: unset;
+    background: unset;
+    color: inherit;
+  }
+
+  :where(
+    :is(
+        [data-scaffold-drag-feedback="source"],
+        .sc-interaction-feedback-overlay
+      )[data-dnd-dragging][popover]:is(input, button)
+  ) {
+    border: revert;
+    background: revert;
   }
 }

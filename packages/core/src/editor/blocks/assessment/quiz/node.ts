@@ -49,13 +49,7 @@ export function createQuizNode(options: QuizNodeOptions = {}) {
       return ["section", mergeAttributes(HTMLAttributes, { "data-node": "quiz" }), 0];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }
 

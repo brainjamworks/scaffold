@@ -94,6 +94,6 @@ describe("useAuthoringColorMode", () => {
 function installBrowserPreference(dark: boolean): void {
   vi.stubGlobal(
     "matchMedia",
-    vi.fn(() => ({ matches: dark }) as MediaQueryList),
+    vi.fn(() => ({ matches: dark })),
   );
 }
