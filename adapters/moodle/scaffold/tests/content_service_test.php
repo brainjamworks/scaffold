@@ -564,6 +564,8 @@ final class content_service_test extends \advanced_testcase {
         $this->setUser($author);
         $scope = activity_access::require($activity->cmid, 'mod/scaffold:editcontent');
         $artifactjson = $this->save_bundle($activity->cmid, 'Draft to roll back');
+        $before = $DB->get_record('scaffold', ['id' => $activity->id], '*', MUST_EXIST);
+        $this->assertNotSame($before->artifactjson, $artifactjson);
 
         $database = $DB;
         $failure = new \dml_exception('dmlwriteexception');
@@ -622,7 +624,7 @@ final class content_service_test extends \advanced_testcase {
         }
 
         $stored = $DB->get_record('scaffold', ['id' => $activity->id], '*', MUST_EXIST);
-        $this->assertSame((array) $activity, (array) $stored);
+        $this->assertSame((array) $before, (array) $stored);
     }
 
     public function test_save_changes_only_the_private_canonical_draft(): void {
