@@ -24,6 +24,8 @@ use mod_scaffold\learning_event\validator;
  * @package    mod_scaffold
  * @copyright  2026 Rizvan Ali
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ *
+ * @covers \mod_scaffold\learning_event\validator
  */
 final class learning_event_contract_test extends \advanced_testcase {
     public function test_shared_score_transport_corpus_matches_learning_event_ingress(): void {
