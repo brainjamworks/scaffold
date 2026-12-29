@@ -1,9 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
 
-import type {
-  RequiresScaffoldPlusResult,
-  ScaffoldProductAccess,
-} from "@/host/contracts/product-access";
 import {
   getCourseDocumentAuthoringEnvironmentState,
   type CourseDocumentAuthoringEnvironment,
@@ -52,13 +48,11 @@ export type PreparedScaffoldArtifact =
       documentVersion: number;
       supportedVersion: number;
       message: string;
-    }
-  | RequiresScaffoldPlusResult;
+    };
 
 export function prepareScaffoldArtifactForAuthoring(
   value: unknown,
   environment: CourseDocumentAuthoringEnvironment,
-  productAccess: ScaffoldProductAccess,
 ): PreparedScaffoldArtifact {
   const inspection = inspectBoundedJson(value);
   if (!inspection.ok) {
@@ -81,12 +75,7 @@ export function prepareScaffoldArtifactForAuthoring(
     };
   }
 
-  const preparedMount = prepareCourseDocumentAuthoringMount(
-    artifact.content,
-    environment,
-    productAccess,
-  );
-  if (preparedMount.status === "requires-scaffold-plus") return preparedMount;
+  const preparedMount = prepareCourseDocumentAuthoringMount(artifact.content, environment);
   if (preparedMount.status === "invalid" || preparedMount.status === "unsupported-core-format") {
     return preparedMount.status === "invalid"
       ? {
@@ -103,10 +92,7 @@ export function prepareScaffoldArtifactForAuthoring(
     workingDocument: mountState.workingDocument,
     capabilities: environmentState.capabilities,
     authoringSchema: environmentState.schema,
-    expectedRequiresScaffoldPlus: mountState.expectedRequiresScaffoldPlus,
-    productAccess: mountState.productAccess,
   });
-  if (canonicalization.status === "requires-scaffold-plus") return canonicalization;
   if (
     canonicalization.status === "invalid" ||
     canonicalization.status === "unsupported-core-format"

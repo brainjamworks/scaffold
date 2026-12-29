@@ -675,38 +675,41 @@ describe("dialog-hosted nested editor", () => {
 });
 
 function mockAuthoringGeometry(): void {
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
-    function (this: HTMLElement) {
-      if (isBoundaryGeometryElement(this)) {
-        return DOMRect.fromRect({ height: 768, width: 1024, x: 0, y: 0 });
-      }
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    if (isBoundaryGeometryElement(this)) {
+      return DOMRect.fromRect({ height: 768, width: 1024, x: 0, y: 0 });
+    }
 
-      return DOMRect.fromRect({ height: 120, width: 480, x: 40, y: 80 });
-    },
-  );
-  vi.spyOn(Element.prototype, "getClientRects").mockImplementation(function (this: Element) {
-    return [this.getBoundingClientRect()] as unknown as DOMRectList;
+    return DOMRect.fromRect({ height: 120, width: 480, x: 40, y: 80 });
   });
-  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(
-    function clientWidth(this: HTMLElement) {
-      return isBoundaryGeometryElement(this) ? 1024 : 480;
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(
-    function clientHeight(this: HTMLElement) {
-      return isBoundaryGeometryElement(this) ? 768 : 120;
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(
-    function scrollWidth(this: HTMLElement) {
-      return this.clientWidth;
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(
-    function scrollHeight(this: HTMLElement) {
-      return this.clientHeight;
-    },
-  );
+  vi.spyOn(Element.prototype, "getClientRects").mockImplementation(function (this: Element) {
+    const rect = this.getBoundingClientRect();
+    return Object.assign([rect], {
+      item: (index: number) => (index === 0 ? rect : null),
+    });
+  });
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function clientWidth(
+    this: HTMLElement,
+  ) {
+    return isBoundaryGeometryElement(this) ? 1024 : 480;
+  });
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function clientHeight(
+    this: HTMLElement,
+  ) {
+    return isBoundaryGeometryElement(this) ? 768 : 120;
+  });
+  vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function scrollWidth(
+    this: HTMLElement,
+  ) {
+    return this.clientWidth;
+  });
+  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function scrollHeight(
+    this: HTMLElement,
+  ) {
+    return this.clientHeight;
+  });
 }
 
 function isBoundaryGeometryElement(element: HTMLElement): boolean {

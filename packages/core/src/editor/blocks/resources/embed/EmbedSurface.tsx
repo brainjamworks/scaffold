@@ -2,10 +2,13 @@ import type { EmbedAspectRatio, EmbedData } from "@scaffold/contracts";
 import type { HTMLAttributes } from "react";
 
 import { cn } from "@/lib/cn";
+import { CourseButton } from "@/ui/components/course/CourseActions/CourseActions";
 
 import {
   DEFAULT_EMBED_SANDBOX,
+  genericEmbedProvider,
   getEmbedProvider,
+  normalizeUrl,
   resolveEmbedFrame,
   resolveEmbedUrl,
   type EmbedProvider,
@@ -30,7 +33,7 @@ export function EmbedSurface({
   figureAttributes?: HTMLAttributes<HTMLElement>;
   onSubmit?: (url: string) => void;
 }) {
-  const provider = getEmbedProvider(data.provider) ?? getEmbedProvider("generic")!;
+  const provider = getEmbedProvider(data.provider) ?? genericEmbedProvider;
   const embedUrl = data.url ? resolveEmbedUrl(data.provider, data.url) : null;
   const frame = resolveEmbedFrame(data);
   const frameStyle =
@@ -45,6 +48,13 @@ export function EmbedSurface({
       {...figureAttributes}
       className={cn("sc-course-embed__figure", figureAttributes?.className)}
     >
+      {!editable && embedUrl ? (
+        <CourseButton asChild className="sc-course-embed__open" emphasis="muted">
+          <a href={normalizeUrl(data.url)} target="_blank" rel="noopener noreferrer">
+            Open {provider.title} in new tab
+          </a>
+        </CourseButton>
+      ) : null}
       {data.url && embedUrl ? (
         <div
           className="sc-course-embed__frame"
@@ -151,8 +161,8 @@ function EmbedEmptyState({
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
-            const input = event.currentTarget.elements.namedItem("url") as HTMLInputElement | null;
-            if (input && onSubmit) onSubmit(input.value);
+            const input = event.currentTarget.elements.namedItem("url");
+            if (input instanceof HTMLInputElement && onSubmit) onSubmit(input.value);
           }}
           onMouseDown={(event) => event.stopPropagation()}
         >

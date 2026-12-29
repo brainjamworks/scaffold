@@ -5,7 +5,7 @@ import { userEvent } from "vite-plus/test/browser/context";
 import "@/styles/globals.css";
 import "@/editor/bounded-containers/view/bounded-container.css";
 import "@/editor/blocks/assessment/fill-blanks/FillBlanks.css";
-import "@/editor/blocks/assessment/shared/chrome/assessment-feedback-popover.css";
+import "@/editor/assessment/shared/chrome/assessment-feedback-popover.css";
 
 import { CourseThemeProvider } from "@/theme/course/CourseThemeProvider";
 
@@ -50,9 +50,7 @@ describe("Pocket Atlas Fill-in-the-blanks runtime recipe", () => {
 
   it("keeps the feedback target clear of answer text", async () => {
     const { feedbackAction, incorrectInput } = await mountRuntimeFill("light");
-    const paddingInlineEnd = Number.parseFloat(
-      getComputedStyle(incorrectInput).paddingInlineEnd,
-    );
+    const paddingInlineEnd = Number.parseFloat(getComputedStyle(incorrectInput).paddingInlineEnd);
 
     expect(feedbackAction.getBoundingClientRect().width).toBeGreaterThanOrEqual(44);
     expect(feedbackAction.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
@@ -80,7 +78,9 @@ describe("Pocket Atlas Fill-in-the-blanks runtime recipe", () => {
   });
 
   it("gives the feedback action visible Pocket Atlas hover and keyboard focus", async () => {
-    const { feedbackAction } = await mountRuntimeFill("light");
+    const { feedbackAction, incorrectInput } = await mountRuntimeFill("light");
+    const resultColor = getComputedStyle(incorrectInput).color;
+    expect(getComputedStyle(feedbackAction).color).toBe(resultColor);
     const restingBackground = getComputedStyle(feedbackAction).backgroundColor;
 
     await userEvent.hover(feedbackAction);
@@ -88,12 +88,14 @@ describe("Pocket Atlas Fill-in-the-blanks runtime recipe", () => {
       () => getComputedStyle(feedbackAction).backgroundColor !== restingBackground,
     );
     expect(getComputedStyle(feedbackAction).backgroundColor).not.toBe(restingBackground);
+    expect(getComputedStyle(feedbackAction).color).toBe(resultColor);
 
     await userEvent.unhover(feedbackAction);
     feedbackAction.focus();
     expect(document.activeElement).toBe(feedbackAction);
     expect(getComputedStyle(feedbackAction).outlineStyle).toBe("solid");
     expect(getComputedStyle(feedbackAction).outlineWidth).toBe("3px");
+    expect(getComputedStyle(feedbackAction).color).toBe(resultColor);
   });
 });
 

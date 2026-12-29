@@ -104,6 +104,9 @@ export function projectCoreStructuralItems({
   nodeIndex,
   builder,
 }: ProjectCoreStructuralItemsInput): void {
+  const visitedStructuralPositions = new Set<number>();
+  const publishedChildPositions = new Set<number>();
+
   const walkNode = (node: ProseMirrorNode, pos: number, context: TraversalContext): void => {
     const classified = classifyNode(node, context, courseStructure, definitions, builder);
     const parentId = classified?.item.id ?? context.parentId;
@@ -111,7 +114,8 @@ export function projectCoreStructuralItems({
     const activationPath = activationPathForNode(node, context);
 
     if (classified) {
-      if (builder.hasItem(classified.item.id)) return;
+      if (visitedStructuralPositions.has(pos)) return;
+      visitedStructuralPositions.add(pos);
       const ownerContext: DocumentTreeOwnerContext | null = classified.documentTree
         ? {
             node,
@@ -157,6 +161,7 @@ export function projectCoreStructuralItems({
           definitions,
           builder,
           courseStructure,
+          publishedChildPositions,
           walkNode,
         });
       }
@@ -203,6 +208,7 @@ function projectPublishedChildren(input: {
   readonly definitions: DocumentTreeDefinitionLookup;
   readonly builder: DocumentTreeSnapshotBuilder;
   readonly courseStructure: ProjectedCourseStructure;
+  readonly publishedChildPositions: Set<number>;
   readonly walkNode: (node: ProseMirrorNode, pos: number, context: TraversalContext) => void;
 }): void {
   const acceptedAncestors: Array<{
@@ -250,7 +256,7 @@ function projectPublishedChildren(input: {
     if (structural) {
       input.walkNode(resolved.node, resolved.absolutePos, context);
     } else if (resolved.candidate.treeRole) {
-      if (input.builder.hasItem(resolved.id)) {
+      if (input.publishedChildPositions.has(resolved.absolutePos)) {
         addCandidateDiagnostic(
           input.builder,
           "duplicate-published-candidate",
@@ -300,6 +306,7 @@ function projectPublishedChildren(input: {
           activationPath,
         },
       });
+      input.publishedChildPositions.add(resolved.absolutePos);
     } else {
       addCandidateDiagnostic(input.builder, "invalid-published-candidate", input.owner, resolved);
       continue;

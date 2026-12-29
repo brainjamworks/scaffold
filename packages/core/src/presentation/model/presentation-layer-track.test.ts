@@ -262,7 +262,8 @@ function snapshot(
           from: 0,
           to: 1,
           selectionTarget: { kind: "node" as const, pos: 0 },
-          surfaceId: id === OTHER_OWNER_ID ? options.otherOwnerSurfaceId! : SURFACE_ID,
+          surfaceId:
+            id === OTHER_OWNER_ID ? requireFixture(options.otherOwnerSurfaceId) : SURFACE_ID,
           authoringAnchorId: null,
           activationPath: [],
         },
@@ -287,4 +288,9 @@ function item(
     presentation: { actionIds: [], disabledReason: null },
     children,
   };
+}
+
+function requireFixture<Value>(value: Value | null | undefined): Value {
+  if (value === undefined || value === null) throw new Error("Expected fixture value.");
+  return value;
 }

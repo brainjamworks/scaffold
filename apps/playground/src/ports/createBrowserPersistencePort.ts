@@ -5,7 +5,12 @@ import type {
 } from "@scaffold/core/ports";
 import { artifactSaveFailed, artifactSaveSucceeded } from "@scaffold/core/ports";
 
-import { ARTIFACT_STORE, getBrowserStorageDb, type StoredArtifact } from "./browserStorageDb";
+import {
+  ARTIFACT_STORE,
+  getBrowserStorageDb,
+  isBrowserArtifactResetting,
+  type StoredArtifact,
+} from "./browserStorageDb";
 
 /**
  * Browser-local persistence port (IndexedDB).
@@ -66,6 +71,16 @@ export function createBrowserPersistencePort(
         throw error;
       }
 
+      // No await between this check and queuing the write transaction. If the
+      // write already owns a transaction, IndexedDB orders the reset after it.
+      if (isBrowserArtifactResetting(artifactId)) {
+        return artifactSaveFailed({
+          reason: "write-aborted",
+          artifactId,
+          cause: new Error("The Playground artifact is being reset"),
+        });
+      }
+
       const artifactRevision = crypto.randomUUID();
 
       const stored: StoredArtifact = {
@@ -94,9 +109,13 @@ export function createBrowserPersistencePort(
 
     async loadArtifact(artifactId: string): Promise<StoredArtifact | null> {
       const db = await getBrowserStorageDb();
-      if (!db) return null;
+      if (!db) throw new DOMException("IndexedDB is unavailable", "NotSupportedError");
       const value = await db.get(ARTIFACT_STORE, artifactId);
-      return value ?? null;
+      if (value === undefined) return null;
+      if (!value?.artifact || value.artifact.id !== artifactId) {
+        throw new Error(`Invalid stored Playground draft: ${artifactId}`);
+      }
+      return value;
     },
 
     async clearArtifact(artifactId: string): Promise<void> {

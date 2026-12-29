@@ -1,6 +1,9 @@
 import type { EmbeddedDataId } from "@scaffold/contracts";
 
-export type ResolvedPresentationEasing = string;
+export type ResolvedPresentationEasing =
+  | "linear"
+  | "in(2)"
+  | readonly [x1: number, y1: number, x2: number, y2: number];
 
 export interface VisualTransform {
   readonly translateX?: number;

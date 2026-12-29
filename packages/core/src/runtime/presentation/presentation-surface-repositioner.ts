@@ -9,6 +9,7 @@ import {
 import type {
   CompiledInternalClockSurfaceTimeline,
   CompiledPresentationCue,
+  CompiledTargetPresentationCue,
 } from "./compiled-presentation-program";
 import type {
   PresentationCueExecutionOutcome,
@@ -55,9 +56,10 @@ export function createPresentationSurfaceRepositioner({
   readonly featureViewBaseline: PresentationFeatureViewBaselinePort;
   readonly featureStateReconstructor: PresentationFeatureStateReconstructor;
 }): PresentationSurfaceRepositioner {
-  const reconstructableCues = timeline.cues.filter(
-    (cue) => cue.seekBehavior === "reconstruct-state",
-  );
+  assertReconstructableCues(timeline.cues);
+  const reconstructableCues = timeline.cues.filter((cue): cue is CompiledTargetPresentationCue => {
+    return cue.seekBehavior === "reconstruct-state" && cue.command.kind === "target-command";
+  });
   const reconstructableOwnerIds = Object.freeze([
     ...new Set(reconstructableCues.map(({ command }) => command.ownerId)),
   ]);
@@ -100,6 +102,7 @@ export function createPresentationSurfaceRepositioner({
           try {
             outcome = await featureStateReconstructor.reconstruct({
               command: cue.command,
+              atMs: cue.atMs,
               signal: controller.signal,
             });
           } catch (error) {
@@ -145,7 +148,29 @@ function freezeOutcome(outcome: PresentationCueExecutionOutcome): PresentationCu
   if (outcome.kind === "target-not-reached") {
     return Object.freeze({ kind: outcome.kind, result: Object.freeze({ ...outcome.result }) });
   }
-  return Object.freeze({ kind: outcome.kind, error: Object.freeze({ ...outcome.error }) });
+  if (outcome.kind === "control-command-error") {
+    return Object.freeze({ kind: outcome.kind, error: Object.freeze({ ...outcome.error }) });
+  }
+  return Object.freeze({
+    kind: outcome.kind,
+    error:
+      outcome.error.reason === "surface-exit-blocked"
+        ? Object.freeze({
+            ...outcome.error,
+            blockers: freezeBlockers(outcome.error.blockers),
+          })
+        : Object.freeze({ ...outcome.error }),
+  });
+}
+
+function freezeBlockers<T>([first, ...rest]: readonly [T, ...T[]]): readonly [
+  Readonly<T>,
+  ...Readonly<T>[],
+] {
+  return Object.freeze([
+    Object.freeze({ ...first }),
+    ...rest.map((blocker) => Object.freeze({ ...blocker })),
+  ]);
 }
 
 function freezeReport(
@@ -175,5 +200,21 @@ function assertRepositionPosition(
   }
   if (position.side !== "before-actions" && position.side !== "after-actions") {
     throw new Error(`Presentation reposition side "${String(position.side)}" is invalid.`);
+  }
+}
+
+function assertReconstructableCues(
+  cues: readonly {
+    readonly command: { readonly kind: string };
+    readonly seekBehavior: string;
+    readonly id: string;
+  }[],
+): void {
+  for (const cue of cues) {
+    if (cue.seekBehavior === "reconstruct-state" && cue.command.kind !== "target-command") {
+      throw new Error(
+        `Presentation repositioner cannot reconstruct non-target cue "${cue.id}" ("${cue.command.kind}").`,
+      );
+    }
   }
 }

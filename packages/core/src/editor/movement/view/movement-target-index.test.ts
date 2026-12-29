@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 
+import { movementNodeFixture } from "../testing/movement-node-fixture";
+import { requirePresent } from "../require-present.test-helper";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { createClientRectSnapshot } from "@/editor/interactions/drag/model/coordinate-space";
@@ -18,21 +20,22 @@ function context(
   nodeType: string,
   options: Readonly<{ depth?: number; index?: number; parentPos?: number }> = {},
 ): MovementNodeContext {
-  const parent = {} as MovementNodeContext["parent"];
+  const parent = movementNodeFixture("parent");
+  const node = movementNodeFixture(nodeType);
   return {
     ancestors: Array.from({ length: options.depth ?? 0 }, (_, index) => ({
       index,
-      node: {} as MovementNodeContext["node"],
-      nodeType: { name: `ancestor-${index}` } as MovementNodeContext["nodeType"],
-      parent: {} as NonNullable<MovementNodeContext["parent"]>,
+      node: movementNodeFixture(`ancestor-${index}`),
+      nodeType: movementNodeFixture(`ancestor-${index}`).type,
+      parent,
       pos: index,
     })),
     index: options.index ?? 0,
-    node: { attrs: {}, nodeSize: 1 } as unknown as MovementNodeContext["node"],
-    nodeType: { name: nodeType } as MovementNodeContext["nodeType"],
+    node,
+    nodeType: node.type,
     parent,
     parentPos: options.parentPos ?? 1,
-    parentType: { name: "parent" } as MovementNodeContext["parentType"],
+    parentType: parent.type,
     pos,
   };
 }
@@ -55,7 +58,9 @@ function entry(
       kind,
     },
     rect: {
-      measuredRect: createClientRectSnapshot(rect.left, rect.top, rect.width, rect.height)!,
+      measuredRect: requirePresent(
+        createClientRectSnapshot(rect.left, rect.top, rect.width, rect.height),
+      ),
       scrollAncestors: scroll ? [scroll] : [],
     },
   };

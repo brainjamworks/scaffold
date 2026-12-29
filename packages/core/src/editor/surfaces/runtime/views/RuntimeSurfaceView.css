@@ -30,7 +30,7 @@
   }
 
   .scaffold-runtime-surface-view:not([data-course-mode="page"]):not([data-course-mode="slideshow"])
-    [data-surface] {
+    :where([data-surface]) {
     box-sizing: border-box;
     margin-inline: auto;
     padding: var(--sc-surface-inset);
@@ -40,7 +40,7 @@
   }
 
   .scaffold-runtime-surface-view:not([data-course-mode="page"])[data-surface-size="fluid"]
-    [data-surface] {
+    :where([data-surface]) {
     max-width: none;
     min-height: min(1120px, 141vw);
   }
@@ -76,44 +76,52 @@
     overflow: visible;
   }
 
-  .scaffold-runtime-surface-view
-    [data-surface]:not(.sc-slide-layout-surface-view):not(.sc-slide-module-cover-surface-view)
-    > :not(.react-renderer):not(:last-child),
-  .scaffold-runtime-surface-view
-    [data-surface-content]:not(
-      :is(.sc-slide-layout-surface-view, .sc-slide-module-cover-surface-view)
-        > [data-surface-content]
+  :where(.scaffold-runtime-surface-view)
+    :where([data-surface]):where(:not(.sc-slide-layout-surface-view)):not(
+      .sc-slide-module-cover-surface-view
     )
-    > [data-node-view-content-react]
+    > :not(.react-renderer):not(:last-child),
+  :where(.scaffold-runtime-surface-view)
+    :where([data-surface-content]):where(
+      :not(
+        :is(.sc-slide-layout-surface-view, .sc-slide-module-cover-surface-view)
+          > [data-surface-content]
+      )
+    )
+    > :where([data-node-view-content-react])
     > :not(.react-renderer):not(:last-child) {
     margin-bottom: var(--sc-surface-flow-gap);
   }
 
-  .scaffold-runtime-surface-view
-    [data-surface]:not(.sc-slide-layout-surface-view):not(.sc-slide-module-cover-surface-view)
-    > .react-renderer:not(:last-child)
-    > [data-runtime-frame],
-  .scaffold-runtime-surface-view
-    [data-surface-content]:not(
+  :where(.scaffold-runtime-surface-view)
+    :where([data-surface]):not(.sc-slide-layout-surface-view):not(
+      .sc-slide-module-cover-surface-view
+    )
+    > :where(.react-renderer):not(:last-child)
+    > :where([data-runtime-frame]),
+  :where(.scaffold-runtime-surface-view)
+    :where([data-surface-content]):not(
       :is(.sc-slide-layout-surface-view, .sc-slide-module-cover-surface-view)
         > [data-surface-content]
     )
-    > [data-node-view-content-react]
-    > .react-renderer:not(:last-child)
-    > [data-runtime-frame] {
+    > :where([data-node-view-content-react])
+    > :where(.react-renderer):not(:last-child)
+    > :where([data-runtime-frame]) {
     margin-bottom: var(--sc-surface-flow-gap);
   }
 
-  .scaffold-runtime-surface-view
-    [data-surface]:not(.sc-slide-layout-surface-view):not(.sc-slide-module-cover-surface-view)
-    > [data-runtime-frame]:not(:last-child),
-  .scaffold-runtime-surface-view
-    [data-surface-content]:not(
+  :where(.scaffold-runtime-surface-view)
+    :where([data-surface]):not(.sc-slide-layout-surface-view):not(
+      .sc-slide-module-cover-surface-view
+    )
+    > :where([data-runtime-frame]):not(:last-child),
+  :where(.scaffold-runtime-surface-view)
+    :where([data-surface-content]):not(
       :is(.sc-slide-layout-surface-view, .sc-slide-module-cover-surface-view)
         > [data-surface-content]
     )
-    > [data-node-view-content-react]
-    > [data-runtime-frame]:not(:last-child) {
+    > :where([data-node-view-content-react])
+    > :where([data-runtime-frame]):not(:last-child) {
     margin-bottom: var(--sc-surface-flow-gap);
   }
 }

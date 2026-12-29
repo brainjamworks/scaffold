@@ -39,6 +39,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentProps,
   type ReactNode,
   type RefObject,
@@ -113,17 +114,25 @@ export interface InteractionDragPreviewContext {
 
 export type InteractionDragPreviewAnchor = "source" | "pointer-center";
 
+type DragPayloadValidator<Data> = (value: unknown) => value is Data;
+type ActiveDataIdentity<Data> = (data: Data) => string | number | object;
+
 export interface InteractionDragSessionProps<ActiveData, OverData> {
   readonly accessibilityMode: DragAccessibilityMode;
   readonly canDrop?: (active: ActiveData, over: OverData) => boolean;
   readonly children: ReactNode;
   readonly collisionPolicy: InteractionCollisionPolicy;
   readonly disabled?: boolean;
+  /** Stable item identity across payload rerenders. */
+  readonly getActiveDataIdentity: ActiveDataIdentity<ActiveData>;
   readonly labels: DragAccessibilityLabels;
   readonly onCancel?: (reason: DragCancellationReason) => void;
   readonly onEnd: (event: InteractionDragEvent<ActiveData, OverData>) => void;
   readonly onMove?: (event: InteractionDragEvent<ActiveData, OverData>) => void;
-  readonly onStart?: (event: InteractionDragEvent<ActiveData, OverData>) => void;
+  readonly onStart?: (
+    event: InteractionDragEvent<ActiveData, OverData>,
+    cancel: (reason: DragCancellationReason) => void,
+  ) => void;
   readonly previewAnchor?: InteractionDragPreviewAnchor;
   readonly previewOverflow?: "clip" | "visible" | undefined;
   readonly profile: DragInputProfile;
@@ -136,6 +145,8 @@ export interface InteractionDragSessionProps<ActiveData, OverData> {
     input: InteractionFeatureCollisionInput<ActiveData, OverData>,
   ) => string | null;
   readonly sessionId: string;
+  readonly validateActiveData: DragPayloadValidator<ActiveData>;
+  readonly validateOverData: DragPayloadValidator<OverData>;
 }
 
 export interface InteractionDragSessionContextValue {
@@ -143,6 +154,7 @@ export interface InteractionDragSessionContextValue {
   readonly collisionDetector: NonNullable<UseDroppableInput["collisionDetector"]>;
   readonly enabled: boolean;
   readonly reducedMotion: boolean;
+  readonly sourcePresentationSettled: (id: string) => void;
   readonly sourceRemoved: (id: string) => void;
 }
 
@@ -157,22 +169,29 @@ export function useInteractionDragSession(): InteractionDragSessionContextValue 
   return context;
 }
 
-interface ActiveSession<ActiveData, OverData> {
+interface ActiveSession<ActiveData> {
   readonly active: Readonly<InteractionDragEntity<ActiveData>>;
+  readonly activeIdentity: ReturnType<ActiveDataIdentity<ActiveData>>;
   collisionBoundaryRect: ClientRectSnapshot;
   readonly environment: ReadyInteractionDragEnvironment;
   readonly focusTarget: HTMLElement | null;
+  readonly focusTargetWasHandle: boolean;
   readonly activationClientPoint: ClientPoint | null;
   readonly input: DragInputKind;
   latestMove: {
     clientDelta: ClientDelta | null;
     clientPoint: ClientPoint | null;
-    over: Readonly<InteractionDragEntity<OverData>> | null;
   } | null;
   readonly manager: DragDropManager;
   snapshot: CoordinateSpaceSnapshot;
   stopCoordinateSubscription: (() => void) | null;
   stopLifecycleListeners: (() => void) | null;
+}
+
+interface PendingFocusRestoration {
+  readonly sourceId: string;
+  attempt(): void;
+  cancel(): void;
 }
 
 const configuredPointerSensor = PointerSensor.configure({
@@ -215,6 +234,7 @@ export function InteractionDragSession<ActiveData, OverData>({
   children,
   collisionPolicy,
   disabled = false,
+  getActiveDataIdentity,
   labels,
   onCancel,
   onEnd,
@@ -227,14 +247,57 @@ export function InteractionDragSession<ActiveData, OverData>({
   resolvePreviewSize,
   resolveCollision,
   sessionId,
+  validateActiveData,
+  validateOverData,
 }: InteractionDragSessionProps<ActiveData, OverData>) {
   const environmentResolution = useInteractionDragEnvironmentResolution();
   const environment =
     environmentResolution.status === "ready" ? environmentResolution.environment : null;
-  const activeSessionRef = useRef<ActiveSession<ActiveData, OverData> | null>(null);
+  const activeSessionRef = useRef<ActiveSession<ActiveData> | null>(null);
+  // Keep the activation available while dnd-kit settles the overlay after release.
+  const [previewSession, setPreviewSession] = useState<ActiveSession<ActiveData> | null>(null);
+  const registrationReadersRef = useRef({
+    getActiveDataIdentity,
+    validateActiveData,
+    validateOverData,
+  });
+  useLayoutEffect(() => {
+    registrationReadersRef.current = {
+      getActiveDataIdentity,
+      validateActiveData,
+      validateOverData,
+    };
+  }, [getActiveDataIdentity, validateActiveData, validateOverData]);
+
+  const readActiveSource = useCallback((activeSession: ActiveSession<ActiveData>) => {
+    const { getActiveDataIdentity, validateActiveData } = registrationReadersRef.current;
+    const source = activeSession.manager.registry.draggables.get(activeSession.active.id);
+    const registration = registrationFromData(source?.data);
+    if (
+      !source ||
+      !registration?.source ||
+      !validateActiveData(registration.activeData) ||
+      !Object.is(getActiveDataIdentity(registration.activeData), activeSession.activeIdentity)
+    )
+      return null;
+    return source;
+  }, []);
+  const readTarget = useCallback(
+    (manager: DragDropManager, id: string | number | null | undefined) => {
+      if (id == null) return null;
+      return entityFromTarget(
+        manager.registry.droppables.get(id),
+        registrationReadersRef.current.validateOverData,
+      );
+    },
+    [],
+  );
+  const pendingFocusRestorationRef = useRef<PendingFocusRestoration | null>(null);
   const pendingCancellationReasonRef = useRef<DragCancellationReason | null>(null);
   const callbacksRef = useRef({ onCancel, onEnd, onMove, onStart });
-  callbacksRef.current = { onCancel, onEnd, onMove, onStart };
+  useLayoutEffect(() => {
+    callbacksRef.current = { onCancel, onEnd, onMove, onStart };
+  }, [onCancel, onEnd, onMove, onStart]);
   const reducedMotion = useReducedMotion(environment?.ownerWindow ?? null);
   const sensors = useInteractionSensors(profile);
   const modifiers = useInteractionModifiers(profile);
@@ -246,8 +309,7 @@ export function InteractionDragSession<ActiveData, OverData>({
     labels,
     sessionId,
   );
-  const managerRef = useRef<DragDropManager | null>(null);
-  if (!managerRef.current) {
+  const [manager] = useState(() => {
     const manager = new DragDropManager({ modifiers, plugins, sensors });
     const destroy = manager.destroy.bind(manager);
     let destroyScheduled = false;
@@ -257,8 +319,36 @@ export function InteractionDragSession<ActiveData, OverData>({
       // dnd-kit invokes this from insertion-effect cleanup; destruction publishes registry updates.
       queueMicrotask(destroy);
     };
-    managerRef.current = manager;
-  }
+    return manager;
+  });
+
+  const cancelPendingFocusRestoration = useCallback(() => {
+    const pending = pendingFocusRestorationRef.current;
+    pendingFocusRestorationRef.current = null;
+    pending?.cancel();
+  }, []);
+
+  const scheduleFocusRestoration = useCallback(
+    (activeSession: ActiveSession<ActiveData>) => {
+      cancelPendingFocusRestoration();
+      const restoration = createPendingFocusRestoration({
+        focusTarget: activeSession.focusTarget,
+        focusTargetWasHandle: activeSession.focusTargetWasHandle,
+        input: activeSession.input,
+        manager: activeSession.manager,
+        onComplete: (completed) => {
+          if (pendingFocusRestorationRef.current === completed) {
+            pendingFocusRestorationRef.current = null;
+          }
+        },
+        ownerDocument: activeSession.environment.ownerDocument,
+        ownerWindow: activeSession.environment.ownerWindow,
+        sourceId: activeSession.active.id,
+      });
+      pendingFocusRestorationRef.current = restoration;
+    },
+    [cancelPendingFocusRestoration],
+  );
 
   const releaseActiveSession = useCallback(() => {
     const activeSession = activeSessionRef.current;
@@ -268,17 +358,18 @@ export function InteractionDragSession<ActiveData, OverData>({
     activeSession.stopCoordinateSubscription = null;
     activeSession.stopLifecycleListeners?.();
     activeSession.stopLifecycleListeners = null;
-    restoreFocusAfterDrag(activeSession.focusTarget, activeSession.environment.ownerWindow);
     return activeSession;
   }, []);
 
   const finishCancellation = useCallback(
     (reason: DragCancellationReason) => {
       pendingCancellationReasonRef.current = null;
-      if (!releaseActiveSession()) return;
+      const activeSession = releaseActiveSession();
+      if (!activeSession) return;
       callbacksRef.current.onCancel?.(reason);
+      scheduleFocusRestoration(activeSession);
     },
-    [releaseActiveSession],
+    [releaseActiveSession, scheduleFocusRestoration],
   );
 
   const cancelActiveSession = useCallback(
@@ -305,6 +396,7 @@ export function InteractionDragSession<ActiveData, OverData>({
 
   useLayoutEffect(
     () => () => {
+      cancelPendingFocusRestoration();
       const activeSession = activeSessionRef.current;
       if (!activeSession) return;
       activeSessionRef.current = null;
@@ -313,7 +405,7 @@ export function InteractionDragSession<ActiveData, OverData>({
       callbacksRef.current.onCancel?.("unmount");
       restoreFocus(activeSession.focusTarget);
     },
-    [],
+    [cancelPendingFocusRestoration],
   );
 
   const handleDragStart = useCallback(
@@ -323,9 +415,11 @@ export function InteractionDragSession<ActiveData, OverData>({
         manager.actions.stop({ canceled: true });
         return;
       }
-      const source = event.operation.source;
-      const registration = registrationFromData(source?.data);
-      if (!source || !registration?.source) {
+      setPreviewSession(null);
+      const sourceId = event.operation.source?.id;
+      const source = sourceId == null ? null : manager.registry.draggables.get(sourceId);
+      const active = entityFromSource(source ?? null, validateActiveData);
+      if (!source || !active) {
         manager.actions.stop({ canceled: true });
         return;
       }
@@ -336,24 +430,24 @@ export function InteractionDragSession<ActiveData, OverData>({
         return;
       }
       const input = inputKindFromActivator(event.operation.activatorEvent, environment.ownerWindow);
-      const active = entityFromSource<ActiveData>(source);
-      if (!active) {
-        manager.actions.stop({ canceled: true });
-        return;
-      }
+      cancelPendingFocusRestoration();
+      const focusTarget = focusedHTMLElement(environment.ownerDocument);
+      const focusTargetWasHandle =
+        focusTarget !== null &&
+        (focusTarget === source.handle || (!source.handle && focusTarget === source.element));
       const clientPoint =
         input === "pointer" ? clientPointFromCoordinates(event.operation.position.current) : null;
-      const activeSession: ActiveSession<ActiveData, OverData> = {
+      const activeSession: ActiveSession<ActiveData> = {
         active,
+        activeIdentity: getActiveDataIdentity(active.data),
         activationClientPoint: clientPoint,
         collisionBoundaryRect,
         environment,
-        focusTarget: focusedHTMLElement(environment.ownerDocument),
+        focusTarget,
+        focusTargetWasHandle,
         input,
         latestMove:
-          input === "pointer"
-            ? { clientDelta: createClientDelta(0, 0), clientPoint, over: null }
-            : null,
+          input === "pointer" ? { clientDelta: createClientDelta(0, 0), clientPoint } : null,
         manager,
         snapshot: measuredSnapshot,
         stopCoordinateSubscription: null,
@@ -378,6 +472,10 @@ export function InteractionDragSession<ActiveData, OverData>({
           cancelActiveSession("environment-lost");
           return;
         }
+        if (!readActiveSource(activeSession)) {
+          cancelActiveSession("invalid-drop");
+          return;
+        }
         const nextCollisionBoundaryRect = measureCollisionBoundary(environment);
         const nextSnapshot = environment.coordinateSpace.measure();
         if (!nextCollisionBoundaryRect || !nextSnapshot) {
@@ -390,7 +488,7 @@ export function InteractionDragSession<ActiveData, OverData>({
         callbacksRef.current.onMove?.(
           normalizedEvent(
             activeSession.active,
-            activeSession.latestMove.over,
+            readTarget(manager, manager.dragOperation.target?.id),
             activeSession.input,
             activeSession.latestMove.clientPoint,
             activeSession.latestMove.clientDelta,
@@ -408,9 +506,21 @@ export function InteractionDragSession<ActiveData, OverData>({
           input === "pointer" ? createClientDelta(0, 0) : null,
           measuredSnapshot,
         ),
+        (reason) => {
+          if (activeSessionRef.current === activeSession) cancelActiveSession(reason);
+        },
       );
+      if (activeSessionRef.current === activeSession) setPreviewSession(activeSession);
     },
-    [cancelActiveSession, environment],
+    [
+      cancelActiveSession,
+      cancelPendingFocusRestoration,
+      environment,
+      getActiveDataIdentity,
+      readActiveSource,
+      readTarget,
+      validateActiveData,
+    ],
   );
 
   const handleDragMove = useCallback(
@@ -421,7 +531,11 @@ export function InteractionDragSession<ActiveData, OverData>({
         cancelActiveSession("environment-lost");
         return;
       }
-      const over = entityFromTarget<OverData>(event.operation.target);
+      if (!readActiveSource(activeSession)) {
+        cancelActiveSession("invalid-drop");
+        return;
+      }
+      const over = readTarget(activeSession.manager, event.operation.target?.id);
       if (activeSession.input === "keyboard") {
         const keyboardDirection = keyboardDirectionFromMove(event);
         callbacksRef.current.onMove?.(
@@ -444,7 +558,7 @@ export function InteractionDragSession<ActiveData, OverData>({
         coordinates.y - event.operation.position.initial.y,
       );
       if (!clientPoint || !clientDelta) return;
-      activeSession.latestMove = { clientDelta, clientPoint, over };
+      activeSession.latestMove = { clientDelta, clientPoint };
       callbacksRef.current.onMove?.(
         normalizedEvent(
           activeSession.active,
@@ -456,32 +570,45 @@ export function InteractionDragSession<ActiveData, OverData>({
         ),
       );
     },
-    [cancelActiveSession],
+    [cancelActiveSession, readActiveSource, readTarget],
   );
 
-  const handleDragOver = useCallback((event: DragOverEvent) => {
-    const activeSession = activeSessionRef.current;
-    if (!activeSession) return;
-    const over = entityFromTarget<OverData>(event.operation.target);
-    if (activeSession.input === "keyboard") {
+  const handleDragOver = useCallback(
+    (event: DragOverEvent) => {
+      const activeSession = activeSessionRef.current;
+      if (!activeSession) return;
+      if (!readActiveSource(activeSession)) {
+        cancelActiveSession("invalid-drop");
+        return;
+      }
+      const over = readTarget(activeSession.manager, event.operation.target?.id);
+      if (activeSession.input === "keyboard") {
+        callbacksRef.current.onMove?.(
+          normalizedEvent(
+            activeSession.active,
+            over,
+            "keyboard",
+            null,
+            null,
+            activeSession.snapshot,
+          ),
+        );
+        return;
+      }
+      if (!activeSession.latestMove) return;
       callbacksRef.current.onMove?.(
-        normalizedEvent(activeSession.active, over, "keyboard", null, null, activeSession.snapshot),
+        normalizedEvent(
+          activeSession.active,
+          over,
+          "pointer",
+          activeSession.latestMove.clientPoint,
+          activeSession.latestMove.clientDelta,
+          activeSession.snapshot,
+        ),
       );
-      return;
-    }
-    if (!activeSession.latestMove) return;
-    activeSession.latestMove = { ...activeSession.latestMove, over };
-    callbacksRef.current.onMove?.(
-      normalizedEvent(
-        activeSession.active,
-        over,
-        "pointer",
-        activeSession.latestMove.clientPoint,
-        activeSession.latestMove.clientDelta,
-        activeSession.snapshot,
-      ),
-    );
-  }, []);
+    },
+    [cancelActiveSession, readActiveSource, readTarget],
+  );
 
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {
@@ -497,9 +624,9 @@ export function InteractionDragSession<ActiveData, OverData>({
         finishCancellation("environment-lost");
         return;
       }
-      const active = entityFromSource<ActiveData>(event.operation.source) ?? activeSession.active;
-      const over = entityFromTarget<OverData>(event.operation.target);
-      if (!over) {
+      const active = entityFromSource(readActiveSource(activeSession), validateActiveData);
+      const over = readTarget(activeSession.manager, event.operation.target?.id);
+      if (!active || !over || (canDrop && !canDrop(active.data, over.data))) {
         finishCancellation("invalid-drop");
         return;
       }
@@ -523,11 +650,31 @@ export function InteractionDragSession<ActiveData, OverData>({
         activeSession.snapshot,
       );
       pendingCancellationReasonRef.current = null;
-      releaseActiveSession();
+      const completedSession = releaseActiveSession();
       callbacksRef.current.onEnd(normalized);
+      if (completedSession) scheduleFocusRestoration(completedSession);
     },
-    [finishCancellation, releaseActiveSession],
+    [
+      canDrop,
+      finishCancellation,
+      releaseActiveSession,
+      scheduleFocusRestoration,
+      readActiveSource,
+      readTarget,
+      validateActiveData,
+    ],
   );
+
+  const sourcePresentationSettled = useCallback((id: string) => {
+    const pending = pendingFocusRestorationRef.current;
+    if (pending && pending.sourceId === id) {
+      pending.attempt();
+    }
+  }, []);
+
+  const handlePreviewUnmount = useCallback(() => {
+    pendingFocusRestorationRef.current?.attempt();
+  }, []);
 
   const sourceRemoved = useCallback(
     (id: string) => {
@@ -539,21 +686,39 @@ export function InteractionDragSession<ActiveData, OverData>({
     collisionPolicy,
     activeSessionRef,
     canDrop,
+    readActiveSource,
+    validateOverData,
   );
-  const handleCollision = useFeatureCollision(collisionPolicy, resolveCollision, activeSessionRef);
+  const handleCollision = useFeatureCollision(
+    collisionPolicy,
+    resolveCollision,
+    activeSessionRef,
+    canDrop,
+    readActiveSource,
+    validateOverData,
+  );
   const context = useMemo<InteractionDragSessionContextValue>(
     () => ({
       accessibilityMode,
       collisionDetector,
       enabled: environment !== null && !disabled,
       reducedMotion,
+      sourcePresentationSettled,
       sourceRemoved,
     }),
-    [accessibilityMode, collisionDetector, disabled, environment, reducedMotion, sourceRemoved],
+    [
+      accessibilityMode,
+      collisionDetector,
+      disabled,
+      environment,
+      reducedMotion,
+      sourcePresentationSettled,
+      sourceRemoved,
+    ],
   );
   return (
     <DragDropProvider
-      manager={managerRef.current}
+      manager={manager}
       modifiers={modifiers}
       plugins={plugins}
       sensors={sensors}
@@ -567,6 +732,7 @@ export function InteractionDragSession<ActiveData, OverData>({
       {environment
         ? createPortal(
             <DragOverlay
+              className="sc-interaction-feedback-overlay"
               dropAnimation={
                 reducedMotion || !supportsWebAnimations(environment.ownerWindow)
                   ? null
@@ -574,24 +740,35 @@ export function InteractionDragSession<ActiveData, OverData>({
               }
             >
               {(source) => {
+                const session = previewSession;
                 const registration = registrationFromData(source.data);
+                if (
+                  !session ||
+                  source.id !== session.active.id ||
+                  !registration?.source ||
+                  !validateActiveData(registration.activeData) ||
+                  !Object.is(
+                    getActiveDataIdentity(registration.activeData),
+                    session.activeIdentity,
+                  ) ||
+                  !readActiveSource(session)
+                )
+                  return null;
                 const sourceElement = source.element;
                 const sourceSize = positiveSourceSize(sourceElement);
-                if (!registration?.source || !sourceElement || !sourceSize) return null;
-                const activeData = registration.activeData as ActiveData;
+                if (!sourceElement || !sourceSize) return null;
+                const activeData = session.active.data;
                 const previewSize = resolvePreviewSize?.(activeData, sourceSize) ?? sourceSize;
                 if (!positivePreviewSize(previewSize)) return null;
                 const pointerAnchor =
                   previewAnchor === "pointer-center"
-                    ? relativePointerAnchor(
-                        activeSessionRef.current?.activationClientPoint,
-                        sourceElement,
-                      )
+                    ? relativePointerAnchor(session.activationClientPoint, sourceElement)
                     : null;
                 return (
                   <InteractionDragPreview
                     anchor={pointerAnchor}
                     height={previewSize.height}
+                    onUnmount={handlePreviewUnmount}
                     overflow={previewOverflow}
                     width={previewSize.width}
                   >
@@ -614,16 +791,22 @@ function InteractionDragPreview({
   anchor,
   children,
   height,
+  onUnmount,
   overflow,
   width,
 }: {
   anchor: Readonly<{ x: number; y: number }> | null;
   children: ReactNode;
   height: number;
+  onUnmount?: () => void;
   overflow?: "clip" | "visible" | undefined;
   width: number;
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
+  const onUnmountRef = useRef(onUnmount);
+  useLayoutEffect(() => {
+    onUnmountRef.current = onUnmount;
+  }, [onUnmount]);
   useLayoutEffect(() => {
     const preview = ref.current;
     if (!preview) return;
@@ -633,6 +816,7 @@ function InteractionDragPreview({
       element.tabIndex = -1;
     }
   }, [children]);
+  useLayoutEffect(() => () => onUnmountRef.current?.(), []);
   return (
     <div
       ref={ref}
@@ -682,8 +866,10 @@ function useInteractionModifiers(profile: DragInputProfile) {
 
 function useInteractionCollisionDetector<ActiveData, OverData>(
   policy: InteractionCollisionPolicy,
-  activeSessionRef: RefObject<ActiveSession<ActiveData, OverData> | null>,
+  activeSessionRef: RefObject<ActiveSession<ActiveData> | null>,
   canDrop: InteractionDragSessionProps<ActiveData, OverData>["canDrop"],
+  readActiveSource: (session: ActiveSession<ActiveData>) => Draggable | null,
+  validateOverData: DragPayloadValidator<OverData>,
 ): CollisionDetector {
   return useCallback<CollisionDetector>(
     (input) => {
@@ -692,14 +878,11 @@ function useInteractionCollisionDetector<ActiveData, OverData>(
       if (!activeSession || !rect || !rectsIntersect(rect, activeSession.collisionBoundaryRect)) {
         return null;
       }
+      if (!readActiveSource(activeSession)) return null;
       const targetRegistration = registrationFromData(input.droppable.data);
-      if (
-        canDrop &&
-        (!targetRegistration?.target ||
-          !canDrop(activeSession.active.data, targetRegistration.overData as OverData))
-      ) {
+      if (!targetRegistration?.target || !validateOverData(targetRegistration.overData))
         return null;
-      }
+      if (canDrop && !canDrop(activeSession.active.data, targetRegistration.overData)) return null;
       if (policy === "pointer") return pointerIntersection(input);
       if (policy === "closest-center") return closestCenter(input);
       return {
@@ -709,21 +892,24 @@ function useInteractionCollisionDetector<ActiveData, OverData>(
         value: 1,
       };
     },
-    [activeSessionRef, canDrop, policy],
+    [activeSessionRef, canDrop, policy, readActiveSource, validateOverData],
   );
 }
 
 function useFeatureCollision<ActiveData, OverData>(
   policy: InteractionCollisionPolicy,
   resolveCollision: InteractionDragSessionProps<ActiveData, OverData>["resolveCollision"],
-  activeSessionRef: RefObject<ActiveSession<ActiveData, OverData> | null>,
+  activeSessionRef: RefObject<ActiveSession<ActiveData> | null>,
+  canDrop: InteractionDragSessionProps<ActiveData, OverData>["canDrop"],
+  readActiveSource: (session: ActiveSession<ActiveData>) => Draggable | null,
+  validateOverData: DragPayloadValidator<OverData>,
 ): NonNullable<ComponentProps<typeof DragDropProvider>["onCollision"]> {
   return useCallback(
     (event: CollisionEvent, manager: DragDropManager) => {
       if (policy !== "feature-resolver") return;
       event.preventDefault();
       const activeSession = activeSessionRef.current;
-      if (!activeSession || !resolveCollision) {
+      if (!activeSession || !resolveCollision || !readActiveSource(activeSession)) {
         void manager.actions.setDropTarget(null);
         return;
       }
@@ -731,18 +917,19 @@ function useFeatureCollision<ActiveData, OverData>(
         const droppable = manager.registry.droppables.get(collision.id);
         const registration = registrationFromData(droppable?.data);
         const rect = droppable?.shape?.boundingRectangle;
-        if (!registration?.target || !rect) return [];
+        if (!registration?.target || !validateOverData(registration.overData) || !rect) return [];
+        if (canDrop && !canDrop(activeSession.active.data, registration.overData)) return [];
         const clientRect = createClientRectSnapshot(rect.left, rect.top, rect.width, rect.height);
         if (!clientRect) return [];
         return [
           Object.freeze({
             id: String(collision.id),
-            data: registration.overData as OverData,
+            data: registration.overData,
             clientRect,
           }),
         ];
       });
-      const resolvedId = resolveCollision({
+      const requestedId = resolveCollision({
         active: activeSession.active,
         clientPoint:
           activeSession.input === "pointer"
@@ -750,11 +937,18 @@ function useFeatureCollision<ActiveData, OverData>(
             : null,
         candidates,
       });
+      const resolvedTarget =
+        requestedId === null ? null : manager.registry.droppables.get(requestedId);
+      const resolved = entityFromTarget(resolvedTarget, validateOverData);
+      const resolvedId =
+        resolved && (!canDrop || canDrop(activeSession.active.data, resolved.data))
+          ? resolved.id
+          : null;
       if (String(manager.dragOperation.target?.id ?? "") !== String(resolvedId ?? "")) {
         void manager.actions.setDropTarget(resolvedId);
       }
     },
-    [activeSessionRef, policy, resolveCollision],
+    [activeSessionRef, canDrop, policy, readActiveSource, resolveCollision, validateOverData],
   );
 }
 
@@ -768,8 +962,8 @@ function useInteractionPlugins(
     () => (defaults) => {
       const withoutInjectedGlobals = defaults.filter(
         (entry) =>
-          ![Accessibility, Cursor, PreventSelection].includes(
-            pluginConstructor(entry) as typeof Accessibility,
+          ![Accessibility, Cursor, PreventSelection].some(
+            (constructor) => constructor === pluginConstructor(entry),
           ),
       );
       const externalStyles = StyleInjector.configure({ external: true });
@@ -804,6 +998,7 @@ class InteractionDragAccessibility extends Plugin<
   private readonly description: HTMLElement | null;
   private readonly liveRegion: HTMLElement | null;
   private announcementFrame: number | null = null;
+  private wasOverTarget = false;
 
   constructor(manager: DragDropManager, options?: InteractionDragAccessibilityOptions) {
     super(manager, options);
@@ -864,22 +1059,21 @@ class InteractionDragAccessibility extends Plugin<
       return () => cleanups.reverse().forEach((cleanup) => cleanup());
     });
 
+    const announceMovement = ({ operation: { source, target } }: DragMoveEvent) => {
+      if (!source || (!target && !this.wasOverTarget)) return;
+      this.wasOverTarget = target !== null && target !== undefined;
+      this.announce(this.options?.labels?.moved ?? movementAnnouncement(source, target));
+    };
+
     const listeners = [
       manager.monitor.addEventListener("dragstart", (event) => {
         const source = event.operation.source;
         if (!source) return;
+        this.wasOverTarget = false;
         this.announce(this.options?.labels?.pickedUp ?? `Picked up ${labelFor(source.data)}.`);
       }),
-      manager.monitor.addEventListener("dragmove", (event) => {
-        const { source, target } = event.operation;
-        if (!source) return;
-        this.announce(this.options?.labels?.moved ?? movementAnnouncement(source, target));
-      }),
-      manager.monitor.addEventListener("dragover", (event) => {
-        const { source, target } = event.operation;
-        if (!source) return;
-        this.announce(this.options?.labels?.moved ?? movementAnnouncement(source, target));
-      }),
+      manager.monitor.addEventListener("dragmove", announceMovement),
+      manager.monitor.addEventListener("dragover", announceMovement),
       manager.monitor.addEventListener("dragend", (event) => {
         const { source, target } = event.operation;
         if (!source) return;
@@ -1018,13 +1212,14 @@ function normalizedEvent<ActiveData, OverData>(
 
 function entityFromSource<Data>(
   source: DragStartEvent["operation"]["source"],
+  validate: DragPayloadValidator<Data>,
 ): Readonly<InteractionDragEntity<Data>> | null {
   if (!source) return null;
   const registration = registrationFromData(source.data);
-  if (!registration?.source) return null;
+  if (!registration?.source || !validate(registration.activeData)) return null;
   return Object.freeze({
     id: String(source.id),
-    data: registration.activeData as Data,
+    data: registration.activeData,
     ...(isSortable(source)
       ? {
           sortable: Object.freeze({
@@ -1037,12 +1232,13 @@ function entityFromSource<Data>(
 }
 
 function entityFromTarget<Data>(
-  target: DragMoveEvent["operation"]["target"],
+  target: DragMoveEvent["operation"]["target"] | undefined,
+  validate: DragPayloadValidator<Data>,
 ): Readonly<InteractionDragEntity<Data>> | null {
   if (!target) return null;
   const registration = registrationFromData(target.data);
-  if (!registration?.target) return null;
-  return Object.freeze({ id: String(target.id), data: registration.overData as Data });
+  if (!registration?.target || !validate(registration.overData)) return null;
+  return Object.freeze({ id: String(target.id), data: registration.overData });
 }
 
 function registrationFromData(data: Record<string, unknown> | undefined) {
@@ -1054,17 +1250,28 @@ function isInteractionDragRegistrationData(
   value: unknown,
 ): value is InteractionDragRegistrationData {
   if (!value || typeof value !== "object") return false;
-  const registration = value as Partial<InteractionDragRegistrationData>;
-  return typeof registration.source === "boolean" && typeof registration.target === "boolean";
+  return (
+    "source" in value &&
+    typeof value.source === "boolean" &&
+    "target" in value &&
+    typeof value.target === "boolean" &&
+    (!("label" in value) || typeof value.label === "string") &&
+    (!("keyboardAxis" in value) ||
+      value.keyboardAxis === "horizontal" ||
+      value.keyboardAxis === "vertical")
+  );
 }
 
 function labelFor(data: Record<string, unknown> | undefined): string {
   return registrationFromData(data)?.label ?? "item";
 }
 
-function inputKindFromActivator(event: Event | null, ownerWindow: Window): DragInputKind {
+function inputKindFromActivator(
+  event: Event | null,
+  ownerWindow: Window & typeof globalThis,
+): DragInputKind {
   if (!event) return "pointer";
-  const OwnerKeyboardEvent = (ownerWindow as Window & typeof globalThis).KeyboardEvent;
+  const OwnerKeyboardEvent = ownerWindow.KeyboardEvent;
   return event instanceof OwnerKeyboardEvent || event.type.startsWith("key")
     ? "keyboard"
     : "pointer";
@@ -1142,23 +1349,130 @@ function restoreFocus(element: HTMLElement | null): void {
   }
 }
 
-function restoreFocusAfterDrag(element: HTMLElement | null, ownerWindow: Window): void {
-  restoreFocus(element);
-  let remainingFrames = 4;
-  const preserveRestoredFocus = () => {
-    if (!element?.isConnected) return;
-    const activeElement = element.ownerDocument.activeElement;
-    if (
-      activeElement === null ||
-      activeElement === element.ownerDocument.body ||
-      activeElement === element.ownerDocument.documentElement
-    ) {
-      restoreFocus(element);
+const POST_IDLE_FOCUS_RESTORE_FRAMES = 6;
+const MAX_PENDING_FOCUS_RESTORATION_MS = 2000;
+
+function canRestoreFocusTo(
+  ownerDocument: Document,
+  target: HTMLElement | null,
+  previousTarget: HTMLElement | null,
+): boolean {
+  const activeElement = ownerDocument.activeElement;
+  return (
+    activeElement === null ||
+    activeElement === ownerDocument.body ||
+    activeElement === ownerDocument.documentElement ||
+    (target !== null && activeElement === target) ||
+    (previousTarget !== null && activeElement === previousTarget)
+  );
+}
+
+function createPendingFocusRestoration({
+  focusTarget,
+  focusTargetWasHandle,
+  input,
+  manager,
+  onComplete,
+  ownerDocument,
+  ownerWindow,
+  sourceId,
+}: {
+  focusTarget: HTMLElement | null;
+  focusTargetWasHandle: boolean;
+  input: DragInputKind;
+  manager: DragDropManager;
+  onComplete: (restoration: PendingFocusRestoration) => void;
+  ownerDocument: Document;
+  ownerWindow: Window;
+  sourceId: string;
+}): PendingFocusRestoration | null {
+  const isMeaningfulTarget =
+    focusTarget !== null &&
+    focusTarget !== ownerDocument.body &&
+    focusTarget !== ownerDocument.documentElement;
+  if (!isMeaningfulTarget && input !== "keyboard") return null;
+
+  let cancelled = false;
+  let frameId: number | null = null;
+  let remainingIdleFrames = POST_IDLE_FOCUS_RESTORE_FRAMES;
+  const startedAt = ownerWindow.performance?.now() ?? Date.now();
+
+  const stop = () => {
+    if (cancelled) return;
+    cancelled = true;
+    if (frameId !== null) {
+      ownerWindow.cancelAnimationFrame(frameId);
+      frameId = null;
     }
-    remainingFrames -= 1;
-    if (remainingFrames > 0) ownerWindow.requestAnimationFrame(preserveRestoredFocus);
+    onComplete(restoration);
   };
-  ownerWindow.requestAnimationFrame(preserveRestoredFocus);
+
+  const resolveRegisteredHandle = (): HTMLElement | null => {
+    const draggable = manager.registry.draggables.get(sourceId);
+    const candidate = draggable?.handle ?? draggable?.element ?? null;
+    const HTMLElementConstructor = ownerDocument.defaultView?.HTMLElement ?? HTMLElement;
+    return candidate instanceof HTMLElementConstructor && candidate.isConnected ? candidate : null;
+  };
+
+  const resolveTarget = (): HTMLElement | null => {
+    if (focusTargetWasHandle) {
+      return resolveRegisteredHandle() ?? (focusTarget?.isConnected ? focusTarget : null);
+    }
+    if (isMeaningfulTarget && focusTarget.isConnected) {
+      return focusTarget;
+    }
+    if (input === "keyboard") {
+      return resolveRegisteredHandle();
+    }
+    return null;
+  };
+
+  const attempt = () => {
+    if (cancelled) return;
+    const target = resolveTarget();
+    if (!canRestoreFocusTo(ownerDocument, target, isMeaningfulTarget ? focusTarget : null)) {
+      stop();
+      return;
+    }
+    if (target && ownerDocument.activeElement !== target) {
+      restoreFocus(target);
+    }
+  };
+
+  const tick = () => {
+    frameId = null;
+    if (cancelled) return;
+    attempt();
+    if (cancelled) return;
+
+    const isIdle = manager.dragOperation.status.idle && manager.dragOperation.source == null;
+    if (isIdle) {
+      remainingIdleFrames -= 1;
+      if (remainingIdleFrames <= 0) {
+        stop();
+        return;
+      }
+    } else {
+      const now = ownerWindow.performance?.now() ?? Date.now();
+      if (now - startedAt >= MAX_PENDING_FOCUS_RESTORATION_MS) {
+        stop();
+        return;
+      }
+    }
+    frameId = ownerWindow.requestAnimationFrame(tick);
+  };
+
+  const restoration: PendingFocusRestoration = {
+    sourceId,
+    attempt,
+    cancel: stop,
+  };
+
+  attempt();
+  if (!cancelled) {
+    frameId = ownerWindow.requestAnimationFrame(tick);
+  }
+  return cancelled ? null : restoration;
 }
 
 function environmentElementsAreLive(environment: ReadyInteractionDragEnvironment): boolean {
@@ -1188,19 +1502,22 @@ function measureCollisionBoundary(
 }
 
 function useReducedMotion(ownerWindow: Window | null): boolean {
-  const [reducedMotion, setReducedMotion] = useState(false);
-  useEffect(() => {
-    if (!ownerWindow?.matchMedia) {
-      setReducedMotion(false);
-      return;
-    }
-    const query = ownerWindow.matchMedia("(prefers-reduced-motion: reduce)");
-    const update = () => setReducedMotion(query.matches);
-    update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, [ownerWindow]);
-  return reducedMotion;
+  const query = useMemo(
+    () => ownerWindow?.matchMedia?.("(prefers-reduced-motion: reduce)"),
+    [ownerWindow],
+  );
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      query?.addEventListener("change", notify);
+      return () => query?.removeEventListener("change", notify);
+    },
+    [query],
+  );
+  return useSyncExternalStore(
+    subscribe,
+    () => query?.matches ?? false,
+    () => false,
+  );
 }
 
 function supportsWebAnimations(ownerWindow: Window): boolean {

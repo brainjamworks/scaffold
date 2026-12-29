@@ -18,7 +18,6 @@ namespace mod_scaffold\task;
 
 use mod_scaffold\local\quiz_expiry_reconciler;
 
-
 /**
  * Scheduled task for quiz expiry reconciliation.
  *

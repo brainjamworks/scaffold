@@ -40,6 +40,29 @@ describe("AnimeVisualAnimationDriver", () => {
     expect(animate.mock.calls[0]?.[1]).not.toHaveProperty("targets");
   });
 
+  it("samples a custom cubic curve during absolute seeks", () => {
+    const element = document.createElement("div");
+    const handle = createAnimeVisualAnimationDriver().create({
+      segmentId: EmbeddedDataIdSchema.parse("segment00001"),
+      element,
+      durationMs: 500,
+      easing: [0, 0, 1, 0],
+      keyframes: [
+        { offset: 0, opacity: 0 },
+        { offset: 1, opacity: 1 },
+      ],
+    });
+    try {
+      handle.seek(250);
+      expect(Number(element.style.opacity)).toBeCloseTo(0.125, 2);
+      handle.seek(500);
+      handle.seek(250);
+      expect(Number(element.style.opacity)).toBeCloseTo(0.125, 2);
+    } finally {
+      handle.cancel();
+    }
+  });
+
   it("composes Presentation transforms after the target's authored transform", () => {
     const animate = vi.fn(
       (_element: HTMLElement, _parameters: Readonly<Record<string, unknown>>) => ({

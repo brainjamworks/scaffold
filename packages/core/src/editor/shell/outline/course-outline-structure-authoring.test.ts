@@ -1,5 +1,5 @@
 import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
-import type { Editor } from "@tiptap/core";
+import { Schema, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { CourseStructureCommand } from "@/document/model/course-structure";
@@ -164,22 +164,29 @@ function createEditorHarness(
     state: { doc },
     can: () => ({ applyCourseStructureCommand: canApply }),
     chain: () => chain,
-  } as unknown as Editor;
+  };
   return { editor, canApply, apply, run };
 }
 
-function courseStructureDocument(children: readonly unknown[]) {
-  return {
-    firstChild: {
-      attrs: { mode: "slideshow" },
-      child: (index: number) => children[index],
-      childCount: children.length,
-      forEach: (visit: (child: unknown) => void) => children.forEach(visit),
-      type: { name: "courseDocument" },
+const courseStructureSchema = new Schema({
+  nodes: {
+    doc: { content: "courseDocument" },
+    courseDocument: {
+      attrs: { mode: { default: "slideshow" } },
+      content: "(courseSection | surface)*",
     },
-  };
+    courseSection: { attrs: { id: {} } },
+    surface: { attrs: { id: {} } },
+    text: {},
+  },
+});
+
+function courseStructureDocument(children: readonly ProseMirrorNode[]): ProseMirrorNode {
+  return courseStructureSchema.node("doc", null, [
+    courseStructureSchema.node("courseDocument", null, children),
+  ]);
 }
 
-function courseNode(type: "courseSection" | "surface", id: string) {
-  return { attrs: { id }, type: { name: type } };
+function courseNode(type: "courseSection" | "surface", id: string): ProseMirrorNode {
+  return courseStructureSchema.node(type, { id });
 }

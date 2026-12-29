@@ -1,11 +1,14 @@
 import {
   PresentationConfigurationV1Schema,
+  PresentationNarrationLanguageSchema,
+  PresentationTranscriptCueV1Schema,
   SurfacePresentationNarrationV1Schema,
   SurfaceTransitionV1Schema,
   TimelineActionV1Schema,
   type EmbeddedDataId,
   type EmbeddedNodeId,
   type PresentationConfigurationV1,
+  type PresentationTranscriptCueV1,
   type SurfacePresentationTimelineV1,
   type SurfacePresentationNarrationV1,
   type SurfaceTransitionV1,
@@ -59,6 +62,55 @@ export type PresentationAuthoringCommandError =
       readonly switchId: EmbeddedDataId;
       readonly switchAtMs: number;
       readonly requiredDurationMs: number;
+    }
+  | {
+      readonly reason: "surface-duration-before-transcript-cue-end";
+      readonly surfaceId: EmbeddedNodeId;
+      readonly durationMs: number;
+      readonly blockingCueId: EmbeddedDataId;
+      readonly requiredDurationMs: number;
+    }
+  | {
+      readonly reason: "surface-narration-missing";
+      readonly surfaceId: EmbeddedNodeId;
+    }
+  | {
+      readonly reason: "narration-transcript-missing";
+      readonly surfaceId: EmbeddedNodeId;
+    }
+  | {
+      readonly reason: "invalid-transcript-language";
+      readonly surfaceId: EmbeddedNodeId;
+      readonly language: string;
+    }
+  | {
+      readonly reason: "invalid-transcript-cue";
+      readonly surfaceId: EmbeddedNodeId;
+      readonly cueId: EmbeddedDataId;
+      readonly issues: readonly PresentationAuthoringInputIssue[];
+    }
+  | {
+      readonly reason: "transcript-cue-outside-surface-duration";
+      readonly surfaceId: EmbeddedNodeId;
+      readonly cueId: EmbeddedDataId;
+      readonly startMs: number;
+      readonly endMs: number;
+      readonly surfaceDurationMs: number;
+    }
+  | {
+      readonly reason: "transcript-cue-overlap";
+      readonly surfaceId: EmbeddedNodeId;
+      readonly cueId: EmbeddedDataId;
+      readonly conflictingCueId: EmbeddedDataId;
+      readonly startMs: number;
+      readonly endMs: number;
+      readonly conflictingStartMs: number;
+      readonly conflictingEndMs: number;
+    }
+  | {
+      readonly reason: "transcript-cue-not-current";
+      readonly surfaceId: EmbeddedNodeId;
+      readonly cueId: EmbeddedDataId;
     }
   | {
       readonly reason: "invalid-surface-narration";
@@ -136,6 +188,17 @@ export type PresentationAuthoringCommandResult<T = void> = ResultType<
 type WithoutId<T> = T extends { readonly id: EmbeddedDataId } ? Omit<T, "id"> : never;
 export type NewPresentationTimelineAction = WithoutId<TimelineActionV1>;
 
+export interface PresentationTranscriptCueInput {
+  readonly startMs: number;
+  readonly endMs: number;
+  readonly text: string;
+}
+
+export interface ReplacePresentationNarrationTranscriptInput {
+  readonly language: string;
+  readonly cues: readonly (PresentationTranscriptCueInput & { readonly id?: EmbeddedDataId })[];
+}
+
 interface ActionCommandInput {
   readonly editor: Editor;
   readonly surfaceId: EmbeddedNodeId;
@@ -152,17 +215,36 @@ export function createPresentationAction({
   readonly action: NewPresentationTimelineAction;
 }): PresentationAuthoringCommandResult<EmbeddedDataId> {
   const created = createPresentationActions({ editor, surfaceId, actions: [action] });
-  return created.isErr() ? Result.err(created.error) : Result.ok(created.value[0]!);
+  if (created.isErr()) return Result.err(created.error);
+  const [id] = created.value;
+  if (!id) throw new Error("Creating a Presentation action returned no ID.");
+  return Result.ok(id);
 }
 
-export function createPresentationActions({
+// Visual controls supply untrusted form values. Only the command schema can
+// turn them into a Timeline action, after resolving the Surface and action ID.
+export type PresentationActionDraft =
+  | NewPresentationTimelineAction
+  | (Omit<Extract<NewPresentationTimelineAction, { kind: "animate" }>, "visual"> & {
+      readonly visual: unknown;
+    });
+
+export function createPresentationActions(input: {
+  readonly editor: Editor;
+  readonly surfaceId: EmbeddedNodeId;
+  readonly actions: readonly [NewPresentationTimelineAction, ...NewPresentationTimelineAction[]];
+}): PresentationAuthoringCommandResult<readonly EmbeddedDataId[]> {
+  return createPresentationActionDrafts(input);
+}
+
+export function createPresentationActionDrafts({
   editor,
   surfaceId,
   actions,
 }: {
   readonly editor: Editor;
   readonly surfaceId: EmbeddedNodeId;
-  readonly actions: readonly [NewPresentationTimelineAction, ...NewPresentationTimelineAction[]];
+  readonly actions: readonly [PresentationActionDraft, ...PresentationActionDraft[]];
 }): PresentationAuthoringCommandResult<readonly EmbeddedDataId[]> {
   const prepared = prepareSurfaceMutation(editor, surfaceId);
   if (prepared.isErr()) return Result.err(prepared.error);
@@ -199,13 +281,21 @@ export function createPresentationActions({
   return written.isErr() ? Result.err(written.error) : Result.ok(Object.freeze(ids));
 }
 
-export function updatePresentationAction({
+export function updatePresentationAction(
+  input: ActionCommandInput & {
+    readonly action: NewPresentationTimelineAction;
+  },
+): PresentationAuthoringCommandResult {
+  return updatePresentationActionDraft(input);
+}
+
+export function updatePresentationActionDraft({
   editor,
   surfaceId,
   actionId,
   action,
 }: ActionCommandInput & {
-  readonly action: NewPresentationTimelineAction;
+  readonly action: PresentationActionDraft;
 }): PresentationAuthoringCommandResult {
   const prepared = prepareActionMutation(editor, surfaceId, actionId);
   if (prepared.isErr()) return Result.err(prepared.error);
@@ -258,7 +348,7 @@ export function setPresentationActionEnabled({
 }: ActionCommandInput & { readonly isEnabled: boolean }): PresentationAuthoringCommandResult {
   const prepared = prepareActionMutation(editor, surfaceId, actionId);
   if (prepared.isErr()) return Result.err(prepared.error);
-  const action = prepared.value.timeline.actions[prepared.value.actionIndex]!;
+  const action = prepared.value.action;
   const replacement = { ...action, isEnabled };
   const schedule = validateActionSchedule(prepared.value.timeline, replacement, actionId);
   if (schedule.isErr()) return Result.err(schedule.error);
@@ -282,7 +372,7 @@ export function reorderPresentationAction({
 }): PresentationAuthoringCommandResult {
   const prepared = prepareActionMutation(editor, surfaceId, actionId);
   if (prepared.isErr()) return Result.err(prepared.error);
-  const action = prepared.value.timeline.actions[prepared.value.actionIndex]!;
+  const action = prepared.value.action;
   const adjacentIndex = prepared.value.actionIndex + (direction === "earlier" ? -1 : 1);
   const adjacent = prepared.value.timeline.actions[adjacentIndex];
   if (!adjacent || adjacent.atMs !== action.atMs) {
@@ -375,6 +465,20 @@ export function setPresentationSurfaceDuration({
       }),
     );
   }
+  const blockingCue = (timeline.narration?.transcript?.cues ?? [])
+    .filter((cue) => cue.endMs > durationMs)
+    .sort((left, right) => right.endMs - left.endMs)[0];
+  if (blockingCue) {
+    return Result.err(
+      Object.freeze({
+        reason: "surface-duration-before-transcript-cue-end",
+        surfaceId,
+        durationMs,
+        blockingCueId: blockingCue.id,
+        requiredDurationMs: blockingCue.endMs,
+      }),
+    );
+  }
   const next = PresentationConfigurationV1Schema.parse({
     ...configuration,
     surfaces: configuration.surfaces.map((surface) =>
@@ -406,7 +510,416 @@ export function setPresentationSurfaceNarration({
       }),
     );
   }
+  if (parsed?.data.transcript) {
+    const outOfBounds = parsed.data.transcript.cues.find(
+      (cue) => cue.endMs > prepared.value.timeline.durationMs,
+    );
+    if (outOfBounds) {
+      return Result.err(
+        Object.freeze({
+          reason: "transcript-cue-outside-surface-duration",
+          surfaceId,
+          cueId: outOfBounds.id,
+          startMs: outOfBounds.startMs,
+          endMs: outOfBounds.endMs,
+          surfaceDurationMs: prepared.value.timeline.durationMs,
+        }),
+      );
+    }
+    const existingIds = collectPresentationDataIdsExcludingSurfaceTranscript(
+      prepared.value.configuration,
+      surfaceId,
+    );
+    const collidingCue = parsed.data.transcript.cues.find((cue) => existingIds.has(cue.id));
+    if (collidingCue) {
+      return Result.err(
+        Object.freeze({
+          reason: "invalid-surface-narration",
+          surfaceId,
+          issues: Object.freeze([
+            Object.freeze({
+              path: Object.freeze(["transcript", "cues"]),
+              message: "Presentation data IDs must be unique.",
+            }),
+          ]),
+        }),
+      );
+    }
+  }
   const nextTimeline = parsed ? { ...timeline, narration: parsed.data } : timeline;
+  return validateAndDispatch(
+    editor,
+    replaceSurfaceTimeline(prepared.value.configuration, nextTimeline),
+    prepared.value.courseStructure,
+  );
+}
+
+export function setPresentationNarrationTranscript({
+  editor,
+  surfaceId,
+  transcript,
+}: {
+  readonly editor: Editor;
+  readonly surfaceId: EmbeddedNodeId;
+  readonly transcript: ReplacePresentationNarrationTranscriptInput | null;
+}): PresentationAuthoringCommandResult<readonly EmbeddedDataId[]> {
+  const prepared = prepareSurfaceMutation(editor, surfaceId);
+  if (prepared.isErr()) return Result.err(prepared.error);
+  const currentNarration = prepared.value.timeline.narration;
+  if (!currentNarration) {
+    return Result.err(Object.freeze({ reason: "surface-narration-missing", surfaceId }));
+  }
+  if (transcript === null) {
+    const { transcript: _removed, ...restNarration } = currentNarration;
+    const dispatched = validateAndDispatch(
+      editor,
+      replaceSurfaceTimeline(prepared.value.configuration, {
+        ...prepared.value.timeline,
+        narration: restNarration,
+      }),
+      prepared.value.courseStructure,
+    );
+    return dispatched.isErr() ? Result.err(dispatched.error) : Result.ok(Object.freeze([]));
+  }
+  const parsedLanguage = PresentationNarrationLanguageSchema.safeParse(transcript.language);
+  if (!parsedLanguage.success) {
+    return Result.err(
+      Object.freeze({
+        reason: "invalid-transcript-language",
+        surfaceId,
+        language: transcript.language,
+      }),
+    );
+  }
+  const reservedIds = collectPresentationDataIdsExcludingSurfaceTranscript(
+    prepared.value.configuration,
+    surfaceId,
+  );
+  const cues: PresentationTranscriptCueV1[] = [];
+  for (const cueInput of transcript.cues) {
+    const cueId =
+      cueInput.id !== undefined && !reservedIds.has(cueInput.id)
+        ? cueInput.id
+        : createUnusedDataIdFromSet(reservedIds);
+    const parsedCue = PresentationTranscriptCueV1Schema.safeParse({
+      id: cueId,
+      startMs: cueInput.startMs,
+      endMs: cueInput.endMs,
+      text: cueInput.text,
+    });
+    if (!parsedCue.success) {
+      return Result.err(
+        Object.freeze({
+          reason: "invalid-transcript-cue",
+          surfaceId,
+          cueId,
+          issues: freezeInputIssues(parsedCue.error.issues),
+        }),
+      );
+    }
+    if (parsedCue.data.endMs > prepared.value.timeline.durationMs) {
+      return Result.err(
+        Object.freeze({
+          reason: "transcript-cue-outside-surface-duration",
+          surfaceId,
+          cueId: parsedCue.data.id,
+          startMs: parsedCue.data.startMs,
+          endMs: parsedCue.data.endMs,
+          surfaceDurationMs: prepared.value.timeline.durationMs,
+        }),
+      );
+    }
+    reservedIds.add(parsedCue.data.id);
+    cues.push(parsedCue.data);
+  }
+  const ordered = orderAndValidateTranscriptCues(surfaceId, cues);
+  if (ordered.isErr()) return Result.err(ordered.error);
+  const nextTimeline: SurfacePresentationTimelineV1 = {
+    ...prepared.value.timeline,
+    narration: {
+      source: currentNarration.source,
+      transcript: {
+        source: currentNarration.source,
+        language: parsedLanguage.data,
+        cues: [...ordered.value],
+      },
+    },
+  };
+  const dispatched = validateAndDispatch(
+    editor,
+    replaceSurfaceTimeline(prepared.value.configuration, nextTimeline),
+    prepared.value.courseStructure,
+  );
+  return dispatched.isErr()
+    ? Result.err(dispatched.error)
+    : Result.ok(Object.freeze(ordered.value.map(({ id }) => id)));
+}
+
+export function setPresentationNarrationTranscriptLanguage({
+  editor,
+  surfaceId,
+  language,
+}: {
+  readonly editor: Editor;
+  readonly surfaceId: EmbeddedNodeId;
+  readonly language: string;
+}): PresentationAuthoringCommandResult {
+  const prepared = prepareSurfaceMutation(editor, surfaceId);
+  if (prepared.isErr()) return Result.err(prepared.error);
+  const currentNarration = prepared.value.timeline.narration;
+  if (!currentNarration) {
+    return Result.err(Object.freeze({ reason: "surface-narration-missing", surfaceId }));
+  }
+  const parsedLanguage = PresentationNarrationLanguageSchema.safeParse(language);
+  if (!parsedLanguage.success) {
+    return Result.err(
+      Object.freeze({ reason: "invalid-transcript-language", surfaceId, language }),
+    );
+  }
+  const existingTranscript = currentNarration.transcript;
+  const nextTimeline: SurfacePresentationTimelineV1 = {
+    ...prepared.value.timeline,
+    narration: {
+      ...currentNarration,
+      transcript: existingTranscript
+        ? { ...existingTranscript, language: parsedLanguage.data }
+        : {
+            source: currentNarration.source,
+            language: parsedLanguage.data,
+            cues: [],
+          },
+    },
+  };
+  return validateAndDispatch(
+    editor,
+    replaceSurfaceTimeline(prepared.value.configuration, nextTimeline),
+    prepared.value.courseStructure,
+  );
+}
+
+export function addPresentationTranscriptCue({
+  editor,
+  surfaceId,
+  cue,
+  language,
+}: {
+  readonly editor: Editor;
+  readonly surfaceId: EmbeddedNodeId;
+  readonly cue: PresentationTranscriptCueInput;
+  readonly language?: string;
+}): PresentationAuthoringCommandResult<EmbeddedDataId> {
+  const prepared = prepareSurfaceMutation(editor, surfaceId);
+  if (prepared.isErr()) return Result.err(prepared.error);
+  const currentNarration = prepared.value.timeline.narration;
+  if (!currentNarration) {
+    return Result.err(Object.freeze({ reason: "surface-narration-missing", surfaceId }));
+  }
+  const targetLanguage = language ?? currentNarration.transcript?.language ?? "en";
+  const parsedLanguage = PresentationNarrationLanguageSchema.safeParse(targetLanguage);
+  if (!parsedLanguage.success) {
+    return Result.err(
+      Object.freeze({
+        reason: "invalid-transcript-language",
+        surfaceId,
+        language: targetLanguage,
+      }),
+    );
+  }
+  const cueId = createUnusedActionId(prepared.value.configuration);
+  const parsedCue = PresentationTranscriptCueV1Schema.safeParse({
+    id: cueId,
+    startMs: cue.startMs,
+    endMs: cue.endMs,
+    text: cue.text,
+  });
+  if (!parsedCue.success) {
+    return Result.err(
+      Object.freeze({
+        reason: "invalid-transcript-cue",
+        surfaceId,
+        cueId,
+        issues: freezeInputIssues(parsedCue.error.issues),
+      }),
+    );
+  }
+  if (parsedCue.data.endMs > prepared.value.timeline.durationMs) {
+    return Result.err(
+      Object.freeze({
+        reason: "transcript-cue-outside-surface-duration",
+        surfaceId,
+        cueId,
+        startMs: parsedCue.data.startMs,
+        endMs: parsedCue.data.endMs,
+        surfaceDurationMs: prepared.value.timeline.durationMs,
+      }),
+    );
+  }
+  const existingTranscript = currentNarration.transcript;
+  const ordered = orderAndValidateTranscriptCues(
+    surfaceId,
+    [...(existingTranscript?.cues ?? []), parsedCue.data],
+    cueId,
+  );
+  if (ordered.isErr()) return Result.err(ordered.error);
+  const nextTimeline: SurfacePresentationTimelineV1 = {
+    ...prepared.value.timeline,
+    narration: {
+      ...currentNarration,
+      transcript: {
+        source: existingTranscript?.source ?? currentNarration.source,
+        language: parsedLanguage.data,
+        cues: [...ordered.value],
+      },
+    },
+  };
+  const dispatched = validateAndDispatch(
+    editor,
+    replaceSurfaceTimeline(prepared.value.configuration, nextTimeline),
+    prepared.value.courseStructure,
+  );
+  return dispatched.isErr() ? Result.err(dispatched.error) : Result.ok(cueId);
+}
+
+export function updatePresentationTranscriptCue({
+  editor,
+  surfaceId,
+  cueId,
+  cue,
+}: {
+  readonly editor: Editor;
+  readonly surfaceId: EmbeddedNodeId;
+  readonly cueId: EmbeddedDataId;
+  readonly cue: PresentationTranscriptCueInput;
+}): PresentationAuthoringCommandResult {
+  const prepared = prepareSurfaceMutation(editor, surfaceId);
+  if (prepared.isErr()) return Result.err(prepared.error);
+  const currentNarration = prepared.value.timeline.narration;
+  if (!currentNarration) {
+    return Result.err(Object.freeze({ reason: "surface-narration-missing", surfaceId }));
+  }
+  const existingTranscript = currentNarration.transcript;
+  if (!existingTranscript) {
+    return Result.err(Object.freeze({ reason: "narration-transcript-missing", surfaceId }));
+  }
+  const cueIndex = existingTranscript.cues.findIndex(({ id }) => id === cueId);
+  if (cueIndex < 0) {
+    return Result.err(Object.freeze({ reason: "transcript-cue-not-current", surfaceId, cueId }));
+  }
+  const parsedCue = PresentationTranscriptCueV1Schema.safeParse({
+    id: cueId,
+    startMs: cue.startMs,
+    endMs: cue.endMs,
+    text: cue.text,
+  });
+  if (!parsedCue.success) {
+    return Result.err(
+      Object.freeze({
+        reason: "invalid-transcript-cue",
+        surfaceId,
+        cueId,
+        issues: freezeInputIssues(parsedCue.error.issues),
+      }),
+    );
+  }
+  if (parsedCue.data.endMs > prepared.value.timeline.durationMs) {
+    return Result.err(
+      Object.freeze({
+        reason: "transcript-cue-outside-surface-duration",
+        surfaceId,
+        cueId,
+        startMs: parsedCue.data.startMs,
+        endMs: parsedCue.data.endMs,
+        surfaceDurationMs: prepared.value.timeline.durationMs,
+      }),
+    );
+  }
+  const nextCues = [...existingTranscript.cues];
+  nextCues[cueIndex] = parsedCue.data;
+  const ordered = orderAndValidateTranscriptCues(surfaceId, nextCues, cueId);
+  if (ordered.isErr()) return Result.err(ordered.error);
+  const nextTimeline: SurfacePresentationTimelineV1 = {
+    ...prepared.value.timeline,
+    narration: {
+      ...currentNarration,
+      transcript: {
+        ...existingTranscript,
+        cues: [...ordered.value],
+      },
+    },
+  };
+  return validateAndDispatch(
+    editor,
+    replaceSurfaceTimeline(prepared.value.configuration, nextTimeline),
+    prepared.value.courseStructure,
+  );
+}
+
+export function removePresentationTranscriptCue({
+  editor,
+  surfaceId,
+  cueId,
+}: {
+  readonly editor: Editor;
+  readonly surfaceId: EmbeddedNodeId;
+  readonly cueId: EmbeddedDataId;
+}): PresentationAuthoringCommandResult {
+  const prepared = prepareSurfaceMutation(editor, surfaceId);
+  if (prepared.isErr()) return Result.err(prepared.error);
+  const currentNarration = prepared.value.timeline.narration;
+  if (!currentNarration) {
+    return Result.err(Object.freeze({ reason: "surface-narration-missing", surfaceId }));
+  }
+  const existingTranscript = currentNarration.transcript;
+  if (!existingTranscript) {
+    return Result.err(Object.freeze({ reason: "narration-transcript-missing", surfaceId }));
+  }
+  if (!existingTranscript.cues.some(({ id }) => id === cueId)) {
+    return Result.err(Object.freeze({ reason: "transcript-cue-not-current", surfaceId, cueId }));
+  }
+  const nextTimeline: SurfacePresentationTimelineV1 = {
+    ...prepared.value.timeline,
+    narration: {
+      ...currentNarration,
+      transcript: {
+        ...existingTranscript,
+        cues: existingTranscript.cues.filter(({ id }) => id !== cueId),
+      },
+    },
+  };
+  return validateAndDispatch(
+    editor,
+    replaceSurfaceTimeline(prepared.value.configuration, nextTimeline),
+    prepared.value.courseStructure,
+  );
+}
+
+export function confirmPresentationNarrationTranscriptForCurrentSource({
+  editor,
+  surfaceId,
+}: {
+  readonly editor: Editor;
+  readonly surfaceId: EmbeddedNodeId;
+}): PresentationAuthoringCommandResult {
+  const prepared = prepareSurfaceMutation(editor, surfaceId);
+  if (prepared.isErr()) return Result.err(prepared.error);
+  const currentNarration = prepared.value.timeline.narration;
+  if (!currentNarration) {
+    return Result.err(Object.freeze({ reason: "surface-narration-missing", surfaceId }));
+  }
+  const existingTranscript = currentNarration.transcript;
+  if (!existingTranscript) {
+    return Result.err(Object.freeze({ reason: "narration-transcript-missing", surfaceId }));
+  }
+  const nextTimeline: SurfacePresentationTimelineV1 = {
+    ...prepared.value.timeline,
+    narration: {
+      ...currentNarration,
+      transcript: {
+        ...existingTranscript,
+        source: currentNarration.source,
+      },
+    },
+  };
   return validateAndDispatch(
     editor,
     replaceSurfaceTimeline(prepared.value.configuration, nextTimeline),
@@ -489,6 +1002,7 @@ function prepareActionMutation(
   actionId: EmbeddedDataId,
 ): PresentationAuthoringCommandResult<{
   readonly actionIndex: number;
+  readonly action: TimelineActionV1;
   readonly configuration: PresentationConfigurationV1;
   readonly courseStructure: ProjectedSlideshowCourseStructure;
   readonly timeline: SurfacePresentationTimelineV1;
@@ -496,7 +1010,8 @@ function prepareActionMutation(
   const prepared = prepareSurfaceMutation(editor, surfaceId);
   if (prepared.isErr()) return Result.err(prepared.error);
   const actionIndex = prepared.value.timeline.actions.findIndex(({ id }) => id === actionId);
-  if (actionIndex >= 0) return Result.ok({ ...prepared.value, actionIndex });
+  const action = prepared.value.timeline.actions[actionIndex];
+  if (action) return Result.ok({ ...prepared.value, actionIndex, action });
 
   const currentSurface = prepared.value.configuration.surfaces.find((timeline) =>
     timeline.actions.some(({ id }) => id === actionId),
@@ -523,7 +1038,8 @@ function readPresentationSource(editor: Editor): {
   if (!courseStructure || courseStructure.kind !== "slideshow") {
     throw new Error("Presentation authoring requires a valid Slideshow Course Document.");
   }
-  const courseDocument = editor.state.doc.firstChild!;
+  const courseDocument = editor.state.doc.firstChild;
+  if (!courseDocument) throw new Error("Missing Slideshow Course Document.");
   const value = courseDocument.attrs["presentation"];
   return {
     configuration:
@@ -533,16 +1049,68 @@ function readPresentationSource(editor: Editor): {
   };
 }
 
+function collectPresentationDataIdsExcludingSurfaceTranscript(
+  configuration: PresentationConfigurationV1,
+  excludedSurfaceId?: EmbeddedNodeId,
+): Set<EmbeddedDataId> {
+  const used = new Set<EmbeddedDataId>();
+  for (const surface of configuration.surfaces) {
+    for (const action of surface.actions) used.add(action.id);
+    for (const track of surface.layerTracks) {
+      for (const entry of track.switches) used.add(entry.id);
+    }
+    if (surface.surfaceId !== excludedSurfaceId) {
+      for (const cue of surface.narration?.transcript?.cues ?? []) used.add(cue.id);
+    }
+  }
+  return used;
+}
+
+function createUnusedDataIdFromSet(used: ReadonlySet<EmbeddedDataId>): EmbeddedDataId {
+  let id = createEmbeddedDataId();
+  while (used.has(id)) id = createEmbeddedDataId();
+  return id;
+}
+
 function createUnusedActionId(
   configuration: PresentationConfigurationV1,
   reserved: readonly EmbeddedDataId[] = [],
 ): EmbeddedDataId {
-  const used = new Set(
-    configuration.surfaces.flatMap(({ actions }) => actions.map(({ id }) => id)).concat(reserved),
+  const used = collectPresentationDataIdsExcludingSurfaceTranscript(configuration);
+  for (const id of reserved) used.add(id);
+  return createUnusedDataIdFromSet(used);
+}
+
+function orderAndValidateTranscriptCues(
+  surfaceId: EmbeddedNodeId,
+  cues: readonly PresentationTranscriptCueV1[],
+  focusedCueId?: EmbeddedDataId,
+): PresentationAuthoringCommandResult<readonly PresentationTranscriptCueV1[]> {
+  const ordered = [...cues].sort(
+    (left, right) => left.startMs - right.startMs || left.endMs - right.endMs,
   );
-  let id = createEmbeddedDataId();
-  while (used.has(id)) id = createEmbeddedDataId();
-  return id;
+  let previous: PresentationTranscriptCueV1 | undefined;
+  for (const current of ordered) {
+    if (previous && current.startMs < previous.endMs) {
+      const blamedIsPrevious = focusedCueId !== undefined && previous.id === focusedCueId;
+      const cue = blamedIsPrevious ? previous : current;
+      const conflicting = blamedIsPrevious ? current : previous;
+      return Result.err(
+        Object.freeze({
+          reason: "transcript-cue-overlap",
+          surfaceId,
+          cueId: cue.id,
+          conflictingCueId: conflicting.id,
+          startMs: cue.startMs,
+          endMs: cue.endMs,
+          conflictingStartMs: conflicting.startMs,
+          conflictingEndMs: conflicting.endMs,
+        }),
+      );
+    }
+    previous = current;
+  }
+  return Result.ok(Object.freeze(ordered));
 }
 
 function stableTimeOrder(actions: readonly TimelineActionV1[]): readonly TimelineActionV1[] {

@@ -1,4 +1,4 @@
-import type { EmbeddedNodeId } from "@scaffold/contracts";
+import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { DocumentTreeSnapshot } from "@/document/model/document-tree";
@@ -161,7 +161,7 @@ describe("DocumentTreeViewController", () => {
 });
 
 function id(value: string): EmbeddedNodeId {
-  return value.padEnd(12, "0") as EmbeddedNodeId;
+  return EmbeddedNodeIdSchema.parse(value.padEnd(12, "0"));
 }
 
 function documentTreeSnapshot(

@@ -20,14 +20,7 @@ afterEach(() => {
 });
 
 function mouseDown(overrides: Partial<MouseEvent> = {}): MouseEvent {
-  return {
-    altKey: false,
-    button: 0,
-    ctrlKey: false,
-    metaKey: false,
-    shiftKey: false,
-    ...overrides,
-  } as MouseEvent;
+  return new MouseEvent("mousedown", overrides);
 }
 
 describe("isPlainPrimaryMouseDown", () => {

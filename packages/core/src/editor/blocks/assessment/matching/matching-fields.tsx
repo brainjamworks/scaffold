@@ -1,3 +1,4 @@
+import type { Transaction } from "@tiptap/pm/state";
 import { InfoIcon as Info, TrashIcon as Trash } from "@phosphor-icons/react";
 import {
   NodeViewContent,
@@ -6,7 +7,7 @@ import {
   useEditorState,
   type NodeViewProps,
 } from "@tiptap/react";
-import { useEffect, useId, useMemo, useRef } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   MatchingPrivateAssessmentSchema,
   type AssessmentFeedbackContent,
@@ -37,7 +38,7 @@ import {
   type ScaffoldRichTextDocument,
 } from "@/schemas/rich-text";
 import { iconSm } from "@/ui/tokens/icon-sizes";
-import "@/editor/blocks/assessment/shared/chrome/assessment-feedback-popover.css";
+import "@/editor/assessment/shared/chrome/assessment-feedback-popover.css";
 
 import {
   createMatchingItemNode,
@@ -100,7 +101,8 @@ export const MatchingPairNode = createMatchingPairNode({
 });
 
 function MatchingPairNodeView(props: NodeViewProps) {
-  const presentationRef = useRef<HTMLDivElement | null>(null);
+  const [presentationElement, setPresentationElement] = useState<HTMLDivElement | null>(null);
+  const getPresentationElement = useCallback(() => presentationElement, [presentationElement]);
   const reorderProjection = useMemo(
     () =>
       createAuthoringContainedReorderProjection({
@@ -110,9 +112,9 @@ function MatchingPairNodeView(props: NodeViewProps) {
             sourceElement,
             (element) => element.getAttribute("data-node") === "matching-pair",
           ),
-        getSourceElement: () => presentationRef.current,
+        getSourceElement: getPresentationElement,
       }),
-    [],
+    [getPresentationElement],
   );
   const pos = safeGetPos(props.getPos);
   const itemId = String(props.node.firstChild?.attrs["id"] ?? "");
@@ -169,7 +171,10 @@ function MatchingPairNodeView(props: NodeViewProps) {
             )
           : null;
       },
-      write: (nextDocument: ScaffoldRichTextDocument) => {
+      write: (
+        nextDocument: ScaffoldRichTextDocument,
+        dispatch: (transaction: Transaction) => void,
+      ) => {
         const latest = latestTargetContext.current;
         const currentPos = currentNodeViewPos(latest.editor, latest.getPos, "matching_pair");
         if (currentPos === null) return;
@@ -178,6 +183,7 @@ function MatchingPairNodeView(props: NodeViewProps) {
           currentPos,
           itemId,
           richTextDocumentToAssessmentFeedback(nextDocument),
+          dispatch,
         );
       },
     }),
@@ -198,7 +204,7 @@ function MatchingPairNodeView(props: NodeViewProps) {
 
   return (
     <NodeViewWrapper
-      ref={presentationRef}
+      ref={setPresentationElement}
       data-node="matching-pair"
       data-item-id={itemId}
       data-target-id={targetId}
@@ -213,7 +219,7 @@ function MatchingPairNodeView(props: NodeViewProps) {
       >
         <div className="sc-course-matching__move-cell">
           <ContainedMovementHandle
-            getPresentationElement={() => presentationRef.current}
+            getPresentationElement={getPresentationElement}
             getSourcePos={() => safeGetPos(props.getPos)}
             label={`matching pair ${pairIndex}, ${itemLabel}`}
             projection={reorderProjection}

@@ -2,12 +2,13 @@ import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import type { Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Result } from "better-result";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 
+import type { ControlEventListener } from "@/document/control-binding";
 import {
-  tryGetControlBindingRegistryForEditor,
-  type ControlEventListener,
-} from "@/document/control-binding";
+  isControlOwnerPublicInEditor,
+  usePublicControlBindingRegistry,
+} from "@/document/control-binding/use-public-control-binding-registry";
 
 import { getLayoutInteractionStoreState } from "../shared/model/layout-interaction-store";
 import { normalizeActiveTabId, readTabsSections } from "./tabs-components";
@@ -26,16 +27,16 @@ export function useTabsControlBinding({
   layoutId,
   node,
 }: UseTabsControlBindingInput): (sectionId: string) => void {
-  const registry = tryGetControlBindingRegistryForEditor(editor);
+  const { ownerId, registry } = usePublicControlBindingRegistry(editor, layoutId);
   const listenersRef = useRef(new Set<ControlEventListener>());
   const behaviorRef = useRef({ editor, getPos, node });
-  behaviorRef.current = { editor, getPos, node };
+  useLayoutEffect(() => {
+    behaviorRef.current = { editor, getPos, node };
+  }, [editor, getPos, node]);
 
   useEffect(() => {
-    if (!registry) return;
-    const parsedOwnerId = EmbeddedNodeIdSchema.safeParse(layoutId);
-    if (!parsedOwnerId.success) return;
-    const ownerId = parsedOwnerId.data;
+    if (!registry || !ownerId) return;
+    if (!isControlOwnerPublicInEditor(editor, ownerId)) return;
     const listeners = listenersRef.current;
     const unregister = registry.register({
       ownerId,
@@ -53,9 +54,8 @@ export function useTabsControlBinding({
       stateReader: {
         read({ targetId }) {
           const sections = requireCurrentTabsSection(behaviorRef.current, ownerId, targetId);
-          const storedActiveId = getLayoutInteractionStoreState(editor).activeTabByLayoutId[
-            ownerId
-          ];
+          const storedActiveId =
+            getLayoutInteractionStoreState(editor).activeTabByLayoutId[ownerId];
           return normalizeActiveTabId(storedActiveId, sections) === targetId;
         },
       },
@@ -80,7 +80,7 @@ export function useTabsControlBinding({
         listeners.clear();
       }
     };
-  }, [editor, layoutId, registry]);
+  }, [editor, ownerId, registry]);
 
   return useCallback(
     (sectionId: string) => {

@@ -4,7 +4,7 @@ import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "./embedded-id";
 import { LearnerInteractionConfigurationV1Schema } from "./learner-interaction";
 import { PresentationConfigurationV1Schema } from "./presentation";
 
-export const SCAFFOLD_DOCUMENT_FORMAT_VERSION = 5;
+export const SCAFFOLD_DOCUMENT_FORMAT_VERSION = 6;
 
 export const CourseSectionTitleSchema = z.string().trim().min(1).max(200);
 
@@ -109,8 +109,9 @@ export type OverflowMode = z.infer<typeof OverflowModeSchema>;
 
 export const CourseDocumentAttrsSchema = z
   .object({
+    id: EmbeddedNodeIdSchema.optional(),
+    semanticLabel: z.string().optional(),
     schemaVersion: z.literal(SCAFFOLD_DOCUMENT_FORMAT_VERSION),
-    requiresScaffoldPlus: z.boolean(),
     mode: CourseModeSchema,
     surfaceSize: SurfaceSizeSchema.default("fluid"),
     overflowMode: OverflowModeSchema.default("grow"),
@@ -119,6 +120,7 @@ export const CourseDocumentAttrsSchema = z
     learnerInteractions: LearnerInteractionConfigurationV1Schema.optional(),
     presentation: PresentationConfigurationV1Schema.optional(),
   })
+  .strict()
   .refine(
     (attrs) =>
       attrs.mode === "slideshow" ? attrs.surfaceSize === "16x9" : attrs.surfaceSize === "fluid",

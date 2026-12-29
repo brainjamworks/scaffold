@@ -24,6 +24,8 @@ use mod_scaffold\learning_event\validator;
  * @package    mod_scaffold
  * @copyright  2026 Rizvan Ali
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ *
+ * @covers \mod_scaffold\learning_event\validator
  */
 final class learning_event_contract_test extends \advanced_testcase {
     public function test_shared_score_transport_corpus_matches_learning_event_ingress(): void {
@@ -55,7 +57,9 @@ final class learning_event_contract_test extends \advanced_testcase {
         }
     }
 
-    /** Executes the same named cases consumed by Core's LearningEventSchema test. */
+    /**
+     * Executes the same named cases consumed by Core's LearningEventSchema test.
+     */
     public function test_shared_conformance_fixture_matches_core_boundary(): void {
         $fixture = json_decode(
             file_get_contents(__DIR__ . '/fixtures/learning-event-conformance.json'),
@@ -84,11 +88,11 @@ final class learning_event_contract_test extends \advanced_testcase {
                 $event = json_decode(json_encode($fixture->cases[0]->event, JSON_THROW_ON_ERROR), false, 512, JSON_THROW_ON_ERROR);
                 if ($family === 'uuid') {
                     $event->id = $case->value;
-                } elseif ($family === 'duration') {
+                } else if ($family === 'duration') {
                     $event->result = (object) ['duration' => $case->value];
-                } elseif ($family === 'languageTag') {
+                } else if ($family === 'languageTag') {
                     $event->verb->display = (object) [$case->value => 'answered'];
-                } elseif ($family === 'iri') {
+                } else if ($family === 'iri') {
                     $event->object->id = $case->value;
                 } else {
                     $this->fail('Unknown scalar family: ' . $family);
@@ -156,15 +160,18 @@ final class learning_event_contract_test extends \advanced_testcase {
             . '}';
     }
 
-    /** Accepts a response-bearing actorless event. */
+    /**
+     * Accepts a response-bearing actorless event.
+     */
     public function test_accepts_actorless_response_bearing_event(): void {
         $event = validator::validate_json($this->event(['result' => ['response' => 'answer-b', 'success' => true]]));
         $this->assertSame('answer-b', $event->result->response);
     }
 
-    /** @dataProvider rejects_untrusted_fields_provider */
     /**
      * Rejects untrusted or unsafe event fields.
+     *
+     * @dataProvider rejects_untrusted_fields_provider
      *
      * @param array $overrides Event fields to override.
      */
@@ -187,7 +194,9 @@ final class learning_event_contract_test extends \advanced_testcase {
         ];
     }
 
-    /** Rejects payloads over the size bound. */
+    /**
+     * Rejects payloads over the size bound.
+     */
     public function test_rejects_oversize_payload(): void {
         $this->expectException(\invalid_parameter_exception::class);
         validator::validate_json(str_repeat('x', validator::MAX_JSON_BYTES + 1));

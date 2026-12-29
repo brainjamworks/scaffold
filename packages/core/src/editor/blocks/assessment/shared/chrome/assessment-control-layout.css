@@ -28,16 +28,20 @@
     justify-content: flex-end;
   }
 
+  .sc-assessment-control-layout__submission:has(.sc-course-assessment-request-feedback) {
+    width: 100%;
+  }
+
   .sc-assessment-control-layout__content,
   .sc-assessment-control-layout__content > [data-node-view-content-react] {
     display: contents;
   }
 
   .sc-assessment-control-layout__content
-    > [data-node-view-content-react]
+    > :where([data-node-view-content-react])
     > .react-renderer:has(> [data-slot="assessment-hints-group"]),
   .sc-assessment-control-layout__content
-    > [data-node-view-content-react]
+    > :where([data-node-view-content-react])
     > .react-renderer:has(> [data-slot="assessment-summary-feedback"]) {
     display: contents;
   }
@@ -74,7 +78,13 @@
   .sc-assessment-control-layout__support:not(:has(button, [role="button"], [role="status"])),
   .sc-assessment-control-layout__submission:empty,
   .sc-assessment-control-layout:not(
-    :has(button, [role="button"], [role="status"], .sc-course-assessment-attempt-counter)
+    :has(
+      button,
+      [role="button"],
+      [role="status"],
+      [role="alert"],
+      .sc-course-assessment-attempt-counter
+    )
   ) {
     display: none;
   }

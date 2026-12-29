@@ -8,11 +8,7 @@ import {
 } from "@scaffold/core/ports";
 
 import { moodleCall, parseJsonField, type MoodleAjaxResponse } from "./api";
-
-interface AssessmentResponse extends MoodleAjaxResponse {
-  outcomeJson?: unknown;
-  answerJson?: unknown;
-}
+import { isRecord } from "./bridge/protocol";
 
 interface MoodleQuizGroupIdentity {
   authored: string;
@@ -23,7 +19,7 @@ export function createMoodleAssessmentPort(cmid: number): AssessmentPort {
   return {
     type: "runtime",
     check: async (args): Promise<AssessmentProblemCommandOutcome> => {
-      const response = await moodleCall<AssessmentResponse>("mod_scaffold_check_assessment", {
+      const response = await moodleCall("mod_scaffold_check_assessment", {
         cmid,
         problemid: args.problemId,
         targetid: args.targetId,
@@ -34,7 +30,7 @@ export function createMoodleAssessmentPort(cmid: number): AssessmentPort {
       return AssessmentProblemCommandOutcomeSchema.parse(parseJsonField(response.outcomeJson, {}));
     },
     submit: async (args): Promise<AssessmentProblemCommandOutcome> => {
-      const response = await moodleCall<AssessmentResponse>("mod_scaffold_submit_assessment", {
+      const response = await moodleCall("mod_scaffold_submit_assessment", {
         cmid,
         problemid: args.problemId,
         targetid: args.targetId,
@@ -45,7 +41,7 @@ export function createMoodleAssessmentPort(cmid: number): AssessmentPort {
       return AssessmentProblemCommandOutcomeSchema.parse(parseJsonField(response.outcomeJson, {}));
     },
     revealHint: async (args): Promise<AssessmentProblemCommandOutcome> => {
-      const response = await moodleCall<AssessmentResponse>("mod_scaffold_reveal_hint", {
+      const response = await moodleCall("mod_scaffold_reveal_hint", {
         cmid,
         problemid: args.problemId,
         targetid: args.targetId,
@@ -55,7 +51,7 @@ export function createMoodleAssessmentPort(cmid: number): AssessmentPort {
       return AssessmentProblemCommandOutcomeSchema.parse(parseJsonField(response.outcomeJson, {}));
     },
     revealAnswer: async (args): Promise<AnswerReveal> => {
-      const response = await moodleCall<AssessmentResponse>("mod_scaffold_reveal_answer", {
+      const response = await moodleCall("mod_scaffold_reveal_answer", {
         cmid,
         problemid: args.problemId,
         targetid: args.targetId,
@@ -66,7 +62,7 @@ export function createMoodleAssessmentPort(cmid: number): AssessmentPort {
     quiz: {
       startAttempt: async (args) => {
         const group = moodleQuizGroupIdentity(cmid, args.groupId);
-        const response = await moodleCall<AssessmentResponse>("mod_scaffold_start_quiz_attempt", {
+        const response = await moodleCall("mod_scaffold_start_quiz_attempt", {
           cmid,
           groupid: group.authored,
         });
@@ -74,7 +70,7 @@ export function createMoodleAssessmentPort(cmid: number): AssessmentPort {
       },
       submitQuestion: async (args): Promise<AssessmentQuizCommandOutcome> => {
         const group = moodleQuizGroupIdentity(cmid, args.groupId);
-        const response = await moodleCall<AssessmentResponse>("mod_scaffold_submit_quiz_question", {
+        const response = await moodleCall("mod_scaffold_submit_quiz_question", {
           cmid,
           attemptid: args.attemptId,
           groupid: group.authored,
@@ -86,7 +82,7 @@ export function createMoodleAssessmentPort(cmid: number): AssessmentPort {
       },
       finishAttempt: async (args) => {
         const group = moodleQuizGroupIdentity(cmid, args.groupId);
-        const response = await moodleCall<AssessmentResponse>("mod_scaffold_finish_quiz_attempt", {
+        const response = await moodleCall("mod_scaffold_finish_quiz_attempt", {
           cmid,
           attemptid: args.attemptId,
           groupid: group.authored,
@@ -96,7 +92,7 @@ export function createMoodleAssessmentPort(cmid: number): AssessmentPort {
       },
       revealAnswers: async (args) => {
         const group = moodleQuizGroupIdentity(cmid, args.groupId);
-        const response = await moodleCall<AssessmentResponse>("mod_scaffold_reveal_quiz_answers", {
+        const response = await moodleCall("mod_scaffold_reveal_quiz_answers", {
           cmid,
           attemptid: args.attemptId,
           groupid: group.authored,
@@ -128,7 +124,7 @@ function moodleQuizGroupIdentity(cmid: number, scopedGroupId: string): MoodleQui
 }
 
 function restoreScopedQuizOutcome(
-  response: AssessmentResponse,
+  response: MoodleAjaxResponse,
   group: MoodleQuizGroupIdentity,
 ): AssessmentQuizCommandOutcome {
   const rawOutcome = parseJsonField(response.outcomeJson, {});
@@ -142,8 +138,4 @@ function restoreScopedQuizOutcome(
     ...rawOutcome,
     quizAttempt: { ...rawOutcome.quizAttempt, groupId: group.scoped },
   });
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

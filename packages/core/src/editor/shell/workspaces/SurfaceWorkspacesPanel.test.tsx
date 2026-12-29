@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 
-import type { Editor as TiptapEditor } from "@tiptap/core";
+import { requirePresent } from "@/document/authoring/testing/require-present";
+import { Editor as TiptapEditor } from "@tiptap/core";
+import StarterKit from "@tiptap/starter-kit";
 import { EmbeddedDataIdSchema, EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -13,17 +15,40 @@ import type {
 } from "@/editor/shell/authoring/author-preview-session-controller";
 import type { LearnerInteractionWorkspaceController } from "@/editor/learner-interaction/workspace";
 import type { PresentationTimelineController } from "@/editor/presentation/timeline";
-import { documentAuthoringPluginKey } from "@/document/authoring/document-authoring-storage";
 
 import { SurfaceWorkspacesPanel } from "./SurfaceWorkspacesPanel";
 import type { SurfaceWorkspaceRequest } from "./surface-workspace-request";
 import { createFakeWorkspaceDocumentOwners } from "./testing/fake-workspace-document-owners";
 
+type Owners = ReturnType<typeof createFakeWorkspaceDocumentOwners>;
 const mockState = vi.hoisted(() => ({
+  owners: new Map<TiptapEditor, Owners>(),
   interactionControllers: [] as LearnerInteractionWorkspaceController[],
   timelineControllers: [] as PresentationTimelineController[],
+  timelineNavigations: [] as Array<unknown>,
   timelineThrows: false,
 }));
+
+function getOwners(editor: TiptapEditor): Owners {
+  return requirePresent(mockState.owners.get(editor));
+}
+
+vi.mock("@/document/authoring/document-tree", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/document/authoring/document-tree")>();
+  return {
+    ...actual,
+    getDocumentTreeForEditor: (editor: TiptapEditor) => getOwners(editor).documentTree,
+    useDocumentTreeSnapshot: (editor: TiptapEditor) => getOwners(editor).documentTree.getSnapshot(),
+  };
+});
+
+vi.mock("@/document/authoring/editor-navigation", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/document/authoring/editor-navigation")>();
+  return {
+    ...actual,
+    getEditorNavigationForEditor: (editor: TiptapEditor) => getOwners(editor).editorNavigation,
+  };
+});
 
 vi.mock("@/editor/learner-interaction/workspace", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/editor/learner-interaction/workspace")>();
@@ -52,8 +77,12 @@ vi.mock("@/editor/presentation/timeline", async (importOriginal) => {
   const { BottomPanelSlotsContext } = await import("@/editor/shell/chrome/EditorBottomPanel");
   return {
     ...actual,
-    PresentationTimeline: (props: { controller: PresentationTimelineController }) => {
+    PresentationTimeline: (props: {
+      controller: PresentationTimelineController;
+      navigation?: unknown;
+    }) => {
       mockState.timelineControllers.push(props.controller);
+      mockState.timelineNavigations.push(props.navigation);
       if (mockState.timelineThrows) throw new Error("Timeline test crash");
       const slots = useContext(BottomPanelSlotsContext);
       const marker = createElement("span", null, "Timeline header marker");
@@ -133,22 +162,41 @@ function sectionOnlyContent(): JSONContent {
   return content;
 }
 
-function stubPreviewTransport() {
+function stubPreviewTransport(): AuthorPreviewTransport {
   return {
     getSnapshot: () => ({ status: "idle" as const }),
     subscribe: () => () => undefined,
-    play: vi.fn(),
-    pause: vi.fn(),
-    seek: vi.fn(),
-  } as unknown as AuthorPreviewTransport;
+    play: vi.fn(() => {
+      throw new Error("Expected no preview play.");
+    }),
+    pause: vi.fn(() => {
+      throw new Error("Expected no preview pause.");
+    }),
+    seek: vi.fn(async () => {
+      throw new Error("Expected no preview seek.");
+    }),
+  };
 }
 
-function stubPreviewReports() {
+function stubPreviewReports(): AuthorPreviewReports {
+  const snapshot = { status: "idle" as const };
   return {
-    getSnapshot: () => ({ status: "idle" as const }),
+    getSnapshot: () => snapshot,
     subscribe: () => () => undefined,
     subscribeReports: () => () => undefined,
-  } as unknown as AuthorPreviewReports;
+  };
+}
+
+type FixtureNode = ReturnType<TiptapEditor["getJSON"]>["content"][number];
+
+function toFixtureNode(node: JSONContent): FixtureNode {
+  const { content, ...fields } = node;
+  return {
+    ...fields,
+    type: requirePresent(node.type),
+    attrs: node.attrs,
+    ...(content ? { content: content.map(toFixtureNode) } : {}),
+  };
 }
 
 function setup(options?: {
@@ -168,10 +216,14 @@ function setup(options?: {
     ...(options?.selectedId !== undefined ? { selectedId: options.selectedId } : {}),
   });
   const getEditorSelection = vi.spyOn(owners.editorNavigation, "getSelectionSnapshot");
-  vi.spyOn(documentAuthoringPluginKey, "getState").mockReturnValue(
-    owners as unknown as NonNullable<ReturnType<typeof documentAuthoringPluginKey.getState>>,
-  );
-  const editor = { state: {}, getJSON: () => content } as unknown as TiptapEditor;
+  const editor = new TiptapEditor({ extensions: [StarterKit], element: null });
+  if (content.type !== "doc") throw new Error("Expected a document fixture.");
+  const serialize = vi.spyOn(editor, "getJSON").mockReturnValue({
+    type: content.type,
+    attrs: content.attrs,
+    content: (content.content ?? []).map(toFixtureNode),
+  });
+  mockState.owners.set(editor, owners);
   const previewTransport = stubPreviewTransport();
   const previewReports = stubPreviewReports();
   const onClose = vi.fn();
@@ -193,6 +245,7 @@ function setup(options?: {
   });
   return {
     ...utils,
+    serialize,
     owners,
     getEditorSelection,
     onClose,
@@ -203,9 +256,12 @@ function setup(options?: {
 
 afterEach(() => {
   cleanup();
+  for (const editor of mockState.owners.keys()) editor.destroy();
+  mockState.owners.clear();
   vi.restoreAllMocks();
   mockState.interactionControllers.length = 0;
   mockState.timelineControllers.length = 0;
+  mockState.timelineNavigations.length = 0;
   mockState.timelineThrows = false;
 });
 
@@ -215,7 +271,7 @@ describe("SurfaceWorkspacesPanel", () => {
       strictMode: true,
       request: { workspace: "interactions", surfaceId: SURFACE, nonce: 1 },
     });
-    const controller = mockState.interactionControllers.at(-1)!;
+    const controller = requirePresent(mockState.interactionControllers.at(-1));
     act(() => controller.startNewRule());
     expect(controller.getSnapshot().status).toBe("focused-clean");
     fireEvent.click(screen.getByRole("tab", { name: "Timeline" }));
@@ -236,6 +292,33 @@ describe("SurfaceWorkspacesPanel", () => {
       "false",
     );
     expect(screen.getByTestId("presentation-timeline")).toBeInTheDocument();
+  });
+
+  it("serializes once per document revision across preview changes", () => {
+    const { serialize, rerenderPanel, owners } = setup();
+    expect(serialize).toHaveBeenCalledTimes(1);
+    rerenderPanel(true);
+    rerenderPanel(false);
+    expect(serialize).toHaveBeenCalledTimes(1);
+    const tree = owners.documentTree;
+    const snapshot = tree.getSnapshot();
+    vi.spyOn(tree, "getSnapshot").mockReturnValue({ ...snapshot, revision: snapshot.revision + 1 });
+    rerenderPanel(true);
+    expect(serialize).toHaveBeenCalledTimes(2);
+  });
+
+  it("wires editor navigation to PresentationTimeline only when authoring canvas is active", () => {
+    const { owners, rerenderPanel } = setup({ previewActive: false });
+
+    expect(mockState.timelineNavigations.at(-1)).toBe(owners.editorNavigation);
+    expect(owners.editorNavigation.showTargetCalls).toEqual([]);
+
+    rerenderPanel(true);
+    expect(mockState.timelineNavigations.at(-1)).toBeUndefined();
+
+    rerenderPanel(false);
+    expect(mockState.timelineNavigations.at(-1)).toBe(owners.editorNavigation);
+    expect(owners.editorNavigation.showTargetCalls).toEqual([]);
   });
 
   it("seeds explicit request before editor selection and never follows later editor selection", () => {
@@ -386,7 +469,7 @@ describe("SurfaceWorkspacesPanel", () => {
 
   it("preserves all workspace owners and their local state across Preview and hidden tabs", () => {
     const { rerenderPanel } = setup();
-    const timeline = mockState.timelineControllers.at(-1)!;
+    const timeline = requirePresent(mockState.timelineControllers.at(-1));
     timeline.selectAction(ACTION, SURFACE);
     timeline.setEditDraft({ kind: "move-action", actionId: ACTION, atMs: 1_500 });
     timeline.setPlayheadDraft(1_250, 5_000);
@@ -399,7 +482,7 @@ describe("SurfaceWorkspacesPanel", () => {
     const timelineSnapshot = timeline.getSnapshot();
 
     fireEvent.click(screen.getByRole("tab", { name: "Interactions" }));
-    const interaction = mockState.interactionControllers.at(-1)!;
+    const interaction = requirePresent(mockState.interactionControllers.at(-1));
     act(() => {
       interaction.startNewRule();
       interaction.updateDraft({

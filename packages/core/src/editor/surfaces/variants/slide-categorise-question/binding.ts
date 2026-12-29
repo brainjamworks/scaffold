@@ -16,7 +16,7 @@ import {
   requireFixedQuestionDefinition,
   SURFACE_REGIONS_SECTION_ID,
 } from "../../authoring/assessment-surface-draft";
-import { builtInSurfaceVariantRegistry } from "../../model/built-in-surface-variant-definitions";
+import { slideCategoriseQuestionSurfaceDefinition } from "../../model/templates/assessment/slide-categorise-question";
 
 /**
  * Explicit surface configuration for the slide categorise question.
@@ -28,10 +28,7 @@ import { builtInSurfaceVariantRegistry } from "../../model/built-in-surface-vari
  * helpers. If the block definition drifts from this pairing, add the
  * missing controls here by hand: nothing projects them automatically.
  */
-const surfaceDefinition = builtInSurfaceVariantRegistry.get("slide-categorise-question");
-if (!surfaceDefinition)
-  throw new Error('Surface variant "slide-categorise-question" is not registered.');
-const expectedQuestion = requireFixedQuestionDefinition(surfaceDefinition);
+const expectedQuestion = requireFixedQuestionDefinition(slideCategoriseQuestionSurfaceDefinition);
 
 const questionEditSchema = categoriseConfiguration.editSchema ?? categoriseConfiguration.schema;
 
@@ -94,18 +91,18 @@ const slideCategoriseQuestionControls = [
 export const slideCategoriseQuestionSurfaceConfiguration: ConfigurationDefinition =
   defineConfiguration({
     attr: "settings",
-    schema: surfaceDefinition.settingsSchema,
+    schema: slideCategoriseQuestionSurfaceDefinition.settingsSchema,
     editSchema: slideCategoriseEditSchema,
     read: ({ target }) =>
       readAssessmentSurfaceDraft({
-        surfaceDefinition,
+        surfaceDefinition: slideCategoriseQuestionSurfaceDefinition,
         questionConfiguration: categoriseConfiguration,
         expectedQuestion,
         target,
       }),
     apply: ({ tr, target, value }) =>
       applyAssessmentSurfaceDraft({
-        surfaceDefinition,
+        surfaceDefinition: slideCategoriseQuestionSurfaceDefinition,
         questionConfiguration: categoriseConfiguration,
         expectedQuestion,
         editSchema: slideCategoriseEditSchema,

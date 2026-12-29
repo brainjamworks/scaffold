@@ -1,9 +1,11 @@
+import { serializeDocumentNode } from "@/document/model/commands/serialize-document-node";
 // @vitest-environment happy-dom
 
+import { requireArrangementFixture } from "../../testing/require-arrangement-fixture";
 import { Editor, Node, type JSONContent } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import StarterKit from "@tiptap/starter-kit";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import { NON_LAYER_DOCUMENT_MUTATION_ACCESS } from "@/document/model/layers/layer-editing-policy";
 import { insertGridAt } from "@/document/authoring/layers/insert-grid";
@@ -13,10 +15,7 @@ import {
   createLayerWithContent,
 } from "@/document/model/layers/layer-construction";
 import { LayerNode } from "@/document/model/layers/layer-node";
-import {
-  LayoutAuthoringNode,
-  SectionAuthoringNode,
-} from "@/editor/arrangements/layout/authoring/layout-nodes";
+import { createBuiltInLayoutAuthoringTestNodes } from "@/editor/arrangements/layout/tests/authoring-fixtures";
 import {
   AccordionSectionPanelNode,
   AccordionSectionTitleNode,
@@ -52,6 +51,9 @@ import { createDocumentAuthoringExtension } from "@/document/authoring";
 import { defineBlock } from "@/editor/blocks/block-definition";
 import { builtInLayoutRegistry } from "@/editor/arrangements/layout/model/built-in-layout-definitions";
 import { builtInSurfaceVariantRegistry } from "@/editor/surfaces/model/built-in-surface-variant-definitions";
+
+const { layoutNode: LayoutAuthoringNode, sectionNode: SectionAuthoringNode } =
+  createBuiltInLayoutAuthoringTestNodes();
 
 const TestBlockNode = Node.create({
   name: "test_block",
@@ -299,11 +301,9 @@ describe("grid command templates", () => {
     });
     expect(template && isGridCellEmpty(template.child(0))).toBe(true);
     expect(template?.toJSON().attrs?.["id"]).toEqual(expect.stringMatching(/^[0-9A-Z_a-z-]{12}$/));
-    const cellIds = (
-      (template?.toJSON().content ?? []) as Array<{
-        attrs?: Record<string, unknown>;
-      }>
-    ).map((cell) => cell.attrs?.["id"]);
+    const cellIds = template
+      ? (serializeDocumentNode(template).content ?? []).map((cell) => cell.attrs?.["id"])
+      : [];
 
     expect(cellIds).toEqual([
       expect.stringMatching(/^[0-9A-Z_a-z-]{12}$/),
@@ -424,10 +424,12 @@ describe("grid transaction commands", () => {
           cell([paragraph("content")], { id: "text-cell" }),
           cell([block("block")], { id: "block-cell" }),
         ],
-        { id: "grid-1", columnWidths: [1, 1, 1] },
+        { id: "grid-fixture", columnWidths: [1, 1, 1] },
       ),
     ]);
-    const gridNode = editor.state.doc.nodeAt(nodePos(editor, "grid", "grid-1"))!;
+    const gridNode = requireArrangementFixture(
+      editor.state.doc.nodeAt(nodePos(editor, "grid", "grid-fixture")),
+    );
 
     expect(isGridCellEmpty(gridNode.child(0))).toBe(true);
     expect(isGridCellEmpty(gridNode.child(1))).toBe(false);
@@ -439,13 +441,13 @@ describe("grid transaction commands", () => {
   it("adds cells on either edge and renormalizes widths", () => {
     const editor = makeCourseEditor([
       grid([cell([block("a")], { id: "cell-a" }), cell([block("b")], { id: "cell-b" })], {
-        id: "grid-1",
+        id: "grid-fixture",
         columnWidths: [3, 1],
       }),
     ]);
 
-    expect(addGridCellAt(editor, nodePos(editor, "grid", "grid-1"), 0, "left")).toBe(true);
-    expect(addGridCellAt(editor, nodePos(editor, "grid", "grid-1"), 2, "right")).toBe(true);
+    expect(addGridCellAt(editor, nodePos(editor, "grid", "grid-fixture"), 0, "left")).toBe(true);
+    expect(addGridCellAt(editor, nodePos(editor, "grid", "grid-fixture"), 2, "right")).toBe(true);
 
     const cells = firstGrid(editor).content ?? [];
     expect(firstGrid(editor).attrs).toMatchObject({
@@ -466,11 +468,11 @@ describe("grid transaction commands", () => {
           cell([block("b")], { id: "cell-b" }),
           cell([block("c")], { id: "cell-c" }),
         ],
-        { id: "grid-1", columnWidths: [2, 1, 1] },
+        { id: "grid-fixture", columnWidths: [2, 1, 1] },
       ),
     ]);
 
-    expect(deleteGridCellAt(editor, nodePos(editor, "grid", "grid-1"), 1)).toBe(true);
+    expect(deleteGridCellAt(editor, nodePos(editor, "grid", "grid-fixture"), 1)).toBe(true);
 
     const cells = firstGrid(editor).content ?? [];
     expect(firstGrid(editor).attrs).toMatchObject({ columnWidths: [1, 1] });
@@ -488,11 +490,11 @@ describe("grid transaction commands", () => {
           cell([block("b")], { id: "cell-b" }),
           cell([block("c")], { id: "cell-c" }),
         ],
-        { id: "grid-1", columnWidths: [2, 1, 1] },
+        { id: "grid-fixture", columnWidths: [2, 1, 1] },
       ),
     ]);
 
-    expect(deleteGridCellAt(editor, nodePos(editor, "grid", "grid-1"), 1)).toBe(true);
+    expect(deleteGridCellAt(editor, nodePos(editor, "grid", "grid-fixture"), 1)).toBe(true);
 
     const cells = firstGrid(editor).content ?? [];
     expect(firstGrid(editor).attrs).toMatchObject({ columnWidths: [1, 1] });
@@ -503,12 +505,12 @@ describe("grid transaction commands", () => {
   it("deletes non-empty cells as an explicit destructive arrangement action", () => {
     const editor = makeCourseEditor([
       grid([cell([block("a")], { id: "cell-a" }), cell([block("b")], { id: "cell-b" })], {
-        id: "grid-1",
+        id: "grid-fixture",
         columnWidths: [1, 1],
       }),
     ]);
 
-    expect(deleteGridCellAt(editor, nodePos(editor, "grid", "grid-1"), 0)).toBe(true);
+    expect(deleteGridCellAt(editor, nodePos(editor, "grid", "grid-fixture"), 0)).toBe(true);
 
     expect(surfaceChildren(editor).map((node) => node.type)).toEqual(["test_block"]);
     expect(surfaceChildren(editor)[0]?.attrs?.["id"]).toBe("b");
@@ -519,12 +521,12 @@ describe("grid transaction commands", () => {
   it("unwraps the remaining cell when deleting an empty cell from a two-column grid", () => {
     const editor = makeCourseEditor([
       grid([cell([], { id: "cell-empty" }), cell([block("b")], { id: "cell-b" })], {
-        id: "grid-1",
+        id: "grid-fixture",
         columnWidths: [1, 1],
       }),
     ]);
 
-    expect(deleteGridCellAt(editor, nodePos(editor, "grid", "grid-1"), 0)).toBe(true);
+    expect(deleteGridCellAt(editor, nodePos(editor, "grid", "grid-fixture"), 0)).toBe(true);
 
     expect(surfaceChildren(editor).map((node) => node.type)).toEqual(["test_block"]);
     expect(surfaceChildren(editor)[0]?.attrs?.["id"]).toBe("b");
@@ -534,23 +536,29 @@ describe("grid transaction commands", () => {
   it("deletes a whole grid and all contained authored content", () => {
     const emptyEditor = makeCourseEditor([
       grid([cell([], { id: "cell-a" }), cell([], { id: "cell-b" })], {
-        id: "grid-1",
+        id: "grid-fixture",
         columnWidths: [1, 1],
       }),
     ]);
     const populatedEditor = makeCourseEditor([
       grid([cell([block("a")]), cell([])], {
-        id: "grid-1",
+        id: "grid-fixture",
         columnWidths: [1, 1],
       }),
     ]);
 
-    expect(isGridEmpty(emptyEditor.state.doc.nodeAt(nodePos(emptyEditor, "grid"))!)).toBe(true);
-    expect(deleteGridAt(emptyEditor, nodePos(emptyEditor, "grid", "grid-1"))).toBe(true);
+    expect(
+      isGridEmpty(
+        requireArrangementFixture(emptyEditor.state.doc.nodeAt(nodePos(emptyEditor, "grid"))),
+      ),
+    ).toBe(true);
+    expect(deleteGridAt(emptyEditor, nodePos(emptyEditor, "grid", "grid-fixture"))).toBe(true);
     expect(surfaceChildren(emptyEditor).map((node) => node.type)).toEqual(["paragraph"]);
     expect(blockIds(emptyEditor)).toEqual([]);
 
-    expect(deleteGridAt(populatedEditor, nodePos(populatedEditor, "grid", "grid-1"))).toBe(true);
+    expect(deleteGridAt(populatedEditor, nodePos(populatedEditor, "grid", "grid-fixture"))).toBe(
+      true,
+    );
     expect(surfaceChildren(populatedEditor).map((node) => node.type)).toEqual(["paragraph"]);
     expect(blockIds(populatedEditor)).toEqual([]);
 
@@ -574,27 +582,27 @@ describe("grid transaction commands", () => {
           cell([block("b", "beta")], { id: "cell-b" }),
         ],
         {
-          id: "grid-1",
+          id: "grid-fixture",
           columnWidths: [2, 1],
         },
       ),
     ]);
 
     expect(
-      setGridCellVerticalPositionAt(editor, nodePos(editor, "grid", "grid-1"), 0, "middle"),
+      setGridCellVerticalPositionAt(editor, nodePos(editor, "grid", "grid-fixture"), 0, "middle"),
     ).toBe(true);
     expect((firstGrid(editor).content ?? [])[0]?.attrs).toMatchObject({
       id: "cell-a",
       verticalPosition: "middle",
     });
-    expect(firstGrid(editor).attrs).toMatchObject({ id: "grid-1", columnWidths: [2, 1] });
+    expect(firstGrid(editor).attrs).toMatchObject({ id: "grid-fixture", columnWidths: [2, 1] });
     expect(blockAttrs(editor, "a")).toMatchObject({
       horizontalAlignment: "right",
       marker: "alpha",
     });
 
     expect(
-      setAllGridCellsVerticalPositionAt(editor, nodePos(editor, "grid", "grid-1"), "bottom"),
+      setAllGridCellsVerticalPositionAt(editor, nodePos(editor, "grid", "grid-fixture"), "bottom"),
     ).toBe(true);
     expect(
       (firstGrid(editor).content ?? []).map((node) => node.attrs?.["verticalPosition"]),
@@ -616,11 +624,11 @@ describe("grid transaction commands", () => {
           cell([block("b")], { id: "cell-b" }),
           cell([block("c")], { id: "cell-c" }),
         ],
-        { id: "grid-1", columnWidths: [1, 1, 1] },
+        { id: "grid-fixture", columnWidths: [1, 1, 1] },
       ),
     ]);
 
-    expect(setGridCellCountAt(editor, nodePos(editor, "grid", "grid-1"), 2)).toBe(true);
+    expect(setGridCellCountAt(editor, nodePos(editor, "grid", "grid-fixture"), 2)).toBe(true);
     expect(firstGrid(editor).content).toHaveLength(2);
     expect(firstGrid(editor).attrs).toMatchObject({ columnWidths: [1, 1] });
     expect((firstGrid(editor).content ?? []).map(cellBlockIds)).toEqual([["a"], ["b"]]);
@@ -631,7 +639,7 @@ describe("grid transaction commands", () => {
         .map((node) => node.attrs?.["id"])
         .filter((id): id is string => typeof id === "string"),
     );
-    expect(addGridCellAtEnd(editor, nodePos(editor, "grid", "grid-1"))).toBe(true);
+    expect(addGridCellAtEnd(editor, nodePos(editor, "grid", "grid-fixture"))).toBe(true);
     expect(firstGrid(editor).content).toHaveLength(3);
     const appendedCell = firstGrid(editor).content?.[2];
     const appendedLayer = appendedCell?.content?.[0];
@@ -650,7 +658,7 @@ describe("grid transaction commands", () => {
     );
     expect(appendedIds.some((id) => typeof id === "string" && existingIds.has(id))).toBe(false);
 
-    expect(setGridCellCountAt(editor, nodePos(editor, "grid", "grid-1"), 1)).toBe(false);
+    expect(setGridCellCountAt(editor, nodePos(editor, "grid", "grid-fixture"), 1)).toBe(false);
     expect(firstGrid(editor).content).toHaveLength(3);
     editor.destroy();
   });
@@ -658,17 +666,33 @@ describe("grid transaction commands", () => {
   it("resizes adjacent grid columns without mutating contained block attrs", () => {
     const editor = makeCourseEditor([
       grid([cell([block("a", "alpha")]), cell([block("b", "beta")])], {
-        id: "grid-1",
+        id: "grid-fixture",
         columnWidths: [1, 1],
       }),
     ]);
     const before = blockAttrs(editor, "a");
 
-    expect(resizeGridColumnsAt(editor, nodePos(editor, "grid", "grid-1"), 0, 0.5)).toBe(true);
+    expect(resizeGridColumnsAt(editor, nodePos(editor, "grid", "grid-fixture"), 0, 0.5)).toBe(true);
 
     expect(firstGrid(editor).attrs).toMatchObject({ columnWidths: [1.5, 0.5] });
     expect(blockAttrs(editor, "a")).toEqual(before);
 
+    editor.destroy();
+  });
+
+  it("refuses structural edits for a malformed grid ID before dispatch", () => {
+    const editor = makeCourseEditor([
+      grid([cell([]), cell([]), cell([])], { id: "invalid", columnWidths: [1, 1, 1] }),
+    ]);
+    const before = editor.state;
+    const dispatch = vi.spyOn(editor.view, "dispatch");
+    const pos = nodePos(editor, "grid", "invalid");
+    expect(addGridCellAt(editor, pos, 0, "right")).toBe(false);
+    expect(deleteGridCellAt(editor, pos, 1)).toBe(false);
+    expect(setGridCellCountAt(editor, pos, 4)).toBe(false);
+    expect(setGridCellCountAt(editor, pos, 2)).toBe(false);
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(editor.state).toBe(before);
     editor.destroy();
   });
 

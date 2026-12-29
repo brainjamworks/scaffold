@@ -45,13 +45,7 @@ export function createChartNode(options: ChartNodeOptions = {}) {
       return ["div", mergeAttributes(HTMLAttributes, { "data-node": "chart_block" })];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }
 

@@ -16,7 +16,6 @@
 
 namespace mod_scaffold\local;
 
-
 /**
  * Manages media owned by Scaffold activities.
  *

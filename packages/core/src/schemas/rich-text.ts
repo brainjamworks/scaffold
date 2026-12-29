@@ -15,26 +15,55 @@ export const ScaffoldRichTextMarkSchema = z
   })
   .passthrough();
 
-export const ScaffoldRichTextNodeSchema: z.ZodType<unknown> = z.lazy(() =>
+interface ParsedRichTextNode extends Record<string, unknown> {
+  type: string;
+  attrs?: Record<string, unknown> | undefined;
+  content?: ParsedRichTextNode[] | undefined;
+  marks?: z.output<typeof ScaffoldRichTextMarkSchema>[] | undefined;
+  text?: string | undefined;
+}
+
+const richTextNodeSchema: z.ZodType<ParsedRichTextNode, z.ZodTypeDef, unknown> = z.lazy(() =>
   z
     .object({
       type: z.string(),
       attrs: z.record(z.string(), z.unknown()).optional(),
-      content: z.array(ScaffoldRichTextNodeSchema).optional(),
+      content: z.array(richTextNodeSchema).optional(),
       marks: z.array(ScaffoldRichTextMarkSchema).optional(),
       text: z.string().optional(),
     })
     .passthrough(),
 );
 
+export const ScaffoldRichTextNodeSchema: z.ZodType<unknown> = richTextNodeSchema;
+
+function toJSONContent({ content, marks, text, ...node }: ParsedRichTextNode): JSONContent {
+  return {
+    ...node,
+    ...(content === undefined ? {} : { content: content.map(toJSONContent) }),
+    ...(marks === undefined
+      ? {}
+      : {
+          marks: marks.map(({ attrs, ...mark }) => ({
+            ...mark,
+            ...(attrs === undefined ? {} : { attrs }),
+          })),
+        }),
+    ...(text === undefined ? {} : { text }),
+  };
+}
+
 export const ScaffoldRichTextDocumentSchema = z
   .object({
     type: z.literal("doc"),
     attrs: z.record(z.string(), z.unknown()).optional(),
-    content: z.array(ScaffoldRichTextNodeSchema).optional(),
+    content: z.array(richTextNodeSchema).optional(),
   })
   .passthrough()
-  .transform((value) => value as ScaffoldRichTextDocument);
+  .transform(({ content, ...document }): ScaffoldRichTextDocument => ({
+    ...document,
+    ...(content === undefined ? {} : { content: content.map(toJSONContent) }),
+  }));
 
 export const EmptyScaffoldRichTextDocument: ScaffoldRichTextDocument = {
   type: "doc",

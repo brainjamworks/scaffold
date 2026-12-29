@@ -40,4 +40,31 @@
     margin: 0;
     padding: 0;
   }
+
+  .sc-course-assessment-choices-group[data-choice-layout="visual-cards"]
+    .sc-course-assessment-choices-list {
+    display: grid;
+    width: 100%;
+    min-width: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sc-course-assessment-choice-grid-gap, var(--space-3, 0.75rem));
+    align-items: stretch;
+  }
+
+  .sc-course-assessment-choices-group[data-choice-layout="visual-cards"]
+    [data-node="selectable-choice"],
+  .sc-course-assessment-choices-group[data-choice-layout="visual-cards"]
+    .sc-course-selectable-choice-interaction__choice {
+    display: flex;
+    min-width: 0;
+    height: 100%;
+    flex-direction: column;
+  }
+
+  @container (max-width: 28rem) {
+    .sc-course-assessment-choices-group[data-choice-layout="visual-cards"]
+      .sc-course-assessment-choices-list {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
 }

@@ -1,11 +1,16 @@
+import type { Transaction } from "@tiptap/pm/state";
 import { Node, mergeAttributes, type NodeViewRenderer } from "@tiptap/core";
 import type { Editor } from "@tiptap/core";
 import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
-import { Fragment, type Node as ProseMirrorNode } from "@tiptap/pm/model";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import {
+  ImageBlockAttrsSchema,
   McqPrivateAssessmentSchema,
+  McqSettingsSchema,
   MultiselectPrivateAssessmentSchema,
   type AssessmentFeedbackContent,
+  type ImageBlockAttrs,
+  type McqChoiceLayout,
   type McqPrivateAssessment,
   type MultiselectPrivateAssessment,
 } from "@scaffold/contracts";
@@ -15,6 +20,7 @@ import {
   fieldContainerSpec,
   textContentExpression,
 } from "@/document/model/content-model/content-groups";
+import { resolveStableNode } from "@/document/model/identity/resolve-stable-node";
 import { isValidEditorDocPos } from "@/editor/prosemirror/position/document-position";
 
 const SELECTABLE_CHOICE_BODY_CONTENT = textContentExpression();
@@ -84,8 +90,9 @@ export function setParentAssessment(
   editor: Editor,
   parent: ChoiceAssessmentParent,
   assessment: McqPrivateAssessment | MultiselectPrivateAssessment,
+  dispatch: (transaction: Transaction) => void = (transaction) => editor.view.dispatch(transaction),
 ) {
-  editor.view.dispatch(
+  dispatch(
     editor.state.tr.setNodeMarkup(parent.pos, null, {
       ...parent.node.attrs,
       assessment,
@@ -124,6 +131,7 @@ export function setPrivateChoiceFeedback(
   choicePos: number,
   choiceId: string,
   feedback: AssessmentFeedbackContent | null,
+  dispatch: (transaction: Transaction) => void = (transaction) => editor.view.dispatch(transaction),
 ) {
   if (!choiceId) return;
   const parent = resolveChoiceAssessmentParent(editor, choicePos);
@@ -131,20 +139,34 @@ export function setPrivateChoiceFeedback(
 
   if (isSingleSelectChoiceParent(parent)) {
     const assessment = McqPrivateAssessmentSchema.parse(parent.node.attrs["assessment"] ?? {});
-    setParentAssessment(editor, parent, {
-      ...assessment,
-      feedbackByOptionId: nextFeedbackByOptionId(assessment.feedbackByOptionId, choiceId, feedback),
-    });
+    setParentAssessment(
+      editor,
+      parent,
+      {
+        ...assessment,
+        feedbackByOptionId: nextFeedbackByOptionId(
+          assessment.feedbackByOptionId,
+          choiceId,
+          feedback,
+        ),
+      },
+      dispatch,
+    );
     return;
   }
 
   const assessment = MultiselectPrivateAssessmentSchema.parse(
     parent.node.attrs["assessment"] ?? {},
   );
-  setParentAssessment(editor, parent, {
-    ...assessment,
-    feedbackByOptionId: nextFeedbackByOptionId(assessment.feedbackByOptionId, choiceId, feedback),
-  });
+  setParentAssessment(
+    editor,
+    parent,
+    {
+      ...assessment,
+      feedbackByOptionId: nextFeedbackByOptionId(assessment.feedbackByOptionId, choiceId, feedback),
+    },
+    dispatch,
+  );
 }
 
 function nextFeedbackByOptionId(
@@ -244,12 +266,66 @@ function isSingleSelectChoiceParent(
 }
 
 function readMultiselectMaxSelections(node: ProseMirrorNode): number {
-  const settings = node.attrs["settings"];
-  if (!settings || typeof settings !== "object") return Number.POSITIVE_INFINITY;
-  const maxSelect = (settings as Record<string, unknown>)["maxSelect"];
+  const settings: unknown = node.attrs["settings"];
+  if (!settings || typeof settings !== "object" || !("maxSelect" in settings)) {
+    return Number.POSITIVE_INFINITY;
+  }
+  const maxSelect = settings.maxSelect;
   return typeof maxSelect === "number" && Number.isInteger(maxSelect) && maxSelect > 0
     ? maxSelect
     : Number.POSITIVE_INFINITY;
+}
+
+export function resolveChoiceLayout(editor: Editor, pos: number): McqChoiceLayout {
+  const parent = resolveChoiceAssessmentParent(editor, pos);
+  if (!parent || !isSingleSelectChoiceParent(parent)) return "list";
+  const parsed = McqSettingsSchema.safeParse(parent.node.attrs["settings"] ?? {});
+  return parsed.success ? parsed.data.choiceLayout : "list";
+}
+
+export interface SetSelectableChoiceMediaOptions {
+  readonly expectedChoiceId?: string;
+}
+
+function normalizeSelectableChoiceMedia(media: ImageBlockAttrs): ImageBlockAttrs {
+  const alt = typeof media.alt === "string" ? media.alt.trim() : "";
+  if (media.mode === "managed") {
+    return alt
+      ? { mode: "managed", mediaId: media.mediaId, alt }
+      : { mode: "managed", mediaId: media.mediaId };
+  }
+  return alt ? { mode: "external", src: media.src, alt } : { mode: "external", src: media.src };
+}
+
+export function setSelectableChoiceMedia(
+  editor: Editor,
+  choicePos: number,
+  media: ImageBlockAttrs | null,
+  options?: SetSelectableChoiceMediaOptions,
+): boolean {
+  if (editor.isDestroyed) return false;
+  if (!isValidEditorDocPos(editor, choicePos)) return false;
+  const node = editor.state.doc.nodeAt(choicePos);
+  if (!node || node.type.name !== "selectable_choice") return false;
+  const expectedChoiceId = options?.expectedChoiceId;
+  if (expectedChoiceId !== undefined) {
+    if (!expectedChoiceId || node.attrs["id"] !== expectedChoiceId) return false;
+    const resolved = resolveStableNode(editor.state.doc, {
+      id: expectedChoiceId,
+      nodeType: "selectable_choice",
+    });
+    if (resolved.status !== "ready" || resolved.pos !== choicePos) return false;
+  }
+  const nextMedia = media
+    ? normalizeSelectableChoiceMedia(ImageBlockAttrsSchema.parse(media))
+    : null;
+  editor.view.dispatch(
+    editor.state.tr.setNodeMarkup(choicePos, null, {
+      ...node.attrs,
+      media: nextMedia,
+    }),
+  );
+  return true;
 }
 
 /**
@@ -301,6 +377,26 @@ export function createSelectableChoiceNode(options: SelectableChoiceNodeOptions 
     selectable: false,
     draggable: false,
 
+    addAttributes() {
+      return {
+        media: {
+          default: null as ImageBlockAttrs | null,
+          parseHTML: (el: HTMLElement) => {
+            const raw = el.getAttribute("data-choice-media");
+            if (!raw) return null;
+            try {
+              const parsed = ImageBlockAttrsSchema.safeParse(JSON.parse(raw));
+              return parsed.success ? parsed.data : null;
+            } catch {
+              return null;
+            }
+          },
+          renderHTML: (attrs: { media?: ImageBlockAttrs | null }) =>
+            attrs.media ? { "data-choice-media": JSON.stringify(attrs.media) } : {},
+        },
+      };
+    },
+
     parseHTML() {
       return [{ tag: 'div[data-node="selectable-choice"]' }];
     },
@@ -309,28 +405,8 @@ export function createSelectableChoiceNode(options: SelectableChoiceNodeOptions 
       return ["div", mergeAttributes(HTMLAttributes, { "data-node": "selectable-choice" }), 0];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }
 
 export const SelectableChoiceNode = createSelectableChoiceNode();
-
-export function selectableChoiceBodyContent(node: ProseMirrorNode): Fragment {
-  const body = findChildByType(node, "selectable_choice_body");
-  return body?.content ?? Fragment.empty;
-}
-
-function findChildByType(node: ProseMirrorNode, typeName: string): ProseMirrorNode | null {
-  let found: ProseMirrorNode | null = null;
-  node.forEach((child) => {
-    if (found || child.type.name !== typeName) return;
-    found = child;
-  });
-  return found;
-}

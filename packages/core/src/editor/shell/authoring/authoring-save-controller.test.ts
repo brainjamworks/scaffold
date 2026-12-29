@@ -171,7 +171,7 @@ describe("authoring save controller", () => {
       "write-aborted": new DOMException("aborted", "AbortError"),
     } as const;
 
-    for (const reason of Object.keys(causes) as Array<keyof typeof causes>) {
+    for (const reason of ["storage-unavailable", "quota-exceeded", "write-aborted"] as const) {
       const failure = { reason, artifactId: "artifact-save", cause: causes[reason] };
       const controller = createAuthoringSaveController(
         valid(3, "Draft"),

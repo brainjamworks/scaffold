@@ -64,7 +64,7 @@
     color: var(--sc-app-color-text-muted);
   }
 
-  .sc-app-compact-movement-handle:hover:not(.sc-app-movement-handle--disabled)
+  .sc-app-compact-movement-handle:hover:not(:where(.sc-app-movement-handle--disabled))
     .sc-app-compact-movement-handle__visual {
     background: var(--sc-app-color-muted);
     color: var(--sc-app-color-text-primary);
@@ -115,21 +115,25 @@
     opacity: 0;
   }
 
-  [data-authoring-movement-silhouette] {
+  /* A registered source can have inline presentation. Its box stays in layout. */
+  .sc-app-movement-silhouette {
     caret-color: transparent !important;
     color: transparent !important;
     pointer-events: none !important;
     user-select: none !important;
   }
 
-  [data-authoring-movement-silhouette] *,
-  [data-authoring-movement-silhouette]::before,
-  [data-authoring-movement-silhouette]::after {
-    visibility: hidden !important;
+  /* A nested element can explicitly opt out of inherited visibility. */
+  .sc-app-movement-silhouette *,
+  .sc-app-movement-silhouette::before,
+  .sc-app-movement-silhouette::after {
+    --sc-app-movement-silhouette-visibility: hidden;
+
+    visibility: var(--sc-app-movement-silhouette-visibility) !important;
   }
 
-  [data-authoring-movement-silhouette] [data-authoring-movement-silhouette-surface] {
-    visibility: visible !important;
+  .sc-app-movement-silhouette [data-authoring-movement-silhouette-surface] {
+    --sc-app-movement-silhouette-visibility: visible;
   }
 
   @media (prefers-reduced-motion: reduce) {

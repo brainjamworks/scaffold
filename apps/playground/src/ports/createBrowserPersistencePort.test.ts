@@ -58,6 +58,14 @@ describe("createBrowserPersistencePort", () => {
     expect(loaded).toBeNull();
   });
 
+  it("rejects an unavailable database instead of reporting a missing draft", async () => {
+    vi.stubGlobal("indexedDB", undefined);
+    const port = createBrowserPersistencePort({ saveLatencyMs: 0 });
+    await expect(port.loadArtifact("artifact-1")).rejects.toMatchObject({
+      name: "NotSupportedError",
+    });
+  });
+
   it("overwrites the same artifact id on subsequent saves", async () => {
     const port = createBrowserPersistencePort({ saveLatencyMs: 0 });
     const first = await port.saveArtifact(
@@ -121,9 +129,9 @@ describe("createBrowserPersistencePort", () => {
     ["AbortError", "write-aborted"],
   ] as const)("classifies %s at the browser write boundary", async (name, reason) => {
     const cause = new DOMException(name, name);
-    vi.spyOn(browserStorage, "getBrowserStorageDb").mockReturnValue(
-      Promise.resolve({ put: vi.fn().mockRejectedValue(cause) } as never),
-    );
+    vi.spyOn(IDBObjectStore.prototype, "put").mockImplementationOnce(() => {
+      throw cause;
+    });
     const port = createBrowserPersistencePort({ saveLatencyMs: 0 });
 
     const result = await port.saveArtifact(samplePayload());
@@ -135,9 +143,9 @@ describe("createBrowserPersistencePort", () => {
 
   it("does not flatten an unknown adapter defect", async () => {
     const defect = new Error("programming defect");
-    vi.spyOn(browserStorage, "getBrowserStorageDb").mockReturnValue(
-      Promise.resolve({ put: vi.fn().mockRejectedValue(defect) } as never),
-    );
+    vi.spyOn(IDBObjectStore.prototype, "put").mockImplementationOnce(() => {
+      throw defect;
+    });
     const port = createBrowserPersistencePort({ saveLatencyMs: 0 });
 
     await expect(port.saveArtifact(samplePayload())).rejects.toBe(defect);

@@ -6,6 +6,7 @@ import { StrictMode, useEffect, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { LearnerActivityRecord, LearnerActivitySnapshot } from "@scaffold/contracts";
+import type { LearningEventPort } from "../../host/ports/learning-events";
 import type { LearnerActivityPort } from "../../host/ports/learner-activity";
 import { ScaffoldServicesProvider } from "@/host/providers/ScaffoldServicesProvider";
 import { ScaffoldArtifactIdentityProvider } from "@/host/providers/ScaffoldArtifactIdentityProvider";
@@ -14,6 +15,11 @@ import {
   LearnerActivityRuntimeProvider,
   useScopedLearnerActivityApi,
 } from "./LearnerActivityRuntimeProvider";
+import {
+  LearningEventRuntimeProvider,
+  useLearningEventSession,
+} from "../learning-events/LearningEventRuntimeProvider";
+import { createLearnerActivityId } from "../learning-events/catalogue";
 import type { LearnerActivityStoreApi } from "./types";
 import { useLearnerActivityRuntime } from "./react-hooks";
 
@@ -103,14 +109,14 @@ function ActivityProbe({ blockId, label }: { blockId: string | null; label: stri
   const runtime = useLearnerActivityRuntime({
     blockId,
     activityKind: "checklist",
-    initial: { data: { checked: false }, completed: false },
+    initial: { data: { checked: { "item-1": false } }, completed: false },
   });
 
   return (
     <section aria-label={label}>
       <p>{JSON.stringify(runtime.activity?.data ?? null)}</p>
       <p>{runtime.persistence.status}</p>
-      <button type="button" onClick={() => runtime.patchData({ checked: true })}>
+      <button type="button" onClick={() => runtime.patchData({ checked: { "item-1": true } })}>
         Check {label}
       </button>
     </section>
@@ -118,6 +124,169 @@ function ActivityProbe({ blockId, label }: { blockId: string | null; label: stri
 }
 
 describe("LearnerActivityRuntimeProvider", () => {
+  it.each([
+    {
+      replacement: "artifact and ports",
+      artifact: true,
+      activityPort: true,
+      eventPort: true,
+      remount: false,
+    },
+    {
+      replacement: "Activity port",
+      artifact: false,
+      activityPort: true,
+      eventPort: false,
+      remount: false,
+    },
+    {
+      replacement: "same-ID Activity remount",
+      artifact: false,
+      activityPort: false,
+      eventPort: false,
+      remount: true,
+    },
+    {
+      replacement: "same-artifact Learning Event port",
+      artifact: false,
+      activityPort: false,
+      eventPort: true,
+      remount: false,
+    },
+  ])("routes deferred saves after $replacement replacement", async (scenario) => {
+    const blockId = "block0000001";
+    const controlBlockId = "block0000002";
+    const initial = record({ checked: { "item-1": false } });
+    const completed = { ...record({ checked: { "item-1": true } }), completed: true };
+    const pendingFirst = deferred<LearnerActivityRecord>();
+    const pendingSecond = deferred<LearnerActivityRecord>();
+    const firstSave = vi
+      .fn<LearnerActivityPort["save"]>(async ({ record: value }) => ({
+        ...value,
+        updatedAt: completed.updatedAt,
+      }))
+      .mockReturnValueOnce(pendingFirst.promise)
+      .mockReturnValueOnce(pendingSecond.promise);
+    const firstPort = { load: vi.fn(async () => null), save: firstSave };
+    const secondPort = port(async () => null);
+    const firstEvents = {
+      rootActivityId: "https://learning.example.test/first",
+      accept: vi.fn<LearningEventPort["accept"]>(async () => undefined),
+    };
+    const secondEvents = {
+      rootActivityId: "https://learning.example.test/second",
+      accept: vi.fn<LearningEventPort["accept"]>(async () => undefined),
+    };
+    const stores: LearnerActivityStoreApi[] = [];
+    const onStore = (store: LearnerActivityStoreApi | null) => {
+      if (store && !stores.includes(store)) stores.push(store);
+    };
+    const firstArtifactId = "artifact-one";
+    const nextArtifactId = scenario.artifact ? "artifact-two" : firstArtifactId;
+    const activeEvents = scenario.eventPort ? secondEvents : firstEvents;
+    const activePort = scenario.activityPort ? secondPort : firstPort;
+    const retiresStore = scenario.artifact || scenario.activityPort || scenario.remount;
+
+    function StartSession() {
+      const session = useLearningEventSession();
+      useEffect(() => {
+        session?.start();
+      }, [session]);
+      return null;
+    }
+
+    function runtime(replaced: boolean) {
+      const artifactId = replaced ? nextArtifactId : firstArtifactId;
+      return (
+        <StrictMode>
+          <ScaffoldServicesProvider
+            ports={{
+              learnerActivity: replaced ? activePort : firstPort,
+              learningEvents: replaced ? activeEvents : firstEvents,
+            }}
+          >
+            <ScaffoldArtifactIdentityProvider artifactId={artifactId}>
+              <LearningEventRuntimeProvider>
+                <StartSession />
+                <LearnerActivityRuntimeProvider
+                  key={replaced && scenario.remount ? "replacement" : "original"}
+                  initialSnapshot={snapshot(artifactId, {
+                    [blockId]: initial,
+                    [controlBlockId]: initial,
+                  })}
+                >
+                  <StoreProbe onStore={onStore} />
+                </LearnerActivityRuntimeProvider>
+              </LearningEventRuntimeProvider>
+            </ScaffoldArtifactIdentityProvider>
+          </ScaffoldServicesProvider>
+        </StrictMode>
+      );
+    }
+
+    const mounted = render(runtime(false));
+    await waitFor(() => expect(firstEvents.accept).toHaveBeenCalledTimes(1));
+    const outgoing = stores[0];
+    if (!outgoing) throw new Error("expected outgoing Activity store");
+    expect(outgoing.getState().setCompleted(blockId, true)).toBe(true);
+    await waitFor(() => expect(firstSave).toHaveBeenCalledOnce());
+    expect(outgoing.getState().setData(blockId, completed.data)).toBe(true);
+    expect(firstSave).toHaveBeenCalledOnce();
+
+    mounted.rerender(runtime(true));
+    await waitFor(() => expect(activeEvents.accept).toHaveBeenCalledTimes(1));
+    expect(stores).toHaveLength(retiresStore ? 2 : 1);
+    const current = stores.at(-1);
+    if (!current) throw new Error("expected current Activity store");
+
+    pendingFirst.resolve({ ...initial, completed: true });
+    await waitFor(() => expect(firstSave).toHaveBeenCalledTimes(2));
+    pendingSecond.resolve(completed);
+    await waitFor(() => expect(outgoing.getState().saves[blockId]?.status).toBe("idle"));
+
+    expect(firstSave.mock.calls.map(([request]) => request)).toEqual([
+      {
+        artifactId: firstArtifactId,
+        blockId,
+        record: { activityKind: "checklist", completed: true, data: initial.data },
+      },
+      {
+        artifactId: firstArtifactId,
+        blockId,
+        record: { activityKind: "checklist", completed: true, data: completed.data },
+      },
+    ]);
+    expect(secondPort.save).not.toHaveBeenCalled();
+    expect(outgoing.getState().activities[blockId]).toEqual(completed);
+    expect(current.getState().activities[blockId]).toEqual(retiresStore ? initial : completed);
+
+    expect(current.getState().setCompleted(controlBlockId, true)).toBe(true);
+    await waitFor(() =>
+      expect(activeEvents.accept.mock.calls.map(([event]) => event.object.id)).toContain(
+        createLearnerActivityId(activeEvents.rootActivityId, controlBlockId),
+      ),
+    );
+    const completions = (events: typeof firstEvents) =>
+      events.accept.mock.calls.flatMap(([event]) =>
+        event.result?.completion === true ? [event.object.id] : [],
+      );
+    expect(completions(activeEvents)).toEqual([
+      ...(retiresStore ? [] : [createLearnerActivityId(activeEvents.rootActivityId, blockId)]),
+      createLearnerActivityId(activeEvents.rootActivityId, controlBlockId),
+    ]);
+    expect(activeEvents.accept).toHaveBeenCalledTimes(retiresStore ? 2 : 3);
+    if (scenario.eventPort) {
+      expect(firstEvents.accept).toHaveBeenCalledTimes(2);
+      expect(completions(firstEvents)).toEqual([]);
+    }
+    const controlSave = scenario.activityPort ? secondPort.save : firstSave;
+    expect(controlSave).toHaveBeenLastCalledWith({
+      artifactId: nextArtifactId,
+      blockId: controlBlockId,
+      record: { activityKind: "checklist", completed: true, data: initial.data },
+    });
+  });
+
   it("keeps its store live through StrictMode effect replay", async () => {
     const stores: LearnerActivityStoreApi[] = [];
 
@@ -141,7 +310,7 @@ describe("LearnerActivityRuntimeProvider", () => {
       store.getState().ensureActivity({
         blockId: "block0000001",
         activityKind: "checklist",
-        initial: { data: { checked: false }, completed: false },
+        initial: { data: { checked: { "item-1": false } }, completed: false },
       }),
     ).toBe(true);
   });
@@ -149,7 +318,9 @@ describe("LearnerActivityRuntimeProvider", () => {
   it("hydrates bootstrap synchronously and suppresses the initial port load", async () => {
     const load = vi.fn(async () => snapshot());
     const stores: LearnerActivityStoreApi[] = [];
-    const initial = snapshot("artifact-one", { block0000001: record({ checked: true }) });
+    const initial = snapshot("artifact-one", {
+      block0000001: record({ checked: { "item-1": true } }),
+    });
 
     render(
       <RuntimeRoot
@@ -170,7 +341,9 @@ describe("LearnerActivityRuntimeProvider", () => {
   it("loads once without bootstrap and gates children until the snapshot resolves", async () => {
     const pending = deferred<LearnerActivitySnapshot | null>();
     const load = vi.fn(() => pending.promise);
-    const loaded = snapshot("artifact-one", { block0000001: record({ checked: true }) });
+    const loaded = snapshot("artifact-one", {
+      block0000001: record({ checked: { "item-1": true } }),
+    });
 
     render(<RuntimeRoot learnerActivityPort={port(load)} onStore={() => {}} />);
 
@@ -245,7 +418,7 @@ describe("LearnerActivityRuntimeProvider", () => {
         learnerActivityPort={port(async () => ({
           ...snapshot(),
           activities: {
-            block0000001: { ...record({ checked: true }), updatedAt: "invalid" },
+            block0000001: { ...record({ checked: { "item-1": true } }), updatedAt: "invalid" },
           },
         }))}
         onStore={() => {}}
@@ -278,10 +451,10 @@ describe("LearnerActivityRuntimeProvider", () => {
     const firstPort = port(firstLoad);
     const secondPort = port(secondLoad);
     const firstSnapshot = snapshot("artifact-one", {
-      block0000001: record({ scope: "first" }),
+      block0000001: record({ checked: { "scope-1": true } }),
     });
     const secondSnapshot = snapshot("artifact-one", {
-      block0000001: record({ scope: "second" }),
+      block0000001: record({ checked: { "scope-2": true } }),
     });
     const stores: LearnerActivityStoreApi[] = [];
     const onStore = (store: LearnerActivityStoreApi | null) => {
@@ -331,7 +504,7 @@ describe("LearnerActivityRuntimeProvider", () => {
       <RuntimeRoot
         artifactId="artifact-two"
         initialSnapshot={snapshot("artifact-two", {
-          block0000002: record({ restored: true }),
+          block0000002: record({ checked: { "restored-1": true } }),
         })}
         learnerActivityPort={runtimePort}
         onStore={onStore}
@@ -339,7 +512,9 @@ describe("LearnerActivityRuntimeProvider", () => {
     );
 
     await waitFor(() => expect(stores).toHaveLength(2));
-    expect(stores[1]?.getState().activities["block0000002"]?.data).toEqual({ restored: true });
+    expect(stores[1]?.getState().activities["block0000002"]?.data).toEqual({
+      checked: { "restored-1": true },
+    });
     expect(load).not.toHaveBeenCalled();
   });
 
@@ -359,7 +534,9 @@ describe("LearnerActivityRuntimeProvider", () => {
     );
     await waitFor(() => expect(stores).toHaveLength(2));
 
-    stale.resolve(snapshot("artifact-one", { block0000001: record({ stale: true }) }));
+    stale.resolve(
+      snapshot("artifact-one", { block0000001: record({ checked: { "stale-1": true } }) }),
+    );
     await Promise.resolve();
     await Promise.resolve();
 
@@ -419,22 +596,22 @@ describe("LearnerActivityRuntimeProvider", () => {
     stores[0]?.getState().ensureActivity({
       blockId: "block0000001",
       activityKind: "checklist",
-      initial: { data: { root: 1 }, completed: false },
+      initial: { data: { total: 1 }, completed: false },
     });
 
     expect(stores[0]).not.toBe(stores[1]);
     expect(stores[1]?.getState().activities).toEqual({});
 
     first.unmount();
-    expect(stores[0]?.getState().activities["block0000001"]?.data).toEqual({ root: 1 });
+    expect(stores[0]?.getState().activities["block0000001"]?.data).toEqual({ total: 1 });
     expect(
       stores[1]?.getState().ensureActivity({
         blockId: "block0000002",
         activityKind: "checklist",
-        initial: { data: { root: 2 }, completed: false },
+        initial: { data: { total: 2 }, completed: false },
       }),
     ).toBe(true);
-    expect(stores[1]?.getState().activities["block0000002"]?.data).toEqual({ root: 2 });
+    expect(stores[1]?.getState().activities["block0000002"]?.data).toEqual({ total: 2 });
   });
 
   it("keeps simultaneous different-artifact roots isolated even when block ids match", async () => {
@@ -463,22 +640,30 @@ describe("LearnerActivityRuntimeProvider", () => {
     stores[0]?.getState().ensureActivity({
       blockId: "shared-block",
       activityKind: "checklist",
-      initial: { data: { artifact: "one" }, completed: false },
+      initial: { data: { checked: { "artifact-1": true } }, completed: false },
     });
     stores[1]?.getState().ensureActivity({
       blockId: "shared-block",
       activityKind: "checklist",
-      initial: { data: { artifact: "two" }, completed: false },
+      initial: { data: { checked: { "artifact-2": true } }, completed: false },
     });
 
     expect(stores[0]?.getState().artifactId).toBe("artifact-one");
     expect(stores[1]?.getState().artifactId).toBe("artifact-two");
-    expect(stores[0]?.getState().activities["shared-block"]?.data).toEqual({ artifact: "one" });
-    expect(stores[1]?.getState().activities["shared-block"]?.data).toEqual({ artifact: "two" });
+    expect(stores[0]?.getState().activities["shared-block"]?.data).toEqual({
+      checked: { "artifact-1": true },
+    });
+    expect(stores[1]?.getState().activities["shared-block"]?.data).toEqual({
+      checked: { "artifact-2": true },
+    });
 
     first.unmount();
-    expect(stores[0]?.getState().activities["shared-block"]?.data).toEqual({ artifact: "one" });
-    expect(stores[1]?.getState().activities["shared-block"]?.data).toEqual({ artifact: "two" });
+    expect(stores[0]?.getState().activities["shared-block"]?.data).toEqual({
+      checked: { "artifact-1": true },
+    });
+    expect(stores[1]?.getState().activities["shared-block"]?.data).toEqual({
+      checked: { "artifact-2": true },
+    });
   });
 
   it("creates a fresh isolated store on remount", async () => {
@@ -495,7 +680,7 @@ describe("LearnerActivityRuntimeProvider", () => {
     stores[0]?.getState().ensureActivity({
       blockId: "block0000001",
       activityKind: "checklist",
-      initial: { data: { old: true }, completed: false },
+      initial: { data: { checked: { "old-1": true } }, completed: false },
     });
     first.unmount();
 
@@ -530,20 +715,20 @@ describe("LearnerActivityRuntimeProvider", () => {
 
     await waitFor(() =>
       expect(screen.getByRole("region", { name: "second" }).textContent).toContain(
-        '{"checked":false}',
+        '{"checked":{"item-1":false}}',
       ),
     );
     await user.click(screen.getByRole("button", { name: "Check first" }));
     await waitFor(() =>
       expect(screen.getByRole("region", { name: "second" }).textContent).toContain(
-        '{"checked":true}',
+        '{"checked":{"item-1":true}}',
       ),
     );
 
     mounted.rerender(<Root first={false} />);
 
     expect(screen.getByRole("region", { name: "second" }).textContent).toContain(
-      '{"checked":true}',
+      '{"checked":{"item-1":true}}',
     );
   });
 

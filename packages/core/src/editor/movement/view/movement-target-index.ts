@@ -121,12 +121,11 @@ export function measureMovementTargetEntries(
 }
 
 export function readMovementScrollOffset(target: Element | Document): MovementScrollOffset {
-  if (target.nodeType === 1) {
-    const element = target as Element;
-    return Object.freeze({ x: element.scrollLeft, y: element.scrollTop });
+  if ("scrollLeft" in target) {
+    return Object.freeze({ x: target.scrollLeft, y: target.scrollTop });
   }
 
-  const ownerDocument = target as Document;
+  const ownerDocument = target;
   const scrollingElement = ownerDocument.scrollingElement;
   const ownerWindow = ownerDocument.defaultView;
   return Object.freeze({

@@ -1,3 +1,4 @@
+import { requireSurfaceFixtureRecord } from "../testing/surface-fixture-values";
 import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import { getSchema, Node } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
@@ -11,11 +12,15 @@ import {
   type DocumentTreeDefinitionLookup,
   type DocumentTreeSurfaceDefinition,
 } from "@/document/model/document-tree";
+import { createControlCapabilityCatalogue } from "@/document/control-binding";
+import { createEmbeddedDataId } from "@/document/model/identity/stable-ids";
 import { LayerNode } from "@/document/model/layers/layer-node";
 import { CellNode, GridNode } from "@/editor/arrangements/grid/model/grid-nodes";
+import { projectPresentationTimeline } from "@/editor/presentation/timeline/presentation-timeline-projection";
 import { ExtendedParagraph } from "@/editor/rich-text/model/paragraph";
 import { createTestNodeIdentityExtension } from "@/editor/testing/node-identity";
 import { surfaceAssessmentQuestionSchemaExtensions } from "@/editor/testing/surface-assessment-schema-extensions";
+import { compilePresentation } from "@/presentation/model";
 
 import { builtInSurfaceVariantRegistry } from "./built-in-surface-variant-definitions";
 import { createSurfaceDocumentTree } from "./surface-document-tree";
@@ -208,6 +213,220 @@ describe("built-in Surface document semantics", () => {
     expect(JSON.stringify(publicSemanticShape(withPrivateMedia))).not.toContain(PRIVATE_MEDIA_TEXT);
     expect(JSON.stringify(withPrivateMedia.diagnostics)).not.toContain(PRIVATE_MEDIA_TEXT);
   });
+
+  it("preserves semantic identity and diagnostics while excluding hidden slide_title on slide-full-bleed-image default and restoring it when toggled on", () => {
+    const definition = builtInSurfaceVariantRegistry.get("slide-full-bleed-image");
+    if (!definition) throw new Error("Missing built-in slide-full-bleed-image definition.");
+    const surfaceId = id("surface00005");
+    const titleId = id("fullbleed001");
+    const created = definition.createSurface({ surfaceId });
+    const hiddenSurface = schema.node(
+      "surface",
+      { id: surfaceId, variant: "slide-full-bleed-image", settings: created.attrs?.["settings"] },
+      [textblock("slide_title", titleId, "Full-bleed title")],
+    );
+    const omittedSettingsSurface = schema.node(
+      "surface",
+      { id: surfaceId, variant: "slide-full-bleed-image" },
+      [textblock("slide_title", titleId, "Full-bleed title")],
+    );
+    const visibleSurface = schema.node(
+      "surface",
+      {
+        id: surfaceId,
+        variant: "slide-full-bleed-image",
+        settings: definition.settingsSchema.parse({
+          ...requireSurfaceFixtureRecord(created.attrs?.["settings"]),
+          slideTitle: { enabled: true },
+        }),
+      },
+      [textblock("slide_title", titleId, "Full-bleed title")],
+    );
+
+    const hiddenSnapshot = project(documentNode("slideshow", hiddenSurface));
+    const omittedSnapshot = project(documentNode("slideshow", omittedSettingsSurface));
+    const visibleSnapshot = project(documentNode("slideshow", visibleSurface));
+
+    for (const snapshot of [hiddenSnapshot, omittedSnapshot]) {
+      expect(snapshot.diagnostics).toEqual([]);
+      expect(snapshot.itemById.get(titleId)).toMatchObject({
+        id: titleId,
+        kind: "rich-text",
+        nodeType: "slide_title",
+        label: "Full-bleed title",
+        presentation: { actionIds: [], disabledReason: null },
+      });
+      expect(snapshot.parentById.get(titleId)).toBe(surfaceId);
+      expect(snapshot.locationById.has(titleId)).toBe(true);
+
+      const unaddressedTimeline = projectPresentationTimeline(surfaceId, snapshot, null);
+      expect(unaddressedTimeline.rows.map((row) => row.targetId)).toEqual([surfaceId]);
+
+      const actionId = createEmbeddedDataId();
+      const configuration = {
+        schemaVersion: 1 as const,
+        autoAdvance: false,
+        allowPrevious: true,
+        surfaces: [
+          {
+            surfaceId,
+            durationMs: 2_000,
+            layerTracks: [],
+            actions: [
+              {
+                kind: "animate" as const,
+                id: actionId,
+                isEnabled: true,
+                atMs: 100,
+                targetId: titleId,
+                visual: {
+                  kind: "reveal" as const,
+                  transition: { kind: "instant" as const },
+                },
+              },
+            ],
+          },
+        ],
+      };
+      const addressedTimeline = projectPresentationTimeline(surfaceId, snapshot, configuration);
+      expect(addressedTimeline.diagnostics).toEqual([
+        {
+          reason: "visual-capability-not-declared",
+          surfaceId,
+          actionId,
+          targetId: titleId,
+          capabilityId: "reveal",
+        },
+      ]);
+
+      const courseStructure = projectCourseStructure(
+        documentNode("slideshow", hiddenSurface).toJSON(),
+      );
+      if (courseStructure?.kind !== "slideshow") throw new Error("Expected slideshow structure.");
+      const compiled = compilePresentation({
+        configuration,
+        courseStructure,
+        semanticSnapshot: snapshot,
+        controlCapabilities: createControlCapabilityCatalogue({
+          snapshot,
+          definitions: surfaceOnlyLookup(),
+        }),
+      });
+      expect(compiled.isOk()).toBe(true);
+      if (compiled.isOk()) {
+        expect(compiled.value.diagnostics).toEqual([
+          {
+            reason: "visual-capability-unavailable",
+            surfaceId,
+            actionId,
+            targetId: titleId,
+            capability: "reveal",
+          },
+        ]);
+      }
+    }
+
+    expect(visibleSnapshot.diagnostics).toEqual([]);
+    expect(visibleSnapshot.itemById.get(titleId)?.presentation).toEqual({
+      actionIds: ["reveal", "hide", "emphasize"],
+      disabledReason: null,
+    });
+    const visibleTimeline = projectPresentationTimeline(surfaceId, visibleSnapshot, null);
+    expect(visibleTimeline.rows.map((row) => row.targetId)).toEqual([surfaceId, titleId]);
+  });
+
+  it("excludes optional slideTitle.enabled=false from visual actions while keeping required titles eligible", () => {
+    const contentDefinition = builtInSurfaceVariantRegistry.get("slide-content");
+    const sideTitleDefinition = builtInSurfaceVariantRegistry.get("slide-side-title");
+    if (!contentDefinition || !sideTitleDefinition) {
+      throw new Error("Missing built-in slide-content or slide-side-title definition.");
+    }
+
+    const contentSurfaceId = id("surface00006");
+    const contentTitleId = id("contenttitl1");
+    const contentCreated = contentDefinition.createSurface({ surfaceId: contentSurfaceId });
+    const hiddenContentSurface = schema.node(
+      "surface",
+      {
+        id: contentSurfaceId,
+        variant: "slide-content",
+        settings: contentDefinition.settingsSchema.parse({
+          ...requireSurfaceFixtureRecord(contentCreated.attrs?.["settings"]),
+          slideTitle: { enabled: false },
+        }),
+      },
+      [
+        textblock("slide_title", contentTitleId, "Optional hidden title"),
+        schema.node("region", { id: id("region000006"), role: "main" }, [
+          schema.node("layer", { id: id("layer0000006") }, [
+            textblock("paragraph", id("contentpara1"), "Visible body"),
+          ]),
+        ]),
+      ],
+    );
+    const restoredContentSurface = schema.node(
+      "surface",
+      {
+        id: contentSurfaceId,
+        variant: "slide-content",
+        settings: contentCreated.attrs?.["settings"],
+      },
+      hiddenContentSurface.content,
+    );
+
+    const hiddenContentSnapshot = project(documentNode("slideshow", hiddenContentSurface));
+    expect(hiddenContentSnapshot.diagnostics).toEqual([]);
+    expect(hiddenContentSnapshot.itemById.get(contentTitleId)).toMatchObject({
+      id: contentTitleId,
+      kind: "rich-text",
+      nodeType: "slide_title",
+      label: "Optional hidden title",
+      presentation: { actionIds: [], disabledReason: null },
+    });
+    expect(
+      projectPresentationTimeline(contentSurfaceId, hiddenContentSnapshot, null).rows.map(
+        (row) => row.targetId,
+      ),
+    ).toEqual([contentSurfaceId, id("contentpara1")]);
+
+    const restoredContentSnapshot = project(documentNode("slideshow", restoredContentSurface));
+    expect(restoredContentSnapshot.itemById.get(contentTitleId)?.presentation.actionIds).toEqual([
+      "reveal",
+      "hide",
+      "emphasize",
+    ]);
+    expect(
+      projectPresentationTimeline(contentSurfaceId, restoredContentSnapshot, null).rows.map(
+        (row) => row.targetId,
+      ),
+    ).toEqual([contentSurfaceId, contentTitleId, id("contentpara1")]);
+
+    const sideTitleSurfaceId = id("surface00007");
+    const sideTitleId = id("sidetitle001");
+    const sideCreated = sideTitleDefinition.createSurface({ surfaceId: sideTitleSurfaceId });
+    const sideTitleSurface = schema.node(
+      "surface",
+      {
+        id: sideTitleSurfaceId,
+        variant: "slide-side-title",
+        settings: sideCreated.attrs?.["settings"],
+      },
+      [
+        textblock("slide_title", sideTitleId, "Required side title"),
+        schema.node("region", { id: id("region000007"), role: "main" }, [
+          schema.node("layer", { id: id("layer0000007") }, [
+            textblock("paragraph", id("sidepara0001"), "Side body"),
+          ]),
+        ]),
+      ],
+    );
+    const sideSnapshot = project(documentNode("slideshow", sideTitleSurface));
+    expect(sideSnapshot.itemById.get(sideTitleId)?.presentation.actionIds).toEqual([
+      "reveal",
+      "hide",
+      "emphasize",
+    ]);
+  });
 });
 
 const PRIVATE_MEDIA_TEXT = "Private Surface media must not enter semantic publication";
@@ -216,7 +435,7 @@ function addPrivateMediaSettings(variant: string, settings: unknown): unknown {
   if (typeof settings !== "object" || settings === null) {
     throw new Error(`Invalid settings fixture for ${variant}`);
   }
-  const base = settings as Record<string, unknown>;
+  const base = requireSurfaceFixtureRecord(settings);
   const image = {
     imageUrl: "https://private.example.test/surface-media.png",
     imageAlt: PRIVATE_MEDIA_TEXT,
@@ -269,10 +488,8 @@ function publicSemanticShape(snapshot: ReturnType<typeof project>) {
   };
 }
 
-function project(doc: ProseMirrorNode) {
-  const courseStructure = projectCourseStructure(doc.toJSON());
-  if (!courseStructure) throw new Error("Invalid Surface semantics fixture.");
-  const definitions: DocumentTreeDefinitionLookup = Object.freeze({
+function surfaceOnlyLookup(): DocumentTreeDefinitionLookup {
+  return Object.freeze({
     blocks: Object.freeze({ get: () => undefined }),
     layouts: Object.freeze({ get: () => undefined }),
     surfaces: Object.freeze({
@@ -288,7 +505,12 @@ function project(doc: ProseMirrorNode) {
       },
     }),
   });
-  return buildDocumentTree({ doc, courseStructure, definitions, revision: 1 });
+}
+
+function project(doc: ProseMirrorNode) {
+  const courseStructure = projectCourseStructure(doc.toJSON());
+  if (!courseStructure) throw new Error("Invalid Surface semantics fixture.");
+  return buildDocumentTree({ doc, courseStructure, definitions: surfaceOnlyLookup(), revision: 1 });
 }
 
 function documentNode(mode: "page" | "slideshow", surface: ProseMirrorNode): ProseMirrorNode {

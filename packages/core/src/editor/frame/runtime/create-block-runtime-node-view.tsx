@@ -12,6 +12,8 @@ import {
   createRuntimeBlockNodeView,
   type RuntimeBlockNodeViewOptions,
 } from "@/runtime/foundation/node-views/runtime-block-node-view";
+import { isRuntimeBlockVisualPresentationEligible } from "@/runtime/presentation/visual/runtime-visual-target-eligibility";
+import { useRuntimeVisualTargetEligibility } from "@/runtime/presentation/visual/use-runtime-visual-target-eligibility";
 
 import { BlockRuntimeFrame } from "./BlockRuntimeFrame";
 
@@ -56,8 +58,8 @@ export function createBlockRuntimeNodeView<T = HTMLElement>({
         doc: props.editor.state.doc,
         getPos: props.getPos,
       })
-      ? getScaffoldCapabilitiesForEditor(props.editor)
-      : null;
+        ? getScaffoldCapabilitiesForEditor(props.editor)
+        : null;
     const activeBoundedPlacement = capabilities
       ? resolveActiveBoundedPlacementForNodeView({
           blockDefinitions: capabilities.blocks.registry,
@@ -68,10 +70,21 @@ export function createBlockRuntimeNodeView<T = HTMLElement>({
         })
       : undefined;
 
+    const markPresentationTarget = useRuntimeVisualTargetEligibility(props.editor, (editor) =>
+      isRuntimeBlockVisualPresentationEligible({
+        definition,
+        editor,
+        getPos: props.getPos,
+        node: props.node,
+        nodeType: resolvedNodeType,
+      }),
+    );
+
     return (
       <BlockRuntimeFrame
         node={props.node}
         nodeType={resolvedNodeType}
+        markPresentationTarget={markPresentationTarget}
         {...(activeBoundedPlacement ? { boundedPlacement: activeBoundedPlacement } : {})}
         {...(frameDefinition ? { frameDefinition } : {})}
         {...(runtimeOptions.frameKind ? { frameKind: runtimeOptions.frameKind } : {})}

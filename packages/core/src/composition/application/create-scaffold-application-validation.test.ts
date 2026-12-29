@@ -22,6 +22,8 @@ import {
   type SurfaceCapability,
 } from "./surface-capability";
 
+import { defineMalformedExtensionPack } from "./testing/malformed-extension-pack.mjs";
+
 describe("createScaffoldApplication", () => {
   it("resolves every Core built-in Layout before host Layout capabilities", () => {
     const hostLayout = testLayoutCapability("host-columns");
@@ -235,9 +237,23 @@ describe("createScaffoldApplication", () => {
     expect(firstRegistered?.section?.label).toBe("Host section");
     expect(secondRegistered?.section?.label).toBe("Host section");
 
-    expect(Reflect.set(firstRegistered!.keywords!, 0, "first mutation")).toBe(false);
-    expect(Reflect.set(firstRegistered!.placeholders!, "paragraph", "first mutation")).toBe(false);
-    expect(Reflect.set(firstRegistered!.section!, "label", "first mutation")).toBe(false);
+    expect(
+      Reflect.set(requirePresent(requirePresent(firstRegistered).keywords), 0, "first mutation"),
+    ).toBe(false);
+    expect(
+      Reflect.set(
+        requirePresent(requirePresent(firstRegistered).placeholders),
+        "paragraph",
+        "first mutation",
+      ),
+    ).toBe(false);
+    expect(
+      Reflect.set(
+        requirePresent(requirePresent(firstRegistered).section),
+        "label",
+        "first mutation",
+      ),
+    ).toBe(false);
     expect(firstRegistered?.keywords).toEqual(["host keyword"]);
     expect(secondRegistered?.keywords).toEqual(["host keyword"]);
     expect(firstRegistered?.placeholders?.paragraph).toBe("Host paragraph");
@@ -357,7 +373,7 @@ describe("createScaffoldApplication", () => {
   });
 
   it("rejects a host Layout that attempts to override a Core built-in", () => {
-    const builtInId = builtInLayoutDefinitions[0]!.id;
+    const builtInId = requirePresent(builtInLayoutDefinitions[0]).id;
     const pack = defineScaffoldExtensionPack({
       id: "override-host",
       layouts: [testLayoutCapability(builtInId)],
@@ -389,15 +405,10 @@ describe("createScaffoldApplication", () => {
     (lane) => {
       const nodeType = `missing_${lane}`;
       const capability = testBlockCapability(nodeType);
-      const incomplete = {
-        ...capability,
-        ...(lane === "authoring"
-          ? { authoringExtension: undefined }
-          : { runtimeExtension: undefined }),
-      } as unknown as BlockCapability;
-      const pack = defineScaffoldExtensionPack({
+      const binding = lane === "authoring" ? "authoringExtension" : "runtimeExtension";
+      const pack = defineMalformedExtensionPack(defineScaffoldExtensionPack, {
         id: `missing-${lane}-block-host`,
-        blocks: [incomplete],
+        blocks: [{ ...capability, [binding]: undefined }],
       });
 
       expect(() => createScaffoldApplication({ packs: [pack] })).toThrow(
@@ -408,14 +419,10 @@ describe("createScaffoldApplication", () => {
 
   it("rejects a Block capability whose identity rewrite is not callable", () => {
     const nodeType = "malformed_identity_rewrite";
-    const capability = testBlockCapability(nodeType, {
-      identityRewrites: [
-        { nodeType, rewrite: "not callable" },
-      ] as unknown as NonNullable<BlockCapability["identityRewrites"]>,
-    });
-    const pack = defineScaffoldExtensionPack({
+    const capability = testBlockCapability(nodeType);
+    const pack = defineMalformedExtensionPack(defineScaffoldExtensionPack, {
       id: "malformed-identity-rewrite-host",
-      blocks: [capability],
+      blocks: [{ ...capability, identityRewrites: [{ nodeType, rewrite: "not callable" }] }],
     });
 
     expect(() => createScaffoldApplication({ packs: [pack] })).toThrow(
@@ -442,7 +449,7 @@ describe("createScaffoldApplication", () => {
   );
 
   it("rejects a host Block that attempts to override a Core built-in", () => {
-    const nodeType = builtInBlockDefinitions[0]!.nodeType;
+    const nodeType = requirePresent(builtInBlockDefinitions[0]).nodeType;
     const pack = defineScaffoldExtensionPack({
       id: "core-block-override-host",
       blocks: [testBlockCapability(nodeType)],
@@ -644,23 +651,23 @@ describe("createScaffoldApplication", () => {
     {
       label: "authoring",
       capability: () => {
-        const { authoringView: _authoringView, ...incomplete } =
+        const { authoringView: _omittedView, ...incomplete } =
           testLayoutCapability("missing-authoring");
-        return incomplete as unknown as LayoutCapability;
+        return incomplete;
       },
       message: 'Layout capability "missing-authoring" is missing its authoring view registration.',
     },
     {
       label: "runtime",
       capability: () => {
-        const { runtimeView: _runtimeView, ...incomplete } =
+        const { runtimeView: _omittedView, ...incomplete } =
           testLayoutCapability("missing-runtime");
-        return incomplete as unknown as LayoutCapability;
+        return incomplete;
       },
       message: 'Layout capability "missing-runtime" is missing its runtime view registration.',
     },
   ])("rejects a Layout capability missing its $label binding", ({ capability, label, message }) => {
-    const pack = defineScaffoldExtensionPack({
+    const pack = defineMalformedExtensionPack(defineScaffoldExtensionPack, {
       id: `incomplete-${label}`,
       layouts: [capability()],
     });
@@ -777,7 +784,7 @@ describe("createScaffoldApplication", () => {
         }),
     },
   ])("rejects a Layout capability whose $path is not callable", ({ capability, id, path }) => {
-    const pack = defineScaffoldExtensionPack({
+    const pack = defineMalformedExtensionPack(defineScaffoldExtensionPack, {
       id: `malformed-host-${id}`,
       layouts: [capability()],
     });
@@ -792,13 +799,10 @@ describe("createScaffoldApplication", () => {
     (lane) => {
       const id = `missing-${lane}-surface`;
       const capability = testSurfaceCapability(id);
-      const incomplete = {
-        ...capability,
-        ...(lane === "authoring" ? { authoringView: undefined } : { runtimeView: undefined }),
-      } as unknown as SurfaceCapability;
-      const pack = defineScaffoldExtensionPack({
+      const binding = lane === "authoring" ? "authoringView" : "runtimeView";
+      const pack = defineMalformedExtensionPack(defineScaffoldExtensionPack, {
         id: `missing-${lane}-surface-host`,
-        surfaces: [incomplete],
+        surfaces: [{ ...capability, [binding]: undefined }],
       });
 
       expect(() => createScaffoldApplication({ packs: [pack] })).toThrow(
@@ -834,15 +838,15 @@ describe("createScaffoldApplication", () => {
     (lane) => {
       const id = `malformed-${lane}-surface-component`;
       const capability = testSurfaceCapability(id);
-      const malformed = {
-        ...capability,
-        ...(lane === "authoring"
-          ? { authoringView: { ...capability.authoringView, component: "not callable" } }
-          : { runtimeView: { ...capability.runtimeView, component: "not callable" } }),
-      } as unknown as SurfaceCapability;
-      const pack = defineScaffoldExtensionPack({
+      const binding = lane === "authoring" ? "authoringView" : "runtimeView";
+      const pack = defineMalformedExtensionPack(defineScaffoldExtensionPack, {
         id: `malformed-${lane}-surface-component-host`,
-        surfaces: [malformed],
+        surfaces: [
+          {
+            ...capability,
+            [binding]: { ...capability[binding], component: "not callable" },
+          },
+        ],
       });
 
       expect(() => createScaffoldApplication({ packs: [pack] })).toThrow(
@@ -852,7 +856,7 @@ describe("createScaffoldApplication", () => {
   );
 
   it("rejects a host Surface that attempts to override a Core built-in", () => {
-    const builtInId = builtInSurfaceVariantDefinitions[0]!.id;
+    const builtInId = requirePresent(builtInSurfaceVariantDefinitions[0]).id;
     const pack = defineScaffoldExtensionPack({
       id: "core-surface-override-host",
       surfaces: [testSurfaceCapability(builtInId)],
@@ -943,14 +947,14 @@ function testLayoutCapabilityWithOverrides(
     authoringView?: Record<string, unknown>;
     runtimeView?: Record<string, unknown>;
   },
-): LayoutCapability {
+): unknown {
   const capability = testLayoutCapability(id);
 
   return {
     definition: { ...capability.definition, ...overrides.definition },
     authoringView: { ...capability.authoringView, ...overrides.authoringView },
     runtimeView: { ...capability.runtimeView, ...overrides.runtimeView },
-  } as unknown as LayoutCapability;
+  };
 }
 
 function testBlockCapability(
@@ -1056,4 +1060,9 @@ function TestSurfaceAuthoringView() {
 
 function TestSurfaceRuntimeView() {
   return null;
+}
+
+function requirePresent<T>(value: T): NonNullable<T> {
+  if (value == null) throw new Error("Expected a fixture value.");
+  return value;
 }

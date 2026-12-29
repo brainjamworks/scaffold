@@ -1,18 +1,6 @@
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import {
-  getEmojiGroups,
-  getEmojisByGroup,
-  getIconCategories,
-  getIconDisplayName,
-  getIconNodes,
-  getIconsByCategory,
-  isEmojiIcon,
-  searchEmojis,
-  searchIcons,
-  setIconCatalogForTests,
-  type IconCatalog,
-} from "./catalog";
+import type { IconCatalog } from "./catalog";
 
 const testCatalog: IconCatalog = {
   icons: {
@@ -48,16 +36,24 @@ const testCatalog: IconCatalog = {
   },
 };
 
-describe("icon catalog", () => {
-  afterEach(() => setIconCatalogForTests(null));
+vi.mock("./lucide-icons.json", () => ({ default: testCatalog.icons }));
+vi.mock("./emojis.json", () => ({ default: testCatalog.emojis }));
 
-  it("returns bundled essential nodes before the full catalog loads", () => {
+describe("icon catalog", () => {
+  beforeEach(() => vi.resetModules());
+
+  it("returns bundled essential nodes before the full catalog loads", async () => {
+    const { getIconNodes, getIconCatalogState, searchIcons } = await import("./catalog");
+    expect(getIconCatalogState()).toEqual({ loaded: false, loading: false, error: null });
+    expect(searchIcons("arrow")).toEqual([]);
     expect(getIconNodes("info")).toHaveLength(3);
     expect(getIconNodes("warning")?.[0]?.[0]).toBe("path");
   });
 
-  it("searches and groups loaded Lucide icon data", () => {
-    setIconCatalogForTests(testCatalog);
+  it("searches and groups loaded Lucide icon data", async () => {
+    const { loadIconCatalog, searchIcons, getIconsByCategory, getIconCategories } =
+      await import("./catalog");
+    await loadIconCatalog();
 
     expect(searchIcons("arrow")).toEqual(["arrow-left"]);
     expect(searchIcons("", 2)).toEqual(["arrow-left", "alert-triangle"]);
@@ -66,8 +62,10 @@ describe("icon catalog", () => {
     expect(getIconCategories().map((category) => category.slug)).toEqual(["alerts", "arrows"]);
   });
 
-  it("searches and groups emoji data", () => {
-    setIconCatalogForTests(testCatalog);
+  it("searches and groups emoji data", async () => {
+    const { loadIconCatalog, searchEmojis, getEmojiGroups, getEmojisByGroup } =
+      await import("./catalog");
+    await loadIconCatalog();
 
     expect(searchEmojis("light")).toEqual([{ emoji: "💡", name: "light bulb" }]);
     expect(getEmojiGroups()).toEqual([
@@ -81,7 +79,8 @@ describe("icon catalog", () => {
     expect(getEmojisByGroup(0)).toHaveLength(2);
   });
 
-  it("detects emoji values and formats icon labels", () => {
+  it("detects emoji values and formats icon labels", async () => {
+    const { isEmojiIcon, getIconDisplayName } = await import("./catalog");
     expect(isEmojiIcon("💡")).toBe(true);
     expect(isEmojiIcon("alert-triangle")).toBe(false);
     expect(getIconDisplayName("alert-triangle")).toBe("Alert Triangle");

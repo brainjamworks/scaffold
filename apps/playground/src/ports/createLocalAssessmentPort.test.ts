@@ -21,7 +21,8 @@ describe("createLocalAssessmentPort quiz runtime", () => {
   it("grades checks from a projected assessment fixture", async () => {
     const port = createLocalAssessmentPortFromProjection(() => quizAssessmentProjection());
 
-    const result = await port.check!({
+    if (!port.check) throw new Error("Expected local assessment check command.");
+    const result = await port.check({
       problemId: `artifact:${LOCAL_ARTIFACT_ID}/block:${QUIZ_TARGET_ONE_ID}`,
       targetId: QUIZ_TARGET_ONE_ID,
       interactionKind: "single-select",
@@ -44,8 +45,9 @@ describe("createLocalAssessmentPort quiz runtime", () => {
     });
     const port = createLocalAssessmentPortFromProjection(() => quizAssessmentProjection());
 
+    if (!port.check) throw new Error("Expected local assessment check command.");
     await expect(
-      port.check!({
+      port.check({
         problemId: `artifact:${LOCAL_ARTIFACT_ID}/block:${QUIZ_TARGET_ONE_ID}`,
         targetId: QUIZ_TARGET_ONE_ID,
         interactionKind: "single-select",
@@ -58,8 +60,9 @@ describe("createLocalAssessmentPort quiz runtime", () => {
   it("rejects standalone grading when the projected target is missing", async () => {
     const port = createLocalAssessmentPortFromProjection(() => quizAssessmentProjection());
 
+    if (!port.check) throw new Error("Expected local assessment check command.");
     await expect(
-      port.check!({
+      port.check({
         problemId: `artifact:${LOCAL_ARTIFACT_ID}/block:target_99999`,
         targetId: "target_99999",
         interactionKind: "single-select",
@@ -309,8 +312,10 @@ describe("createLocalAssessmentPort quiz runtime", () => {
 
   it("rejects finish when the local attempt belongs to another group", async () => {
     const projection = quizAssessmentProjection();
+    const originalGroup = projection.assessmentGroups[0];
+    if (!originalGroup) throw new Error("Expected an assessment group in the quiz fixture.");
     projection.assessmentGroups.push({
-      ...projection.assessmentGroups[0]!,
+      ...originalGroup,
       groupId: "quiz__000002",
     });
     const port = createLocalAssessmentPortFromProjection(projectionSource(projection));
@@ -625,7 +630,7 @@ describe("createLocalAssessmentPort quiz runtime", () => {
     });
   });
 
-  it("marks per-question submission expired when the attempt deadline has passed", async () => {
+  it("preserves the expired per-question submission when finish is retried", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date("2026-06-18T08:00:00.000Z"));
     const port = createLocalAssessmentPortFromProjection(
@@ -659,6 +664,17 @@ describe("createLocalAssessmentPort quiz runtime", () => {
       score: { scaled: 0.5, raw: 1, min: 0, max: 2 },
       successStatus: "passed",
     });
+
+    const request = {
+      attemptId: started?.quizAttempt.attemptId ?? "attempt-1",
+      groupId: RUNTIME_QUIZ_GROUP_ID,
+      responsesByTargetId: {
+        [QUIZ_TARGET_ONE_ID]: { kind: "single-select" as const, optionId: OPTION_ONE_ID },
+      },
+    };
+    vi.setSystemTime(new Date("2026-06-18T08:00:03.000Z"));
+    await expect(port.quiz?.finishAttempt(request)).resolves.toEqual(submitted);
+    await expect(port.quiz?.finishAttempt(request)).resolves.toEqual(submitted);
   });
 
   it("reveals a stored terminal attempt without rewriting its authority", async () => {

@@ -13,6 +13,7 @@ import type {
   DocumentTreeChildrenBuilder,
   DocumentTreeItemDescriber,
 } from "@/document/model/document-tree";
+import { PRESENTATION_VISUAL_ACTION_IDS } from "@/document/model/document-tree/definition";
 import { normalizeSemanticLabel } from "@/document/model/document-tree/semantic-labels";
 import { defineConfiguration } from "@/editor/configuration/definition";
 
@@ -57,6 +58,11 @@ const projectAccordionSectionChildren: DocumentTreeChildrenBuilder = ({ owner, h
 
 const accordionSectionDocumentTree: DocumentTreeDefinition = Object.freeze({
   describe: describeAccordionSection,
+  presentation: Object.freeze({
+    actionIds: PRESENTATION_VISUAL_ACTION_IDS,
+    // Open and close name explicit per-section disclosure state, so seek can replay them deterministically after baseline restore.
+    reconstructableCommandTypes: Object.freeze(["open", "close"]),
+  }),
   projectChildren: projectAccordionSectionChildren,
 });
 

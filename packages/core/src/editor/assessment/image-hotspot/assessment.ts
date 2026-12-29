@@ -17,7 +17,7 @@ import type { AssessmentBlockAdapter } from "@/editor/assessment/shared/model/as
 import type { AssessmentCapabilityResponseDefinition } from "@/editor/blocks/block-definition";
 import {
   childByType,
-  cloneJson,
+  cloneJsonRecord,
   cloneJsonNodeWithoutContent,
   omitAttrs,
   optionalStringField,
@@ -60,6 +60,10 @@ export const ImageHotspotResponseSchema = z
       }
       clickIds.add(click.id);
     });
+  })
+  .refine(({ clicks }) => hasUniqueHotspotSelections(clicks), {
+    path: ["clicks"],
+    message: "Image-hotspot canonical selections must be unique.",
   });
 export type ImageHotspotResponse = z.infer<typeof ImageHotspotResponseSchema>;
 
@@ -123,7 +127,7 @@ function redactImageHotspotCanvasAttrs(node: JSONContent): Record<string, unknow
   const data = ImageHotspotCanvasDataSchema.parse(attrs["data"] ?? {});
 
   return {
-    ...(cloneJson(attrs) as Record<string, unknown>),
+    ...cloneJsonRecord(attrs),
     data: {
       ...data,
       hotspots: data.hotspots.map((hotspot) => ({
@@ -149,15 +153,13 @@ export function readImageHotspotResponse(response: unknown): ImageHotspotRespons
   return ImageHotspotResponseSchema.parse(response);
 }
 
-function assertUniqueHotspotSelections(
+function hasUniqueHotspotSelections(
   selections: readonly { hotspotId: string | null; x: number; y: number }[],
-): void {
+): boolean {
   const keys = selections.map(
     ({ hotspotId, x, y }) => `${hotspotId ?? "<miss>"}\u0000${x}\u0000${y}`,
   );
-  if (new Set(keys).size !== keys.length) {
-    throw new Error("Image-hotspot canonical selections must be unique.");
-  }
+  return new Set(keys).size === keys.length;
 }
 
 export function toImageHotspotContractResponse(
@@ -171,7 +173,6 @@ export function toImageHotspotContractResponse(
     x: click.x,
     y: click.y,
   }));
-  assertUniqueHotspotSelections(selections);
   return SpatialHotspotResponseSchema.parse({ kind: "spatial-hotspot", selections });
 }
 
@@ -231,7 +232,9 @@ function reconcileCanonicalHotspotSelections(
   interaction?: AssessmentInteractionContract,
 ) {
   if (interaction === undefined) {
-    assertUniqueHotspotSelections(selections);
+    if (!hasUniqueHotspotSelections(selections)) {
+      throw new Error("Image-hotspot canonical selections must be unique.");
+    }
     return selections;
   }
   if (interaction.kind !== "spatial-hotspot") {

@@ -1,3 +1,4 @@
+import { requireSurfaceFixtureRecord, requireSurfaceFixtureValue } from "./surface-fixture-values";
 import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import { TooltipProvider } from "@radix-ui/react-tooltip";
 import { Editor, type JSONContent } from "@tiptap/core";
@@ -371,7 +372,6 @@ function createProductionAuthoringDocument(
         attrs: {
           id: createEmbeddedNodeId(),
           schemaVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION,
-          requiresScaffoldPlus: false,
           mode: "slideshow",
           surfaceSize: "16x9",
           overflowMode: "clip",
@@ -495,11 +495,11 @@ function questionNode(editor: Editor): ProseMirrorNode {
 }
 
 function surfaceSettings(editor: Editor): Record<string, unknown> {
-  return surfaceNode(editor).attrs["settings"] as Record<string, unknown>;
+  return requireSurfaceFixtureRecord(surfaceNode(editor).attrs["settings"]);
 }
 
 function questionSettings(editor: Editor): Record<string, unknown> {
-  return questionNode(editor).attrs["settings"] as Record<string, unknown>;
+  return requireSurfaceFixtureRecord(questionNode(editor).attrs["settings"]);
 }
 
 function questionNodeType(editor: Editor): string {
@@ -535,7 +535,7 @@ function courseTheme(design: "scaffold-flow" | "pocket-atlas") {
 function withCurrentNodeIds(document: JSONContent): JSONContent {
   const pending = [document];
   while (pending.length > 0) {
-    const node = pending.pop()!;
+    const node = requireSurfaceFixtureValue(pending.pop());
     if (node.type !== "doc" && node.type !== "text" && node.attrs?.["id"] === undefined) {
       node.attrs = { ...node.attrs, id: createEmbeddedNodeId() };
     }

@@ -125,3 +125,61 @@ test("routes Learning Events through genuine Moodle core_xapi without adding an 
     /\bLRS\b|learning record store/i,
   );
 });
+
+test("ties Moodle document format gate to Contracts under alpha policy", async () => {
+  const contracts = await readRepositoryFile("packages/contracts/src/course-document.ts");
+  const contentService = await readAdapterFile("scaffold/classes/local/content_service.php");
+  const assessmentService = await readAdapterFile("scaffold/classes/local/assessment_service.php");
+
+  const contractVersion = contracts.match(
+    /export const SCAFFOLD_DOCUMENT_FORMAT_VERSION = (\d+);/,
+  )?.[1];
+  const moodleVersion = contentService.match(
+    /private const SCAFFOLD_DOCUMENT_FORMAT_VERSION = (\d+);/,
+  )?.[1];
+
+  assert.ok(contractVersion, "Contracts must declare SCAFFOLD_DOCUMENT_FORMAT_VERSION");
+  assert.equal(moodleVersion, contractVersion);
+  assert.match(contentService, /if \(\$version !== self::SCAFFOLD_DOCUMENT_FORMAT_VERSION\)/);
+  assert.doesNotMatch(
+    contentService,
+    /if \(\$version < self::SCAFFOLD_DOCUMENT_FORMAT_VERSION\)\s*\{\s*return \['status' => 'supported'/,
+  );
+  assert.match(
+    contentService,
+    /\$canonicalaccess = self::classify_artifact_access\(\$canonical\);/,
+  );
+  assert.match(
+    contentService,
+    /\$age = \$documentversion < \$supportedversion \? 'older' : 'newer';/,
+  );
+  assert.match(
+    assessmentService,
+    /\$attrs = !array_is_list\(\$node\) \? \(\$node\['attrs'\] \?\? null\) : null;/,
+  );
+  assert.match(assessmentService, /is_array\(\$attrs\) && !array_is_list\(\$attrs\)/);
+});
+
+test("enforces Moodle module-delivery placement boundary and Activity creation opt-in", async () => {
+  const version = await readAdapterFile("scaffold/version.php");
+  const lib = await readAdapterFile("scaffold/lib.php");
+  const view = await readAdapterFile("scaffold/view.php");
+  const author = await readAdapterFile("scaffold/author.php");
+  const moodleApp = await readAdapterFile("frontend/src/MoodleApp.tsx");
+  const pluginEntries = await readdir(new URL("../scaffold", import.meta.url));
+
+  assert.match(version, /\$plugin->component = 'mod_scaffold';/);
+  assert.match(view, /'surface' => 'learner'/);
+  assert.match(author, /'surface' => 'authoring'/);
+  // Module delivery only: no course-page inline cm content or no-view-link label mode.
+  assert.doesNotMatch(lib, /FEATURE_NO_VIEW_LINK/);
+  assert.doesNotMatch(lib, /\$info->content\s*=/);
+  // No Moodle filter, editor, or block plugin shipped in the adapter.
+  assert.deepEqual(
+    pluginEntries.filter((name) => /^(filter|tiny|atto|block)_/.test(name)),
+    [],
+  );
+  // Authoring shell explicitly enables Activity creation for page-activity.
+  assert.match(moodleApp, /activityCreation:\s*true/);
+  assert.match(moodleApp, /creationCapabilities=\{moodleCreationCapabilities\}/);
+});

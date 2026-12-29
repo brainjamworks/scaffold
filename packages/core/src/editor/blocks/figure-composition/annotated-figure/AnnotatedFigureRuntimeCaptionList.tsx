@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useCallback, useRef } from "react";
 
 import {
   BoundedScrollHint,
@@ -7,12 +7,17 @@ import {
 import { renderRuntimeRichTextNode } from "@/editor/rich-text/runtime/render-rich-text";
 import { cn } from "@/lib/cn";
 import { presentationVisualTargetAttributes } from "@/runtime/presentation/visual/presentation-visual-target-attributes";
+import {
+  matchesPresentationTargetMarkerFilter,
+  type PresentationTargetMarkerFilter,
+} from "@/runtime/presentation/visual/runtime-visual-target-eligibility";
 
 import type { AnnotatedFigureAnnotationProjection } from "./annotated-figure-document-model";
 
 export interface AnnotatedFigureRuntimeCaptionListProps {
   annotations: readonly AnnotatedFigureAnnotationProjection[];
-  markAnnotationTargets?: boolean;
+  markAnnotationTargets?: PresentationTargetMarkerFilter;
+  onAnnotationElementChange?: (annotationId: string, element: HTMLElement | null) => void;
   presentation?: "compact" | "expanded";
   visuallyHidden?: boolean;
 }
@@ -21,6 +26,7 @@ export interface AnnotatedFigureRuntimeCaptionListProps {
 export function AnnotatedFigureRuntimeCaptionList({
   annotations,
   markAnnotationTargets = false,
+  onAnnotationElementChange,
   presentation = "compact",
   visuallyHidden = false,
 }: AnnotatedFigureRuntimeCaptionListProps) {
@@ -42,27 +48,16 @@ export function AnnotatedFigureRuntimeCaptionList({
       data-visual={visuallyHidden ? "false" : "true"}
     >
       {annotations.map((annotation) => (
-        <li
+        <AnnotatedFigureRuntimeCaptionItem
           key={annotation.id}
-          className="sc-course-annotated-figure__annotation"
-          data-annotation-id={annotation.id}
-          {...(markAnnotationTargets ? presentationVisualTargetAttributes(annotation.id) : {})}
-        >
-          <span className="sc-course-annotated-figure__annotation-number" aria-hidden="true">
-            {annotation.number}
-          </span>
-          <div className="sc-course-annotated-figure__annotation-caption">
-            {annotation.title ? (
-              <strong className="sc-course-annotated-figure__annotation-title">
-                {annotation.title}
-              </strong>
-            ) : null}
-            {renderRuntimeRichTextNode(
-              annotation.captionNode.toJSON(),
-              `annotated-figure-caption:${annotation.id}`,
-            )}
-          </div>
-        </li>
+          annotation={annotation}
+          visuallyHidden={visuallyHidden}
+          markAnnotationTarget={matchesPresentationTargetMarkerFilter(
+            markAnnotationTargets,
+            annotation.id,
+          )}
+          {...(onAnnotationElementChange ? { onElementChange: onAnnotationElementChange } : {})}
+        />
       ))}
     </ol>
   );
@@ -79,5 +74,49 @@ export function AnnotatedFigureRuntimeCaptionList({
       {list}
       <BoundedScrollHint />
     </div>
+  );
+}
+
+function AnnotatedFigureRuntimeCaptionItem({
+  annotation,
+  visuallyHidden,
+  markAnnotationTarget,
+  onElementChange,
+}: {
+  annotation: AnnotatedFigureAnnotationProjection;
+  visuallyHidden: boolean;
+  markAnnotationTarget: boolean;
+  onElementChange?: (annotationId: string, element: HTMLElement | null) => void;
+}) {
+  const setItemRef = useCallback(
+    (element: HTMLLIElement | null) => {
+      onElementChange?.(annotation.id, element);
+    },
+    [annotation.id, onElementChange],
+  );
+
+  return (
+    <li
+      ref={setItemRef}
+      className="sc-course-annotated-figure__annotation"
+      data-annotation-id={annotation.id}
+      {...(markAnnotationTarget ? presentationVisualTargetAttributes(annotation.id) : {})}
+    >
+      <span className="sc-course-annotated-figure__annotation-number" aria-hidden="true">
+        {annotation.number}
+      </span>
+      <div className="sc-course-annotated-figure__annotation-caption">
+        {annotation.title ? (
+          <strong className="sc-course-annotated-figure__annotation-title">
+            {annotation.title}
+          </strong>
+        ) : null}
+        {renderRuntimeRichTextNode(
+          annotation.captionNode.toJSON(),
+          `annotated-figure-caption:${annotation.id}`,
+          { linksAsText: visuallyHidden },
+        )}
+      </div>
+    </li>
   );
 }

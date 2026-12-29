@@ -1,17 +1,13 @@
 import { validateMediaUploadFile } from "@scaffold/core/media-policy";
-import type { MediaPort } from "@scaffold/core/ports";
+import { MEDIA_UPLOAD_TYPES, type MediaPort } from "@scaffold/core/ports";
 
-import { moodleCall, type MoodleAjaxResponse } from "./api";
-
-interface MediaResponse extends MoodleAjaxResponse {
-  mediaId?: unknown;
-  url?: unknown;
-}
+import { moodleCall } from "./api";
+import { isRecord } from "./bridge/protocol";
 
 export function createMoodleMediaPort(cmid: number): MediaPort {
   return {
     resolve: async (mediaId) => {
-      const response = await moodleCall<MediaResponse>("mod_scaffold_resolve_media", {
+      const response = await moodleCall("mod_scaffold_resolve_media", {
         cmid,
         mediaid: mediaId,
       });
@@ -23,33 +19,30 @@ export function createMoodleMediaPort(cmid: number): MediaPort {
       return response.url;
     },
     list: async (filter) => {
-      const response = await moodleCall<MediaResponse & { items?: unknown }>(
-        "mod_scaffold_list_media",
-        {
-          cmid,
-          kind: filter?.kind ?? "",
-          mediatype: filter?.mediaType ?? "",
-        },
-      );
+      const response = await moodleCall("mod_scaffold_list_media", {
+        cmid,
+        kind: filter?.kind ?? "",
+        mediatype: filter?.mediaType ?? "",
+      });
 
       if (!Array.isArray(response.items)) return [];
-      const items = response.items as Array<Record<string, unknown>>;
-      return items
-        .filter(
-          (raw): raw is Record<string, unknown> =>
-            typeof raw.id === "string" &&
-            typeof raw.url === "string" &&
-            typeof raw.mediaType === "string",
-        )
-        .map((raw) => ({
-          id: String(raw.id),
-          url: String(raw.url),
-          mediaType: raw.mediaType as never,
-          fileName: typeof raw.fileName === "string" ? raw.fileName : "",
-          mimeType: typeof raw.mimeType === "string" ? raw.mimeType : "",
-          size: typeof raw.size === "number" ? raw.size : 0,
-          ...(typeof raw.createdAt === "string" ? { createdAt: raw.createdAt } : {}),
-        }));
+      const items: unknown[] = response.items;
+      return items.flatMap((raw) => {
+        if (!isRecord(raw) || typeof raw.id !== "string" || typeof raw.url !== "string") return [];
+        const mediaType = MEDIA_UPLOAD_TYPES.find((type) => type === raw.mediaType);
+        if (!mediaType) return [];
+        return [
+          {
+            id: raw.id,
+            url: raw.url,
+            mediaType,
+            fileName: typeof raw.fileName === "string" ? raw.fileName : "",
+            mimeType: typeof raw.mimeType === "string" ? raw.mimeType : "",
+            size: typeof raw.size === "number" ? raw.size : 0,
+            ...(typeof raw.createdAt === "string" ? { createdAt: raw.createdAt } : {}),
+          },
+        ];
+      });
     },
     upload: async (file, meta, onProgress) => {
       const mediaType = validateMediaUploadFile(file, meta.mediaType);
@@ -57,7 +50,7 @@ export function createMoodleMediaPort(cmid: number): MediaPort {
       const dataUrl = await readFileAsDataUrl(file);
       onProgress?.(60);
 
-      const response = await moodleCall<MediaResponse>("mod_scaffold_upload_media", {
+      const response = await moodleCall("mod_scaffold_upload_media", {
         cmid,
         mediatype: mediaType,
         filename: file.name,

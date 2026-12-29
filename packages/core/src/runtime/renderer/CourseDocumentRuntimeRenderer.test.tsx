@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 
+import { requirePresent } from "../foundation/testing/require-present";
+
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Extension, Node, type Editor as TiptapEditor, type JSONContent } from "@tiptap/core";
@@ -11,6 +13,7 @@ import {
   type BlockCapability,
   type SurfaceCapability,
 } from "@/composition/application/create-scaffold-application";
+import { UiLocaleProvider, useUiLocale } from "@/host/providers/UiLocaleProvider";
 import { getScaffoldCapabilitiesForEditor } from "@/composition/extensions/scaffold-capabilities-storage";
 import { createCoreScaffoldRuntimeComposition } from "@/composition/runtime/scaffold-runtime-composition";
 import { SCAFFOLD_DOCUMENT_FORMAT_VERSION } from "@/schemas/course-document";
@@ -34,8 +37,6 @@ import {
 } from "./CourseDocumentRuntimeRenderer";
 
 const runtimeComposition = createCoreScaffoldRuntimeComposition();
-const coreProductAccess = { scaffoldPlusAuthorized: false } as const;
-const plusProductAccess = { scaffoldPlusAuthorized: true } as const;
 
 const calloutInsertCatalog = createInsertCatalog(
   createBlockInsertActions([calloutBlockDefinition]),
@@ -56,25 +57,16 @@ vi.mock("@/document/model/establishment/establish-authoring-document", async (im
   };
 });
 
-function CourseDocumentRuntimeRenderer(
-  props: Omit<CourseDocumentRuntimeRendererProps, "productAccess"> & {
-    productAccess?: CourseDocumentRuntimeRendererProps["productAccess"];
-  },
-) {
+function CourseDocumentRuntimeRenderer(props: CourseDocumentRuntimeRendererProps) {
   if (props.initialContent) normalizeRuntimeFixtureIds(props.initialContent);
-  return (
-    <PublicCourseDocumentRuntimeRenderer
-      {...props}
-      productAccess={props.productAccess ?? coreProductAccess}
-    />
-  );
+  return <PublicCourseDocumentRuntimeRenderer {...props} />;
 }
 
 function normalizeRuntimeFixtureIds(content: JSONContent): void {
   const seen = new Set<string>();
   const stack = [content];
   while (stack.length > 0) {
-    const node = stack.pop()!;
+    const node = requirePresent(stack.pop());
     if (node.type !== "doc" && node.type !== "text") {
       const id = node.attrs?.id;
       if (!EmbeddedNodeIdSchema.safeParse(id).success || seen.has(String(id))) {
@@ -155,13 +147,13 @@ function sectionedSlideshowDocumentContent(): JSONContent {
       type: "courseSection",
       attrs: { id: "section00001", title: "Introduction" },
     },
-    firstSurface!,
-    secondSurface!,
+    requirePresent(firstSurface),
+    requirePresent(secondSurface),
     {
       type: "courseSection",
       attrs: { id: "section00002", title: "Practice" },
     },
-    thirdSurface!,
+    requirePresent(thirdSurface),
   ];
   return content;
 }
@@ -251,7 +243,6 @@ describe("CourseDocumentRuntimeRenderer", () => {
         composition={runtimeComposition}
         initialContent={content}
         onReady={onReady}
-        productAccess={coreProductAccess}
       />,
     );
 
@@ -260,66 +251,68 @@ describe("CourseDocumentRuntimeRenderer", () => {
     expect(documentEstablishmentCalls).toHaveBeenCalledTimes(1);
   });
 
-  it("refuses a Plus-required learner document before constructing Tiptap", () => {
-    const content = pageDocumentContent();
-    content.content![0]!.attrs!["requiresScaffoldPlus"] = true;
-    const onReady = vi.fn();
+  it("refuses historical v5 and legacy-flagged learner documents before constructing Tiptap", () => {
+    for (const legacyFlag of [false, true]) {
+      const legacyV5 = pageDocumentContent();
+      requirePresent(legacyV5.content?.[0]?.attrs)["schemaVersion"] = 5;
+      requirePresent(legacyV5.content?.[0]?.attrs)["requiresScaffoldPlus"] = legacyFlag;
+      const onReady = vi.fn();
 
-    expect(checkRuntimeDocumentReadiness(content, runtimeComposition, coreProductAccess)).toEqual({
-      status: "requires-scaffold-plus",
-    });
+      expect(checkRuntimeDocumentReadiness(legacyV5, runtimeComposition)).toMatchObject({
+        status: "unsupported-core-format",
+        documentVersion: 5,
+        supportedVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION,
+      });
 
-    render(
-      <PublicCourseDocumentRuntimeRenderer
-        composition={runtimeComposition}
-        initialContent={content}
-        onReady={onReady}
-        productAccess={coreProductAccess}
-      />,
-    );
+      const v5View = render(
+        <PublicCourseDocumentRuntimeRenderer
+          composition={runtimeComposition}
+          initialContent={legacyV5}
+          onReady={onReady}
+        />,
+      );
+      expect(onReady).not.toHaveBeenCalled();
+      expect(screen.queryByTestId("course-document-runtime-renderer")).toBeNull();
+      v5View.unmount();
 
-    expect(onReady).not.toHaveBeenCalled();
-    expect(screen.queryByTestId("course-document-runtime-renderer")).toBeNull();
-  });
+      const legacyV6 = pageDocumentContent();
+      requirePresent(legacyV6.content?.[0]?.attrs)["requiresScaffoldPlus"] = legacyFlag;
+      expect(checkRuntimeDocumentReadiness(legacyV6, runtimeComposition)).toEqual({
+        status: "invalid-learner-content",
+        issues: [expect.objectContaining({ code: "invalid_course_document_attrs" })],
+      });
 
-  it("renders a Plus-required learner document after product access succeeds", async () => {
-    const content = pageDocumentContent();
-    content.content![0]!.attrs!["requiresScaffoldPlus"] = true;
-    normalizeRuntimeFixtureIds(content);
-
-    const readiness = checkRuntimeDocumentReadiness(content, runtimeComposition, plusProductAccess);
-    if (readiness.status !== "supported") {
-      throw new Error(`Expected supported runtime content: ${JSON.stringify(readiness)}`);
+      const v6View = render(
+        <PublicCourseDocumentRuntimeRenderer
+          composition={runtimeComposition}
+          initialContent={legacyV6}
+          onReady={onReady}
+        />,
+      );
+      expect(onReady).not.toHaveBeenCalled();
+      expect(screen.queryByTestId("course-document-runtime-renderer")).toBeNull();
+      v6View.unmount();
     }
-
-    render(
-      <PublicCourseDocumentRuntimeRenderer
-        composition={runtimeComposition}
-        initialContent={content}
-        productAccess={plusProductAccess}
-      />,
-    );
-
-    await waitFor(() => expect(screen.getByText("Page content")).toBeInTheDocument());
   });
 
   it.each([
     {
       name: "future format",
       mutate: (content: JSONContent) => {
-        content.content![0]!.attrs!.schemaVersion = SCAFFOLD_DOCUMENT_FORMAT_VERSION + 1;
+        requirePresent(content.content?.[0]?.attrs).schemaVersion =
+          SCAFFOLD_DOCUMENT_FORMAT_VERSION + 1;
       },
     },
     {
       name: "invalid Course attrs",
       mutate: (content: JSONContent) => {
-        delete content.content![0]!.attrs!.theme;
+        delete requirePresent(content.content?.[0]?.attrs).theme;
       },
     },
     {
       name: "missing mounted ID",
       mutate: (content: JSONContent) => {
-        delete content.content![0]!.content![0]!.attrs!.id;
+        delete requirePresent(content.content?.[0]?.content?.[0]?.attrs).id;
       },
     },
   ])("does not construct Tiptap for $name", ({ mutate }) => {
@@ -332,7 +325,6 @@ describe("CourseDocumentRuntimeRenderer", () => {
         composition={runtimeComposition}
         initialContent={content}
         onReady={onReady}
-        productAccess={coreProductAccess}
       />,
     );
 
@@ -342,7 +334,7 @@ describe("CourseDocumentRuntimeRenderer", () => {
 
   it("does not construct Tiptap for compatibility working JSON", () => {
     const content = pageDocumentContent();
-    content.content![0]!.content![0]!.content = [
+    requirePresent(content.content?.[0]?.content?.[0]).content = [
       {
         type: "unavailable_block",
         attrs: {
@@ -380,10 +372,8 @@ describe("CourseDocumentRuntimeRenderer", () => {
       },
     }) as JSONContent;
 
-    expect(() =>
-      checkRuntimeDocumentReadiness(content, runtimeComposition, coreProductAccess),
-    ).not.toThrow();
-    expect(checkRuntimeDocumentReadiness(content, runtimeComposition, coreProductAccess)).toEqual({
+    expect(() => checkRuntimeDocumentReadiness(content, runtimeComposition)).not.toThrow();
+    expect(checkRuntimeDocumentReadiness(content, runtimeComposition)).toEqual({
       status: "invalid-learner-content",
       issues: expect.any(Array),
     });
@@ -407,7 +397,6 @@ describe("CourseDocumentRuntimeRenderer", () => {
           composition={runtimeComposition}
           initialContent={content}
           onReady={onReady}
-          productAccess={coreProductAccess}
         />,
       ),
     ).not.toThrow();
@@ -417,7 +406,7 @@ describe("CourseDocumentRuntimeRenderer", () => {
 
   it("does not construct Tiptap for unknown learner nodes", () => {
     const content = pageDocumentContent();
-    content.content![0]!.content![0]!.content = [
+    requirePresent(content.content?.[0]?.content?.[0]).content = [
       { type: "plus_private_block", attrs: { id: "plusblock001" } },
     ];
     const onReady = vi.fn();
@@ -440,7 +429,7 @@ describe("CourseDocumentRuntimeRenderer", () => {
     const content = tabsDocumentContent();
     normalizeRuntimeFixtureIds(content);
 
-    const readiness = checkRuntimeDocumentReadiness(content, runtimeComposition, coreProductAccess);
+    const readiness = checkRuntimeDocumentReadiness(content, runtimeComposition);
     expect(readiness.status).toBe("supported");
     if (readiness.status !== "supported") throw new Error("Expected supported runtime content.");
     expect(readiness.preparedDocument.content).toEqual(content);
@@ -466,10 +455,47 @@ describe("CourseDocumentRuntimeRenderer", () => {
     expect(document.activeElement).toBe(link);
 
     const tabs = screen.getAllByRole("tab");
-    tabs[1]!.focus();
+    requirePresent(tabs[1]).focus();
     await user.keyboard("{Enter}");
     expect(tabs[1]).toHaveAttribute("aria-selected", "true");
     expect(document.activeElement).toBe(tabs[1]);
+  });
+
+  it("updates the formatting locale inside a mounted runtime NodeView", async () => {
+    const variant = "locale-probe-surface";
+    const composition = createScaffoldApplication({
+      packs: [
+        defineScaffoldExtensionPack({
+          id: "runtime-locale-probe",
+          surfaces: [privateRuntimeSurfaceCapability(variant, "locale-probe")],
+        }),
+      ],
+    }).runtime;
+    const initialContent = privateSurfaceDocumentContent(variant);
+    const onReady = vi.fn();
+    function Runtime({ locale }: { locale: string }) {
+      return (
+        <UiLocaleProvider uiLocale={locale}>
+          <CourseDocumentRuntimeRenderer
+            composition={composition}
+            initialContent={initialContent}
+            onReady={onReady}
+          />
+        </UiLocaleProvider>
+      );
+    }
+
+    const { container, rerender } = render(<Runtime locale="fr-ca" />);
+    const getNodeView = () =>
+      requiredElement(container, '[data-private-runtime-view="locale-probe"]');
+    await waitFor(() => expect(getNodeView()).toHaveAttribute("data-ui-locale", "fr-CA"));
+    const nodeView = getNodeView();
+
+    rerender(<Runtime locale="ar-EG" />);
+    expect(getNodeView()).toBe(nodeView);
+    expect(nodeView).toHaveAttribute("data-ui-locale", "ar-EG");
+    expect(onReady).toHaveBeenCalledTimes(1);
+    expect(document.documentElement).not.toHaveAttribute("dir");
   });
 
   it("starts a fresh editor when runtime composition identity changes", async () => {
@@ -506,7 +532,9 @@ describe("CourseDocumentRuntimeRenderer", () => {
     );
 
     await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
-    expect(getScaffoldCapabilitiesForEditor(readyEditors[0]!)).toBe(firstComposition.capabilities);
+    expect(getScaffoldCapabilitiesForEditor(requirePresent(readyEditors[0]))).toBe(
+      firstComposition.capabilities,
+    );
     expect(readyEditors[0]?.schema.nodes[firstBlock.definition.nodeType]).toBeDefined();
     expect(readyEditors[0]?.schema.nodes[secondBlock.definition.nodeType]).toBeUndefined();
     expect(document.body.querySelector('[data-private-runtime-view="first"]')).not.toBeNull();
@@ -531,7 +559,9 @@ describe("CourseDocumentRuntimeRenderer", () => {
     await waitFor(() => expect(onReady).toHaveBeenCalledTimes(2));
     expect(readyEditors[1]).not.toBe(readyEditors[0]);
     expect(readyEditors[0]?.isDestroyed).toBe(true);
-    expect(getScaffoldCapabilitiesForEditor(readyEditors[1]!)).toBe(secondComposition.capabilities);
+    expect(getScaffoldCapabilitiesForEditor(requirePresent(readyEditors[1]))).toBe(
+      secondComposition.capabilities,
+    );
     expect(readyEditors[1]?.schema.nodes[secondBlock.definition.nodeType]).toBeDefined();
     expect(readyEditors[1]?.schema.nodes[firstBlock.definition.nodeType]).toBeUndefined();
     expect(readyEditors[1]?.state).not.toBe(readyEditors[0]?.state);
@@ -597,8 +627,8 @@ describe("CourseDocumentRuntimeRenderer", () => {
     );
 
     await waitFor(() => expect(onReady).toHaveBeenCalledTimes(2));
-    const firstEditor = readyEditors[0]!;
-    const secondEditor = readyEditors[1]!;
+    const firstEditor = requirePresent(readyEditors[0]);
+    const secondEditor = requirePresent(readyEditors[1]);
     const firstEnvironment = getSemanticTargetInteractionEnvironmentForEditor(firstEditor);
     const secondEnvironment = getSemanticTargetInteractionEnvironmentForEditor(secondEditor);
     const beforeSelection = firstEditor.state.selection.toJSON();
@@ -866,7 +896,7 @@ describe("CourseDocumentRuntimeRenderer", () => {
     expect(firstTabs[0]?.getAttribute("aria-selected")).toBe("true");
     expect(secondTabs[0]?.getAttribute("aria-selected")).toBe("true");
 
-    await user.click(firstTabs[1]!);
+    await user.click(requirePresent(firstTabs[1]));
 
     await waitFor(() => {
       expect(firstTabs[1]?.getAttribute("aria-selected")).toBe("true");
@@ -949,7 +979,6 @@ function alignmentParityDocumentContent(): JSONContent {
         type: "courseDocument",
         attrs: {
           schemaVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION,
-          requiresScaffoldPlus: false,
           mode: "page",
           surfaceSize: "fluid",
           overflowMode: "grow",
@@ -1065,7 +1094,10 @@ function privateRuntimeBlockCapability(nodeType: string): BlockCapability {
 
 function privateRuntimeSurfaceCapability(id: string, viewId: string): SurfaceCapability {
   const RuntimeView = (props: SurfaceRuntimeViewProps) => (
-    <SurfaceRuntimeFrame {...props} attributes={{ "data-private-runtime-view": viewId }} />
+    <SurfaceRuntimeFrame
+      {...props}
+      attributes={{ "data-private-runtime-view": viewId, "data-ui-locale": useUiLocale() }}
+    />
   );
 
   return {
@@ -1095,7 +1127,7 @@ function PrivateIdentitySurfaceAuthoringView(_props: SurfaceAuthoringViewProps) 
 
 function privateSurfaceDocumentContent(variant: string): JSONContent {
   const content = pageDocumentContent();
-  content.content![0]!.content = [
+  requirePresent(content.content?.[0]).content = [
     {
       type: "surface",
       attrs: { id: "private-identity-surface-instance", variant, settings: {} },

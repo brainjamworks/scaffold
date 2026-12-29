@@ -85,10 +85,23 @@ export interface QuizRevealAnswersRequest {
   groupId: AssessmentGroupScopeId;
 }
 
+/** A port may report this only when the question command did not reach the host. */
+export class QuizQuestionNotDispatchedError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "QuizQuestionNotDispatchedError";
+  }
+}
+
 export interface QuizAssessmentPort {
   startAttempt: (request: QuizStartAttemptRequest) => Promise<AssessmentQuizCommandOutcome>;
   submitQuestion: (request: QuizSubmitQuestionRequest) => Promise<AssessmentQuizCommandOutcome>;
   finishAttempt: (request: QuizFinishAttemptRequest) => Promise<AssessmentQuizCommandOutcome>;
+  /** Read the stored attempt and canonical question snapshots without changing host state. */
+  readAttempt?: (request: {
+    groupId: AssessmentGroupScopeId;
+    attemptId: QuizAttemptId;
+  }) => Promise<AssessmentQuizCommandOutcome>;
   revealAnswers?: (request: QuizRevealAnswersRequest) => Promise<AssessmentQuizCommandOutcome>;
 }
 

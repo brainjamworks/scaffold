@@ -29,9 +29,7 @@ export type DocumentFormatEstablishmentResult =
       readonly message: string;
     };
 
-export function establishDocumentFormat(
-  content: unknown,
-): DocumentFormatEstablishmentResult {
+export function establishDocumentFormat(content: unknown): DocumentFormatEstablishmentResult {
   const canonicalDocument = cloneCourseDocumentJSON(content);
   if (!canonicalDocument) {
     return invalidFormat(

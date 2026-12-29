@@ -1,10 +1,10 @@
 import {
   useLayoutEffect,
   useMemo,
-  useRef,
   useState,
   type CSSProperties,
   type KeyboardEvent,
+  type SyntheticEvent,
   type MouseEvent,
   type PointerEvent,
   type ReactNode,
@@ -65,6 +65,7 @@ interface ImageHotspotCanvasSurfaceProps {
     event: PointerEvent<HTMLDivElement>,
     state: ImageHotspotCanvasSurfaceState,
   ) => void;
+  onSurfaceLostPointerCapture?: ((event: PointerEvent<HTMLDivElement>) => void) | undefined;
   onImageError?: (() => void) | undefined;
   children?: (state: ImageHotspotCanvasSurfaceState) => ReactNode;
 }
@@ -88,13 +89,20 @@ export function ImageHotspotCanvasSurface({
   onSurfacePointerDown,
   onSurfacePointerMove,
   onSurfacePointerUp,
+  onSurfaceLostPointerCapture,
   role = "group",
   src,
   tabIndex,
 }: ImageHotspotCanvasSurfaceProps) {
-  const imgRef = useRef<HTMLImageElement>(null);
+  const [previousSrc, setPreviousSrc] = useState(src);
   const [naturalSize, setNaturalSize] = useState<ImageHotspotNaturalSize | null>(null);
   const [fitSize, setFitSize] = useState<MediaFitSize | null>(null);
+  if (previousSrc !== src) {
+    setPreviousSrc(src);
+    setNaturalSize(null);
+    setFitSize(null);
+  }
+
   const state = useMemo<ImageHotspotCanvasSurfaceState>(() => {
     const aspectRatio = naturalSize && naturalSize.h > 0 ? naturalSize.w / naturalSize.h : 1;
     return { naturalSize, aspectRatio };
@@ -114,12 +122,9 @@ export function ImageHotspotCanvasSurface({
     [fitSize, state.aspectRatio],
   );
 
-  const onImageLoad = () => {
-    if (!imgRef.current) return;
-    setNaturalSize({
-      w: imgRef.current.naturalWidth,
-      h: imgRef.current.naturalHeight,
-    });
+  const onImageLoad = (event: SyntheticEvent<HTMLImageElement>) => {
+    const { naturalWidth, naturalHeight } = event.currentTarget;
+    setNaturalSize({ w: naturalWidth, h: naturalHeight });
   };
 
   useLayoutEffect(() => {
@@ -202,9 +207,10 @@ export function ImageHotspotCanvasSurface({
       }
       onPointerUp={onSurfacePointerUp ? (event) => onSurfacePointerUp(event, state) : undefined}
       onPointerCancel={onSurfacePointerUp ? (event) => onSurfacePointerUp(event, state) : undefined}
+      onLostPointerCapture={onSurfaceLostPointerCapture}
     >
       <img
-        ref={imgRef}
+        key={src}
         src={src}
         alt={alt}
         draggable={false}

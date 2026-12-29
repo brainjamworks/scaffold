@@ -47,7 +47,7 @@ function renderWithFacade(
   let content = tree;
   if (workspaceRequest) {
     const store = createShellLayoutStore();
-    store.setState({ openBottomPanel: workspaceRequest.open });
+    store.setState({ openBottomPanel: (...args) => workspaceRequest.open(...args) });
     content = <ShellLayoutProvider store={store}>{tree}</ShellLayoutProvider>;
   }
   return render(<ScaffoldServicesProvider ports={{ media }}>{content}</ScaffoldServicesProvider>);
@@ -243,6 +243,48 @@ describe("SurfaceMenuBubbleContent", () => {
     editor.destroy();
   });
 
+  it("renders Copy activity for a page-activity Surface without slide actions", () => {
+    const composition = createCoreScaffoldAuthoringComposition();
+    const editor = new Editor({
+      extensions: createCourseDocumentAuthoringExtensions({
+        editable: true,
+        composition,
+      }),
+      content: {
+        type: "doc",
+        content: [
+          {
+            type: "courseDocument",
+            attrs: { id: "courseact001", mode: "page" },
+            content: [
+              {
+                type: "surface",
+                attrs: { id: "surface00001", variant: "page-activity", settings: {} },
+                content: [{ type: "paragraph", attrs: { id: "paraact00001" } }],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const descriptor = surfaceDescriptor(editor, "surface00001");
+    const snapshot = resolveSurfaceMenuSnapshot(
+      editor,
+      descriptor,
+      builtInSurfaceAuthoringChromeResolver,
+    );
+
+    renderWithFacade(
+      <SurfaceMenuBubbleContent descriptor={descriptor} editor={editor} snapshot={snapshot} />,
+    );
+
+    expect(screen.getByRole("button", { name: "Copy activity" })).toHaveProperty("disabled", false);
+    expect(screen.queryByRole("button", { name: "Duplicate slide" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Delete slide" })).toBeNull();
+
+    editor.destroy();
+  });
+
   it("renders common surface controls for page surfaces", () => {
     const editor = createEditor("page", ["surface00001"]);
     const descriptor = surfaceDescriptor(editor, "surface00001");
@@ -259,6 +301,7 @@ describe("SurfaceMenuBubbleContent", () => {
     expect(screen.queryByRole("button", { name: "Duplicate surface" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Copy surface" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Copy slide" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Copy activity" })).toBeNull();
     expect(screen.getByRole("button", { name: "Background colour" })).toBeInTheDocument();
     expect(screen.queryByRole("radiogroup", { name: "Horizontal alignment" })).toBeNull();
     expect(screen.queryByRole("radiogroup", { name: "Vertical position" })).toBeNull();

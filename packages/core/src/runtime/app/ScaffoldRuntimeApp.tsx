@@ -2,10 +2,9 @@ import { useMemo } from "react";
 
 import type { ScaffoldRuntimeComposition } from "@/composition/runtime/scaffold-runtime-composition";
 import type { ScaffoldLearnerBootstrap, ScaffoldLearnerHostServices } from "@/host/contracts";
-import type { ScaffoldProductAccess } from "@/host/contracts/product-access";
 import { ScaffoldServicesProvider } from "@/host/providers/ScaffoldServicesProvider";
 import type { ScaffoldColorMode } from "@/theme/state/color-mode";
-import type { SlideshowPlayerSizing } from "../players/player-types";
+import type { PagePlayerPresentation, SlideshowPlayerSizing } from "../players/player-types";
 import type { SurfaceExitPolicy } from "../players/slideshow/slideshow-surface-change";
 
 import {
@@ -17,7 +16,7 @@ interface ScaffoldRuntimeAppProps {
   bootstrap: ScaffoldLearnerBootstrap;
   composition: ScaffoldRuntimeComposition;
   hostColorMode?: ScaffoldColorMode;
-  productAccess: ScaffoldProductAccess;
+  pagePresentation?: PagePlayerPresentation;
   services: ScaffoldLearnerHostServices;
   slideshowSizing?: SlideshowPlayerSizing;
   surfaceExitPolicy: SurfaceExitPolicy;
@@ -29,7 +28,7 @@ export function ScaffoldRuntimeApp({
   bootstrap,
   composition,
   hostColorMode,
-  productAccess,
+  pagePresentation,
   services,
   slideshowSizing = "embedded",
   surfaceExitPolicy,
@@ -62,8 +61,8 @@ export function ScaffoldRuntimeApp({
               initialLearnerActivitySnapshot: bootstrap.initialLearnerState.learnerActivitySnapshot,
             })}
         publication={bootstrap.publication}
-        productAccess={productAccess}
         {...(hostColorMode === undefined ? {} : { hostColorMode })}
+        {...(pagePresentation === undefined ? {} : { pagePresentation })}
         slideshowSizing={slideshowSizing}
         surfaceExitPolicy={surfaceExitPolicy}
         {...(authorPreviewRuntimeMount ? { authorPreviewRuntimeMount } : {})}

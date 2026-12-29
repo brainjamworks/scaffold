@@ -1,3 +1,6 @@
+import { requirePresent } from "../require-present.test-helper";
+import { isRecord } from "./chart-profiles/axis-utils";
+
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -279,8 +282,14 @@ describe("chart data model helpers", () => {
   it("maps selected draft value series into persisted chart encoding", () => {
     const chart = createChartSample("line");
     const draft = chartDataToSettingsDraft(chart);
-    const monthId = chart.data.columns.find((column) => column.label === "Month")!.id;
-    const targetId = chart.data.columns.find((column) => column.label === "Target")!.id;
+    const monthId = requirePresent(
+      chart.data.columns.find((column) => column.label === "Month"),
+      'chart.data.columns.find((column) => column.label === "Month")',
+    ).id;
+    const targetId = requirePresent(
+      chart.data.columns.find((column) => column.label === "Target"),
+      'chart.data.columns.find((column) => column.label === "Target")',
+    ).id;
 
     const next = chartSettingsDraftToData({
       ...draft,
@@ -315,8 +324,14 @@ describe("chart data model helpers", () => {
   it("uses draft mapping when changing to a different chart type", () => {
     const chart = createChartSample("bar");
     const draft = chartDataToSettingsDraft(chart);
-    const categoryId = chart.data.columns.find((column) => column.label === "Category")!.id;
-    const valueId = chart.data.columns.find((column) => column.label === "Value")!.id;
+    const categoryId = requirePresent(
+      chart.data.columns.find((column) => column.label === "Category"),
+      'chart.data.columns.find((column) => column.label === "Category")',
+    ).id;
+    const valueId = requirePresent(
+      chart.data.columns.find((column) => column.label === "Value"),
+      'chart.data.columns.find((column) => column.label === "Value")',
+    ).id;
 
     const next = chartSettingsDraftToData({
       ...draft,
@@ -374,7 +389,7 @@ describe("chart data model helpers", () => {
         },
       });
       expect(
-        ChartBlockDataSchema.safeParse((content["attrs"] as Record<string, unknown>)["data"])
+        ChartBlockDataSchema.safeParse(isRecord(content.attrs) ? content.attrs["data"] : undefined)
           .success,
       ).toBe(true);
     }

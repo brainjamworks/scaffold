@@ -21,6 +21,10 @@
       opacity 150ms var(--ease-out-soft);
   }
 
+  .sc-button[aria-pressed="true"] {
+    box-shadow: inset 0 0 0 2px currentColor;
+  }
+
   .sc-button:focus-visible {
     outline: 2px solid var(--color-focus-ring);
     outline-offset: 2px;
@@ -55,7 +59,7 @@
     color: var(--color-primary-foreground);
   }
 
-  .sc-button[data-variant="primary"]:hover:not(:disabled) {
+  .sc-button[data-variant="primary"]:hover:where(:not(:disabled)) {
     opacity: 0.9;
   }
 
@@ -65,7 +69,7 @@
     color: var(--color-ink);
   }
 
-  .sc-button[data-variant="secondary"]:hover:not(:disabled) {
+  .sc-button[data-variant="secondary"]:hover:where(:not(:disabled)) {
     border-color: var(--color-text-muted);
     background: var(--color-canvas);
   }
@@ -75,7 +79,7 @@
     color: var(--color-text-secondary);
   }
 
-  .sc-button[data-variant="ghost"]:hover:not(:disabled) {
+  .sc-button[data-variant="ghost"]:hover:where(:not(:disabled)) {
     background: var(--color-muted);
     color: var(--color-ink);
   }
@@ -85,7 +89,7 @@
     color: var(--sc-app-color-error-foreground);
   }
 
-  .sc-button[data-variant="danger"]:hover:not(:disabled) {
+  .sc-button[data-variant="danger"]:hover:where(:not(:disabled)) {
     opacity: 0.9;
   }
 
@@ -94,7 +98,7 @@
     color: var(--color-accent-foreground);
   }
 
-  .sc-button[data-variant="success"]:hover:not(:disabled) {
+  .sc-button[data-variant="success"]:hover:where(:not(:disabled)) {
     opacity: 0.9;
   }
 

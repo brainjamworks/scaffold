@@ -10,7 +10,7 @@ import {
 function activityRecord(): LearnerActivitySnapshot["activities"][string] {
   return {
     activityKind: "checklist",
-    data: { checkedItemIds: ["item-1"] },
+    data: { checked: { "item-1": true }, total: 1 },
     completed: false,
     updatedAt: "2026-07-17T10:00:00Z",
   };
@@ -44,7 +44,7 @@ describe("learner activity hydration", () => {
       store.getState().ensureActivity({
         blockId: "block0000001",
         activityKind: "checklist",
-        initial: { data: { ignored: true }, completed: true },
+        initial: { data: { checked: { "item-2": true }, total: 1 }, completed: true },
       }),
     ).toBe(true);
     expect(store.getState().activities["block0000001"]).toEqual(
@@ -61,13 +61,13 @@ describe("learner activity hydration", () => {
 
     store.getState().ensureActivity({
       blockId: "block0000002",
-      activityKind: "flashcards",
-      initial: { data: { currentCard: 2 }, completed: true },
+      activityKind: "flashcard",
+      initial: { data: { currentCardId: "card-2", total: 2 }, completed: true },
     });
 
     expect(store.getState().activities["block0000002"]).toEqual({
-      activityKind: "flashcards",
-      data: { currentCard: 2 },
+      activityKind: "flashcard",
+      data: { currentCardId: "card-2", total: 2 },
       completed: true,
       updatedAt: null,
     });
@@ -83,7 +83,7 @@ describe("learner activity hydration", () => {
     expect(() =>
       store.getState().ensureActivity({
         blockId: "block0000001",
-        activityKind: "flashcards",
+        activityKind: "flashcard",
         initial: { data: {}, completed: false },
       }),
     ).toThrow("activityKind cannot change");
@@ -121,6 +121,26 @@ describe("learner activity hydration", () => {
       },
     ],
     [
+      "unknown kind",
+      {
+        snapshotVersion: 1,
+        artifactId: "course-1",
+        activities: {
+          block0000001: { ...activityRecord(), activityKind: "mystery_activity" },
+        },
+      },
+    ],
+    [
+      "submitted score field",
+      {
+        snapshotVersion: 1,
+        artifactId: "course-1",
+        activities: {
+          block0000001: { ...activityRecord(), data: { checked: {}, score: 100 } },
+        },
+      },
+    ],
+    [
       "invalid timestamp",
       {
         snapshotVersion: 1,
@@ -139,7 +159,7 @@ describe("learner activity hydration", () => {
     store.getState().ensureActivity({
       blockId: "block0000005",
       activityKind: "checklist",
-      initial: { data: { existing: true }, completed: false },
+      initial: { data: { checked: { "item-existing": true } }, completed: false },
     });
     const before = store.getState();
 
@@ -158,7 +178,7 @@ describe("learner activity hydration", () => {
     store.getState().ensureActivity({
       blockId: "block0000005",
       activityKind: "checklist",
-      initial: { data: { existing: true }, completed: false },
+      initial: { data: { checked: { "item-existing": true } }, completed: false },
     });
 
     hydrateLearnerActivitySnapshot(store, snapshot({}));
@@ -195,5 +215,95 @@ describe("learner activity projection", () => {
     });
     hydrateLearnerActivitySnapshot(target, projected);
     expect(projectLearnerActivitySnapshot(target)).toEqual(projected);
+  });
+
+  it("hydrates and projects 4000-code-point astral reflections and 64-code-point astral keys without truncation, and rejects 4001/65", () => {
+    const boundaryAstralReflection = `${"a".repeat(3999)}😀`;
+    const fourThousandEmojis = "😀".repeat(4000);
+    const boundaryAstralKey = `${"a".repeat(63)}😀`;
+
+    const unicodeSnapshot: LearnerActivitySnapshot = {
+      snapshotVersion: 1,
+      artifactId: "course-1",
+      activities: {
+        rvrfblk00001: {
+          activityKind: "reveal_reflect",
+          data: { reflection: boundaryAstralReflection, revealed: true },
+          completed: true,
+          updatedAt: "2026-12-27T12:00:00Z",
+        },
+        rvrfblk00002: {
+          activityKind: "reveal_reflect",
+          data: { reflection: fourThousandEmojis, revealed: false },
+          completed: false,
+          updatedAt: "2026-12-27T12:01:00Z",
+        },
+        chklblk00001: {
+          activityKind: "checklist",
+          data: { checked: { [boundaryAstralKey]: true }, total: 1 },
+          completed: true,
+          updatedAt: "2026-12-27T12:02:00Z",
+        },
+      },
+    };
+
+    const store = createLearnerActivityStore({
+      artifactId: "course-1",
+      learnerActivityPort: null,
+    });
+    hydrateLearnerActivitySnapshot(store, unicodeSnapshot);
+    expect(store.getState().activities["rvrfblk00001"]?.data["reflection"]).toBe(
+      boundaryAstralReflection,
+    );
+    expect(store.getState().activities["rvrfblk00002"]?.data["reflection"]).toBe(
+      fourThousandEmojis,
+    );
+    expect(store.getState().activities["chklblk00001"]?.data["checked"]).toEqual({
+      [boundaryAstralKey]: true,
+    });
+    expect(projectLearnerActivitySnapshot(store)).toEqual(unicodeSnapshot);
+
+    const beforeInvalid = store.getState().activities;
+    for (const invalidSnapshot of [
+      {
+        snapshotVersion: 1,
+        artifactId: "course-1",
+        activities: {
+          rvrfblk00001: {
+            activityKind: "reveal_reflect",
+            data: { reflection: `${"a".repeat(4000)}😀`, revealed: true },
+            completed: true,
+            updatedAt: "2026-12-27T12:00:00Z",
+          },
+        },
+      },
+      {
+        snapshotVersion: 1,
+        artifactId: "course-1",
+        activities: {
+          rvrfblk00001: {
+            activityKind: "reveal_reflect",
+            data: { reflection: "😀".repeat(4001), revealed: true },
+            completed: true,
+            updatedAt: "2026-12-27T12:00:00Z",
+          },
+        },
+      },
+      {
+        snapshotVersion: 1,
+        artifactId: "course-1",
+        activities: {
+          chklblk00001: {
+            activityKind: "checklist",
+            data: { checked: { [`${"a".repeat(64)}😀`]: true }, total: 1 },
+            completed: true,
+            updatedAt: "2026-12-27T12:02:00Z",
+          },
+        },
+      },
+    ]) {
+      expect(() => hydrateLearnerActivitySnapshot(store, invalidSnapshot)).toThrow();
+      expect(store.getState().activities).toBe(beforeInvalid);
+    }
   });
 });

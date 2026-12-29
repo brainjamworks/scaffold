@@ -19,6 +19,7 @@ export interface CellNodeOptions {
 }
 
 export function createGridNode(options: GridNodeOptions = {}) {
+  const { addNodeView } = options;
   return Node.create({
     name: GRID_NODE_TYPE,
     group: `${ARRANGEMENT_CONTENT} ${SECTION_ARRANGEMENT_CONTENT}`,
@@ -59,17 +60,12 @@ export function createGridNode(options: GridNodeOptions = {}) {
       ];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(addNodeView ? { addNodeView: () => addNodeView.call(options) } : {}),
   });
 }
 
 export function createCellNode(options: CellNodeOptions = {}) {
+  const { addNodeView } = options;
   return Node.create({
     name: CELL_NODE_TYPE,
     content: "layer+",
@@ -107,13 +103,7 @@ export function createCellNode(options: CellNodeOptions = {}) {
       ];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(addNodeView ? { addNodeView: () => addNodeView.call(options) } : {}),
   });
 }
 

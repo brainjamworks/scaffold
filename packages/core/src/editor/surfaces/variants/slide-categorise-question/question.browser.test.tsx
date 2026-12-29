@@ -1,15 +1,22 @@
 import { Editor, type JSONContent } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
-import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
+import { EmbeddedNodeIdSchema, QuizSettingsSchema } from "@scaffold/contracts";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vite-plus/test";
+import { page } from "vite-plus/test/browser/context";
 
 import { createCourseDocumentRuntimeExtensions } from "@/composition/runtime/create-runtime-composition";
 import { createCoreScaffoldRuntimeComposition } from "@/composition/runtime/scaffold-runtime-composition";
 import { projectCategoriseLearnerNode } from "@/editor/assessment/categorise/assessment";
+import { builtInSurfaceVariantRegistry } from "@/editor/surfaces/model/built-in-surface-variant-definitions";
 import { slideCategoriseQuestionSurfaceDefinition } from "@/editor/surfaces/model/templates/assessment/slide-categorise-question";
 import { createScaffoldDocumentContent } from "@/format/artifact";
-import { createAssessmentRuntimeTestRoot } from "@/runtime/assessment/test-utils";
+import {
+  assessmentProblemOutcome,
+  createAssessmentRuntimeTestRoot,
+} from "@/runtime/assessment/test-utils";
+import { CourseThemeProvider } from "@/theme/course/CourseThemeProvider";
+import "@/theme/course/designs/pocket-atlas/v1/theme.css";
 import "@/styles/globals.css";
 
 const mountedRoots: Root[] = [];
@@ -22,6 +29,120 @@ afterEach(() => {
 });
 
 describe("full-slide Categorise runtime geometry", () => {
+  it.each([
+    ["slide", "scaffold-flow", "light"],
+    ["slide", "scaffold-flow", "dark"],
+    ["slide", "pocket-atlas", "light"],
+    ["slide", "pocket-atlas", "dark"],
+    ["inline", "scaffold-flow", "light"],
+    ["quiz", "pocket-atlas", "dark"],
+    ["result-only quiz", "scaffold-flow", "light"],
+  ] as const)(
+    "applies the feedback policy at narrow widths in %s with %s %s",
+    async (context, design, appearance) => {
+      await page.viewport(360, 700);
+      const host = document.createElement("div");
+      host.style.cssText = "width: 340px; height: 640px";
+      document.body.append(host);
+      const editor = createRuntimeEditor(categoriseReviewDocument(context));
+      const itemIds: string[] = [];
+      let categoryId = "";
+      editor.state.doc.descendants((node) => {
+        if (node.type.name === "categorise_item") itemIds.push(node.attrs["id"]);
+        if (node.type.name === "categorise_bin" && !categoryId) categoryId = node.attrs["id"];
+      });
+      expect(itemIds.length).toBeGreaterThanOrEqual(2);
+      expect(categoryId).toBeTruthy();
+      const placements = itemIds.map((itemId) => ({ itemId, categoryId }));
+      const outcome = assessmentProblemOutcome(
+        {
+          feedback: null,
+          isCorrect: false,
+          score: { scaled: 0.5 },
+          items: Object.fromEntries(itemIds.map((id, index) => [id, { correct: index === 0 }])),
+        },
+        { response: { kind: "classify", placements } },
+      );
+      const root = createRoot(host);
+      mountedEditors.push(editor);
+      mountedRoots.push(root);
+      root.render(
+        createAssessmentRuntimeTestRoot({
+          initialSnapshot: {
+            snapshotVersion: 2,
+            artifactId: "artifact-1",
+            problems: { target000001: outcome.problem },
+            quizzes: context.endsWith("quiz")
+              ? {
+                  quiz00000001: {
+                    attemptId: "attempt-completed",
+                    status: "completed",
+                    currentTargetId: null,
+                    submittedTargetIds: ["target000001"],
+                    startedAt: "2026-08-29T12:00:00.000Z",
+                    finishedAt: "2026-08-29T12:05:00.000Z",
+                    expiresAt: null,
+                    score: { scaled: 0.5 },
+                    successStatus: null,
+                    resultsByTargetId: { target000001: outcome.problem.submissionResult },
+                    answerReviewAuthorized: true,
+                  },
+                }
+              : {},
+          },
+          children: (
+            <CourseThemeProvider
+              appearance={appearance}
+              theme={{
+                schemaVersion: 1,
+                design: { id: design, revision: "1" },
+                colourSystem: {
+                  id: design === "scaffold-flow" ? "scaffold-indigo" : design,
+                  revision: "1",
+                },
+                overrides: {},
+              }}
+            >
+              <EditorContent editor={editor} />
+            </CourseThemeProvider>
+          ),
+        }),
+      );
+
+      const cue = ".sc-course-categorise__item-correctness";
+      const preview = ".sc-course-categorise__category-preview-item";
+      if (context.endsWith("quiz")) {
+        await waitForCondition(
+          () => host.querySelector('[data-testid="quiz-completion-summary"]') !== null,
+        );
+        const reviewAnswers = Array.from(host.querySelectorAll("button")).find(
+          (button) => button.textContent?.trim() === "Review answers",
+        );
+        if (context === "result-only quiz") {
+          expect(reviewAnswers).toBeUndefined();
+          expect(host.querySelector(cue)).toBeNull();
+          return;
+        }
+        if (!reviewAnswers) throw new Error("Expected the Review answers action.");
+        reviewAnswers.click();
+      }
+
+      if (context !== "inline") {
+        await waitForCondition(() => host.querySelectorAll(`${preview} ${cue}`).length === 2);
+        assertDistinctVisibleCues(host, preview, cue);
+      }
+      await waitForCondition(
+        () => host.querySelector('button[aria-label^="Review category 1,"]') !== null,
+      );
+      requiredElement<HTMLButtonElement>(host, 'button[aria-label^="Review category 1,"]').click();
+      const review = ".sc-course-categorise__review-popover";
+      await waitForCondition(
+        () => document.querySelectorAll(`${review} ${cue}`).length === itemIds.length,
+      );
+      assertDistinctVisibleCues(requiredElement(document, review), "[data-placed-item-id]", cue);
+    },
+  );
+
   it("keeps the sorting desk and assessment actions inside the Surface", async () => {
     const host = document.createElement("div");
     host.style.width = "1024px";
@@ -181,13 +302,13 @@ describe("full-slide Categorise runtime geometry", () => {
   });
 });
 
-function createRuntimeEditor() {
+function createRuntimeEditor(content = categoriseQuestionDocument()) {
   return new Editor({
     editable: false,
     extensions: createCourseDocumentRuntimeExtensions({
       composition: createCoreScaffoldRuntimeComposition(),
     }),
-    content: categoriseQuestionDocument(),
+    content,
   });
 }
 
@@ -234,6 +355,70 @@ function categoriseQuestionDocument(): JSONContent {
     },
   ];
   return document;
+}
+
+function categoriseReviewDocument(context: "inline" | "slide" | "quiz" | "result-only quiz") {
+  const document = categoriseQuestionDocument();
+  const course = document.content?.[0];
+  const slide = course?.content?.[1];
+  const question = slide?.content?.[0];
+  if (!course?.content || !slide || !question) throw new Error("Expected the Categorise fixture.");
+  if (context === "slide") return document;
+
+  if (context === "inline") {
+    const pageDocument = createScaffoldDocumentContent({ mode: "page" });
+    const pageSurface = pageDocument.content?.[0]?.content?.[0];
+    if (!pageSurface) throw new Error("Expected a Page fixture.");
+    pageSurface.content = [{ ...question, type: "categorise" }];
+    return pageDocument;
+  }
+
+  const definition = builtInSurfaceVariantRegistry.get("slide-quiz");
+  const surface = definition?.createSurface({
+    surfaceId: EmbeddedNodeIdSchema.parse("surface00001"),
+  });
+  const quiz = surface?.content?.[0];
+  if (!surface || !quiz) throw new Error("Expected a Quiz fixture.");
+  surface.content = [
+    {
+      ...quiz,
+      attrs: {
+        ...quiz.attrs,
+        id: "quiz00000001",
+        settings: QuizSettingsSchema.parse({
+          reviewDetail: context === "quiz" ? "full_review" : "result_only",
+        }),
+      },
+      content: [question],
+    },
+  ];
+  course.content[1] = surface;
+  return document;
+}
+
+function assertDistinctVisibleCues(root: ParentNode, itemSelector: string, cueSelector: string) {
+  const icons = ["correct", "incorrect"].map((state) => {
+    const item = requiredElement<HTMLElement>(
+      root,
+      `${itemSelector}[data-course-state="${state}"]`,
+    );
+    const icon = requiredElement<SVGSVGElement>(item, cueSelector);
+    const bounds = icon.getBoundingClientRect();
+    const itemBounds = item.getBoundingClientRect();
+    expect(getComputedStyle(icon).visibility).toBe("visible");
+    expect(bounds.width).toBeGreaterThan(0);
+    expect(bounds.height).toBeGreaterThan(0);
+    expect(bounds.left).toBeGreaterThanOrEqual(itemBounds.left);
+    expect(bounds.right).toBeLessThanOrEqual(itemBounds.right);
+    expect(bounds.left).toBeGreaterThanOrEqual(0);
+    expect(bounds.right).toBeLessThanOrEqual(window.innerWidth);
+    const preview = item.closest(".sc-course-categorise__category-preview");
+    if (preview) {
+      expect(bounds.bottom).toBeLessThanOrEqual(preview.getBoundingClientRect().bottom);
+    }
+    return icon.innerHTML;
+  });
+  expect(icons[0]).not.toBe(icons[1]);
 }
 
 function requiredElement<ElementType extends Element>(

@@ -16,7 +16,7 @@ import {
   requireFixedQuestionDefinition,
   SURFACE_REGIONS_SECTION_ID,
 } from "../../authoring/assessment-surface-draft";
-import { builtInSurfaceVariantRegistry } from "../../model/built-in-surface-variant-definitions";
+import { slideMultipleChoiceQuestionSurfaceDefinition } from "../../model/templates/assessment/slide-multiple-choice-question";
 
 /**
  * Explicit surface configuration for the slide multiple-choice question.
@@ -28,10 +28,9 @@ import { builtInSurfaceVariantRegistry } from "../../model/built-in-surface-vari
  * helpers. If the block definition drifts from this pairing, add the
  * missing controls here by hand: nothing projects them automatically.
  */
-const surfaceDefinition = builtInSurfaceVariantRegistry.get("slide-multiple-choice-question");
-if (!surfaceDefinition)
-  throw new Error('Surface variant "slide-multiple-choice-question" is not registered.');
-const expectedQuestion = requireFixedQuestionDefinition(surfaceDefinition);
+const expectedQuestion = requireFixedQuestionDefinition(
+  slideMultipleChoiceQuestionSurfaceDefinition,
+);
 
 const questionEditSchema = mcqConfiguration.editSchema ?? mcqConfiguration.schema;
 
@@ -94,18 +93,18 @@ const slideMultipleChoiceQuestionControls = [
 export const slideMultipleChoiceQuestionSurfaceConfiguration: ConfigurationDefinition =
   defineConfiguration({
     attr: "settings",
-    schema: surfaceDefinition.settingsSchema,
+    schema: slideMultipleChoiceQuestionSurfaceDefinition.settingsSchema,
     editSchema: slideMultipleChoiceEditSchema,
     read: ({ target }) =>
       readAssessmentSurfaceDraft({
-        surfaceDefinition,
+        surfaceDefinition: slideMultipleChoiceQuestionSurfaceDefinition,
         questionConfiguration: mcqConfiguration,
         expectedQuestion,
         target,
       }),
     apply: ({ tr, target, value }) =>
       applyAssessmentSurfaceDraft({
-        surfaceDefinition,
+        surfaceDefinition: slideMultipleChoiceQuestionSurfaceDefinition,
         questionConfiguration: mcqConfiguration,
         expectedQuestion,
         editSchema: slideMultipleChoiceEditSchema,

@@ -30,7 +30,7 @@
   "devDependencies": {
     "@types/node": "catalog:",
     "typescript": "~5.9.3",
-    "vite": "npm:@voidzero-dev/vite-plus-core@0.2.4",
-    "vite-plus": "0.2.4"
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
+    "vite-plus": "1.12.0"
   }
 }

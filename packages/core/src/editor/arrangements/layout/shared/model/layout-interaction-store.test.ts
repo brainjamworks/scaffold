@@ -1,5 +1,6 @@
-import type { Editor } from "@tiptap/core";
-import { describe, expect, it } from "vite-plus/test";
+import { Editor } from "@tiptap/core";
+import StarterKit from "@tiptap/starter-kit";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import {
   getLayoutInteractionStoreState,
@@ -8,7 +9,7 @@ import {
 
 describe("replaceLayoutFeatureViewStateForOwners", () => {
   it("removes every disposable Layout view entry for exact owners only", () => {
-    const editor = {} as Editor;
+    const editor = createEditor();
     const state = getLayoutInteractionStoreState(editor);
 
     populateOwner(state, "layout-a", "a");
@@ -34,13 +35,13 @@ describe("replaceLayoutFeatureViewStateForOwners", () => {
     expect(replaced.openAccordionSectionsByLayoutId["layout-unrelated"]).toEqual([
       "accordion-unrelated",
     ]);
-    expect(
-      replaced.pendingProgrammaticAccordionOpenIdsByLayoutId["layout-unrelated"],
-    ).toEqual(["accordion-unrelated"]);
+    expect(replaced.pendingProgrammaticAccordionOpenIdsByLayoutId["layout-unrelated"]).toEqual([
+      "accordion-unrelated",
+    ]);
   });
 
   it("is idempotent once the requested owners are already at baseline", () => {
-    const editor = {} as Editor;
+    const editor = createEditor();
     const state = getLayoutInteractionStoreState(editor);
     populateOwner(state, "layout-a", "a");
 
@@ -65,3 +66,19 @@ function populateOwner(
     origin: "control-command",
   });
 }
+
+const editors: Editor[] = [];
+
+function createEditor(): Editor {
+  const editor = new Editor({
+    element: null,
+    extensions: [StarterKit],
+    content: { type: "doc", content: [{ type: "paragraph" }] },
+  });
+  editors.push(editor);
+  return editor;
+}
+
+afterEach(() => {
+  for (const editor of editors.splice(0)) editor.destroy();
+});

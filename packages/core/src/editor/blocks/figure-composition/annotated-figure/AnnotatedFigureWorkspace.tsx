@@ -4,7 +4,7 @@ import {
   XIcon as X,
 } from "@phosphor-icons/react";
 import type { Editor, Extensions } from "@tiptap/core";
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { MediaWorkspace } from "@/editor/media/presentation/MediaWorkspace";
 import { RichTextArea } from "@/editor/rich-text/authoring/nested-overlay/RichTextArea";
@@ -12,7 +12,7 @@ import { renderRuntimeRichTextNode } from "@/editor/rich-text/runtime/render-ric
 import { CourseThemePortalBoundary } from "@/theme/course";
 import { WorkspaceDialog } from "@/ui/components/WorkspaceDialog/WorkspaceDialog";
 
-import { createAnnotatedFigureCaptionTarget } from "./annotated-figure-caption-editor";
+import { useAnnotatedFigureCaptionTarget } from "./annotated-figure-caption-editor";
 import type { AnnotatedFigureAnnotationProjection } from "./annotated-figure-document-model";
 import { AnnotatedFigureToolbar } from "./AnnotatedFigureToolbar";
 
@@ -51,16 +51,10 @@ export function AnnotatedFigureWorkspace({
   const listRef = useRef<HTMLOListElement | null>(null);
   const editorId = useId().replace(/[^A-Za-z0-9_-]/g, "");
   const selectedAnnotation = annotations.find(({ id }) => id === selectedAnnotationId) ?? null;
-  const captionTarget = useMemo(
-    () =>
-      selectedAnnotationId
-        ? createAnnotatedFigureCaptionTarget({
-            annotationId: selectedAnnotationId,
-            editor: outerEditor,
-            figureId,
-          })
-        : null,
-    [figureId, outerEditor, selectedAnnotationId],
+  const captionTarget = useAnnotatedFigureCaptionTarget(
+    outerEditor,
+    figureId,
+    selectedAnnotationId,
   );
 
   useEffect(() => {
@@ -211,6 +205,7 @@ export function AnnotatedFigureWorkspace({
                           ? renderRuntimeRichTextNode(
                               annotation.captionNode.toJSON(),
                               `annotation-caption:${annotation.id}`,
+                              { markPresentationTargets: false },
                             )
                           : "No caption yet"}
                       </div>

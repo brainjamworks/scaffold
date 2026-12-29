@@ -43,7 +43,7 @@ export function resolveInsertActionPlacement({
   range: explicitRange,
   surfaceVariants,
 }: InsertActionPlacementDependencies & {
-  readonly editor: Editor;
+  readonly editor: Pick<Editor, "schema" | "state">;
   readonly intent?: InsertActionIntent;
   readonly item: InsertAction;
   readonly layerEditingContext: LayerEditingContext | null;

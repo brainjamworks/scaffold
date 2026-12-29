@@ -22,7 +22,6 @@ use mod_scaffold\local\assessment_result_projection;
 use mod_scaffold\local\grader;
 use mod_scaffold\local\json_schema_validator;
 
-
 /**
  * Tests caller-owned quiz state transitions and learner projections.
  *
@@ -127,7 +126,7 @@ final class assessment_quiz_test extends \basic_testcase {
     }
 
     public function test_after_each_answer_state_transitions_are_idempotent(): void {
-        $targets = [$this->target('question-1'), $this->target('question-2')];
+        $targets = [$this->target('question-001'), $this->target('question-002')];
         $groups = [$this->group()];
         $snapshot = $this->snapshot();
         $times = [
@@ -148,24 +147,24 @@ final class assessment_quiz_test extends \basic_testcase {
             },
         );
 
-        $attempt = $quiz->start_state($snapshot, $targets, $groups, 'quiz-1');
+        $attempt = $quiz->start_state($snapshot, $targets, $groups, 'quiz-0000001');
         $this->assertSame('in_progress', $attempt->status);
-        $this->assertSame('question-1', $attempt->currentTargetId);
+        $this->assertSame('question-001', $attempt->currentTargetId);
         $this->assertNull($attempt->successStatus);
-        $this->assertFalse(property_exists($snapshot->quizzes->{'quiz-1'}, 'groupId'));
+        $this->assertFalse(property_exists($snapshot->quizzes->{'quiz-0000001'}, 'groupId'));
 
         $wrong = $quiz->submit_question_state(
             $snapshot,
             $targets,
             $groups,
             'attempt-1',
-            'quiz-1',
-            'question-1',
-            ['kind' => 'single-select', 'optionId' => 'option-a'],
+            'quiz-0000001',
+            'question-001',
+            ['kind' => 'single-select', 'optionId' => 'option-a-001'],
             0,
         );
-        $this->assertSame('question-1', $wrong->currentTargetId);
-        $this->assertSame(1, $snapshot->problems->{'question-1'}->attemptNumber);
+        $this->assertSame('question-001', $wrong->currentTargetId);
+        $this->assertSame(1, $snapshot->problems->{'question-001'}->attemptNumber);
 
         $wrongstate = serialize($snapshot);
         $stale = $quiz->submit_question_state(
@@ -173,9 +172,9 @@ final class assessment_quiz_test extends \basic_testcase {
             $targets,
             $groups,
             'attempt-1',
-            'quiz-1',
-            'question-1',
-            ['kind' => 'single-select', 'optionId' => 'option-b'],
+            'quiz-0000001',
+            'question-001',
+            ['kind' => 'single-select', 'optionId' => 'option-b-001'],
             0,
         );
         $this->assertSame(
@@ -191,9 +190,9 @@ final class assessment_quiz_test extends \basic_testcase {
                 $targets,
                 $groups,
                 'attempt-1',
-                'quiz-1',
-                'question-1',
-                ['kind' => 'single-select', 'optionId' => 'option-b'],
+                'quiz-0000001',
+                'question-001',
+                ['kind' => 'single-select', 'optionId' => 'option-b-001'],
                 2,
             );
             $this->fail('Future question sequence was accepted');
@@ -207,22 +206,22 @@ final class assessment_quiz_test extends \basic_testcase {
             $targets,
             $groups,
             'attempt-1',
-            'quiz-1',
-            'question-1',
-            ['kind' => 'single-select', 'optionId' => 'option-b'],
+            'quiz-0000001',
+            'question-001',
+            ['kind' => 'single-select', 'optionId' => 'option-b-001'],
             1,
         );
-        $this->assertSame('question-2', $correct->currentTargetId);
-        $this->assertSame(['question-1'], $correct->submittedTargetIds);
+        $this->assertSame('question-002', $correct->currentTargetId);
+        $this->assertSame(['question-001'], $correct->submittedTargetIds);
 
         $completed = $quiz->submit_question_state(
             $snapshot,
             $targets,
             $groups,
             'attempt-1',
-            'quiz-1',
-            'question-2',
-            ['kind' => 'single-select', 'optionId' => 'option-b'],
+            'quiz-0000001',
+            'question-002',
+            ['kind' => 'single-select', 'optionId' => 'option-b-001'],
             0,
         );
         $this->assertSame('completed', $completed->status);
@@ -231,7 +230,7 @@ final class assessment_quiz_test extends \basic_testcase {
         $this->assertTrue($completed->answerReviewAuthorized);
         $this->assertNull($completed->successStatus);
 
-        $revealed = $quiz->reveal_state($snapshot, $groups, 'attempt-1', 'quiz-1');
+        $revealed = $quiz->reveal_state($snapshot, $groups, 'attempt-1', 'quiz-0000001');
         $this->assertTrue($revealed->answerReviewAuthorized);
         $this->assertNull($revealed->successStatus);
     }
@@ -253,14 +252,14 @@ final class assessment_quiz_test extends \basic_testcase {
         float $expectedscore,
         ?string $expectedsuccess,
     ): void {
-        $targets = [$this->target('question-1'), $this->target('question-2')];
+        $targets = [$this->target('question-001'), $this->target('question-002')];
         $groups = [$this->group(
             'after_quiz',
             true,
             false,
             'full_review',
-            'quiz-1',
-            ['question-1', 'question-2'],
+            'quiz-0000001',
+            ['question-001', 'question-002'],
             $passingscore,
         )];
         $snapshot = $this->snapshot();
@@ -268,17 +267,17 @@ final class assessment_quiz_test extends \basic_testcase {
             static fn(): string => '2026-07-17T10:00:00.000000Z',
             static fn(string $groupid): string => 'attempt-threshold',
         );
-        $started = $quiz->start_state($snapshot, $targets, $groups, 'quiz-1');
+        $started = $quiz->start_state($snapshot, $targets, $groups, 'quiz-0000001');
 
         $finished = $quiz->finish_state(
             $snapshot,
             $targets,
             $groups,
             $started->attemptId,
-            'quiz-1',
+            'quiz-0000001',
             [
-                'question-1' => ['kind' => 'single-select', 'optionId' => $firstoption],
-                'question-2' => ['kind' => 'single-select', 'optionId' => $secondoption],
+                'question-001' => ['kind' => 'single-select', 'optionId' => $firstoption],
+                'question-002' => ['kind' => 'single-select', 'optionId' => $secondoption],
             ],
         );
 
@@ -296,21 +295,21 @@ final class assessment_quiz_test extends \basic_testcase {
      */
     public static function terminal_success_provider(): array {
         return [
-            'equal threshold passes' => [0.5, 'option-b', 'option-a', 1.0, 'passed'],
-            'below threshold fails' => [0.75, 'option-b', 'option-a', 1.0, 'failed'],
-            'no threshold has no status' => [null, 'option-b', 'option-b', 2.0, null],
+            'equal threshold passes' => [0.5, 'option-b-001', 'option-a-001', 1.0, 'passed'],
+            'below threshold fails' => [0.75, 'option-b-001', 'option-a-001', 1.0, 'failed'],
+            'no threshold has no status' => [null, 'option-b-001', 'option-b-001', 2.0, null],
         ];
     }
 
     public function test_synchronous_expiry_can_preserve_a_passing_result(): void {
-        $targets = [$this->target('question-1'), $this->target('question-2')];
+        $targets = [$this->target('question-001'), $this->target('question-002')];
         $groups = [$this->group(
             'after_each_answer',
             true,
             true,
             'full_review',
-            'quiz-1',
-            ['question-1', 'question-2'],
+            'quiz-0000001',
+            ['question-001', 'question-002'],
             0.5,
         )];
         $snapshot = $this->snapshot();
@@ -326,15 +325,15 @@ final class assessment_quiz_test extends \basic_testcase {
             },
             static fn(string $groupid): string => 'attempt-expiry-pass',
         );
-        $started = $quiz->start_state($snapshot, $targets, $groups, 'quiz-1');
+        $started = $quiz->start_state($snapshot, $targets, $groups, 'quiz-0000001');
         $quiz->submit_question_state(
             $snapshot,
             $targets,
             $groups,
             $started->attemptId,
-            'quiz-1',
-            'question-1',
-            ['kind' => 'single-select', 'optionId' => 'option-b'],
+            'quiz-0000001',
+            'question-001',
+            ['kind' => 'single-select', 'optionId' => 'option-b-001'],
             0,
         );
 
@@ -343,9 +342,9 @@ final class assessment_quiz_test extends \basic_testcase {
             $targets,
             $groups,
             $started->attemptId,
-            'quiz-1',
-            'question-2',
-            ['kind' => 'single-select', 'optionId' => 'option-a'],
+            'quiz-0000001',
+            'question-002',
+            ['kind' => 'single-select', 'optionId' => 'option-a-001'],
             0,
         );
 
@@ -355,14 +354,14 @@ final class assessment_quiz_test extends \basic_testcase {
     }
 
     public function test_expired_finish_ignores_late_payload_and_is_idempotent(): void {
-        $targets = [$this->target('question-1'), $this->target('question-2')];
+        $targets = [$this->target('question-001'), $this->target('question-002')];
         $groups = [$this->group(
             'after_quiz',
             true,
             true,
             'full_review',
-            'quiz-1',
-            ['question-1', 'question-2'],
+            'quiz-0000001',
+            ['question-001', 'question-002'],
             0.5,
         )];
         $snapshot = $this->snapshot();
@@ -382,22 +381,22 @@ final class assessment_quiz_test extends \basic_testcase {
                 return grader::grade_assessment($target, $response);
             },
         );
-        $quiz->start_state($snapshot, $targets, $groups, 'quiz-1');
+        $quiz->start_state($snapshot, $targets, $groups, 'quiz-0000001');
 
         $expired = $quiz->finish_state(
             $snapshot,
             $targets,
             $groups,
             'attempt-expired',
-            'quiz-1',
-            ['question-1' => ['kind' => 'single-select', 'optionId' => 'option-b']],
+            'quiz-0000001',
+            ['question-001' => ['kind' => 'single-select', 'optionId' => 'option-b-001']],
         );
         $this->assertSame('expired', $expired->status);
         $this->assertEquals((object) ['scaled' => 0.0, 'raw' => 0, 'min' => 0, 'max' => 2], $expired->score);
         $this->assertSame('failed', $expired->successStatus);
         $this->assertSame(0, $gradecalls);
-        $this->assertSame([], get_object_vars($snapshot->quizzes->{'quiz-1'}->resultsByTargetId));
-        $this->assertFalse(property_exists($snapshot->problems, 'question-1'));
+        $this->assertSame([], get_object_vars($snapshot->quizzes->{'quiz-0000001'}->resultsByTargetId));
+        $this->assertFalse(property_exists($snapshot->problems, 'question-001'));
 
         $expiredstate = serialize($snapshot);
         $duplicate = $quiz->finish_state(
@@ -405,7 +404,7 @@ final class assessment_quiz_test extends \basic_testcase {
             $targets,
             $groups,
             'attempt-expired',
-            'quiz-1',
+            'quiz-0000001',
             ['unknown-target' => ['not' => 'a response']],
         );
         $this->assertSame(
@@ -422,13 +421,13 @@ final class assessment_quiz_test extends \basic_testcase {
             true,
             false,
             'full_review',
-            'quiz-1',
-            ['question-1', 'question-2'],
+            'quiz-0000001',
+            ['question-001', 'question-002'],
             0.5,
         );
         $attempt = $this->expiry_attempt(
             'historical-attempt',
-            'question-1',
+            'question-001',
             '2026-07-17T10:01:00.000000Z',
         );
         $attempt->status = 'completed';
@@ -454,34 +453,34 @@ final class assessment_quiz_test extends \basic_testcase {
         string $reviewdetail,
         bool $authorized,
     ): void {
-        $targets = [$this->target('question-1'), $this->target('question-2')];
+        $targets = [$this->target('question-001'), $this->target('question-002')];
         $groups = [$this->group('after_each_answer', true, false, $reviewdetail)];
         $snapshot = $this->snapshot();
         $quiz = new assessment_quiz(
             static fn(): string => '2026-07-17T11:00:00.000000Z',
             static fn(string $groupid): string => 'attempt-after-each-' . $reviewdetail,
         );
-        $attempt = $quiz->start_state($snapshot, $targets, $groups, 'quiz-1');
+        $attempt = $quiz->start_state($snapshot, $targets, $groups, 'quiz-0000001');
         $reviewed = $quiz->submit_question_state(
             $snapshot,
             $targets,
             $groups,
             $attempt->attemptId,
-            'quiz-1',
-            'question-1',
-            ['kind' => 'single-select', 'optionId' => 'option-a'],
+            'quiz-0000001',
+            'question-001',
+            ['kind' => 'single-select', 'optionId' => 'option-a-001'],
             0,
         );
         $this->assertSame($authorized, $reviewed->answerReviewAuthorized);
 
         $publicproblems = assessment_quiz::public_problems_by_target_id(
             $snapshot->problems,
-            ['question-1'],
+            ['question-001'],
             $groups[0],
-            $snapshot->quizzes->{'quiz-1'},
+            $snapshot->quizzes->{'quiz-0000001'},
         );
         $storedjson = json_encode(
-            $snapshot->quizzes->{'quiz-1'}->resultsByTargetId,
+            $snapshot->quizzes->{'quiz-0000001'}->resultsByTargetId,
             JSON_THROW_ON_ERROR,
         );
         $this->assertStringContainsString('"expected"', $storedjson);
@@ -490,14 +489,14 @@ final class assessment_quiz_test extends \basic_testcase {
 
         if ($reviewdetail === 'none') {
             $this->assertSame([], get_object_vars($reviewed->resultsByTargetId));
-            $problem = $publicproblems->{'question-1'};
+            $problem = $publicproblems->{'question-001'};
             $this->assertSame(1, $problem->attemptNumber);
             $this->assertFalse($problem->submitted);
             $this->assertNull($problem->checkResult);
             $this->assertNull($problem->submissionResult);
         } else {
-            $this->assertTrue(property_exists($reviewed->resultsByTargetId, 'question-1'));
-            $this->assertTrue(property_exists($publicproblems, 'question-1'));
+            $this->assertTrue(property_exists($reviewed->resultsByTargetId, 'question-001'));
+            $this->assertTrue(property_exists($publicproblems, 'question-001'));
         }
 
         $this->assert_no_answer_material(
@@ -521,19 +520,19 @@ final class assessment_quiz_test extends \basic_testcase {
     ): void {
         [$quiz, $snapshot, $groups, $attempt] = $this->completed_after_quiz($reviewdetail);
         $reviewed = assessment_quiz::public_attempt(
-            $snapshot->quizzes->{'quiz-1'},
+            $snapshot->quizzes->{'quiz-0000001'},
             $groups[0],
         );
         $this->assertSame($authorized, $reviewed->answerReviewAuthorized);
 
         $publicproblems = assessment_quiz::public_problems_by_target_id(
             $snapshot->problems,
-            ['question-1', 'question-2'],
+            ['question-001', 'question-002'],
             $groups[0],
-            $snapshot->quizzes->{'quiz-1'},
+            $snapshot->quizzes->{'quiz-0000001'},
         );
         $storedjson = json_encode(
-            $snapshot->quizzes->{'quiz-1'}->resultsByTargetId,
+            $snapshot->quizzes->{'quiz-0000001'}->resultsByTargetId,
             JSON_THROW_ON_ERROR,
         );
         $this->assertStringContainsString('"expected"', $storedjson);
@@ -544,19 +543,28 @@ final class assessment_quiz_test extends \basic_testcase {
         $problemjson = json_encode($publicproblems, JSON_THROW_ON_ERROR);
         if ($reviewdetail === 'none') {
             $this->assertSame([], get_object_vars($reviewed->resultsByTargetId));
-            $problem = $publicproblems->{'question-1'};
+            $problem = $publicproblems->{'question-001'};
             $this->assertFalse($problem->submitted);
             $this->assertNull($problem->checkResult);
             $this->assertNull($problem->submissionResult);
             $this->assert_no_answer_material($publicjson);
             $this->assert_no_answer_material($problemjson);
         } else if ($reviewdetail === 'result_only') {
-            foreach (get_object_vars($reviewed->resultsByTargetId) as $result) {
-                $this->assert_no_item_outcomes($result);
-            }
-            foreach (get_object_vars($publicproblems) as $problem) {
-                if ($problem->submissionResult instanceof \stdClass) {
-                    $this->assert_no_item_outcomes($problem->submissionResult);
+            $expectedrawscores = ['question-001' => 1, 'question-002' => 0];
+            $targetids = array_keys($expectedrawscores);
+            $this->assertEqualsCanonicalizing($targetids, array_keys(get_object_vars($reviewed->resultsByTargetId)));
+            $this->assertEqualsCanonicalizing($targetids, array_keys(get_object_vars($publicproblems)));
+
+            foreach ($expectedrawscores as $targetid => $rawscore) {
+                $problem = $publicproblems->{$targetid};
+                $this->assertTrue($problem->submitted, $targetid);
+                $expectedscore = (object) ['scaled' => $rawscore, 'raw' => $rawscore, 'min' => 0, 'max' => 1];
+                foreach ([$reviewed->resultsByTargetId->{$targetid}, $problem->submissionResult] as $result) {
+                    $this->assertInstanceOf(\stdClass::class, $result, $targetid);
+                    $this->assertSame($rawscore === 1, $result->isCorrect, $targetid);
+                    $this->assertEquals($expectedscore, $result->score, $targetid);
+                    $this->assertNull($result->feedback, $targetid);
+                    $this->assert_no_item_outcomes($result);
                 }
             }
             $this->assert_no_answer_material($publicjson);
@@ -572,7 +580,7 @@ final class assessment_quiz_test extends \basic_testcase {
                 $snapshot,
                 $groups,
                 $attempt->attemptId,
-                'quiz-1',
+                'quiz-0000001',
             );
             $this->assertTrue($revealed->answerReviewAuthorized);
         } else {
@@ -581,7 +589,7 @@ final class assessment_quiz_test extends \basic_testcase {
                     $snapshot,
                     $groups,
                     $attempt->attemptId,
-                    'quiz-1',
+                    'quiz-0000001',
                 );
                 $this->fail('Unauthorized answer-key review was accepted');
             } catch (\moodle_exception) {
@@ -609,13 +617,13 @@ final class assessment_quiz_test extends \basic_testcase {
         $publicsnapshot = assessment_public_projection::snapshot(
             $snapshot,
             [
-                'targets' => [$this->target('question-1'), $this->target('question-2')],
+                'targets' => [$this->target('question-001'), $this->target('question-002')],
                 'groups' => $groups,
             ],
         );
 
         $this->assertFalse(
-            property_exists($publicsnapshot->quizzes->{'quiz-1'}, 'groupId'),
+            property_exists($publicsnapshot->quizzes->{'quiz-0000001'}, 'groupId'),
         );
         json_schema_validator::validate_plugin_definition(
             'AssessmentLearnerSnapshot',
@@ -627,14 +635,14 @@ final class assessment_quiz_test extends \basic_testcase {
 
     public function test_legacy_full_review_reveal_is_state_only(): void {
         [$quiz, $snapshot, $groups, $attempt] = $this->completed_after_quiz('full_review');
-        $snapshot->quizzes->{'quiz-1'}->answerReviewAuthorized = false;
+        $snapshot->quizzes->{'quiz-0000001'}->answerReviewAuthorized = false;
         $state = serialize($snapshot);
 
         $revealed = $quiz->reveal_state(
             $snapshot,
             $groups,
             $attempt->attemptId,
-            'quiz-1',
+            'quiz-0000001',
         );
         $json = json_encode($revealed, JSON_THROW_ON_ERROR);
         $this->assertTrue($revealed->answerReviewAuthorized);
@@ -649,27 +657,27 @@ final class assessment_quiz_test extends \basic_testcase {
             'artifactId' => 'moodle-cm-42',
             'problems' => (object) [],
             'quizzes' => (object) [
-                'quiz-due-one' => $this->expiry_attempt(
+                'quiz-due-001' => $this->expiry_attempt(
                     'attempt-due-one',
-                    'question-1',
+                    'question-001',
                     '2026-07-17T12:59:59.000000Z',
                 ),
-                'quiz-due-two' => $this->expiry_attempt(
+                'quiz-due-002' => $this->expiry_attempt(
                     'attempt-due-two',
-                    'question-2',
+                    'question-002',
                     '2026-07-17T13:00:00.000000Z',
                 ),
-                'quiz-future' => $this->expiry_attempt(
+                'quiz-future0' => $this->expiry_attempt(
                     'attempt-future',
-                    'question-1',
+                    'question-001',
                     '2026-07-17T13:10:00.000000Z',
                 ),
             ],
         ];
         $groups = [
-            $this->group('after_each_answer', true, true, 'full_review', 'quiz-due-one'),
-            $this->group('after_quiz', false, true, 'result_only', 'quiz-due-two'),
-            $this->group('after_quiz', true, true, 'none', 'quiz-future'),
+            $this->group('after_each_answer', true, true, 'full_review', 'quiz-due-001'),
+            $this->group('after_quiz', false, true, 'result_only', 'quiz-due-002'),
+            $this->group('after_quiz', true, true, 'none', 'quiz-future0'),
         ];
         $quiz = new assessment_quiz(
             static fn(): string => '2026-07-17T13:00:00.000000Z',
@@ -680,13 +688,13 @@ final class assessment_quiz_test extends \basic_testcase {
             $groups,
             '2026-07-17T13:00:00.000000Z',
         );
-        $this->assertSame(['quiz-due-one', 'quiz-due-two'], $expired);
-        $this->assertSame('expired', $snapshot->quizzes->{'quiz-due-one'}->status);
-        $this->assertSame('expired', $snapshot->quizzes->{'quiz-due-two'}->status);
-        $this->assertSame('in_progress', $snapshot->quizzes->{'quiz-future'}->status);
+        $this->assertSame(['quiz-due-001', 'quiz-due-002'], $expired);
+        $this->assertSame('expired', $snapshot->quizzes->{'quiz-due-001'}->status);
+        $this->assertSame('expired', $snapshot->quizzes->{'quiz-due-002'}->status);
+        $this->assertSame('in_progress', $snapshot->quizzes->{'quiz-future0'}->status);
         $this->assertSame(
             '2026-07-17T13:00:00.000000Z',
-            $snapshot->quizzes->{'quiz-due-one'}->finishedAt,
+            $snapshot->quizzes->{'quiz-due-001'}->finishedAt,
         );
         $this->assertSame(
             [],
@@ -697,7 +705,7 @@ final class assessment_quiz_test extends \basic_testcase {
             ),
         );
 
-        $snapshot->quizzes->{'quiz-future'}->expiresAt = 'not-a-deadline';
+        $snapshot->quizzes->{'quiz-future0'}->expiresAt = 'not-a-deadline';
         $this->expectException(\invalid_parameter_exception::class);
         $quiz->expire_due_state(
             $snapshot,
@@ -713,23 +721,23 @@ final class assessment_quiz_test extends \basic_testcase {
      * @return array
      */
     private function completed_after_quiz(string $reviewdetail): array {
-        $targets = [$this->target('question-1'), $this->target('question-2')];
+        $targets = [$this->target('question-001'), $this->target('question-002')];
         $groups = [$this->group('after_quiz', true, false, $reviewdetail)];
         $snapshot = $this->snapshot();
         $quiz = new assessment_quiz(
             static fn(): string => '2026-07-17T12:00:00.000000Z',
             static fn(string $groupid): string => 'attempt-after-quiz-' . $reviewdetail,
         );
-        $attempt = $quiz->start_state($snapshot, $targets, $groups, 'quiz-1');
+        $attempt = $quiz->start_state($snapshot, $targets, $groups, 'quiz-0000001');
         $quiz->finish_state(
             $snapshot,
             $targets,
             $groups,
             $attempt->attemptId,
-            'quiz-1',
+            'quiz-0000001',
             [
-                'question-1' => ['kind' => 'single-select', 'optionId' => 'option-b'],
-                'question-2' => ['kind' => 'single-select', 'optionId' => 'option-a'],
+                'question-001' => ['kind' => 'single-select', 'optionId' => 'option-b-001'],
+                'question-002' => ['kind' => 'single-select', 'optionId' => 'option-a-001'],
             ],
         );
         return [$quiz, $snapshot, $groups, $attempt];
@@ -823,13 +831,13 @@ final class assessment_quiz_test extends \basic_testcase {
             'blockType' => 'mcq',
             'interaction' => [
                 'kind' => 'single-select',
-                'options' => [['id' => 'option-a'], ['id' => 'option-b']],
+                'options' => [['id' => 'option-a-001'], ['id' => 'option-b-001']],
             ],
             'assessment' => [
                 'kind' => 'single-select',
-                'correctOptionId' => 'option-b',
+                'correctOptionId' => 'option-b-001',
                 'feedbackByOptionId' => [
-                    'option-a' => $this->feedback('Quiz item feedback sentinel'),
+                    'option-a-001' => $this->feedback('Quiz item feedback sentinel'),
                 ],
                 'summaryFeedback' => $this->feedback('Quiz summary feedback sentinel'),
             ],
@@ -860,8 +868,8 @@ final class assessment_quiz_test extends \basic_testcase {
         bool $isgraded = true,
         bool $timerenabled = false,
         string $reviewdetail = 'full_review',
-        string $groupid = 'quiz-1',
-        array $targetids = ['question-1', 'question-2'],
+        string $groupid = 'quiz-0000001',
+        array $targetids = ['question-001', 'question-002'],
         ?float $passingscore = null,
     ): array {
         return [

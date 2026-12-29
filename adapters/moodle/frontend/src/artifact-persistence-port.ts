@@ -7,16 +7,12 @@ import {
 
 import { MoodleServiceError, moodleCall, type MoodleAjaxResponse } from "./api";
 
-interface SaveContentResponse extends MoodleAjaxResponse {
-  artifactRevision?: unknown;
-}
-
 export function createMoodleArtifactPersistence(cmid: number): ArtifactPersistencePort {
   return {
     saveArtifact: async (bundle): Promise<ArtifactPersistenceResult> => {
-      let response: SaveContentResponse;
+      let response: MoodleAjaxResponse;
       try {
-        response = await moodleCall<SaveContentResponse>("mod_scaffold_save_content", {
+        response = await moodleCall("mod_scaffold_save_content", {
           cmid,
           artifactjson: JSON.stringify(bundle.artifact),
         });
@@ -27,15 +23,20 @@ export function createMoodleArtifactPersistence(cmid: number): ArtifactPersisten
             cause.service.errorCode === "nopermissions")
         ) {
           return artifactSaveFailed({
-            reason: "write-aborted",
+            reason: cause.service.errorCode === "nopermissions" ? "forbidden" : "invalid-payload",
             artifactId: bundle.artifact.id,
             cause,
           });
         }
         throw cause;
       }
-      if (typeof response.artifactRevision !== "string" || !response.artifactRevision) {
-        throw new Error("Moodle Save response did not include an artifact revision");
+      if (response.success !== true) {
+        throw new Error("Moodle Save response did not confirm success", { cause: response });
+      }
+      if (typeof response.artifactRevision !== "string" || !response.artifactRevision.trim()) {
+        throw new Error("Moodle Save response did not include an artifact revision", {
+          cause: response,
+        });
       }
       return artifactSaveSucceeded({ artifactRevision: response.artifactRevision });
     },

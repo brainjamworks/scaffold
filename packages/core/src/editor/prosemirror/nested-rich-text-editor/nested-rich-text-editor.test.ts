@@ -1,10 +1,20 @@
+import type { Transaction } from "@tiptap/pm/state";
 // @vitest-environment happy-dom
 
+import { throws } from "node:assert/strict";
+
 import { Editor, Node, type Extensions, type JSONContent } from "@tiptap/core";
+import { Plugin } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import { afterEach, describe, expect, expectTypeOf, it } from "vite-plus/test";
 
-import { EmptyScaffoldRichTextDocument, type ScaffoldRichTextDocument } from "@/schemas/rich-text";
+import { richTextDocumentToAssessmentFeedback } from "@/editor/blocks/assessment/shared/model/private-assessment-attrs";
+
+import {
+  EmptyScaffoldRichTextDocument,
+  ScaffoldRichTextDocumentSchema,
+  type ScaffoldRichTextDocument,
+} from "@/schemas/rich-text";
 
 import {
   createNestedRichTextEditor,
@@ -100,10 +110,10 @@ function outerDoc(fieldText = "hint"): JSONContent {
 function innerDocFromContentTarget(editor: Editor, fieldPos: number): JSONContent {
   const node = editor.state.doc.nodeAt(fieldPos);
   if (!node) throw new Error("Missing test overlay content node");
-  return {
+  return ScaffoldRichTextDocumentSchema.parse({
     type: "doc",
-    content: node.content.toJSON() as JSONContent[],
-  };
+    content: node.content.toJSON(),
+  });
 }
 
 function richTextDoc(text: string): ScaffoldRichTextDocument {
@@ -149,17 +159,19 @@ function fieldText(editor: Editor): string {
 
 function attrDocument(editor: Editor): ScaffoldRichTextDocument | null | undefined {
   const attrPos = findNodePos(editor, "test_overlay_attr");
-  return editor.state.doc.nodeAt(attrPos)?.attrs["document"] as
-    | ScaffoldRichTextDocument
-    | null
-    | undefined;
+  const value: unknown = editor.state.doc.nodeAt(attrPos)?.attrs["document"];
+  return value == null ? value : ScaffoldRichTextDocumentSchema.parse(value);
 }
 
-function writeAttrDocument(editor: Editor, document: ScaffoldRichTextDocument): void {
+function writeAttrDocument(
+  editor: Editor,
+  document: ScaffoldRichTextDocument | null,
+  dispatch: (transaction: Transaction) => void = (transaction) => editor.view.dispatch(transaction),
+): void {
   const attrPos = findNodePos(editor, "test_overlay_attr");
   const node = editor.state.doc.nodeAt(attrPos);
   if (!node) throw new Error("Missing attr node");
-  editor.view.dispatch(
+  dispatch(
     editor.state.tr.setNodeMarkup(attrPos, undefined, {
       ...node.attrs,
       document,
@@ -250,6 +262,26 @@ describe("mapInnerTransactionToOuter", () => {
     expect(result).toEqual({
       reason: "stalePosition",
       status: "failed",
+    });
+  });
+  it("preserves the cause when a NodeView position getter fails", () => {
+    const outerEditor = makeEditor(outerDoc());
+    const fieldPos = findNodePos(outerEditor, "test_overlay_content");
+    const innerEditor = makeEditor(innerDocFromContentTarget(outerEditor, fieldPos));
+    const cause = new Error("detached node view");
+
+    expect(
+      mapInnerTransactionToOuter({
+        getPos: () => {
+          throw cause;
+        },
+        innerTransaction: innerEditor.state.tr.insertText(" text", 5),
+        outerState: outerEditor.state,
+      }),
+    ).toEqual({
+      reason: "positionGetterFailed",
+      status: "failed",
+      cause,
     });
   });
 });
@@ -583,9 +615,9 @@ describe("createNestedRichTextEditor attr target", () => {
       target: {
         kind: "attr",
         read: () => attrDocument(outerEditor),
-        write: (nextDoc) => {
+        write: (nextDoc, dispatch) => {
           writes.push(nextDoc);
-          writeAttrDocument(outerEditor, nextDoc);
+          writeAttrDocument(outerEditor, nextDoc, dispatch);
         },
       },
     });
@@ -598,6 +630,47 @@ describe("createNestedRichTextEditor attr target", () => {
     nested.destroy();
   });
 
+  it("writes the final appended document only when the inner root passes its filter", () => {
+    const outerEditor = makeEditor(outerAttrDoc());
+    const writes: ScaffoldRichTextDocument[] = [];
+    const nested = createNestedRichTextEditor({
+      extensions: makeExtensions(),
+      outerEditor,
+      target: {
+        kind: "attr",
+        read: () => attrDocument(outerEditor),
+        write: (doc, dispatch) => {
+          writes.push(doc);
+          writeAttrDocument(outerEditor, doc, dispatch);
+        },
+      },
+    });
+    const inner = nested.editor;
+    editors.add(inner);
+    let filterCalls = 0;
+    inner.registerPlugin(
+      new Plugin({
+        filterTransaction(transaction) {
+          const attempt: unknown = transaction.getMeta("test-attr-edit");
+          if (attempt === "accept" || attempt === "reject") filterCalls += 1;
+          return attempt !== "reject";
+        },
+      }),
+    );
+
+    inner.view.dispatch(inner.state.tr.insertText("discard").setMeta("test-attr-edit", "reject"));
+    expect(writes).toEqual([]);
+    expect(inner.getText()).toBe("feedback");
+
+    inner.chain().setMeta("test-attr-edit", "accept").toggleHeading({ level: 2 }).run();
+    const committed = ScaffoldRichTextDocumentSchema.parse(inner.getJSON());
+    expect(committed.content?.map((node) => node.type)).toEqual(["heading", "paragraph"]);
+    expect(writes).toEqual([committed]);
+    expect(attrDocument(outerEditor)).toEqual(committed);
+    expect(filterCalls).toBe(2);
+    nested.destroy();
+  });
+
   it("routes keyboard undo to the outer editor history for attr writes", () => {
     const outerEditor = makeEditor(outerAttrDoc(richTextDoc("feedback")), { undoRedo: true });
 
@@ -607,8 +680,8 @@ describe("createNestedRichTextEditor attr target", () => {
       target: {
         kind: "attr",
         read: () => attrDocument(outerEditor),
-        write: (nextDoc) => {
-          writeAttrDocument(outerEditor, nextDoc);
+        write: (nextDoc, dispatch) => {
+          writeAttrDocument(outerEditor, nextDoc, dispatch);
         },
       },
     });
@@ -643,9 +716,9 @@ describe("createNestedRichTextEditor attr target", () => {
       target: {
         kind: "attr",
         read: () => attrDocument(outerEditor),
-        write: (nextDoc) => {
+        write: (nextDoc, dispatch) => {
           writes += 1;
-          writeAttrDocument(outerEditor, nextDoc);
+          writeAttrDocument(outerEditor, nextDoc, dispatch);
         },
       },
     });
@@ -667,9 +740,9 @@ describe("createNestedRichTextEditor attr target", () => {
       target: {
         kind: "attr",
         read: () => attrDocument(outerEditor),
-        write: (nextDoc) => {
+        write: (nextDoc, dispatch) => {
           writes.push(nextDoc);
-          writeAttrDocument(outerEditor, nextDoc);
+          writeAttrDocument(outerEditor, nextDoc, dispatch);
         },
       },
     });
@@ -686,5 +759,366 @@ describe("createNestedRichTextEditor attr target", () => {
     }).not.toThrow();
     expect(writes).toEqual([]);
     expect(attrDocument(outerEditor)).toEqual(richTextDoc("outside"));
+  });
+});
+
+describe.each(["content", "attr"] as const)("outer transaction refusal for %s targets", (kind) => {
+  function setup() {
+    const original = "original";
+    const outerEditor = makeEditor(
+      kind === "content" ? outerDoc(original) : outerAttrDoc(richTextDoc(original)),
+      { undoRedo: true },
+    );
+    const pos = findNodePos(outerEditor, `test_overlay_${kind}`);
+    const node = outerEditor.state.doc.nodeAt(pos);
+    if (!node) throw new Error("Missing nested target");
+    const nested = createNestedRichTextEditor({
+      outerEditor,
+      extensions: makeExtensions(),
+      target:
+        kind === "content"
+          ? { kind, node, getPos: () => pos }
+          : {
+              kind,
+              read: () => attrDocument(outerEditor),
+              write: (doc, dispatch) => writeAttrDocument(outerEditor, doc, dispatch),
+            },
+    });
+    editors.add(nested.editor);
+    function readOuter() {
+      return kind === "content"
+        ? fieldText(outerEditor)
+        : attrDocument(outerEditor)?.content?.[0]?.content?.[0]?.text;
+    }
+    function sync() {
+      const node = outerEditor.state.doc.nodeAt(pos);
+      if (!node) throw new Error("Missing nested target");
+      nested.syncFromTarget(kind === "content" ? { kind, node } : { kind });
+    }
+    return { nested, outerEditor, original, pos, readOuter, sync };
+  }
+
+  it("preserves content and selection on refusal and keeps the next edit undoable", () => {
+    const { nested, outerEditor, original, pos, readOuter, sync } = setup();
+    const inner = nested.editor;
+    let reject = true;
+    let filteredEdits = 0;
+    outerEditor.registerPlugin(
+      new Plugin({
+        filterTransaction(transaction) {
+          const targetBefore = transaction.before.nodeAt(pos);
+          const targetAfter = transaction.doc.nodeAt(pos);
+          if (targetBefore && targetAfter && targetBefore.eq(targetAfter)) return true;
+          filteredEdits += 1;
+          return !reject;
+        },
+      }),
+    );
+    inner.commands.setTextSelection({ from: 2, to: 4 });
+    const selection = inner.state.selection;
+    const outerState = outerEditor.state;
+    let updates = 0;
+    inner.on("update", () => {
+      updates += 1;
+    });
+
+    inner.view.dispatch(inner.state.tr.insertText("rejected"));
+    expect(outerEditor.state).toBe(outerState);
+    expect(inner.getText()).toBe(original);
+    expect(inner.state.selection.eq(selection)).toBe(true);
+    expect(inner.can().undo()).toBe(false);
+    expect(updates).toBe(0);
+    expect(filteredEdits).toBe(1);
+
+    reject = false;
+    inner.view.dispatch(inner.state.tr.insertText("X"));
+    expect(inner.getText()).toBe("oXginal");
+    expect(readOuter()).toBe("oXginal");
+    expect(inner.state.selection.from).toBe(3);
+    expect(updates).toBe(1);
+    expect(filteredEdits).toBe(2);
+
+    expect(inner.commands.undo()).toBe(true);
+    sync();
+    expect(inner.getText()).toBe(original);
+    expect(readOuter()).toBe(original);
+    expect(inner.can().undo()).toBe(false);
+    expect(inner.commands.redo()).toBe(true);
+    sync();
+    expect(inner.getText()).toBe("oXginal");
+    expect(readOuter()).toBe("oXginal");
+
+    const dispatch = inner.view.dispatch.bind(inner.view);
+    const staleEdit = inner.state.tr.insertText("stale");
+    nested.destroy();
+    dispatch(staleEdit);
+    sync();
+    expect(inner.isDestroyed).toBe(true);
+    expect(readOuter()).toBe("oXginal");
+  });
+
+  it("keeps a committed edit and its history when an outer update observer throws", () => {
+    const { nested, outerEditor, original, readOuter, sync } = setup();
+    const inner = nested.editor;
+    const defect = new Error("Broken update observer");
+    const fail = () => {
+      throw defect;
+    };
+    outerEditor.on("update", fail);
+
+    throws(
+      () => inner.view.dispatch(inner.state.tr.insertText("X", 1)),
+      (cause) => cause === defect,
+    );
+    expect(inner.getText()).toBe("Xoriginal");
+    expect(readOuter()).toBe("Xoriginal");
+    outerEditor.off("update", fail);
+    expect(inner.commands.undo()).toBe(true);
+    sync();
+    expect(inner.getText()).toBe(original);
+    expect(inner.commands.redo()).toBe(true);
+    sync();
+    expect(inner.getText()).toBe("Xoriginal");
+  });
+
+  it("reconciles to the latest owner when an earlier transaction listener commits and throws", () => {
+    const { nested, outerEditor, pos, readOuter, sync } = setup();
+    const inner = nested.editor;
+    const defect = new Error("Broken transaction observer");
+    const followUp = () => {
+      outerEditor.off("transaction", followUp);
+      if (kind === "content") {
+        outerEditor.view.dispatch(outerEditor.state.tr.insertText("Y", pos + 2));
+      } else {
+        writeAttrDocument(outerEditor, richTextDoc("YXoriginal"));
+      }
+      throw defect;
+    };
+    outerEditor.on("transaction", followUp);
+
+    throws(
+      () => inner.view.dispatch(inner.state.tr.insertText("X", 1)),
+      (cause) => cause === defect,
+    );
+    expect(readOuter()).toBe("YXoriginal");
+    expect(inner.getText()).toBe("YXoriginal");
+    expect(inner.commands.undo()).toBe(true);
+    sync();
+    expect(inner.getText()).toBe("original");
+    expect(inner.commands.redo()).toBe(true);
+    sync();
+    expect(inner.getText()).toBe("YXoriginal");
+  });
+
+  it.each([false, true])(
+    "keeps a refused root unapplied with a reentrant listener defect set to %s",
+    (throwsAfterWrite) => {
+      const { nested, outerEditor, original, pos, readOuter, sync } = setup();
+      const defect = new Error("Broken before-transaction observer");
+      const inner = nested.editor;
+      let reject = true;
+      outerEditor.registerPlugin(
+        new Plugin({
+          filterTransaction: (tr) => !reject || !tr.docChanged,
+        }),
+      );
+      const afterFilter = () => {
+        outerEditor.off("beforeTransaction", afterFilter);
+        reject = false;
+        if (kind === "content") {
+          outerEditor.view.dispatch(outerEditor.state.tr.insertText("Y", pos + 2));
+        } else {
+          writeAttrDocument(outerEditor, richTextDoc("Yoriginal"));
+        }
+        if (throwsAfterWrite) throw defect;
+      };
+      outerEditor.on("beforeTransaction", afterFilter);
+
+      inner.commands.setTextSelection(3);
+      const before = inner.state;
+      const attempt = () => inner.view.dispatch(inner.state.tr.insertText("X", 1));
+      if (throwsAfterWrite) throws(attempt, (cause) => cause === defect);
+      else attempt();
+      expect(readOuter()).toBe("Yoriginal");
+      expect(inner.getText()).toBe(original);
+      expect(inner.state.doc).toBe(before.doc);
+      expect(inner.state.selection).toBe(before.selection);
+
+      sync();
+      inner.view.dispatch(inner.state.tr.insertText("X", 1));
+      expect(inner.getText()).toBe("XYoriginal");
+      expect(readOuter()).toBe("XYoriginal");
+      expect(inner.commands.undo()).toBe(true);
+      sync();
+      expect(inner.getText()).toBe(original);
+      expect(inner.can().undo()).toBe(false);
+      expect(inner.commands.redo()).toBe(true);
+      sync();
+      expect(inner.getText()).toBe("XYoriginal");
+    },
+  );
+
+  it.each([
+    { rejectSync: false, cursor: 2, appendBeforeCursor: false, expectedCursor: 2 },
+    { rejectSync: true, cursor: 2, appendBeforeCursor: false, expectedCursor: 2 },
+    { rejectSync: false, cursor: 7, appendBeforeCursor: true, expectedCursor: 10 },
+    { rejectSync: true, cursor: 7, appendBeforeCursor: true, expectedCursor: 10 },
+  ])(
+    "preserves reentrant selection and prepared content with sync filter $rejectSync and append before cursor $appendBeforeCursor",
+    ({ rejectSync, cursor, appendBeforeCursor, expectedCursor }) => {
+      const { nested, outerEditor, readOuter } = setup();
+      const inner = nested.editor;
+      let documentFilters = 0;
+      let documentAppends = 0;
+      inner.registerPlugin(
+        new Plugin({
+          filterTransaction(tr) {
+            if (!tr.docChanged) return true;
+            documentFilters += 1;
+            return !rejectSync || documentFilters === 1;
+          },
+          appendTransaction(transactions, _before, after) {
+            if (!transactions.some((tr) => tr.docChanged)) return null;
+            documentAppends += 1;
+            return appendBeforeCursor
+              ? after.tr.insertText("YY", 1)
+              : after.tr.insertText("Y", after.doc.content.size - 1);
+          },
+        }),
+      );
+      outerEditor.on("update", () => {
+        inner.commands.setTextSelection(cursor);
+      });
+      inner.commands.setTextSelection(5);
+      inner.view.dispatch(inner.state.tr.insertText("X"));
+      const expectedDocument = appendBeforeCursor ? "YYorigXinal" : "origXinalY";
+      expect(readOuter()).toBe(expectedDocument);
+      expect(inner.getText()).toBe(expectedDocument);
+      expect(inner.state.selection.from).toBe(expectedCursor);
+      expect({ documentFilters, documentAppends }).toEqual({
+        documentFilters: 1,
+        documentAppends: 1,
+      });
+    },
+  );
+
+  it("runs inner filters and append hooks once before publishing the accepted document", () => {
+    const { nested, outerEditor, original, readOuter } = setup();
+    const inner = nested.editor;
+    let filters = 0;
+    let appends = 0;
+    let writes = 0;
+    outerEditor.on("update", () => {
+      writes += 1;
+    });
+    inner.registerPlugin(
+      new Plugin({
+        filterTransaction(tr) {
+          filters += 1;
+          return tr.getMeta("nested-test") !== "refuse";
+        },
+        appendTransaction(transactions, _before, after) {
+          if (transactions.some((tr) => tr.getMeta("nested-test") === "accept")) {
+            appends += 1;
+            return after.tr.insertText("Y", 1);
+          }
+          return null;
+        },
+      }),
+    );
+    inner.view.dispatch(inner.state.tr.insertText("X", 1).setMeta("nested-test", "refuse"));
+    expect(readOuter()).toBe(original);
+    expect(inner.getText()).toBe(original);
+    inner.view.dispatch(inner.state.tr.insertText("X", 1).setMeta("nested-test", "accept"));
+    expect(readOuter()).toBe("YXoriginal");
+    expect(inner.getText()).toBe("YXoriginal");
+    expect({ filters, appends, writes }).toEqual({ filters: 2, appends: 1, writes: 1 });
+  });
+
+  it("propagates an outer filter defect without applying the nested edit", () => {
+    const { nested, outerEditor, original, readOuter } = setup();
+    const defect = new Error("Broken outer filter");
+    outerEditor.registerPlugin(
+      new Plugin({
+        filterTransaction() {
+          throw defect;
+        },
+      }),
+    );
+    const inner = nested.editor;
+
+    expect(() => inner.view.dispatch(inner.state.tr.insertText("defect"))).toThrow(defect);
+    expect(inner.getText()).toBe(original);
+    expect(readOuter()).toBe(original);
+  });
+});
+
+describe("private assessment feedback normalization", () => {
+  function setupFeedback(document: ScaffoldRichTextDocument | null) {
+    const outerEditor = makeEditor(outerAttrDoc(document), { undoRedo: true });
+    const nested = createNestedRichTextEditor({
+      outerEditor,
+      extensions: makeExtensions(),
+      target: {
+        kind: "attr",
+        read: () => attrDocument(outerEditor),
+        write: (draft, dispatch) => {
+          const feedback = richTextDocumentToAssessmentFeedback(draft);
+          writeAttrDocument(
+            outerEditor,
+            feedback ? ScaffoldRichTextDocumentSchema.parse(feedback.document) : null,
+            dispatch,
+          );
+        },
+      },
+    });
+    editors.add(nested.editor);
+    return {
+      outerEditor,
+      inner: nested.editor,
+      sync: () => nested.syncFromTarget({ kind: "attr" }),
+    };
+  }
+
+  it("retains accepted whitespace for the next keystroke and discards a filtered whitespace edit", () => {
+    const { inner, outerEditor } = setupFeedback(null);
+    let reject = true;
+    outerEditor.registerPlugin(
+      new Plugin({ filterTransaction: (tr) => !tr.docChanged || !reject }),
+    );
+    inner.view.dispatch(inner.state.tr.insertText(" "));
+    expect(inner.state.doc.textContent).toBe("");
+    reject = false;
+    inner.view.dispatch(inner.state.tr.insertText(" "));
+    expect(inner.state.doc.textContent).toBe(" ");
+    expect(attrDocument(outerEditor)).toBeNull();
+    inner.view.dispatch(inner.state.tr.insertText("word"));
+    expect(inner.state.doc.textContent).toBe(" word");
+    expect(attrDocument(outerEditor)).toEqual(richTextDoc(" word"));
+  });
+
+  it("removes stale text when clearing formatted paragraphs normalizes to null", () => {
+    const { inner, outerEditor, sync } = setupFeedback(
+      ScaffoldRichTextDocumentSchema.parse({
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [{ type: "text", text: "first", marks: [{ type: "bold" }] }],
+          },
+          { type: "paragraph", content: [{ type: "text", text: "second" }] },
+        ],
+      }),
+    );
+    inner.view.dispatch(inner.state.tr.delete(8, 14).delete(1, 6));
+    expect(inner.state.doc.textContent).toBe("");
+    expect(attrDocument(outerEditor)).toBeNull();
+
+    expect(inner.commands.undo()).toBe(true);
+    sync();
+    expect(inner.state.doc.textContent).toBe("firstsecond");
+    expect(inner.commands.redo()).toBe(true);
+    sync();
+    expect(inner.state.doc.textContent).toBe("");
   });
 });

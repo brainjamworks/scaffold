@@ -87,7 +87,9 @@ export function reconcileFlashcardCardOrder(
     shuffledAddedIds.length > 1 &&
     shuffledAddedIds.every((id, index) => id === cardSummaries[index]?.id)
   ) {
-    shuffledAddedIds.push(shuffledAddedIds.shift()!);
+    const first = shuffledAddedIds.shift();
+    if (first === undefined) throw new Error("Missing first shuffled card.");
+    shuffledAddedIds.push(first);
   }
 
   return [...retainedIds, ...shuffledAddedIds]
@@ -98,14 +100,8 @@ export function reconcileFlashcardCardOrder(
 export function readFlashcardData(data: unknown): FlashcardActivityData {
   const raw = readObject(data);
   const currentCardId = typeof raw["currentCardId"] === "string" ? raw["currentCardId"] : null;
-  const flipped =
-    raw["flipped"] !== null && typeof raw["flipped"] === "object" && !Array.isArray(raw["flipped"])
-      ? readBooleanRecord(raw["flipped"] as Record<string, unknown>)
-      : {};
-  const mastery =
-    raw["mastery"] !== null && typeof raw["mastery"] === "object" && !Array.isArray(raw["mastery"])
-      ? readMasteryRecord(raw["mastery"] as Record<string, unknown>)
-      : {};
+  const flipped = readBooleanRecord(readObject(raw["flipped"]));
+  const mastery = readMasteryRecord(readObject(raw["mastery"]));
   const order = Array.isArray(raw["order"])
     ? raw["order"].filter((id): id is string => typeof id === "string")
     : undefined;
@@ -272,9 +268,7 @@ export function shouldIgnoreFlashcardEnterFlip(target: EventTarget | null | unde
 }
 
 function readObject(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
+  return isRecord(value) ? value : {};
 }
 
 function deterministicShuffle(values: readonly string[], seed: string): string[] {
@@ -284,7 +278,11 @@ function deterministicShuffle(values: readonly string[], seed: string): string[]
   for (let index = result.length - 1; index > 0; index -= 1) {
     state = xorshift32(state);
     const target = state % (index + 1);
-    [result[index], result[target]] = [result[target]!, result[index]!];
+    const current = result[index];
+    const next = result[target];
+    if (current === undefined || next === undefined) throw new Error("Invalid shuffle indices.");
+    result[index] = next;
+    result[target] = current;
   }
 
   return result;
@@ -339,4 +337,8 @@ function readMasteryRecord(value: Record<string, unknown>): Record<string, Flash
     if (entry === "gotIt" || entry === "notYet") result[key] = entry;
   }
   return result;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }

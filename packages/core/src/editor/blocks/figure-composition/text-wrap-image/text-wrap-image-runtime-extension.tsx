@@ -15,7 +15,7 @@ import "./TextWrapImage.css";
 function TextWrapImageRuntimeView(props: NodeViewProps) {
   const mediaPort = useMediaPort();
   const data = parseTextWrapImageData(props.node.attrs["data"]);
-  const { errorMessage, resolvedUrl } = useResolvedTextWrapImageSource(data, mediaPort);
+  const { errorMessage, resolvedUrl, retry } = useResolvedTextWrapImageSource(data, mediaPort);
 
   return (
     <div
@@ -24,7 +24,13 @@ function TextWrapImageRuntimeView(props: NodeViewProps) {
       data-size={data.size}
       data-shape={data.shape}
     >
-      <TextWrapImageMediaSurface data={data} errorMessage={errorMessage} fileUrl={resolvedUrl} />
+      <TextWrapImageMediaSurface
+        data={data}
+        errorMessage={errorMessage}
+        fileUrl={resolvedUrl}
+        onRetry={retry}
+        recoverNativeFailure
+      />
       <NodeViewContent className="sc-course-text-wrap-image__content" />
     </div>
   );

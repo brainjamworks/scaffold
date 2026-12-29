@@ -9,7 +9,7 @@
     "dev": "vp dev",
     "build": "vp build",
     "preview": "vp preview",
-    "test": "vp test run --passWithNoTests",
+    "test": "vp test run",
     "test:watch": "vp test watch"
   },
   "dependencies": {
@@ -18,24 +18,24 @@
     "@scaffold/core": "workspace:*",
     "@scaffold/grading": "workspace:*",
     "idb": "^8.0.3",
-    "katex": "^0.16.47",
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "katex": "0.18.10",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.6.1",
-    "@tiptap/core": "^3.10.1",
-    "@tiptap/react": "^3.10.1",
+    "@tiptap/core": "3.35.3",
+    "@tiptap/react": "3.35.3",
     "@types/node": "catalog:",
-    "@types/react": "^19.2.0",
-    "@types/react-dom": "^19.2.0",
-    "@vitejs/plugin-react": "^6.0.2",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
     "fake-indexeddb": "^6.2.5",
-    "happy-dom": "^20.10.2",
+    "happy-dom": "21.0.4",
     "typescript": "~5.9.3",
-    "vite": "npm:@voidzero-dev/vite-plus-core@0.2.4",
-    "vite-plus": "0.2.4"
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
+    "vite-plus": "1.12.0"
   }
 }

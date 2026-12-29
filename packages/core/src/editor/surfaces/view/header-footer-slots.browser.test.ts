@@ -1,6 +1,28 @@
+import { getSchema } from "@tiptap/core";
+import { DOMSerializer } from "@tiptap/pm/model";
+import StarterKit from "@tiptap/starter-kit";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
+import { ExtendedParagraph } from "@/editor/rich-text/model/paragraph";
+
+import {
+  createEmptySurfaceHeaderFooterNode,
+  SurfaceFooterNode,
+  SurfaceHeaderFooterSlotNode,
+  SurfaceHeaderNode,
+  SURFACE_HEADER_FOOTER_NODE_TYPES,
+} from "../model/nodes/header-footer-slots";
+
 import "./header-footer-slots.css";
+
+const schema = getSchema([
+  StarterKit.configure({ paragraph: false }),
+  ExtendedParagraph,
+  SurfaceHeaderNode,
+  SurfaceFooterNode,
+  SurfaceHeaderFooterSlotNode,
+]);
+const serializer = DOMSerializer.fromSchema(schema);
 
 const mountedStyles: HTMLStyleElement[] = [];
 
@@ -10,40 +32,34 @@ afterEach(() => {
 });
 
 describe("Surface header and footer slot geometry", () => {
-  it("allows adapter-layer overrides without losing the three slot positions", () => {
-    const adapterStyles = document.createElement("style");
-    adapterStyles.textContent = `
+  it.each(SURFACE_HEADER_FOOTER_NODE_TYPES)(
+    "allows adapter-layer overrides without losing the three positions of %s",
+    (nodeType) => {
+      const slotName = nodeType === "surface_header" ? "surface-header" : "surface-footer";
+      const adapterStyles = document.createElement("style");
+      adapterStyles.textContent = `
       @layer sc-adapters {
-        [data-slot="surface-header"] {
+        [data-slot="${slotName}"] {
           column-gap: 1px;
         }
       }
     `;
-    document.head.append(adapterStyles);
-    mountedStyles.push(adapterStyles);
+      document.head.append(adapterStyles);
+      mountedStyles.push(adapterStyles);
 
-    const header = document.createElement("header");
-    header.dataset.slot = "surface-header";
+      const node = createEmptySurfaceHeaderFooterNode(schema, nodeType);
+      if (!node) throw new Error(`Unable to create ${nodeType}`);
+      const wrapper = serializer.serializeNode(node);
+      if (!(wrapper instanceof HTMLElement)) throw new Error(`Unable to render ${nodeType}`);
+      document.body.append(wrapper);
 
-    const left = slot("left");
-    const center = slot("center");
-    const right = slot("right");
-    header.append(left, center, right);
-    document.body.append(header);
-
-    const style = getComputedStyle(header);
-    expect(style.display).toBe("grid");
-    expect(style.gridTemplateColumns.split(" ")).toHaveLength(3);
-    expect(getComputedStyle(left).gridColumnStart).toBe("1");
-    expect(getComputedStyle(center).gridColumnStart).toBe("2");
-    expect(getComputedStyle(right).gridColumnStart).toBe("3");
-    expect(style.columnGap).toBe("1px");
-  });
+      const style = getComputedStyle(wrapper);
+      expect(style.display).toBe("grid");
+      expect(style.gridTemplateColumns.split(" ")).toHaveLength(3);
+      expect(
+        Array.from(wrapper.children, (slot) => getComputedStyle(slot).gridColumnStart),
+      ).toEqual(["1", "2", "3"]);
+      expect(style.columnGap).toBe("1px");
+    },
+  );
 });
-
-function slot(position: "left" | "center" | "right"): HTMLElement {
-  const element = document.createElement("div");
-  element.dataset.headerFooterSlot = "";
-  element.dataset.headerFooterSlotPosition = position;
-  return element;
-}

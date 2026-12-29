@@ -202,7 +202,7 @@
     width: 100%;
     height: 100%;
     border-color: var(--accent-a7, var(--sc-app-color-primary));
-    box-shadow: 0 0.5rem 1.25rem rgb(0 0 0 / 16%);
+    box-shadow: 0 0.5rem 1.25rem color-mix(in srgb, var(--black-a4) 80%, transparent);
   }
 
   .sc-app-flashcard-filmstrip__card--preview .sc-app-flashcard-filmstrip__text {
@@ -232,7 +232,7 @@
     color: var(--sc-app-color-text-muted);
   }
 
-  .sc-app-block-add.sc-app-flashcard-add-card:hover:not(:disabled) {
+  .sc-app-block-add.sc-app-flashcard-add-card:hover:where(:not(:disabled)) {
     color: var(--sc-app-color-primary);
   }
 

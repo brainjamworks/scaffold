@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { requirePresent } from "../require-present.test-helper";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Editor, type Extensions, type JSONContent } from "@tiptap/core";
@@ -123,14 +124,18 @@ describe("roadmap node", () => {
   it("registers semantic activation and reveals the requested milestone in its track", async () => {
     const semanticHarness = createSemanticActivationBindingTestExtension();
     const content = roadmapFixture();
-    content.content![0]!.attrs!["data"] = emptyRoadmapData({ orientation: "horizontal" });
+    requirePresent(
+      requirePresent(requirePresent(content.content, "content.content")[0], "content.content![0]")
+        .attrs,
+      "content.content![0]!.attrs",
+    )["data"] = emptyRoadmapData({ orientation: "horizontal" });
     const fixture = renderRoadmapEditor(content, [semanticHarness.extension]);
     const ownerId = EmbeddedNodeIdSchema.parse("roadmap00001");
     const targetId = EmbeddedNodeIdSchema.parse("milestone003");
     const scrollOwner = await screen.findByRole("region", { name: "Roadmap" });
     const target = document.querySelector<HTMLElement>(`[data-roadmap-milestone-id="${targetId}"]`);
     expect(target).not.toBeNull();
-    const scrollTo = installHorizontalRevealGeometry(scrollOwner, target!);
+    const scrollTo = installHorizontalRevealGeometry(scrollOwner, requirePresent(target, "target"));
     const binding = await waitFor(() => {
       const resolution = semanticHarness.registry.resolve(ownerId);
       expect(resolution.kind).toBe("resolved");
@@ -172,7 +177,10 @@ describe("roadmap node", () => {
         `[data-roadmap-milestone-id="${targetId}"]`,
       );
       expect(target).not.toBeNull();
-      const scrollTo = installHorizontalRevealGeometry(scrollOwner, target!);
+      const scrollTo = installHorizontalRevealGeometry(
+        scrollOwner,
+        requirePresent(target, "target"),
+      );
       const environment = getSemanticTargetInteractionEnvironmentForEditor(editor);
       await waitFor(() => expect(environment.registry.resolve(ownerId).kind).toBe("resolved"));
       const authoredDocument = editor.getJSON();

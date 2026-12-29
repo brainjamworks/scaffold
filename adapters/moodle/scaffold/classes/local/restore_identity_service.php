@@ -158,12 +158,31 @@ final class restore_identity_service {
         $artifact = self::decode_object((string) $source->artifactjson, 'Restored Scaffold artifact');
         $artifact->id = $destinationartifactid;
         self::validate_artifact($artifact, $destinationartifactid);
+        $artifactarray = json_decode(
+            self::encode($artifact, 'Restored Scaffold artifact'),
+            true,
+            512,
+            JSON_THROW_ON_ERROR,
+        );
+        $canonicalaccess = content_service::classify_artifact_access($artifactarray);
+        if ($canonicalaccess['status'] !== 'supported') {
+            throw new \invalid_parameter_exception('Restored Scaffold artifact format is not supported');
+        }
         $repaired->artifactjson = self::encode($artifact, 'Restored Scaffold artifact');
 
         $publication = content_service::read_publication_envelope(
             (string) ($repaired->learnercontentjson ?? ''),
         );
         if ($publication !== null) {
+            $learneraccess = content_service::classify_artifact_access([
+                'id' => $destinationartifactid,
+                'title' => $artifact->title,
+                'mode' => $artifact->mode,
+                'content' => $publication['learnerContent'],
+            ]);
+            if ($learneraccess['status'] !== 'supported') {
+                throw new \invalid_parameter_exception('Restored learner publication format is not supported');
+            }
             $publication['sourceArtifactRevision'] = hash('sha256', $repaired->artifactjson);
             $publication['artifact']['id'] = $destinationartifactid;
             $publication['artifact']['title'] = $artifact->title;

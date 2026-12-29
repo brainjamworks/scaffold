@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import type { EmbeddedNodeId } from "@scaffold/contracts";
 import { Editor, Node as TiptapNode, type Extensions, type JSONContent } from "@tiptap/core";
 import {
@@ -45,11 +46,11 @@ const editors: Editor[] = [];
 const resizeObservers = new Set<TestResizeObserver>();
 const originalResizeObserver = globalThis.ResizeObserver;
 const scrollToDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollTo");
-const TIMELINE_ID = "timelineC001" as EmbeddedNodeId;
+const TIMELINE_ID = EmbeddedNodeIdSchema.parse("timelineC001");
 const ENTRY_IDS = [
-  "timeEntry001" as EmbeddedNodeId,
-  "timeEntry002" as EmbeddedNodeId,
-  "timeEntry003" as EmbeddedNodeId,
+  EmbeddedNodeIdSchema.parse("timeEntry001"),
+  EmbeddedNodeIdSchema.parse("timeEntry002"),
+  EmbeddedNodeIdSchema.parse("timeEntry003"),
 ] as const;
 const semanticDefinitions: DocumentTreeDefinitionLookup = Object.freeze({
   blocks: Object.freeze({
@@ -293,7 +294,7 @@ describe("Timeline Control Binding", () => {
 
     expect(() =>
       binding.stateReader?.read({
-        targetId: "foreignTime1" as EmbeddedNodeId,
+        targetId: EmbeddedNodeIdSchema.parse("foreignTime1"),
         key: "current",
       }),
     ).toThrow(`Control target "foreignTime1" does not belong to owner "${TIMELINE_ID}".`);

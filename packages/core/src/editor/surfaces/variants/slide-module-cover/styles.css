@@ -9,7 +9,7 @@
 
   .scaffold-authoring-surface-view [data-surface].sc-slide-module-cover-surface-view,
   .scaffold-runtime-surface-view
-    [data-surface][data-surface-variant="slide-module-cover"]
+    :where([data-surface])[data-surface-variant="slide-module-cover"]
     .sc-slide-module-cover-surface-view {
     box-sizing: border-box;
     display: grid;
@@ -23,10 +23,10 @@
   }
 
   .scaffold-authoring-surface-view
-    [data-surface].sc-slide-module-cover-surface-view
+    :where([data-surface]).sc-slide-module-cover-surface-view
     [data-node-view-content-react],
   .scaffold-runtime-surface-view
-    [data-surface][data-surface-variant="slide-module-cover"]
+    :where([data-surface])[data-surface-variant="slide-module-cover"]
     [data-surface-content] {
     z-index: 1;
     display: grid;
@@ -71,8 +71,8 @@
 @layer sc-reset, sc-base, sc-components, sc-overlays, sc-adapters;
 
 @layer sc-components {
-  .scaffold-authoring-surface-view
-    [data-surface].sc-slide-module-cover-surface-view
+  :where(.scaffold-authoring-surface-view)
+    :where([data-surface]).sc-slide-module-cover-surface-view
     h1.is-empty::before {
     content: attr(data-placeholder);
     height: 0;
@@ -80,9 +80,9 @@
     pointer-events: none;
   }
 
-  .scaffold-authoring-surface-view
-    [data-surface].sc-slide-module-cover-surface-view
-    [data-slot="slide-cover-subtitle"]
+  :where(.scaffold-authoring-surface-view)
+    :where([data-surface]).sc-slide-module-cover-surface-view
+    :where([data-slot="slide-cover-subtitle"])
     p.is-empty::before {
     content: attr(data-placeholder);
     height: 0;

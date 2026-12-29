@@ -1,6 +1,10 @@
 import type { StoreApi } from "zustand/vanilla";
 
-import type { LearnerActivityData, LearnerActivityRecord } from "@scaffold/contracts";
+import type {
+  LearnerActivityData,
+  LearnerActivityKind,
+  LearnerActivityRecord,
+} from "@scaffold/contracts";
 import type { LearnerActivityPort } from "../../host/ports/learner-activity";
 import type { LearnerActivityLearningEvent } from "../learning-events/catalogue";
 import type { LearningEventSessionAccessor } from "../learning-events/LearningEventRuntimeProvider";
@@ -45,7 +49,7 @@ export interface CreateLearnerActivityStoreOptions {
 export interface LearnerActivityStoreActions {
   ensureActivity(input: {
     blockId: string;
-    activityKind: string;
+    activityKind: LearnerActivityKind;
     initial: LearnerActivityDefault;
   }): boolean;
   setData(blockId: string, data: LearnerActivityData): boolean;

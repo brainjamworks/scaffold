@@ -81,7 +81,7 @@ final class backup_scaffold_test extends advanced_testcase {
         [$activity, $cmid] = $this->create_activity();
         $firstuser = $this->getDataGenerator()->create_user();
         $seconduser = $this->getDataGenerator()->create_user();
-        $this->insert_learner_state((int) $activity->id, (int) $firstuser->id, $cmid, 'first-block');
+        $this->insert_learner_state((int) $activity->id, (int) $firstuser->id, $cmid, 'first-block0');
         $this->insert_learner_state((int) $activity->id, (int) $seconduser->id, $cmid, 'second-block');
 
         $sources = self::sources(
@@ -174,7 +174,7 @@ final class backup_scaffold_test extends advanced_testcase {
                 'type' => 'doc',
                 'content' => [[
                     'type' => 'courseDocument',
-                    'attrs' => ['mode' => 'page'],
+                    'attrs' => ['mode' => 'page', 'schemaVersion' => 6],
                     'content' => [],
                 ]],
             ],
@@ -183,7 +183,7 @@ final class backup_scaffold_test extends advanced_testcase {
             'type' => 'doc',
             'content' => [[
                 'type' => 'courseDocument',
-                'attrs' => ['mode' => 'page'],
+                'attrs' => ['mode' => 'page', 'schemaVersion' => 6],
                 'content' => [],
             ]],
         ];
@@ -191,14 +191,13 @@ final class backup_scaffold_test extends advanced_testcase {
             'id' => $activityid,
         ]);
         $DB->set_field('scaffold', 'learnercontentjson', json_encode([
-            'publicationVersion' => 1,
+            'publicationVersion' => 2,
             'sourceArtifactRevision' => 'published-revision',
             'publishedAt' => '2026-08-09T10:00:00Z',
             'artifact' => [
                 'id' => 'moodle-cm-' . $cmid,
                 'title' => 'Portable Scaffold activity',
                 'mode' => 'page',
-                'requiresScaffoldPlus' => false,
             ],
             'learnerContent' => $learnercontent,
         ], JSON_THROW_ON_ERROR), ['id' => $activityid]);
@@ -227,7 +226,7 @@ final class backup_scaffold_test extends advanced_testcase {
      * @param int $cmid Course module ID.
      * @param string $blockid Learner activity block ID.
      */
-    private function insert_learner_state(int $scaffoldid, int $userid, int $cmid, string $blockid = 'block-1'): void {
+    private function insert_learner_state(int $scaffoldid, int $userid, int $cmid, string $blockid = 'block_000001'): void {
         global $DB;
 
         $now = time();
@@ -255,7 +254,7 @@ final class backup_scaffold_test extends advanced_testcase {
                 'activities' => (object) [
                     $blockid => (object) [
                         'activityKind' => 'checklist',
-                        'data' => (object) ['position' => 1],
+                        'data' => (object) ['checked' => (object) ['item-1' => true], 'total' => 1],
                         'completed' => true,
                         'updatedAt' => '2026-07-18T12:00:00.000000Z',
                     ],

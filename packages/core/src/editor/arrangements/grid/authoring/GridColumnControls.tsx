@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import type {
   CSSProperties,
   KeyboardEvent as ReactKeyboardEvent,
@@ -15,6 +16,8 @@ export interface GridColumnControlsProps {
   onCommitResize: (leftColumnIndex: number, delta: number) => boolean;
 }
 
+type CancelResize = (currentWidths?: readonly number[]) => void;
+
 const KEYBOARD_COLUMN_RESIZE_STEP = 0.1;
 
 export function GridColumnControls({
@@ -23,6 +26,15 @@ export function GridColumnControls({
   editable,
   onCommitResize,
 }: GridColumnControlsProps) {
+  const activeResize = useRef<{ scope: string; cancel: CancelResize } | null>(null);
+  const scope = JSON.stringify([editable, columnWidths, controlledColumnIds]);
+
+  useLayoutEffect(() => () => activeResize.current?.cancel(), []);
+  useLayoutEffect(() => {
+    const resize = activeResize.current;
+    if (resize && resize.scope !== scope) resize.cancel(columnWidths);
+  }, [columnWidths, scope]);
+
   if (!editable || columnWidths.length < 2) return null;
 
   const totalWidth = columnWidths.reduce((sum, width) => sum + width, 0);
@@ -48,15 +60,23 @@ export function GridColumnControls({
           aria-orientation="vertical"
           aria-label={`Resize columns ${leftColumnIndex + 1} and ${leftColumnIndex + 2}`}
           {...resizeSeparatorValueAttributes(columnWidths, leftColumnIndex)}
-          style={
-            {
-              "--sc-grid-column-position": gridColumnHandlePosition(columnWidths, leftColumnIndex),
-            } as CSSProperties
-          }
+          style={gridColumnHandleStyle(columnWidths, leftColumnIndex)}
           onKeyDown={(event) => handleColumnResizeKeyDown(event, leftColumnIndex, onCommitResize)}
-          onPointerDown={(event) =>
-            startColumnResize(event, columnWidths, leftColumnIndex, onCommitResize)
-          }
+          onPointerDown={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (activeResize.current) return;
+            const cancel = startColumnResize(
+              event,
+              columnWidths,
+              leftColumnIndex,
+              onCommitResize,
+              () => {
+                activeResize.current = null;
+              },
+            );
+            activeResize.current = { scope, cancel };
+          }}
         />
       ))}
     </div>
@@ -123,10 +143,8 @@ function startColumnResize(
   columnWidths: readonly number[],
   leftColumnIndex: number,
   onCommitResize: (leftColumnIndex: number, delta: number) => boolean,
-) {
-  event.preventDefault();
-  event.stopPropagation();
-
+  onFinish: () => void,
+): CancelResize {
   const resizeHandle = event.currentTarget;
   const pointerId = event.pointerId;
   const totalWidth = columnWidths.reduce((sum, width) => sum + width, 0);
@@ -164,7 +182,10 @@ function startColumnResize(
     const nextWidths = resizeAdjacentColumnWidths(columnWidths, leftColumnIndex, rawDelta);
     if (!nextWidths) return;
 
-    latestDelta = nextWidths[leftColumnIndex]! - columnWidths[leftColumnIndex]!;
+    const before = columnWidths[leftColumnIndex];
+    const after = nextWidths[leftColumnIndex];
+    if (before === undefined || after === undefined) return;
+    latestDelta = after - before;
     if (gridElement) {
       gridElement.style.gridTemplateColumns = gridTemplateColumns(nextWidths);
     }
@@ -182,7 +203,7 @@ function startColumnResize(
     animationFrame = window.setTimeout(applyPreview, 0);
   };
 
-  const flushPreview = () => {
+  const cancelPreviewFrame = () => {
     if (animationFrame !== null) {
       if (typeof window.cancelAnimationFrame === "function") {
         window.cancelAnimationFrame(animationFrame);
@@ -191,14 +212,18 @@ function startColumnResize(
       }
       animationFrame = null;
     }
-    applyPreview();
   };
 
-  const restorePreview = () => {
+  const restorePreview = (currentWidths = columnWidths) => {
     if (gridElement) {
-      gridElement.style.gridTemplateColumns = startingTemplate;
+      const widthsChanged =
+        currentWidths.length !== columnWidths.length ||
+        currentWidths.some((width, index) => width !== columnWidths[index]);
+      gridElement.style.gridTemplateColumns = widthsChanged
+        ? gridTemplateColumns(currentWidths)
+        : startingTemplate;
     }
-    syncResizeHandlePositions(handleElements, columnWidths);
+    syncResizeHandlePositions(handleElements, currentWidths);
   };
 
   const releasePointerCapture = () => {
@@ -212,14 +237,8 @@ function startColumnResize(
   };
 
   const cleanup = ({ releaseCapture = true } = {}) => {
-    if (animationFrame !== null) {
-      if (typeof window.cancelAnimationFrame === "function") {
-        window.cancelAnimationFrame(animationFrame);
-      } else {
-        window.clearTimeout(animationFrame);
-      }
-      animationFrame = null;
-    }
+    cancelPreviewFrame();
+    onFinish();
     window.removeEventListener("pointermove", handlePointerMove);
     window.removeEventListener("pointerup", commitResize);
     window.removeEventListener("pointercancel", cancelResize);
@@ -230,14 +249,16 @@ function startColumnResize(
   };
 
   const handlePointerMove = (moveEvent: PointerEvent) => {
+    if (moveEvent.pointerId !== pointerId) return;
     latestClientX = moveEvent.clientX;
     schedulePreview();
   };
 
   const commitResize = (commitEvent: PointerEvent) => {
-    latestClientX = commitEvent.clientX || latestClientX;
-    flushPreview();
+    if (commitEvent.pointerId !== pointerId) return;
+    latestClientX = commitEvent.clientX;
     cleanup();
+    applyPreview();
 
     if (latestDelta === 0) {
       restorePreview();
@@ -249,12 +270,17 @@ function startColumnResize(
     }
   };
 
-  const cancelResize = () => {
+  const cancel = (currentWidths?: readonly number[]) => {
     cleanup();
-    restorePreview();
+    restorePreview(currentWidths);
   };
 
-  const handleLostPointerCapture = () => {
+  const cancelResize = (cancelEvent: PointerEvent) => {
+    if (cancelEvent.pointerId === pointerId) cancel();
+  };
+
+  const handleLostPointerCapture = (lostEvent: PointerEvent) => {
+    if (lostEvent.pointerId !== pointerId) return;
     cleanup({ releaseCapture: false });
     restorePreview();
   };
@@ -263,6 +289,7 @@ function startColumnResize(
   window.addEventListener("pointerup", commitResize);
   window.addEventListener("pointercancel", cancelResize);
   resizeHandle.addEventListener("lostpointercapture", handleLostPointerCapture);
+  return cancel;
 }
 
 function gridTemplateColumns(widths: readonly number[]): string {
@@ -299,4 +326,13 @@ function gridColumnHandlePosition(
   const operator = gapCoefficient < 0 ? "-" : "+";
 
   return `calc(${percentage}% ${operator} ${Math.abs(gapCoefficient)} * var(--sc-grid-gap))`;
+}
+
+function gridColumnHandleStyle(
+  columnWidths: readonly number[],
+  leftColumnIndex: number,
+): CSSProperties & { "--sc-grid-column-position": string } {
+  return {
+    "--sc-grid-column-position": gridColumnHandlePosition(columnWidths, leftColumnIndex),
+  };
 }

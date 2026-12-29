@@ -1,4 +1,4 @@
-import { SelectableChoiceCourseInteraction } from "@/editor/blocks/assessment/shared/runtime/SelectableChoiceCourseInteraction";
+import { SelectableChoiceCourseInteraction } from "@/editor/assessment/shared/runtime/SelectableChoiceCourseInteraction";
 
 import type { MultiselectCourseContent } from "./multiselect-course-content";
 

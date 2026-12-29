@@ -21,7 +21,9 @@
       opacity 150ms var(--ease-out-soft);
   }
 
-  :where(.sc-checkbox):hover:not(:disabled):not([aria-invalid="true"])[data-state="unchecked"] {
+  :where(.sc-checkbox):hover:not(:disabled):where(
+      :not([aria-invalid="true"])
+    )[data-state="unchecked"] {
     background: var(--color-primary-muted);
   }
 

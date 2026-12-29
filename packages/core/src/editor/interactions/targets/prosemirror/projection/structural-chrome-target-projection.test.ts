@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { requirePresent } from "../../../require-present.test-helper";
 import { CircleIcon } from "@phosphor-icons/react";
 import { Editor, Node, type JSONContent } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
@@ -483,7 +484,7 @@ describe("structuralChromeTargetKey", () => {
     );
 
     expect(descriptor?.targetKey).toBe(`grid:grid:${pos}:grid-a`);
-    expect(structuralChromeTargetKey(descriptor!)).toBe(descriptor?.targetKey);
+    expect(structuralChromeTargetKey(requirePresent(descriptor))).toBe(descriptor?.targetKey);
     editor.destroy();
   });
 

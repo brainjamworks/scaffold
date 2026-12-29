@@ -1,3 +1,8 @@
+import { requirePresent } from "@/document/authoring/testing/require-present";
+import {
+  INSTALLED_LEARNER_ACTIVITY_KINDS,
+  LEARNER_ACTIVITY_CONTRACT_METADATA,
+} from "@scaffold/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { createBlockInsertActions } from "@/editor/insertion/block-insert-action";
@@ -19,11 +24,11 @@ describe("built-in block definitions", () => {
     }
   });
 
-  it("constructs the registry from 36 explicit unique node types", () => {
+  it("constructs the registry from 37 explicit unique node types", () => {
     const nodeTypes = builtInBlockDefinitions.map((definition) => definition.nodeType);
 
-    expect(builtInBlockDefinitions).toHaveLength(36);
-    expect(new Set(nodeTypes)).toHaveLength(36);
+    expect(builtInBlockDefinitions).toHaveLength(37);
+    expect(new Set(nodeTypes)).toHaveLength(37);
     expect(builtInBlockRegistry.definitions).toEqual(builtInBlockDefinitions);
     for (const definition of builtInBlockDefinitions) {
       expect(builtInBlockRegistry.getByNodeType(definition.nodeType)).toBe(definition);
@@ -57,14 +62,14 @@ describe("built-in block definitions", () => {
       expect(definition).not.toHaveProperty("id");
       expect(definition.insert?.id).toBeTypeOf("string");
     }
-    expect(new Set(insertIds)).toHaveLength(36);
+    expect(new Set(insertIds)).toHaveLength(37);
   });
 
   it("keeps authoring and runtime lanes in exact parent-node parity with the definition list", () => {
     const definitionNodeTypes = builtInBlockDefinitions.map((definition) => definition.nodeType);
 
-    expect(builtInBlockAuthoringBindings).toHaveLength(36);
-    expect(builtInBlockRuntimeBindings).toHaveLength(36);
+    expect(builtInBlockAuthoringBindings).toHaveLength(37);
+    expect(builtInBlockRuntimeBindings).toHaveLength(37);
     expect(builtInBlockAuthoringBindings.map(({ nodeType }) => nodeType)).toEqual(
       definitionNodeTypes,
     );
@@ -92,13 +97,32 @@ describe("built-in block definitions", () => {
     expect(inserted?.["content"]).toEqual(
       expect.arrayContaining([expect.objectContaining({ type: "drag_drop_canvas" })]),
     );
-    expect(() =>
-      definitions[0]?.capabilities?.assessment?.projection.projectInteraction(
-        inserted as never,
-        inserted?.["attrs"] && typeof inserted["attrs"] === "object"
-          ? (inserted["attrs"] as Record<string, unknown>)["settings"]
-          : {},
-      ),
-    ).toThrow("not learner-ready");
+    const node = requirePresent(inserted);
+    const attrs = node["attrs"];
+    if (!attrs || typeof attrs !== "object" || !("settings" in attrs)) {
+      throw new Error("Expected Drag and Drop insertion settings.");
+    }
+    const projection = requirePresent(definitions[0]?.capabilities?.assessment?.projection);
+    expect(() => projection.projectInteraction(node, attrs.settings)).toThrow("not learner-ready");
+  });
+
+  it("keeps built-in learnerActivity capabilities in exact parity with installed contract kinds", () => {
+    const activityDefinitions = builtInBlockDefinitions.filter(
+      (definition) => definition.capabilities?.learnerActivity !== undefined,
+    );
+    const declaredKinds = activityDefinitions
+      .map((definition) => requirePresent(definition.capabilities?.learnerActivity).activityKind)
+      .sort();
+
+    expect(declaredKinds).toEqual([...INSTALLED_LEARNER_ACTIVITY_KINDS].sort());
+    for (const definition of activityDefinitions) {
+      const capability = requirePresent(definition.capabilities?.learnerActivity);
+      expect(capability.graded).toBe(false);
+      expect(definition.capabilities?.assessment).toBeUndefined();
+      expect(definition.nodeType).toBe(
+        LEARNER_ACTIVITY_CONTRACT_METADATA[capability.activityKind].nodeType,
+      );
+      expect(capability.stateSchema.safeParse(capability.initialData()).success).toBe(true);
+    }
   });
 });

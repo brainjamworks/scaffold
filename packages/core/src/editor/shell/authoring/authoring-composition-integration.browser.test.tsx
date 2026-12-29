@@ -12,7 +12,7 @@ import { createScaffoldApplication } from "@/composition/application/create-scaf
 import {
   createInteractionsFixtureArtifact,
   INTERACTIONS_FIXTURE_IDS,
-} from "@/editor/learner-interaction/workspace/interactions-fixture";
+} from "@/format/examples/interactions-fixture";
 import { createScaffoldDocumentContent } from "@/format/artifact";
 import type { ArtifactSavePayload, LearnerPublicationPayload } from "@/host/ports";
 import "@/styles/globals.css";
@@ -43,7 +43,6 @@ describe("Scaffold authoring composition integration", () => {
             surfaceId: "composepage1",
           }),
         }}
-        productAccess={{ scaffoldPlusAuthorized: false }}
         services={{
           artifactPersistence: { saveArtifact },
           learnerPublication: {
@@ -123,7 +122,6 @@ describe("Scaffold authoring composition integration", () => {
         <ScaffoldAuthoringApp
           application={createScaffoldApplication()}
           artifact={savedArtifact ?? artifact}
-          productAccess={{ scaffoldPlusAuthorized: false }}
           services={{
             artifactPersistence: { saveArtifact },
             learnerPublication: {
@@ -203,7 +201,8 @@ describe("Scaffold authoring composition integration", () => {
           const target = runtimeTarget(INTERACTIONS_FIXTURE_IDS.tabOne);
           return target ? Number.parseFloat(target.style.opacity) : 0;
         })
-        .toBeCloseTo(0.5, 1);
+        // The authored ease-out curve (0.23, 1, 0.32, 1) is nearly opaque halfway through.
+        .toBeCloseTo(0.966, 2);
 
       await userEvent.click(page.getByRole("tab", { name: "Interactions" }));
       await userEvent.click(page.getByRole("button", { name: "Edit Rule 1", exact: true }));
@@ -226,27 +225,47 @@ describe("Scaffold authoring composition integration", () => {
 
       const saveCountBeforeSimulation = saveArtifact.mock.calls.length;
       const contentBeforeSimulation = JSON.stringify(persisted.content);
-      const runtimeTabOne = runtimeTab("Tab 1");
-      const runtimeTabTwo = runtimeTab("Tab 2");
-      fireEvent.click(runtimeTabTwo);
-      await expect.element(runtimeTabTwo).toHaveAttribute("aria-selected", "true");
-      fireEvent.click(runtimeTabOne);
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      await expect.element(runtimeTabOne).toHaveAttribute("aria-selected", "true");
-      fireEvent.click(runtimeTabTwo);
-      await expect.element(runtimeTabTwo).toHaveAttribute("aria-selected", "true");
-      await userEvent.click(page.getByRole("button", { name: "Play preview" }));
-      await expect.element(page.getByRole("button", { name: "Pause preview" })).toBeVisible();
-      await userEvent.click(page.getByRole("button", { name: "Pause preview" }));
-      await new Promise((resolve) => setTimeout(resolve, 750));
-      expect(saveArtifact).toHaveBeenCalledTimes(saveCountBeforeSimulation);
-      expect(JSON.stringify(requireSavedArtifact(savedArtifact).content)).toBe(
-        contentBeforeSimulation,
-      );
-      expect(publish).not.toHaveBeenCalled();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const runtimeTabOne = runtimeTab("Tab 1");
+        const runtimeTabTwo = runtimeTab("Tab 2");
+        fireEvent.click(runtimeTabTwo);
+        await expect.element(runtimeTabTwo).toHaveAttribute("aria-selected", "true");
+        fireEvent.click(runtimeTabOne);
+        await expect.element(runtimeTabOne).toHaveAttribute("aria-selected", "true");
+        fireEvent.click(runtimeTabTwo);
+        await expect.element(runtimeTabTwo).toHaveAttribute("aria-selected", "true");
 
-      await userEvent.click(page.getByRole("button", { name: "Switch to editing" }));
-      await expect.element(page.getByRole("button", { name: "Switch to preview" })).toBeVisible();
+        const playPreview = page.getByRole("button", { name: "Play preview" });
+        const pausePreview = page.getByRole("button", { name: "Pause preview" });
+        fireEvent.click(playPreview.element());
+        await expect.element(pausePreview).toBeVisible();
+        fireEvent.click(pausePreview.element());
+        await expect.element(playPreview).toBeEnabled();
+
+        const autosaveDelayMs = 500;
+        await vi.advanceTimersByTimeAsync(autosaveDelayMs);
+        expect(saveArtifact).toHaveBeenCalledTimes(saveCountBeforeSimulation);
+        expect(JSON.stringify(requireSavedArtifact(savedArtifact).content)).toBe(
+          contentBeforeSimulation,
+        );
+        expect(publish).not.toHaveBeenCalled();
+
+        fireEvent.click(page.getByRole("button", { name: "Switch to editing" }).element());
+        await expect.element(page.getByRole("button", { name: "Switch to preview" })).toBeVisible();
+
+        // A real document edit proves the same clock drives the mounted autosave debounce.
+        const title = requiredElement<HTMLInputElement>(document, "#scaffold-document-title");
+        fireEvent.change(title, { target: { value: "Slideshow autosave control" } });
+        await vi.advanceTimersByTimeAsync(autosaveDelayMs - 1);
+        expect(saveArtifact).toHaveBeenCalledTimes(saveCountBeforeSimulation);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(saveArtifact).toHaveBeenCalledTimes(saveCountBeforeSimulation + 1);
+        expect(saveArtifact.mock.lastCall?.[0].artifact.title).toBe("Slideshow autosave control");
+      } finally {
+        vi.useRealTimers();
+      }
+
       await rendered.unmount();
       rendered = await renderApp();
 
@@ -373,7 +392,11 @@ function expectPersistedSlideshowConfiguration(artifact: ArtifactSavePayload["ar
   if (action?.kind !== "animate" || action.visual.kind !== "reveal") {
     throw new Error("Expected the persisted Reveal action.");
   }
-  expect(action.visual.transition).toMatchObject({ kind: "fade", durationMs: 1_000 });
+  expect(action.visual.transition).toMatchObject({
+    kind: "fade",
+    durationMs: 1_000,
+    easing: { kind: "preset", preset: "ease-out" },
+  });
 
   const interactions = LearnerInteractionConfigurationV1Schema.parse(
     attrs?.["learnerInteractions"],

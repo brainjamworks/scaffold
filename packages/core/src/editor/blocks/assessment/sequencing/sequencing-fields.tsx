@@ -1,3 +1,4 @@
+import type { Transaction } from "@tiptap/pm/state";
 import { InfoIcon as Info, TrashIcon as Trash } from "@phosphor-icons/react";
 import {
   NodeViewContent,
@@ -6,7 +7,7 @@ import {
   useEditorState,
   type NodeViewProps,
 } from "@tiptap/react";
-import { useEffect, useId, useMemo, useRef } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   SequencingPrivateAssessmentSchema,
   SequencingSettingsSchema,
@@ -40,7 +41,7 @@ import {
   type ScaffoldRichTextDocument,
 } from "@/schemas/rich-text";
 import { iconSm } from "@/ui/tokens/icon-sizes";
-import "@/editor/blocks/assessment/shared/chrome/assessment-feedback-popover.css";
+import "@/editor/assessment/shared/chrome/assessment-feedback-popover.css";
 
 import {
   createSequencingItemNode,
@@ -66,10 +67,11 @@ export const SequencingItemNode = createSequencingItemNode({
 });
 
 function SequencingItemNodeView(props: NodeViewProps) {
-  const presentationRef = useRef<HTMLDivElement | null>(null);
+  const [presentationElement, setPresentationElement] = useState<HTMLDivElement | null>(null);
+  const getPresentationElement = useCallback(() => presentationElement, [presentationElement]);
   const reorderProjection = useMemo(
-    () => createSequencingAuthoringReorderProjection(() => presentationRef.current),
-    [],
+    () => createSequencingAuthoringReorderProjection(getPresentationElement),
+    [getPresentationElement],
   );
   const pos = safeGetPos(props.getPos);
   const itemId = String(props.node.attrs["id"] ?? "");
@@ -131,7 +133,10 @@ function SequencingItemNodeView(props: NodeViewProps) {
             )
           : null;
       },
-      write: (nextDocument: ScaffoldRichTextDocument) => {
+      write: (
+        nextDocument: ScaffoldRichTextDocument,
+        dispatch: (transaction: Transaction) => void,
+      ) => {
         const latest = latestTargetContext.current;
         const currentPos = currentNodeViewPos(latest.editor, latest.getPos, "sequencing_item");
         if (currentPos === null) return;
@@ -140,6 +145,7 @@ function SequencingItemNodeView(props: NodeViewProps) {
           currentPos,
           itemId,
           richTextDocumentToAssessmentFeedback(nextDocument),
+          dispatch,
         );
       },
     }),
@@ -156,7 +162,7 @@ function SequencingItemNodeView(props: NodeViewProps) {
 
   return (
     <NodeViewWrapper
-      ref={presentationRef}
+      ref={setPresentationElement}
       role="listitem"
       data-node="sequencing-item"
       data-item-id={itemId}
@@ -167,7 +173,7 @@ function SequencingItemNodeView(props: NodeViewProps) {
         {itemIndex}
       </span>
       <SequencingAuthoringMovementAction
-        getPresentationElement={() => presentationRef.current}
+        getPresentationElement={getPresentationElement}
         getSourcePos={() => safeGetPos(props.getPos)}
         label={reorderLabel}
         projection={reorderProjection}
@@ -368,6 +374,7 @@ function setSequencingItemFeedback(
   itemPos: number,
   itemId: string,
   feedback: AssessmentFeedbackContent | null,
+  dispatch: (transaction: Transaction) => void,
 ) {
   const parent = resolveAssessmentAttrParent(editor, itemPos, [
     "sequencing",
@@ -375,8 +382,13 @@ function setSequencingItemFeedback(
   ]);
   if (!parent || !itemId) return;
   const assessment = SequencingPrivateAssessmentSchema.parse(parent.node.attrs["assessment"] ?? {});
-  setAssessmentAttr(editor, parent, {
-    ...assessment,
-    feedbackByItemId: nextAssessmentFeedbackRecord(assessment.feedbackByItemId, itemId, feedback),
-  });
+  setAssessmentAttr(
+    editor,
+    parent,
+    {
+      ...assessment,
+      feedbackByItemId: nextAssessmentFeedbackRecord(assessment.feedbackByItemId, itemId, feedback),
+    },
+    dispatch,
+  );
 }

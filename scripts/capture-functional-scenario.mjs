@@ -62,46 +62,74 @@ async function loadScenario(scenarioPath) {
   try {
     parsed = JSON.parse(await readFile(absolutePath, "utf8"));
   } catch (error) {
-    throw new Error(`Could not read scenario ${scenarioPath}: ${error.message}`);
+    throw new Error(`Could not read scenario ${scenarioPath}: ${error.message}`, { cause: error });
   }
   return validateScenario(parsed);
 }
 
 async function captureScenario(scenario) {
-  const { artifactDirectory, screenshotsDirectory, videoDirectory, tracePath } = createArtifactPaths(scenario.name);
-  await Promise.all([mkdir(screenshotsDirectory, { recursive: true }), mkdir(videoDirectory, { recursive: true })]);
-
+  const paths = createArtifactPaths(scenario.name);
+  await Promise.all([
+    mkdir(paths.screenshotsDirectory, { recursive: true }),
+    mkdir(paths.videoDirectory, { recursive: true }),
+  ]);
   const { chromium } = coreRequire("playwright");
-  const browser = await chromium.launch({ headless: true });
-  const context = await browser.newContext({
-    viewport: scenario.viewport,
-    recordVideo: { dir: videoDirectory, size: scenario.viewport },
-  });
-  const page = await context.newPage();
-  const video = page.video();
-  let failure;
+  return captureWithBrowser(scenario, paths, chromium);
+}
 
+export async function captureWithBrowser(scenario, paths, chromium) {
+  const { artifactDirectory, screenshotsDirectory, videoDirectory, tracePath } = paths;
+  const failures = [];
+  async function attempt(operation, action) {
+    try {
+      return await action();
+    } catch (error) {
+      failures.push({ operation, error });
+      return undefined;
+    }
+  }
+
+  let browser;
+  let context;
+  let page;
+  let video;
+  let tracingStarted = false;
   try {
+    browser = await chromium.launch({ headless: true });
+    context = await browser.newContext({
+      viewport: scenario.viewport,
+      recordVideo: { dir: videoDirectory, size: scenario.viewport },
+    });
+    page = await context.newPage();
+    video = page.video();
     await context.tracing.start({ screenshots: true, snapshots: true, sources: false });
+    tracingStarted = true;
     await page.goto(scenario.url, { waitUntil: "networkidle" });
     for (const [index, step] of scenario.steps.entries()) {
       await runStep(page, step, screenshotsDirectory, index + 1);
     }
     await page.screenshot({ path: resolve(screenshotsDirectory, "final.png"), fullPage: true });
   } catch (error) {
-    failure = error;
-    await page.screenshot({ path: resolve(screenshotsDirectory, "failure.png"), fullPage: true }).catch(() => {});
+    failures.push({ operation: "scenario capture", error });
+    if (page) {
+      await attempt("failure screenshot", () =>
+        page.screenshot({ path: resolve(screenshotsDirectory, "failure.png"), fullPage: true }),
+      );
+    }
   } finally {
-    await context.tracing.stop({ path: tracePath }).catch(() => {});
-    await page.close().catch(() => {});
-    await context.close().catch(() => {});
-    await browser.close().catch(() => {});
+    if (tracingStarted)
+      await attempt("trace stop", () => context.tracing.stop({ path: tracePath }));
+    if (page) await attempt("page close", () => page.close());
+    if (context) await attempt("context close", () => context.close());
+    if (browser) await attempt("browser close", () => browser.close());
   }
 
-  const videoPath = video ? await video.path() : undefined;
-  const report = { artifactDirectory, videoPath, tracePath, screenshotsDirectory };
-  if (failure) {
-    const captureError = new Error(failure.message);
+  const videoPath = video ? await attempt("video path", () => video.path()) : undefined;
+  const report = { artifactDirectory, videoPath, tracePath, screenshotsDirectory, failures };
+  const primary = failures[0];
+  if (primary) {
+    const message = primary.error instanceof Error ? primary.error.message : String(primary.error);
+    const captureError = new Error(message, { cause: primary.error });
     captureError.report = report;
     throw captureError;
   }
@@ -116,9 +144,13 @@ async function runStep(page, step, screenshotsDirectory, index) {
   if (step.action === "select-option") return page.locator(step.selector).selectOption(step.value);
   if (step.action === "check") return page.locator(step.selector).check();
   if (step.action === "uncheck") return page.locator(step.selector).uncheck();
-  if (step.action === "expect-text") return page.locator(step.selector).getByText(step.text, { exact: false }).waitFor();
+  if (step.action === "expect-text")
+    return page.locator(step.selector).getByText(step.text, { exact: false }).waitFor();
   if (step.action === "screenshot") {
-    return page.screenshot({ path: resolve(screenshotsDirectory, `${String(index).padStart(2, "0")}-${step.name}.png`), fullPage: true });
+    return page.screenshot({
+      path: resolve(screenshotsDirectory, `${String(index).padStart(2, "0")}-${step.name}.png`),
+      fullPage: true,
+    });
   }
   throw new Error(`Unsupported scenario action ${JSON.stringify(step.action)}.`);
 }
@@ -151,7 +183,11 @@ function validateStep(step) {
 function assertScenarioPath(scenarioPath) {
   const absolutePath = resolve(REPOSITORY_ROOT, scenarioPath);
   const pathFromScenarioDirectory = relative(SCENARIOS_DIRECTORY, absolutePath);
-  if (pathFromScenarioDirectory.startsWith("..") || pathFromScenarioDirectory === "" || !absolutePath.endsWith(".json")) {
+  if (
+    pathFromScenarioDirectory.startsWith("..") ||
+    pathFromScenarioDirectory === "" ||
+    !absolutePath.endsWith(".json")
+  ) {
     throw new Error("Scenario must be a JSON file under .qa/scenarios.");
   }
   return absolutePath;
@@ -194,6 +230,9 @@ function printReport(result, status) {
   console.log(`video: ${result.videoPath ?? "NOT_CREATED"}`);
   console.log(`trace: ${result.tracePath}`);
   console.log(`screenshots: ${result.screenshotsDirectory}`);
+  for (const { operation, error } of result.failures) {
+    console.error(`qa:capture: ${operation} failed: ${String(error)}`);
+  }
 }
 
 async function main() {
@@ -201,10 +240,13 @@ async function main() {
     const { scenarioPath } = parseCaptureArguments(process.argv.slice(2));
     printReport(await captureScenario(await loadScenario(scenarioPath)), "PASS");
   } catch (error) {
-    if (error.report) printReport(error.report, "FAIL");
-    console.error(`qa:capture: ${error.message}`);
+    if (error.report) {
+      printReport(error.report, "FAIL");
+    } else {
+      console.error(`qa:capture: ${error.message}`);
+    }
     process.exitCode = 1;
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) void main();
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

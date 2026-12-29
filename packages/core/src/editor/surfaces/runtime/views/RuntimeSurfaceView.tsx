@@ -19,12 +19,12 @@ function runtimeSurfaceLabel(mode: CourseMode): string {
 }
 
 export function RuntimeSurfaceView({ children, settings }: RuntimeSurfaceViewProps) {
-  const slideshowCanvasStyle =
+  const slideshowCanvasStyle: (CSSProperties & Record<`--sc-${string}`, string>) | undefined =
     settings.mode === "slideshow" && settings.surfaceSize === "16x9"
-      ? ({
+      ? {
           "--sc-slideshow-canvas-width": `${SLIDESHOW_CANVAS_METRICS.intrinsicWidth}px`,
           "--sc-slideshow-canvas-height": `${SLIDESHOW_CANVAS_METRICS.intrinsicHeight}px`,
-        } as CSSProperties)
+        }
       : undefined;
 
   return (

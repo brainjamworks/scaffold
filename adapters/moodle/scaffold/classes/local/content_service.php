@@ -48,7 +48,36 @@ final class content_service {
     /**
      * CURRENT SCAFFOLD DOCUMENT FORMAT VERSION.
      */
-    private const SCAFFOLD_DOCUMENT_FORMAT_VERSION = 4;
+    private const SCAFFOLD_DOCUMENT_FORMAT_VERSION = 6;
+    /**
+     * ALLOWED COURSE DOCUMENT ATTRIBUTE KEYS.
+     */
+    private const ALLOWED_COURSE_DOCUMENT_ATTRS = [
+        'id',
+        'semanticLabel',
+        'schemaVersion',
+        'mode',
+        'surfaceSize',
+        'overflowMode',
+        'theme',
+        'branching',
+        'learnerInteractions',
+        'presentation',
+    ];
+    /**
+     * ALLOWED LEARNER PUBLICATION ENVELOPE KEYS.
+     */
+    private const ALLOWED_PUBLICATION_ENVELOPE_KEYS = [
+        'publicationVersion',
+        'sourceArtifactRevision',
+        'publishedAt',
+        'artifact',
+        'learnerContent',
+    ];
+    /**
+     * ALLOWED LEARNER PUBLICATION ARTIFACT METADATA KEYS.
+     */
+    private const ALLOWED_PUBLICATION_ARTIFACT_KEYS = ['id', 'title', 'mode'];
     /**
      * SAVE PAYLOAD MAX BYTES.
      */
@@ -60,7 +89,7 @@ final class content_service {
         'assessmentgroupsjson' => 1048576,
     ];
     /** Active learner publication envelope version. */
-    private const PUBLICATION_VERSION = 1;
+    private const PUBLICATION_VERSION = 2;
 
     /** @var \Closure Grade item refresh callback. */
     private readonly \Closure $gradeitemrefresher;
@@ -133,7 +162,9 @@ final class content_service {
             ),
             'assessmentSnapshotJson' => 'null',
             'publicationStatusJson' => self::encode_json(
-                $this->publication_status($scope->instance, (int) $scope->cm->id),
+                $artifactaccess['status'] === 'supported'
+                    ? $this->publication_status($scope->instance, (int) $scope->cm->id)
+                    : null,
                 'publication status',
             ),
         ];
@@ -153,9 +184,30 @@ final class content_service {
     private function learner_payload(activity_scope $scope): array {
         $cmid = (int) $scope->cm->id;
         $artifactid = artifact_identity::for_course_module($cmid);
-        $envelope = self::read_publication_envelope(
-            (string) ($scope->instance->learnercontentjson ?? 'null'),
-        );
+        try {
+            $envelope = self::read_publication_envelope(
+                (string) ($scope->instance->learnercontentjson ?? 'null'),
+            );
+        } catch (\invalid_parameter_exception) {
+            $access = [
+                'status' => 'invalid',
+                'artifact' => [
+                    'id' => $artifactid,
+                    'title' => 'Scaffold',
+                    'mode' => 'page',
+                ],
+            ];
+            return [
+                'success' => true,
+                'artifactAccessJson' => self::encode_json($access, 'artifact access'),
+                'artifactJson' => 'null',
+                'assessmentSnapshotJson' => 'null',
+                'learnerPublicationJson' => self::encode_json(
+                    self::artifact_access_refusal_publication($access),
+                    'learner publication',
+                ),
+            ];
+        }
         if ($envelope === null) {
             $access = [
                 'status' => 'not-published',
@@ -292,12 +344,13 @@ final class content_service {
         if ($scope->capability !== 'mod/scaffold:editcontent') {
             throw new \invalid_parameter_exception('Content publication is not authorized by activity scope');
         }
-        foreach ([
+        $payloads = [
             'artifactmetadatajson' => $artifactmetadatajson,
             'learnercontentjson' => $learnercontentjson,
             'assessmenttargetsjson' => $assessmenttargetsjson,
             'assessmentgroupsjson' => $assessmentgroupsjson,
-        ] as $name => $raw) {
+        ];
+        foreach ($payloads as $name => $raw) {
             self::validate_save_payload_size($name, $raw);
         }
         if ($sourceartifactrevision === '') {
@@ -316,20 +369,18 @@ final class content_service {
         $artifactmetadata = self::decode_required_object($artifactmetadatajson, 'artifactmetadatajson');
         $learnercontent = self::decode_required_object($learnercontentjson, 'learnercontentjson');
         self::validate_publication_metadata($artifactmetadata, $canonical, $expectedid);
+        $canonicalaccess = self::classify_artifact_access($canonical);
+        if ($canonicalaccess['status'] !== 'supported') {
+            throw new \invalid_parameter_exception('Canonical content format is not supported');
+        }
         $learneraccess = self::classify_artifact_access([
             'id' => $artifactmetadata['id'],
             'title' => $artifactmetadata['title'],
             'mode' => $artifactmetadata['mode'],
             'content' => $learnercontent,
         ]);
-        if ($learneraccess['status'] === 'requires-scaffold-plus') {
-            throw new \invalid_parameter_exception('Published content requires Scaffold Plus');
-        }
         if ($learneraccess['status'] !== 'supported') {
             throw new \invalid_parameter_exception('Published learner content is not supported');
-        }
-        if (self::course_document_requires_plus($learnercontent) !== $artifactmetadata['requiresScaffoldPlus']) {
-            throw new \invalid_parameter_exception('Published product requirement does not match learner content');
         }
 
         $projection = assessment_projection::from_json(
@@ -510,17 +561,20 @@ final class content_service {
         $artifact = $envelope['artifact'] ?? null;
         $learnercontent = $envelope['learnerContent'] ?? null;
         if (
-            ($envelope['publicationVersion'] ?? null) !== self::PUBLICATION_VERSION
+            !self::has_exact_keys($envelope, self::ALLOWED_PUBLICATION_ENVELOPE_KEYS)
+            || ($envelope['publicationVersion'] ?? null) !== self::PUBLICATION_VERSION
             || !is_string($envelope['sourceArtifactRevision'] ?? null)
             || $envelope['sourceArtifactRevision'] === ''
             || !is_string($envelope['publishedAt'] ?? null)
             || $envelope['publishedAt'] === ''
             || !is_array($artifact)
             || array_is_list($artifact)
+            || !self::has_exact_keys($artifact, self::ALLOWED_PUBLICATION_ARTIFACT_KEYS)
             || !is_string($artifact['id'] ?? null)
+            || $artifact['id'] === ''
             || !is_string($artifact['title'] ?? null)
+            || trim($artifact['title']) === ''
             || !in_array($artifact['mode'] ?? null, self::SCAFFOLD_MODES, true)
-            || !is_bool($artifact['requiresScaffoldPlus'] ?? null)
             || !is_array($learnercontent)
             || array_is_list($learnercontent)
         ) {
@@ -582,37 +636,29 @@ final class content_service {
         string $expectedid,
     ): void {
         if (
-            ($metadata['id'] ?? null) !== $expectedid
+            !self::has_exact_keys($metadata, self::ALLOWED_PUBLICATION_ARTIFACT_KEYS)
+            || ($metadata['id'] ?? null) !== $expectedid
             || ($metadata['id'] ?? null) !== ($canonical['id'] ?? null)
             || !is_string($metadata['title'] ?? null)
             || trim($metadata['title']) === ''
             || $metadata['title'] !== ($canonical['title'] ?? null)
             || !in_array($metadata['mode'] ?? null, self::SCAFFOLD_MODES, true)
             || $metadata['mode'] !== ($canonical['mode'] ?? null)
-            || !is_bool($metadata['requiresScaffoldPlus'] ?? null)
         ) {
             throw new \invalid_parameter_exception('Published artifact metadata does not match the saved canonical artifact');
-        }
-        $canonicalcontent = $canonical['content'] ?? null;
-        if (
-            !is_array($canonicalcontent)
-            || self::course_document_requires_plus($canonicalcontent) !== $metadata['requiresScaffoldPlus']
-        ) {
-            throw new \invalid_parameter_exception('Published product requirement does not match the saved canonical artifact');
         }
     }
 
     /**
-     * Reads the required product flag from a course document.
+     * Returns whether an associative array has the exact expected keys.
      *
-     * @param array $content Content.
-     * @return bool|null
+     * @param array $value Associative array to check.
+     * @param array $expected Expected keys.
+     * @return bool
      */
-    private static function course_document_requires_plus(array $content): ?bool {
-        $coursedocument = $content['content'][0] ?? null;
-        $attrs = is_array($coursedocument) ? ($coursedocument['attrs'] ?? null) : null;
-        $requirement = is_array($attrs) ? ($attrs['requiresScaffoldPlus'] ?? null) : null;
-        return is_bool($requirement) ? $requirement : null;
+    private static function has_exact_keys(array $value, array $expected): bool {
+        $keys = array_keys($value);
+        return count($keys) === count($expected) && array_diff($keys, $expected) === [];
     }
 
     /**
@@ -635,9 +681,6 @@ final class content_service {
         $artifact = self::decode_required_object($artifactjson, 'artifactjson');
         self::validate_artifact($artifact, artifact_identity::for_course_module($cmid));
         $artifactaccess = self::classify_artifact_access($artifact);
-        if ($artifactaccess['status'] === 'requires-scaffold-plus') {
-            throw new \invalid_parameter_exception('artifact.content requires Scaffold Plus');
-        }
         if ($artifactaccess['status'] !== 'supported') {
             throw new \invalid_parameter_exception('artifact.content format is not supported');
         }
@@ -723,16 +766,16 @@ final class content_service {
     }
 
     /**
-     * Classifies the stored canonical root before entitlement-dependent work.
+     * Classifies the stored canonical root before serving authoring or learner payloads.
      *
-     * This deliberately reads only the format version, the required product
-     * flag, and safe artifact metadata. Core remains the full document
-     * validator after this server-side withholding boundary.
+     * This reads the format version, checks closed courseDocument attribute keys,
+     * and validates safe artifact metadata. Core remains the full document
+     * validator after this server-side boundary.
      *
      * @param array $artifact Artifact.
      * @return array
      */
-    private static function classify_artifact_access(array $artifact): array {
+    public static function classify_artifact_access(array $artifact): array {
         $metadata = [
             'id' => (string) ($artifact['id'] ?? ''),
             'title' => (string) ($artifact['title'] ?? ''),
@@ -764,7 +807,7 @@ final class content_service {
         if (!is_int($version) || $version < 1) {
             return ['status' => 'invalid', 'artifact' => $metadata];
         }
-        if ($version > self::SCAFFOLD_DOCUMENT_FORMAT_VERSION) {
+        if ($version !== self::SCAFFOLD_DOCUMENT_FORMAT_VERSION) {
             return [
                 'status' => 'unsupported-core-format',
                 'artifact' => $metadata,
@@ -772,10 +815,7 @@ final class content_service {
                 'supportedVersion' => self::SCAFFOLD_DOCUMENT_FORMAT_VERSION,
             ];
         }
-        if ($version < self::SCAFFOLD_DOCUMENT_FORMAT_VERSION) {
-            return ['status' => 'supported', 'artifact' => $metadata];
-        }
-        if (!array_key_exists('requiresScaffoldPlus', $attrs) || !is_bool($attrs['requiresScaffoldPlus'])) {
+        if (array_diff(array_keys($attrs), self::ALLOWED_COURSE_DOCUMENT_ATTRS) !== []) {
             return ['status' => 'invalid', 'artifact' => $metadata];
         }
         if (($attrs['mode'] ?? null) !== ($artifact['mode'] ?? null)) {
@@ -783,7 +823,7 @@ final class content_service {
         }
 
         return [
-            'status' => $attrs['requiresScaffoldPlus'] ? 'requires-scaffold-plus' : 'supported',
+            'status' => 'supported',
             'artifact' => $metadata,
         ];
     }
@@ -795,15 +835,19 @@ final class content_service {
      * @return array
      */
     private static function artifact_access_refusal_publication(array $artifactaccess): array {
-        if ($artifactaccess['status'] === 'requires-scaffold-plus') {
-            return ['status' => 'requires-scaffold-plus'];
-        }
         if ($artifactaccess['status'] === 'unsupported-core-format') {
+            $documentversion = $artifactaccess['documentVersion'];
+            $supportedversion = $artifactaccess['supportedVersion'];
+            $age = $documentversion < $supportedversion ? 'older' : 'newer';
             return [
                 'status' => 'unsupported-core-format',
-                'documentVersion' => $artifactaccess['documentVersion'],
-                'supportedVersion' => $artifactaccess['supportedVersion'],
-                'message' => 'This course was created by a newer version of Scaffold.',
+                'documentVersion' => $documentversion,
+                'supportedVersion' => $supportedversion,
+                'message' => sprintf(
+                    'Scaffold document format v%d is %s than this runtime supports.',
+                    $documentversion,
+                    $age,
+                ),
             ];
         }
 

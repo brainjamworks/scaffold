@@ -125,7 +125,7 @@ function createDOMCoordinateSpace(
 
 function observeInvalidations(
   options: DOMCoordinateSpaceOptions,
-  ownerWindow: Window,
+  ownerWindow: Window & typeof globalThis,
   notify: (reasons: readonly CoordinateInvalidationReason[]) => void,
 ): () => void {
   const scheduler = options.frameScheduler ?? createWindowFrameScheduler(ownerWindow);
@@ -161,15 +161,14 @@ function observeInvalidations(
   options.ownerDocument.addEventListener("transitionend", handleTransform, true);
   ownerWindow.addEventListener("resize", handleResize);
 
-  const ownerGlobal = ownerWindow as Window & typeof globalThis;
-  const ResizeObserverConstructor = ownerGlobal.ResizeObserver;
+  const ResizeObserverConstructor = ownerWindow.ResizeObserver;
   if (ResizeObserverConstructor) {
     const nextResizeObserver = new ResizeObserverConstructor(handleResize);
     resizeObserver = nextResizeObserver;
     if (observedRoot) nextResizeObserver.observe(observedRoot);
   }
 
-  const mutationObserver = observeRelevantMutations(options, ownerGlobal, handleTransform);
+  const mutationObserver = observeRelevantMutations(options, ownerWindow, handleTransform);
 
   return () => {
     coalescer.dispose();

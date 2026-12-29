@@ -1,6 +1,14 @@
 import { DotsSixVerticalIcon as DotsSixVertical } from "@phosphor-icons/react";
 import type { Editor } from "@tiptap/core";
-import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 
 import type { BlockDefinitionLookup } from "@/editor/blocks/block-registry";
@@ -14,8 +22,10 @@ import {
   isAuthoringChromeSessionActive,
 } from "@/editor/interactions/dom/authoring-chrome";
 import { resolveAuthoringInteractionRoot } from "@/editor/interactions/dom/authoring-root";
+import { InteractionTargetKind } from "@/editor/interactions/targets/model/interaction-owner-state";
 import { useInteractionCommands } from "@/editor/interactions/targets/facade/interaction-provider";
 import type {
+  DragCancellationReason,
   DragKeyboardDirection,
   InteractionDragEvent,
 } from "@/editor/interactions/drag/model/interaction-drag-event";
@@ -42,8 +52,12 @@ import {
   canApplyContainedMovementIntent,
   canApplyMovementIntent,
 } from "../prosemirror/commands";
+import { keyboardSlotCenter } from "./authoring-contained-reorder-projection";
 import { DropIndicator } from "./DropIndicator";
-import type { MovementCandidate } from "./movement-candidate";
+import {
+  movementCandidatesAreSemanticallyEqual,
+  type MovementCandidate,
+} from "./movement-candidate";
 import {
   canStartStructureMovement,
   createStructureMovementPolicy,
@@ -67,6 +81,7 @@ import {
   AUTHORING_MOVEMENT_ACTIVATION_ID_ATTR,
   AuthoringMovementSnapshotPreview,
   captureAuthoringMovementSnapshot,
+  isAuthoringMovementDragData,
   useAuthoringMovementDragSource,
   type AuthoringContainedMovementProjection,
   type AuthoringContainedMovementStrategy,
@@ -83,7 +98,6 @@ import "./movement-handles.css";
 
 const MOVEMENT_HANDLE_ID = "scaffold-editor-movement-handle";
 const MOVEMENT_HANDLE_INSET = 8;
-const COMMITTED_KEYBOARD_FOCUS_RESTORE_FRAMES = 16;
 
 export interface EditorMovementLayerProps {
   blockDefinitions: BlockDefinitionLookup;
@@ -94,6 +108,15 @@ export interface EditorMovementLayerProps {
 
 interface AuthoringMovementDropData {
   readonly movementSurface: true;
+}
+
+function isAuthoringMovementDropData(value: unknown): value is AuthoringMovementDropData {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    "movementSurface" in value &&
+    value.movementSurface === true
+  );
 }
 
 interface ActiveKeyboardMovement {
@@ -126,23 +149,17 @@ export function EditorMovementLayer({
   const movementSessionId = useId();
   const [candidate, setCandidate] = useState<MovementCandidate | null>(null);
   const [dropIndicatorSuppressed, setDropIndicatorSuppressed] = useState(false);
-  const latestTargetRef = useRef<EditorMovementTarget | null>(target);
   const activeSourceRef = useRef<MovementNodeContext | null>(null);
   const activeSnapshotRef = useRef<AuthoringMovementSnapshot | null>(null);
   const activeProjectionRef = useRef<AuthoringContainedMovementProjection | null>(null);
   const activeContainedStrategyRef = useRef<AuthoringContainedMovementStrategy | null>(null);
   const activeKeyboardMovementRef = useRef<ActiveKeyboardMovement | null>(null);
-  const containedSourceActiveRef = useRef(false);
   const movementControllerRef = useRef<MovementTargetIndexController | null>(null);
   const movementEnvironmentRef = useRef(movementEnvironment);
   const [keyboardMovementStatus, setKeyboardMovementStatus] = useState("");
-  movementEnvironmentRef.current = movementEnvironment;
-
-  useEffect(() => {
-    if (target) {
-      latestTargetRef.current = target;
-    }
-  }, [target]);
+  useLayoutEffect(() => {
+    movementEnvironmentRef.current = movementEnvironment;
+  }, [movementEnvironment]);
 
   const clearMovement = () => {
     movementControllerRef.current?.dispose();
@@ -156,65 +173,40 @@ export function EditorMovementLayer({
     activeSourceRef.current = null;
     activeSnapshotRef.current = null;
     activeKeyboardMovementRef.current = null;
-    containedSourceActiveRef.current = false;
     setCandidate(null);
-  };
-
-  const primeMovementSource = (
-    sourcePos: number | null,
-    containedMovement: boolean,
-  ): EditorMovementTarget | null => {
-    if (activeSourceRef.current) {
-      return latestTargetRef.current;
-    }
-
-    if (containedMovement) {
-      if (sourcePos === null) return null;
-      const context = resolveContainedMovementSourceContext(editor.state.doc, sourcePos);
-      if (!context) return null;
-      activeSourceRef.current = context;
-      containedSourceActiveRef.current = true;
-      return null;
-    }
-
-    const nextTarget =
-      (sourcePos !== null
-        ? resolveEditorMovementTargetAtPos(editor, sourcePos, blockDefinitions)
-        : null) ??
-      target ??
-      latestTargetRef.current ??
-      resolveCurrentTarget(editor, blockDefinitions);
-
-    if (!nextTarget) return null;
-
-    activeSourceRef.current = nextTarget.context;
-    latestTargetRef.current = nextTarget;
-    return nextTarget;
   };
 
   const handleDragStart = (
     event: InteractionDragEvent<AuthoringMovementDragData, AuthoringMovementDropData>,
+    cancel: (reason: DragCancellationReason) => void,
   ) => {
-    setEmptyInsertionRowMovementDragActive(editor, true);
-    const presentationElement = event.active.data.getPresentationElement();
-    activeSnapshotRef.current = presentationElement
+    const environment = movementEnvironmentRef.current;
+    if (!environment) {
+      cancel("environment-lost");
+      return;
+    }
+    const data = event.active.data;
+    const nextTarget = data.containedMovement
+      ? null
+      : resolveStructureDragSource(editor, data, blockDefinitions);
+    const sourcePos = data.containedMovement ? resolveMovementSourcePos(data) : null;
+    const activeSource =
+      data.containedMovement && sourcePos !== null
+        ? resolveContainedMovementSourceContext(editor.state.doc, sourcePos)
+        : (nextTarget?.context ?? null);
+    const presentationElement = data.getPresentationElement();
+    const snapshot = presentationElement
       ? captureAuthoringMovementSnapshot(presentationElement)
       : null;
-    if (!activeSnapshotRef.current) {
-      clearMovement();
+    if (!activeSource || !snapshot) {
+      cancel("source-removed");
       return;
     }
-    const nextTarget = primeMovementSource(
-      resolveMovementSourcePos(event.active.data),
-      event.active.data.containedMovement,
-    );
-    if (!nextTarget && !containedSourceActiveRef.current) {
-      clearMovement();
-      return;
-    }
-    const activeSource = activeSourceRef.current;
+    activeSourceRef.current = activeSource;
+    activeSnapshotRef.current = snapshot;
+    setEmptyInsertionRowMovementDragActive(editor, true);
     let projectionStarted = false;
-    if (event.active.data.projection && activeSource) {
+    if (event.active.data.projection) {
       const projection = event.active.data.projection;
       if (projection.start(activeSource.index)) {
         activeProjectionRef.current = projection;
@@ -230,12 +222,6 @@ export function EditorMovementLayer({
     if (nextTarget) {
       commands.beginGesture(nextTarget.targetRef);
     }
-    const environment = movementEnvironmentRef.current;
-    if (!environment) {
-      clearMovement();
-      return;
-    }
-
     let controller: MovementTargetIndexController | null = null;
     controller = createMovementTargetIndexController({
       blockDefinitions,
@@ -262,8 +248,8 @@ export function EditorMovementLayer({
         movementEnvironmentRef.current === environment &&
         environment.coordinateRoot.isConnected &&
         environment.overlayHost.isConnected,
-      onCancel: () => {
-        if (movementControllerRef.current === controller) clearMovement();
+      onCancel: (reason) => {
+        if (movementControllerRef.current === controller) cancel(reason);
       },
       onCandidateChange: (nextCandidate) => {
         setCandidate(nextCandidate);
@@ -288,9 +274,7 @@ export function EditorMovementLayer({
         const element = event.active.data.getPresentationElement();
         if (!element?.isConnected) return null;
         const rect = element.getBoundingClientRect();
-        return rect.width > 0 && rect.height > 0
-          ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
-          : null;
+        return rect.width > 0 && rect.height > 0 ? keyboardSlotCenter(element, rect) : null;
       },
       resolveSource: () => resolveMovementIndexSource(editor, event.active.data, blockDefinitions),
       subscribeDocumentStructure: (listener) => {
@@ -305,7 +289,11 @@ export function EditorMovementLayer({
     movementControllerRef.current = controller;
     setCandidate(null);
     controller.start(event.input === "pointer" ? event.clientPoint : null);
-    if (event.input === "keyboard" && activeSource?.parent) {
+    if (
+      movementControllerRef.current === controller &&
+      event.input === "keyboard" &&
+      activeSource.parent
+    ) {
       activeKeyboardMovementRef.current = {
         activationId: event.active.id,
         axis: event.active.data.axis,
@@ -333,10 +321,9 @@ export function EditorMovementLayer({
     const linearDirection = spatial
       ? null
       : keyboardMovementDirection(event.keyboardDirection, event.active.data.axis);
-    if (!spatialDirection && !linearDirection) return;
     const navigation = spatialDirection
       ? movementControllerRef.current?.moveKeyboardSpatial(spatialDirection)
-      : movementControllerRef.current?.moveKeyboard(linearDirection!);
+      : linearDirection && movementControllerRef.current?.moveKeyboard(linearDirection);
     const activeKeyboard = activeKeyboardMovementRef.current;
     if (!navigation || !activeKeyboard) return;
     if (!navigation.changed) {
@@ -370,12 +357,15 @@ export function EditorMovementLayer({
   const handleDragEnd = (
     event: InteractionDragEvent<AuthoringMovementDragData, AuthoringMovementDropData>,
   ) => {
-    const nextCandidate =
-      event.input === "pointer" && event.clientPoint
-        ? (movementControllerRef.current?.revalidate(event.clientPoint) ?? null)
-        : (movementControllerRef.current?.getCandidate() ?? null);
+    const controller = movementControllerRef.current;
+    const selectedCandidate = controller?.getCandidate() ?? null;
+    const nextCandidate = controller?.revalidate(event.clientPoint) ?? null;
     let moved = false;
-    if (nextCandidate) {
+    if (
+      nextCandidate &&
+      (event.input === "pointer" ||
+        movementCandidatesAreSemanticallyEqual(selectedCandidate, nextCandidate))
+    ) {
       if (isContainedMoveIntent(nextCandidate.intent)) {
         moved =
           activeContainedStrategyRef.current?.apply(
@@ -397,7 +387,6 @@ export function EditorMovementLayer({
     clearMovement();
     if (event.input === "keyboard" && activeKeyboard) {
       if (moved) {
-        restoreKeyboardMovementFocus(editor.view.dom.ownerDocument, activeKeyboard.activationId);
         if (activeKeyboard.destinationDescription) {
           setKeyboardMovementStatus(
             `Moved ${activeKeyboard.label} to ${activeKeyboard.destinationDescription}.`,
@@ -419,7 +408,6 @@ export function EditorMovementLayer({
     const activeKeyboard = activeKeyboardMovementRef.current;
     clearMovement();
     if (activeKeyboard) {
-      restoreKeyboardMovementFocus(editor.view.dom.ownerDocument, activeKeyboard.activationId);
       setKeyboardMovementStatus(`Cancelled moving ${activeKeyboard.label}.`);
     }
   };
@@ -475,6 +463,9 @@ export function EditorMovementLayer({
         candidates.find((candidate) => candidate.data.movementSurface)?.id ?? null
       }
       sessionId={`authoring-movement-${movementSessionId}`}
+      getActiveDataIdentity={(data) => data.sourceIdentity}
+      validateActiveData={isAuthoringMovementDragData}
+      validateOverData={isAuthoringMovementDropData}
     >
       <EditorFloatingLayer editor={editor}>
         {children}
@@ -554,13 +545,32 @@ export function resolveLiveMovementSourcePos(
   return resolveCurrentTarget(editor, blockDefinitions)?.context.pos ?? fallbackPos;
 }
 
+function resolveStructureDragSource(
+  editor: Editor,
+  data: AuthoringMovementDragData,
+  blockDefinitions: BlockDefinitionLookup,
+): EditorMovementTarget | null {
+  const pos = resolveMovementSourcePos(data);
+  const presentation = data.getPresentationElement();
+  if (pos === null || !presentation?.isConnected) return null;
+  const target = resolveEditorMovementTargetAtPos(editor, pos, blockDefinitions);
+  // Section handles can live outside their document node, such as in a tab strip.
+  if (
+    target?.targetRef.kind === InteractionTargetKind.Block &&
+    !target.element.contains(presentation)
+  ) {
+    return null;
+  }
+  return target;
+}
+
 function resolveMovementIndexSource(
   editor: Editor,
   sourceData: AuthoringMovementDragData,
   blockDefinitions: BlockDefinitionLookup,
 ): MovementTargetQuerySource | null {
   const sourcePos = resolveMovementSourcePos(sourceData);
-  if (sourcePos === null) return null;
+  if (sourcePos === null || !sourceData.getPresentationElement()?.isConnected) return null;
   if (sourceData.containedMovement) {
     const context = resolveContainedMovementSourceContext(editor.state.doc, sourcePos);
     return context ? { context, kind: "contained" } : null;
@@ -619,36 +629,6 @@ function keyboardDirectionLabel(
 
 function capitalize(value: string): string {
   return `${value.charAt(0).toUpperCase()}${value.slice(1)}`;
-}
-
-function restoreKeyboardMovementFocus(ownerDocument: Document, activationId: string): void {
-  const ownerWindow = ownerDocument.defaultView;
-  if (!ownerWindow) return;
-  let remainingFrames = COMMITTED_KEYBOARD_FOCUS_RESTORE_FRAMES;
-  const restore = () => {
-    let nextMatch: HTMLElement | null = null;
-    for (const element of ownerDocument.querySelectorAll<HTMLElement>(
-      `[${AUTHORING_MOVEMENT_ACTIVATION_ID_ATTR}]`,
-    )) {
-      if (element.getAttribute(AUTHORING_MOVEMENT_ACTIVATION_ID_ATTR) !== activationId) continue;
-      nextMatch = element;
-      break;
-    }
-    if (
-      nextMatch &&
-      (ownerDocument.activeElement === ownerDocument.body ||
-        ownerDocument.activeElement === nextMatch)
-    ) {
-      try {
-        nextMatch.focus({ preventScroll: true });
-      } catch {
-        nextMatch.focus();
-      }
-    }
-    remainingFrames -= 1;
-    if (remainingFrames > 0) ownerWindow.requestAnimationFrame(restore);
-  };
-  ownerWindow.requestAnimationFrame(restore);
 }
 
 function MovementChromeLayer({
@@ -711,6 +691,9 @@ function MovementHandle({
     [target?.element],
   );
   const label = target ? movementHandleLabel(target.context) : "block";
+  const targetId: unknown = target?.context.node.attrs["id"];
+  const sourceIdentity =
+    typeof targetId === "string" && targetId.trim() ? targetId : target?.element;
   const drag = useAuthoringMovementDragSource({
     axis: "vertical",
     containedMovement: false,
@@ -726,6 +709,7 @@ function MovementHandle({
         }
       : {}),
     id: MOVEMENT_HANDLE_ID,
+    ...(sourceIdentity === undefined ? {} : { sourceIdentity }),
     disabled: !target,
     label,
     sourcePos: target?.context.pos,

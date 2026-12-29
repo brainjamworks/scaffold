@@ -36,8 +36,8 @@ function parseCorpus(sourceBytes) {
   ) {
     throw new Error("The assessment grading corpus must be an object with a cases array.");
   }
-  if (corpus.cases.length !== 33) {
-    throw new Error("The assessment grading corpus must contain exactly 33 cases.");
+  if (corpus.cases.length !== 35) {
+    throw new Error("The assessment grading corpus must contain exactly 35 cases.");
   }
 
   const ids = new Set();

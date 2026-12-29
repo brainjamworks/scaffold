@@ -1,6 +1,8 @@
 import type { EditorState, Transaction } from "@tiptap/pm/state";
 import { Step, StepMap } from "@tiptap/pm/transform";
 
+import { readNodeViewPosition } from "../position/node-view-position";
+
 export const NESTED_RICH_TEXT_EXTERNAL_SYNC_META = "scaffold.nestedRichText.externalSync";
 
 export type MapInnerTransactionToOuterResult =
@@ -15,6 +17,11 @@ export type MapInnerTransactionToOuterResult =
   | {
       status: "failed";
       reason: "stalePosition" | "stepMappingFailed" | "stepApplicationFailed";
+    }
+  | {
+      status: "failed";
+      reason: "positionGetterFailed";
+      cause: unknown;
     };
 
 export interface MapInnerTransactionToOuterOptions {
@@ -36,7 +43,11 @@ export function mapInnerTransactionToOuter({
     return { status: "ignored", reason: "unchanged" };
   }
 
-  const outerNodePos = safeGetPos(getPos);
+  const position = readNodeViewPosition(getPos);
+  if (position.status === "getter-failed") {
+    return { status: "failed", reason: "positionGetterFailed", cause: position.cause };
+  }
+  const outerNodePos = position.status === "resolved" ? position.pos : undefined;
   if (typeof outerNodePos !== "number" || !Number.isInteger(outerNodePos) || outerNodePos < 0) {
     return { status: "failed", reason: "stalePosition" };
   }
@@ -74,12 +85,4 @@ export function mapInnerTransactionToOuter({
     status: "mapped",
     transaction: outerTransaction,
   };
-}
-
-function safeGetPos(getPos: () => number | undefined): number | undefined {
-  try {
-    return getPos();
-  } catch {
-    return undefined;
-  }
 }

@@ -20,7 +20,6 @@ use mod_scaffold\local\activity_access;
 use mod_scaffold\local\assessment_projection;
 use mod_scaffold\local\content_service;
 
-
 /**
  * Tests strict assessment projection and author-save persistence.
  *
@@ -63,7 +62,7 @@ final class assessment_projection_test extends \advanced_testcase {
         $futuregroup = $group;
         $futuregroup['schemaVersion'] = 3;
         $duplicategroup = $group;
-        $duplicategroup['targetIds'] = ['question-1'];
+        $duplicategroup['targetIds'] = ['question-001'];
         $cases = [
             'invalid target JSON' => (object) array_merge(
                 (array) $this->activity_record(),
@@ -79,7 +78,7 @@ final class assessment_projection_test extends \advanced_testcase {
             'future group' => $this->activity_record([$target], [$futuregroup]),
             'missing target' => $this->activity_record(
                 [$target],
-                [$this->quiz_group(['missing-target'])],
+                [$this->quiz_group(['missing-0001'])],
             ),
             'duplicate group id' => $this->activity_record(
                 [$target],
@@ -129,7 +128,7 @@ final class assessment_projection_test extends \advanced_testcase {
         $DB->set_field(
             'scaffold',
             'assessmentgroupsjson',
-            json_encode([$this->quiz_group(['missing-target'])], JSON_THROW_ON_ERROR),
+            json_encode([$this->quiz_group(['missing-0001'])], JSON_THROW_ON_ERROR),
             ['id' => $activity->id],
         );
         $stored = $DB->get_record('scaffold', ['id' => $activity->id], '*', MUST_EXIST);
@@ -198,7 +197,7 @@ final class assessment_projection_test extends \advanced_testcase {
         $this->assertSame($targetsjson, $stored->assessmenttargetsjson);
         $this->assertSame($groupsjson, $stored->assessmentgroupsjson);
         $this->assertSame(7, (int) $stored->assessmentdefinitionversion);
-        $this->assertSame('pending', $stored->gradeitemstatus);
+        $this->assertSame($activity->gradeitemstatus, $stored->gradeitemstatus);
         $this->assertCount(0, $refreshes);
         $this->assertSame(0, $DB->count_records('scaffold_assessment_state'));
         $this->assertSame(0, $DB->count_records('scaffold_grade_publications'));
@@ -227,7 +226,7 @@ final class assessment_projection_test extends \advanced_testcase {
         $this->assertSame('Existing lesson', $stored->name);
         $this->assertSame('Renamed lesson', json_decode($stored->artifactjson)->title);
         $this->assertSame(1, (int) $stored->assessmentdefinitionversion);
-        $this->assertSame('pending', $stored->gradeitemstatus);
+        $this->assertSame($activity->gradeitemstatus, $stored->gradeitemstatus);
         $this->assertSame(0, $refreshes);
         $this->assertSame(0, $DB->count_records('scaffold_assessment_state'));
         $this->assertSame(0, $DB->count_records('scaffold_grade_publications'));
@@ -310,8 +309,7 @@ final class assessment_projection_test extends \advanced_testcase {
                 'type' => 'courseDocument',
                 'attrs' => [
                     'mode' => 'page',
-                    'schemaVersion' => 4,
-                    'requiresScaffoldPlus' => false,
+                    'schemaVersion' => 6,
                 ],
                 'content' => [],
             ]],
@@ -332,16 +330,16 @@ final class assessment_projection_test extends \advanced_testcase {
     private function target(): array {
         return [
             'schemaVersion' => 2,
-            'targetId' => 'question-1',
-            'blockId' => 'block-question-1',
+            'targetId' => 'question-001',
+            'blockId' => 'block-q-0001',
             'blockType' => 'mcq',
             'interaction' => [
                 'kind' => 'single-select',
-                'options' => [['id' => 'option-a'], ['id' => 'option-b']],
+                'options' => [['id' => 'option-a-001'], ['id' => 'option-b-001']],
             ],
             'assessment' => [
                 'kind' => 'single-select',
-                'correctOptionId' => 'option-b',
+                'correctOptionId' => 'option-b-001',
                 'feedbackByOptionId' => (object) [],
             ],
             'settings' => [
@@ -360,11 +358,11 @@ final class assessment_projection_test extends \advanced_testcase {
      * @param array $targetids Targetids.
      * @return array
      */
-    private function quiz_group(array $targetids = ['question-1']): array {
+    private function quiz_group(array $targetids = ['question-001']): array {
         return [
             'schemaVersion' => 2,
             'kind' => 'quiz',
-            'groupId' => 'quiz-1',
+            'groupId' => 'quiz-0000001',
             'targetIds' => $targetids,
             'settings' => [
                 'allowBacktracking' => true,

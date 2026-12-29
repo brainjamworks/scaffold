@@ -23,6 +23,7 @@
     cursor: default;
     outline: none;
     padding-block: 0;
+    padding-inline-start: calc((var(--sc-document-outline-level) - 1) * 0.875rem);
     padding-inline-end: 0.5rem;
   }
 
@@ -40,21 +41,16 @@
     box-shadow: inset 0 0 0 2px var(--color-focus-outline);
   }
 
-  .sc-document-outline-indent {
-    width: calc((var(--sc-document-outline-level) - 1) * 0.875rem);
-    flex: 0 0 auto;
+  .sc-document-outline-row:not([aria-expanded]) {
+    padding-inline-start: calc((var(--sc-document-outline-level) - 1) * 0.875rem + 2rem);
   }
 
-  .sc-document-outline-disclosure,
-  .sc-document-outline-disclosure-placeholder {
+  .sc-document-outline-disclosure {
     display: grid;
     width: 2rem;
     height: 2rem;
     flex: 0 0 2rem;
     place-items: center;
-  }
-
-  .sc-document-outline-disclosure {
     border: 0;
     border-radius: var(--radius-sm);
     background: transparent;

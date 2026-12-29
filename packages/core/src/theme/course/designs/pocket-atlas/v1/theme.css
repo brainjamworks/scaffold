@@ -1,3 +1,5 @@
+@import "./flow-layouts.css";
+
 /*
 THESIS: Pocket Atlas turns a Course into a tactile handheld field guide and refuses generic soft-card e-learning.
 OWN-WORLD: Ink keylines, cartridge violet, signal coral, map mint, mango highlights, bitmap headings and offset pixel depth.
@@ -33,6 +35,25 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   --pa-flashcard-complete-background: #d7f7ed;
   --pa-flashcard-violet-foreground: #ffffff;
   --pa-image-error-background: #fdebef;
+
+  /* Fixed contrast pairs for bright fills, syntax and slide artwork in both modes. */
+  --pa-bright-surface-foreground: #20164f;
+  --pa-bright-surface-muted-foreground: #514879;
+  --pa-white-artwork-foreground: #ffffff;
+  --pa-code-background: #171129;
+  --pa-code-foreground: #f5f3ff;
+  --pa-code-keyword: #ffc857;
+  --pa-code-string: #23cfa1;
+  --pa-code-literal: #f35d75;
+  --pa-code-symbol: #56c8e8;
+  --pa-code-comment: #c8c0e8;
+  --pa-stat-highlight-glint: rgb(255 255 255 / 0.65);
+  --pa-lightbox-scrim: rgb(16 11 39 / 0.78);
+  --pa-lightbox-shadow: rgb(16 11 39 / 0.45);
+  --pa-lightbox-dark-scrim: rgb(0 0 0 / 0.8);
+  --pa-module-cover-dot: rgb(255 255 255 / 0.16);
+  --pa-slide-cover-dot: rgb(255 255 255 / 0.1);
+
   --sc-course-assessment-choice-motion-bleed-block-start: 0.125rem;
   --sc-course-assessment-choice-motion-bleed-inline-start: 0.125rem;
   --sc-course-assessment-control-shadow-bleed-block-end: 0.25rem;
@@ -75,7 +96,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 
 .sc-course.sc-course-theme-pocket-atlas-v1 ::selection {
   background: var(--pa-mango);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
 }
 
 .sc-course.sc-course-theme-pocket-atlas-v1
@@ -212,7 +233,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   line-height: 1.45;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1.dark .sc-course-glossary__term {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1.dark .sc-course-glossary__term {
   color: var(--pa-mango);
 }
 
@@ -228,12 +249,12 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   font-family: var(--default-font-family);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-key-value-list__list:is([data-layout="stacked"], [data-layout="inline"]) {
   gap: 0.75rem;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-key-value-list__list:is([data-layout="stacked"], [data-layout="inline"])
   .sc-course-key-value-list__row {
   gap: 0.375rem 1rem;
@@ -244,13 +265,14 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   box-shadow: var(--pa-shadow-sm);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-key-value-list__list[data-layout="inline"]
   .sc-course-key-value-list__row {
   align-items: baseline;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-key-value-list__list[data-layout="grid"] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-key-value-list__list[data-layout="grid"] {
   gap: 0;
   align-items: stretch;
   overflow: hidden;
@@ -259,19 +281,19 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   box-shadow: var(--pa-shadow-sm);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
-  .sc-course-key-value-list__list[data-layout="grid"]
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  .sc-course-key-value-list__list:where([data-layout="grid"])
   .sc-course-key-value-list__row:not(:last-child) {
   border-bottom: var(--pa-keyline) solid var(--pa-ink);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-key-value-list__list[data-layout="grid"]
   :is(.sc-course-key-value-list__key, .sc-course-key-value-list__value) {
   padding: calc(0.75rem * var(--sc-course-author-density)) 1rem;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-key-value-list__list[data-layout="grid"]
   .sc-course-key-value-list__key {
   border-inline-end: var(--pa-keyline) solid var(--pa-ink);
@@ -288,7 +310,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   line-height: 1.45;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1.dark .sc-course-key-value-list__key {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1.dark .sc-course-key-value-list__key {
   color: var(--pa-mango);
 }
 
@@ -301,11 +323,11 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   line-height: var(--sc-course-author-body-line-height);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   :is(.sc-course-key-value-list__key, .sc-course-key-value-list__value)
   [data-node-view-content-react]
   > p {
-  margin: 0 !important;
+  margin: 0;
 }
 
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-key-value-list__value a {
@@ -316,7 +338,8 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 }
 
 @container sc-course-key-value-list (max-width: 360px) {
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-key-value-list__list[data-layout="grid"] {
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
+    .sc-course-key-value-list__list[data-layout="grid"] {
     gap: 0.75rem;
     overflow: visible;
     border: 0;
@@ -324,7 +347,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     box-shadow: none;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     .sc-course-key-value-list__list[data-layout="grid"]
     .sc-course-key-value-list__row {
     gap: 0.375rem;
@@ -334,7 +357,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     box-shadow: var(--pa-shadow-sm);
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     .sc-course-key-value-list__list[data-layout="grid"]
     :is(.sc-course-key-value-list__key, .sc-course-key-value-list__value) {
     padding-block: 0;
@@ -354,13 +377,13 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   scrollbar-color: var(--pa-violet) transparent;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-tabs__list:is([data-variant="default"], [data-variant="underline"]) {
   padding: 0.5rem 0.5rem 0.35rem;
   border-bottom: var(--pa-keyline) solid var(--pa-ink);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-tabs__list[data-variant="pills"] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-tabs__list[data-variant="pills"] {
   padding-block: 0.5rem;
   padding-inline: 0.5rem;
 }
@@ -385,20 +408,20 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     background-color 120ms steps(2, end);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-tabs__trigger[data-state="active"] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-tabs__trigger[data-state="active"] {
   background: var(--pa-mango);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
   box-shadow: 4px 4px 0 var(--pa-ink);
   transform: translate(-2px, -2px);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-tabs__list[data-variant="pills"]
   .sc-course-tabs__trigger {
   border-radius: 9999px;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-tabs__list[data-variant="underline"]
   .sc-course-tabs__trigger {
   border: 0;
@@ -409,8 +432,8 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   transform: none;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
-  .sc-course-tabs__list[data-variant="underline"]
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  .sc-course-tabs__list:where([data-variant="underline"])
   .sc-course-tabs__trigger[data-state="active"] {
   border-bottom-color: var(--pa-violet);
   background: transparent;
@@ -419,7 +442,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   transform: none;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-tabs__trigger:focus-visible {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-tabs__trigger:focus-visible {
   outline: 3px solid var(--pa-focus);
   outline-offset: 3px;
 }
@@ -450,11 +473,11 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 .sc-course.sc-course-theme-pocket-atlas-v1
   .sc-course-numbered-list__title
   :where(h1, h2, h3, h4, h5, h6, p) {
-  margin: 0 !important;
+  margin: 0;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-numbered-list__header-icon-slot,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-numbered-list__marker-slot {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(.sc-course-numbered-list__header-icon-slot, .sc-course-numbered-list__marker-slot) {
   margin-inline-end: 0.75rem;
 }
 
@@ -487,24 +510,24 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   border: var(--pa-keyline) solid var(--pa-ink);
   border-radius: 0;
   background: var(--pa-mango);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
   font-family: var(--heading-font-family);
   font-size: 0.8rem;
   font-weight: 700;
   box-shadow: 2px 2px 0 var(--pa-ink);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-numbered-list__marker[data-course-state="current"] {
   border-color: var(--sc-course-state-current-border);
   background: var(--sc-course-state-current-background);
   color: var(--sc-course-state-current-indicator);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-numbered-list__marker[data-course-state="completed"] {
   background: var(--pa-mint);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
 }
 
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-numbered-list__marker-dot {
@@ -526,7 +549,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   margin: 0;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-numbered-list__item-content p + p {
+.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-numbered-list__item-content :where(p) + p {
   margin-block-start: 0.5rem;
 }
 
@@ -568,7 +591,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
   box-shadow: none;
 }
 
@@ -582,24 +605,25 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   box-shadow: 2px 2px 0 var(--pa-ink);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-checklist__checkbox:focus-visible {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-checklist__checkbox:focus-visible {
   outline: none;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-checklist__checkbox:focus-visible::before {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-checklist__checkbox:focus-visible::before {
   outline: 3px solid var(--pa-focus);
   outline-offset: 3px;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-checklist__checkbox[data-state="checked"]::before {
   background: var(--pa-mint);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-checklist__checkbox[data-state="checked"]
   .rt-BaseCheckboxIndicator {
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
 }
 
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-checklist__item-text {
@@ -613,7 +637,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   margin: 0;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-checklist__item[data-checked="true"]
   .sc-course-checklist__item-text {
   color: var(--pa-ink-soft);
@@ -696,17 +720,17 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   text-align: start;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-table :where(th, td):last-child {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-table :where(th, td):last-child {
   border-inline-end: 0;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-table tr:last-child > :where(th, td) {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-table tr:last-child > :where(th, td) {
   border-block-end: 0;
 }
 
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-table th {
   background: var(--pa-mango);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
   font-family: var(--heading-font-family);
   font-size: 0.75rem;
   font-weight: var(--sc-course-author-heading-weight);
@@ -724,7 +748,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   line-height: var(--sc-course-author-body-line-height);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-table :where(th, td) p + p {
+.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-table :where(th, td) :where(p) + p {
   margin-block-start: 0.5rem;
 }
 
@@ -763,7 +787,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   margin: 0;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-callout__prompt p + p {
+.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-callout__prompt :where(p) + p {
   margin-block-start: 0.5rem;
 }
 
@@ -812,7 +836,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   margin: 0;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-sidebar__body-content p + p {
+.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-sidebar__body-content :where(p) + p {
   margin-block-start: calc(0.5rem * var(--sc-course-author-density));
 }
 
@@ -829,9 +853,9 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   text-underline-offset: 0.18em;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1.dark .sc-course-sidebar__label,
-.sc-course.sc-course-theme-pocket-atlas-v1.dark .sc-course-sidebar__title,
-.sc-course.sc-course-theme-pocket-atlas-v1.dark .sc-course-sidebar__body-content a {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1.dark
+  :is(.sc-course-sidebar__label, .sc-course-sidebar__title),
+:where(.sc-course).sc-course-theme-pocket-atlas-v1.dark .sc-course-sidebar__body-content a {
   color: var(--pa-mango);
 }
 
@@ -853,70 +877,70 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   border: var(--pa-keyline) solid var(--pa-ink);
   border-radius: 0;
   background: var(--pa-coral);
-  color: #fff;
+  color: var(--pa-white-artwork-foreground);
   box-shadow: 2px 2px 0 var(--pa-ink);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-callout[data-course-state="info"] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-callout[data-course-state="info"] {
   background: color-mix(in srgb, var(--pa-sky) 24%, var(--pa-paper-raised));
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-callout[data-course-state="warning"] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-callout[data-course-state="warning"] {
   background: color-mix(in srgb, var(--pa-mango) 34%, var(--pa-paper-raised));
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-callout[data-course-state="success"] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-callout[data-course-state="success"] {
   background: color-mix(in srgb, var(--pa-mint) 24%, var(--pa-paper-raised));
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-callout[data-course-state="error"] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-callout[data-course-state="error"] {
   background: color-mix(in srgb, var(--pa-coral) 20%, var(--pa-paper-raised));
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-callout[data-callout-variant="tip"] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-callout[data-callout-variant="tip"] {
   background: color-mix(in srgb, var(--pa-violet) 18%, var(--pa-paper-raised));
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-callout[data-callout-variant="note"] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-callout[data-callout-variant="note"] {
   background: var(--pa-paper-muted);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-callout[data-course-state="info"]
   .sc-course-callout__icon-chip {
   background: var(--pa-sky);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-callout[data-course-state="warning"]
   .sc-course-callout__icon-chip {
   background: var(--pa-mango);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-callout[data-course-state="success"]
   .sc-course-callout__icon-chip {
   background: var(--pa-mint);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-callout[data-course-state="error"]
   .sc-course-callout__icon-chip {
   background: var(--pa-coral);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-callout[data-callout-variant="tip"]
   .sc-course-callout__icon-chip {
   background: var(--pa-violet-deep);
-  color: #fff;
+  color: var(--pa-white-artwork-foreground);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-callout[data-callout-variant="note"]
   .sc-course-callout__icon-chip {
   background: var(--pa-paper-muted);
@@ -949,7 +973,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   text-wrap: balance;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-pull-quote__body
   [data-node-view-content-react]
   > *
@@ -1023,21 +1047,21 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   text-wrap: pretty;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-marginalia[data-position="right"]
   .sc-course-marginalia__gutter {
   border-inline-start: var(--pa-keyline) solid var(--pa-ink);
   padding-inline-start: calc(1rem * var(--sc-course-author-density));
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-marginalia[data-position="left"]
   .sc-course-marginalia__gutter {
   border-inline-end: var(--pa-keyline) solid var(--pa-ink);
   padding-inline-end: calc(1rem * var(--sc-course-author-density));
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-marginalia__gutter-content
   > [data-node-view-content-react]
   > *
@@ -1045,7 +1069,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   margin-block-start: calc(0.5rem * var(--sc-course-author-density));
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-marginalia__main-content
   > [data-node-view-content-react]
   > *
@@ -1059,10 +1083,10 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   }
 
   .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-marginalia__gutter,
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     .sc-course-marginalia[data-position="left"]
     .sc-course-marginalia__gutter,
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     .sc-course-marginalia[data-position="right"]
     .sc-course-marginalia__gutter {
     border-inline: 0;
@@ -1079,7 +1103,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   font-family: var(--default-font-family);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-stat-highlight__content
   > [data-node-view-content-react] {
   gap: calc(0.25rem * var(--sc-course-author-density));
@@ -1093,7 +1117,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.03em;
   line-height: 1;
-  text-shadow: 2px 2px 0 rgb(255 255 255 / 0.65);
+  text-shadow: 2px 2px 0 var(--pa-stat-highlight-glint);
 }
 
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-stat-highlight__label {
@@ -1118,39 +1142,39 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   text-wrap: pretty;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
-  .sc-course-stat-highlight[data-align="left"]
-  .sc-course-stat-highlight__context {
-  margin-right: auto;
-}
-
-.sc-course.sc-course-theme-pocket-atlas-v1
-  .sc-course-stat-highlight[data-align="center"]
-  .sc-course-stat-highlight__context {
-  margin-inline: auto;
-}
-
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-stat-highlight__context:has([data-text-align="left"]) {
   margin-left: 0;
   margin-right: auto;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-stat-highlight__context:has([data-text-align="center"]) {
   margin-inline: auto;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-stat-highlight__context:has([data-text-align="right"]) {
   margin-left: auto;
   margin-right: 0;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-stat-highlight__context:has([data-text-align="justify"]) {
   max-width: none;
   margin-inline: 0;
+}
+
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  .sc-course-stat-highlight[data-align="left"]
+  .sc-course-stat-highlight__context {
+  margin-right: auto;
+}
+
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  .sc-course-stat-highlight[data-align="center"]
+  .sc-course-stat-highlight__context {
+  margin-inline: auto;
 }
 
 @container sc-course-stat-highlight (max-width: 28rem) {
@@ -1202,15 +1226,15 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   scrollbar-width: thin;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-timeline__shell:not([data-presentation="carousel"])
   .sc-course-timeline__events {
   gap: var(--sc-course-timeline-event-gap);
   padding: calc(0.5rem * var(--sc-course-author-density)) 0.25rem;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
-  .sc-course-timeline__shell:not([data-presentation="carousel"])[data-show-axis="true"]
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  .sc-course-timeline__shell:where(:not([data-presentation="carousel"]))[data-show-axis="true"]
   .sc-course-timeline__rail::before {
   content: "";
   position: absolute;
@@ -1224,16 +1248,16 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   pointer-events: none;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
-  .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="left"]
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  .sc-course-timeline__shell:where(:not([data-presentation="carousel"]))[data-alignment="left"]
   .sc-course-timeline__rail::before {
   right: calc(var(--sc-course-timeline-axis-lane) / 2);
   left: auto;
   transform: none;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
-  .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="right"]
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  .sc-course-timeline__shell:where(:not([data-presentation="carousel"]))[data-alignment="right"]
   .sc-course-timeline__rail::before {
   left: calc(var(--sc-course-timeline-axis-lane) / 2);
 }
@@ -1257,7 +1281,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   transform: rotate(45deg);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-timeline__content
   [data-node-view-content-react]
   > p:first-child {
@@ -1272,14 +1296,14 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   text-transform: uppercase;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1.dark
+:where(.sc-course.sc-course-theme-pocket-atlas-v1).dark
   .sc-course-timeline__content
-  [data-node-view-content-react]
+  :where([data-node-view-content-react])
   > p:first-child {
   color: var(--pa-mango);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-timeline__content
   [data-node-view-content-react]
   > p:nth-child(2) {
@@ -1293,7 +1317,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   text-wrap: balance;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-timeline__content
   [data-node-view-content-react]
   > p:nth-child(n + 3) {
@@ -1302,7 +1326,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   line-height: 1.55;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-timeline__shell[data-presentation="carousel"]
   .sc-course-timeline__rail {
   gap: var(--sc-course-timeline-carousel-gap);
@@ -1311,14 +1335,14 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   padding-inline: max(1rem, calc(50cqi - var(--sc-course-timeline-carousel-card-size) / 2));
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-timeline__shell[data-presentation="carousel"]
   .sc-course-timeline__events {
   gap: var(--sc-course-timeline-carousel-gap);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
-  .sc-course-timeline__shell[data-presentation="carousel"][data-show-axis="true"]
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  .sc-course-timeline__shell:where([data-presentation="carousel"])[data-show-axis="true"]
   .sc-course-timeline__rail::before {
   content: "";
   position: absolute;
@@ -1331,7 +1355,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   pointer-events: none;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-timeline__shell[data-presentation="carousel"]
   .sc-course-timeline__card::after {
   content: "";
@@ -1345,7 +1369,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   pointer-events: none;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-timeline__shell[data-presentation="carousel"]
   .sc-course-timeline__dot {
   position: absolute;
@@ -1377,7 +1401,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   cursor: pointer;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-timeline__navigation-button:disabled {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-timeline__navigation-button:disabled {
   background: var(--pa-paper-muted);
   color: var(--pa-ink-soft);
   box-shadow: none;
@@ -1402,27 +1426,35 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     --sc-course-timeline-event-gap: calc(1rem * var(--sc-course-author-density));
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
-    .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="alternate"]
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
+    .sc-course-timeline__shell:where(
+      :not([data-presentation="carousel"])
+    )[data-alignment="alternate"]
     .sc-course-timeline__event {
     grid-template-columns: var(--sc-course-timeline-axis-lane) minmax(0, 1fr);
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
-    .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="alternate"]
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
+    .sc-course-timeline__shell:where(
+      :not([data-presentation="carousel"])
+    )[data-alignment="alternate"]
     .sc-course-timeline__dot {
     grid-column: 1;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
-    .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="alternate"]
-    :is(.sc-course-timeline__event--left, .sc-course-timeline__event--right)
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
+    .sc-course-timeline__shell:where(
+      :not([data-presentation="carousel"])
+    )[data-alignment="alternate"]
+    :where(.sc-course-timeline__event--left, .sc-course-timeline__event--right)
     .sc-course-timeline__card {
     grid-column: 2;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
-    .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="alternate"]
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
+    .sc-course-timeline__shell:where(
+      :not([data-presentation="carousel"])
+    )[data-alignment="alternate"]
     .sc-course-timeline__rail::before {
     left: calc(var(--sc-course-timeline-axis-lane) / 2);
     transform: translateX(-50%);
@@ -1432,7 +1464,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     padding: calc(0.75rem * var(--sc-course-author-density));
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     .sc-course-timeline__content
     [data-node-view-content-react]
     > p:nth-child(2) {
@@ -1462,7 +1494,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   pointer-events: none;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-roadmap[data-orientation="vertical"]
   .sc-course-roadmap__track::before {
   top: calc(var(--sc-course-roadmap-marker-size) / 2);
@@ -1471,7 +1503,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   width: var(--pa-keyline);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-roadmap[data-orientation="horizontal"]
   .sc-course-roadmap__track::before {
   top: calc((var(--sc-course-roadmap-marker-size) - var(--pa-keyline)) / 2);
@@ -1501,17 +1533,18 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   user-select: none;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-roadmap__marker[data-course-state="current"] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-roadmap__marker[data-course-state="current"] {
   background: var(--pa-mango);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
   outline: var(--pa-keyline) solid var(--pa-coral);
   outline-offset: 3px;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-roadmap__marker[data-course-state="completed"] {
   background: var(--pa-mint);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
 }
 
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-roadmap__marker-icon {
@@ -1528,7 +1561,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   line-height: 1.5;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-roadmap__content p:first-child {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-roadmap__content p:first-child {
   color: var(--pa-violet-deep);
   font-family: var(--heading-font-family);
   font-size: calc(1rem * var(--sc-course-author-text-scale));
@@ -1539,11 +1572,11 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   text-wrap: balance;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1.dark .sc-course-roadmap__content p:first-child {
+:where(.sc-course.sc-course-theme-pocket-atlas-v1).dark .sc-course-roadmap__content p:first-child {
   color: var(--pa-mango);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-roadmap__content p + p {
+.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-roadmap__content :where(p) + p {
   margin-block-start: calc(0.5rem * var(--sc-course-author-density));
 }
 
@@ -1559,7 +1592,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     box-shadow: none;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     .sc-course-roadmap__marker[data-course-state="current"] {
     outline-color: Highlight;
   }
@@ -1582,13 +1615,14 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   background: transparent;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-process-flow__scrollport[data-process-flow-scrollable] {
   scrollbar-color: var(--pa-violet) transparent;
   scrollbar-width: thin;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-process-flow__scrollport:focus-visible {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-process-flow__scrollport:focus-visible {
   outline: 3px solid var(--pa-focus);
   outline-offset: 3px;
 }
@@ -1604,7 +1638,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   line-height: 1.5;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-process-flow__content p:first-child {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-process-flow__content p:first-child {
   color: var(--pa-ink);
   font-family: var(--heading-font-family);
   font-size: calc(1rem * var(--sc-course-author-text-scale));
@@ -1613,7 +1647,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   text-wrap: balance;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-process-flow__content p + p {
+.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-process-flow__content :where(p) + p {
   margin-block-start: calc(0.5rem * var(--sc-course-author-density));
 }
 
@@ -1625,7 +1659,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   border: var(--pa-keyline) solid var(--pa-ink);
   border-radius: 0;
   background: var(--pa-coral);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
   font-family: var(--heading-font-family);
   font-size: calc(0.875rem * var(--sc-course-author-text-scale));
   font-weight: 700;
@@ -1635,7 +1669,8 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 }
 
 @media (forced-colors: active) {
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-process-flow__scrollport:focus-visible {
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
+    .sc-course-process-flow__scrollport:focus-visible {
     outline-color: Highlight;
   }
 
@@ -1699,7 +1734,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   background: color-mix(in srgb, currentColor 20%, transparent);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-flashcard-deck-header__progress
   .rt-ProgressIndicator {
   border-radius: 0;
@@ -1713,7 +1748,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   box-shadow: none;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   :is(
     .sc-course-flashcard-card__surface,
     .sc-course-flashcard-side[data-flashcard-visible-face]
@@ -1771,7 +1806,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   text-transform: uppercase;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1.dark .sc-course-flashcard-side__caption {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1.dark .sc-course-flashcard-side__caption {
   color: var(--pa-mango);
 }
 
@@ -1788,7 +1823,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   border: var(--pa-keyline) solid var(--pa-ink);
   border-radius: 0;
   background: var(--pa-mango);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
   font-family: var(--heading-font-family);
   box-shadow: 2px 2px 0 var(--pa-ink);
 }
@@ -1836,19 +1871,19 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   text-transform: uppercase;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-flashcard-rating-button--got-it[data-course-state="completed"] {
   background: var(--pa-mint);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-flashcard-rating-button--not-yet[data-course-state="available"] {
   background: var(--pa-mango);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-flashcard-reader-controls__icon-button:disabled {
   background: var(--pa-paper-muted);
   color: var(--pa-ink-soft);
@@ -1857,7 +1892,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   opacity: 0.72;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   :is(
     .sc-course-flashcard-reader-controls__flip-button,
     .sc-course-flashcard-reader-controls__icon-button,
@@ -1870,7 +1905,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     :is(
       .sc-course-flashcard-reader-controls__flip-button,
       .sc-course-flashcard-reader-controls__icon-button,
@@ -1880,13 +1915,13 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
       .sc-course-assessment-hint-pager__button
     ):not(:disabled):hover {
     background: var(--pa-mango);
-    color: #20164f;
+    color: var(--pa-bright-surface-foreground);
     box-shadow: 4px 4px 0 var(--pa-ink);
     transform: translate(-1px, -1px);
   }
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   :is(
     .sc-course-flashcard-reader-controls__flip-button,
     .sc-course-flashcard-reader-controls__icon-button,
@@ -2077,14 +2112,14 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 
 .sc-course.sc-course-theme-pocket-atlas-v1.sc-lightbox-overlay,
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-lightbox-overlay {
-  background: rgb(16 11 39 / 0.78);
+  background: var(--pa-lightbox-scrim);
   backdrop-filter: blur(3px) saturate(0.8);
 }
 
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-lightbox-media {
   border: var(--pa-keyline) solid var(--pa-ink);
   background: var(--pa-paper-muted);
-  box-shadow: 6px 6px 0 rgb(16 11 39 / 0.45);
+  box-shadow: 6px 6px 0 var(--pa-lightbox-shadow);
 }
 
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-lightbox-caption {
@@ -2102,11 +2137,11 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   text-wrap: balance;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-lightbox-caption > :first-child {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-lightbox-caption > :first-child {
   margin-block-start: 0;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-lightbox-caption > :last-child {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-lightbox-caption > :last-child {
   margin-block-end: 0;
 }
 
@@ -2122,13 +2157,13 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     box-shadow 120ms steps(2, end);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-lightbox-button:hover {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-lightbox-button:hover {
   background: var(--pa-mango);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
   box-shadow: 4px 4px 0 var(--pa-coral);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-lightbox-button:focus-visible {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-lightbox-button:focus-visible {
   outline: 3px solid var(--pa-focus);
   outline-offset: 3px;
 }
@@ -2137,7 +2172,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   border: var(--pa-keyline) solid var(--pa-ink);
   border-radius: 0;
   background: var(--pa-mango);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
   font-family: var(--heading-font-family);
   font-size: 0.75rem;
   font-weight: 700;
@@ -2160,9 +2195,9 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   opacity: 0.78;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1.dark.sc-lightbox-overlay,
-.sc-course.sc-course-theme-pocket-atlas-v1.dark .sc-lightbox-overlay {
-  background: rgb(0 0 0 / 0.8);
+:where(.sc-course).sc-course-theme-pocket-atlas-v1.dark.sc-lightbox-overlay,
+:where(.sc-course).sc-course-theme-pocket-atlas-v1.dark .sc-lightbox-overlay {
+  background: var(--pa-lightbox-dark-scrim);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2172,16 +2207,15 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 }
 
 @media (forced-colors: active) {
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-lightbox-button,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-lightbox-caption,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-lightbox-status {
+  .sc-course.sc-course-theme-pocket-atlas-v1
+    :is(.sc-lightbox-button, .sc-lightbox-caption, .sc-lightbox-status) {
     border-color: CanvasText;
     background: Canvas;
     color: CanvasText;
     box-shadow: none;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-lightbox-button:focus-visible {
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-lightbox-button:focus-visible {
     outline-color: Highlight;
   }
 }
@@ -2208,7 +2242,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   border: var(--pa-keyline) solid var(--pa-ink);
   border-radius: 0;
   background: var(--pa-mango);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
   box-shadow: 2px 2px 0 var(--pa-ink);
 }
 
@@ -2262,15 +2296,15 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     transform 120ms steps(2, end);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1.dark .sc-course-resource-link__title {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1.dark .sc-course-resource-link__title {
   color: var(--pa-mango);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1.dark .sc-course-resource-link__open-icon {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1.dark .sc-course-resource-link__open-icon {
   color: var(--pa-sky);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-resource-link:focus-visible {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-resource-link:focus-visible {
   outline: 3px solid var(--pa-focus);
   outline-offset: 4px;
 }
@@ -2284,15 +2318,15 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-code-block__shell {
   overflow: hidden;
-  background: #171129;
-  color: #f5f3ff;
+  background: var(--pa-code-background);
+  color: var(--pa-code-foreground);
 }
 
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-code-block__header {
   min-height: 2.75rem;
   gap: 0.5rem;
   padding-inline: 0.25rem;
-  border-bottom: var(--pa-keyline) solid #f5f3ff;
+  border-bottom: var(--pa-keyline) solid var(--pa-code-foreground);
   background: var(--pa-violet);
   color: var(--pa-code-header-foreground);
 }
@@ -2318,77 +2352,79 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   cursor: pointer;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-code-block__copy:hover {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-code-block__copy:hover {
   background: var(--pa-code-header-hover);
   color: var(--pa-code-header-hover-foreground);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-code-block__copy:focus-visible {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-code-block__copy:focus-visible {
   outline: 2px solid var(--pa-code-header-foreground);
   outline-offset: -4px;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-code-block__copy[data-copy-state="success"] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-code-block__copy[data-copy-state="success"] {
   background: var(--pa-mint);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-code-block__copy[data-copy-state="error"] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-code-block__copy[data-copy-state="error"] {
   background: var(--pa-coral);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
 }
 
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-code-block__body {
-  background: #171129;
+  background: var(--pa-code-background);
 }
 
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-code-block__pre {
   padding: 0.875rem 1rem;
-  background: #171129;
+  background: var(--pa-code-background);
   color: inherit;
   font-family: var(--code-font-family);
   line-height: 1.65;
   tab-size: 2;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-code-block__pre
   :is(.hljs-keyword, .hljs-selector-tag, .hljs-built_in, .hljs-meta) {
-  color: #ffc857;
+  color: var(--pa-code-keyword);
   font-weight: 700;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-code-block__pre
   :is(.hljs-string, .hljs-attr, .hljs-template-tag, .hljs-template-variable) {
-  color: #23cfa1;
+  color: var(--pa-code-string);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-code-block__pre
   :is(.hljs-number, .hljs-literal, .hljs-symbol) {
-  color: #f35d75;
+  color: var(--pa-code-literal);
   font-weight: 600;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-code-block__pre
   :is(.hljs-title, .hljs-name, .hljs-section, .hljs-title.class_, .hljs-title.function_) {
-  color: #56c8e8;
+  color: var(--pa-code-symbol);
   font-weight: 700;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-code-block__pre
   :is(.hljs-comment, .hljs-quote) {
-  color: #c8c0e8;
+  color: var(--pa-code-comment);
   font-style: italic;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-code-block__pre
   :is(.hljs-tag, .hljs-punctuation, .hljs-operator, .hljs-variable, .hljs-params) {
-  color: #f5f3ff;
+  color: var(--pa-code-foreground);
 }
 
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-audio-player {
@@ -2444,8 +2480,8 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   background: var(--pa-paper-raised);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-audio-player__rate,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-audio-player__time {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(.sc-course-audio-player__rate, .sc-course-audio-player__time) {
   font-variant-numeric: tabular-nums;
 }
 
@@ -2475,7 +2511,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   border-radius: 0;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   :is(.sc-course-audio-player__progress, .sc-course-audio-player__volume)
   .rt-SliderTrack {
   border: 1px solid var(--pa-ink);
@@ -2484,7 +2520,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   box-shadow: none;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   :is(.sc-course-audio-player__progress, .sc-course-audio-player__volume)
   .rt-SliderRange {
   border-radius: 0;
@@ -2492,7 +2528,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   box-shadow: none;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   :is(.sc-course-audio-player__progress, .sc-course-audio-player__volume)
   .rt-SliderThumb::after {
   border: var(--pa-keyline) solid var(--pa-ink);
@@ -2529,20 +2565,20 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     :is(
       .sc-course-audio-player__play,
       .sc-course-audio-player__rate,
       .sc-course-audio-player__mute
     ):hover:not(:disabled) {
     background: var(--pa-mango);
-    color: #20164f;
+    color: var(--pa-bright-surface-foreground);
     box-shadow: 3px 3px 0 var(--pa-ink);
     transform: translate(-1px, -1px);
   }
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   :is(
     .sc-course-audio-player__play,
     .sc-course-audio-player__rate,
@@ -2552,7 +2588,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   transform: translate(1px, 1px);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   :is(
     .sc-course-audio-player__play,
     .sc-course-audio-player__rate,
@@ -2592,7 +2628,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     box-shadow: none;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     :is(.sc-course-audio-player__progress, .sc-course-audio-player__volume)
     :is(.rt-SliderTrack, .rt-SliderThumb::after) {
     border-color: CanvasText;
@@ -2600,7 +2636,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     box-shadow: none;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     :is(.sc-course-audio-player__progress, .sc-course-audio-player__volume)
     .rt-SliderRange {
     background: Highlight;
@@ -2637,7 +2673,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   border: var(--pa-keyline) solid var(--pa-ink);
   border-radius: 0;
   background: var(--pa-mango);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
   box-shadow: 2px 2px 0 var(--pa-ink);
 }
 
@@ -2670,7 +2706,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   background: color-mix(in srgb, var(--pa-coral) 12%, var(--pa-paper-raised));
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-embed__state--error
   .sc-course-embed__empty-chip {
   background: var(--pa-coral);
@@ -2690,10 +2726,10 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   box-shadow: var(--pa-shadow-sm);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-pdf-embed:not([data-bounded-placement="fill"])
   > .sc-course-pdf-embed__fallback,
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-pdf-embed:not([data-bounded-placement="fill"])
   .sc-course-pdf-embed__stage {
   min-height: 18rem;
@@ -2721,12 +2757,12 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   scrollbar-color: var(--pa-violet) var(--pa-paper-muted);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-pdf-embed__stage:focus-visible {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-pdf-embed__stage:focus-visible {
   outline: 3px solid var(--pa-focus);
   outline-offset: 3px;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-pdf-embed__stage
   .react-pdf__Page__textContent
   ::selection {
@@ -2734,7 +2770,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   color: transparent;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-pdf-embed__stage
   .react-pdf__Page__annotations
   a:focus-visible {
@@ -2775,7 +2811,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   padding-inline: 0.65rem;
   border: var(--pa-keyline) solid var(--pa-ink);
   background: var(--pa-mango);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
   font-family: var(--heading-font-family);
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
@@ -2784,16 +2820,16 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 }
 
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-pdf-embed__page-current {
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
 }
 
 .sc-course.sc-course-theme-pocket-atlas-v1
   :is(.sc-course-pdf-embed__page-divider, .sc-course-pdf-embed__page-stat) {
-  color: #514879;
+  color: var(--pa-bright-surface-muted-foreground);
 }
 
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-pdf-embed__page-total {
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
 }
 
 .sc-course.sc-course-theme-pocket-atlas-v1
@@ -2853,7 +2889,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     color 120ms steps(2, end);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   :is(
     .sc-course-pdf-embed__nav-button,
     .sc-course-pdf-embed__zoom-button,
@@ -2864,7 +2900,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   outline-offset: 3px;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   :is(
     .sc-course-pdf-embed__nav-button,
     .sc-course-pdf-embed__zoom-button,
@@ -2876,7 +2912,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     :is(
       .sc-course-pdf-embed__nav-button,
       .sc-course-pdf-embed__zoom-button,
@@ -2884,13 +2920,13 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
       .sc-course-pdf-embed__open
     ):hover:not(:disabled) {
     background: var(--pa-mint);
-    color: #20164f;
+    color: var(--pa-bright-surface-foreground);
     box-shadow: 4px 4px 0 var(--pa-ink);
     transform: translate(-1px, -1px);
   }
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   :is(
     .sc-course-pdf-embed__nav-button,
     .sc-course-pdf-embed__zoom-button,
@@ -2932,7 +2968,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     box-shadow: none;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     :is(
       .sc-course-pdf-embed__stage,
       .sc-course-pdf-embed__nav-button,
@@ -2954,16 +2990,18 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   display: grid;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-accordion__root[data-variant="default"] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-accordion__root[data-variant="default"] {
   gap: 0.75rem;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-accordion__root[data-variant="borderless"] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-accordion__root[data-variant="borderless"] {
   gap: 0;
   border-block: var(--pa-keyline) solid var(--pa-ink);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-accordion__root[data-variant="borderless"]
   .sc-course-accordion__section {
   border: 0;
@@ -2972,11 +3010,11 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   box-shadow: none;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
-  .sc-course-accordion__root[data-variant="borderless"]
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  .sc-course-accordion__root:where([data-variant="borderless"])
   .sc-course-accordion__content
-  > [data-node-view-content-react]
-  > .react-renderer:last-child
+  > :where([data-node-view-content-react])
+  > :where(.react-renderer:last-child)
   .sc-course-accordion__section {
   border-block-end: 0;
 }
@@ -2997,9 +3035,10 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     color 120ms steps(2, end);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-accordion__title-row[data-state="open"] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-accordion__title-row[data-state="open"] {
   background: var(--pa-mango);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
 }
 
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-accordion__title-content {
@@ -3018,12 +3057,13 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   cursor: pointer;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-accordion__trigger[data-state="open"] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-accordion__trigger[data-state="open"] {
   background: transparent;
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-accordion__trigger:focus-visible {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-accordion__trigger:focus-visible {
   outline: 3px solid var(--pa-focus);
   outline-offset: -5px;
 }
@@ -3037,7 +3077,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   transition: transform 160ms steps(3, end);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-accordion__trigger[data-state="open"]
   .sc-course-accordion__caret {
   transform: rotate(180deg);
@@ -3081,12 +3121,12 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     color 120ms steps(2, end);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-paginated__page[data-state="active"] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-paginated__page[data-state="active"] {
   background: var(--pa-coral);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-paginated__step:disabled {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-paginated__step:disabled {
   border-color: color-mix(in srgb, var(--pa-ink) 45%, transparent);
   background: var(--pa-paper-muted);
   color: var(--pa-ink-soft);
@@ -3094,7 +3134,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   cursor: default;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   :is(.sc-course-paginated__page, .sc-course-paginated__step):focus-visible {
   outline: 3px solid var(--pa-focus);
   outline-offset: -5px;
@@ -3107,33 +3147,36 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .sc-course.sc-course-theme-pocket-atlas-v1
-    .sc-course-accordion__title-row:not([data-editable="true"]):not([data-state="open"]):hover {
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
+    .sc-course-accordion__title-row:where(:not([data-editable="true"])):not(
+      [data-state="open"]
+    ):hover {
     background: color-mix(in srgb, var(--pa-mango) 34%, var(--pa-paper-raised));
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
-    .sc-course-accordion__title-row:not([data-editable="true"])[data-state="open"]:hover {
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
+    .sc-course-accordion__title-row:where(:not([data-editable="true"]))[data-state="open"]:hover {
     background: color-mix(in srgb, var(--pa-mango) 84%, var(--pa-coral));
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-accordion__trigger:hover {
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-accordion__trigger:hover {
     background: color-mix(in srgb, currentColor 8%, transparent);
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     :is(.sc-course-paginated__page, .sc-course-paginated__step):not(:disabled):hover {
     background: var(--pa-mango);
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-paginated__page[data-state="active"]:hover {
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
+    .sc-course-paginated__page[data-state="active"]:hover {
     background: color-mix(in srgb, var(--pa-coral) 84%, var(--pa-mango));
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-accordion__title-row,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-accordion__caret {
+  .sc-course.sc-course-theme-pocket-atlas-v1
+    :is(.sc-course-accordion__title-row, .sc-course-accordion__caret) {
     transition: none;
   }
 
@@ -3152,19 +3195,20 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     box-shadow: none;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-paginated__page[data-state="active"] {
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
+    .sc-course-paginated__page[data-state="active"] {
     border-color: Highlight;
     background: Highlight;
     color: HighlightText;
     forced-color-adjust: none;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-paginated__step:disabled {
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-paginated__step:disabled {
     border-color: GrayText;
     color: GrayText;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     :is(.sc-course-paginated__page, .sc-course-paginated__step):focus-visible {
     outline-color: Highlight;
   }
@@ -3177,7 +3221,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   font-family: var(--default-font-family);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-assessment-shell:focus-within {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-assessment-shell:focus-within {
   box-shadow: 6px 7px 0 color-mix(in srgb, var(--pa-focus) 55%, transparent);
 }
 
@@ -3216,7 +3260,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   padding-inline: 0.75rem;
   border: var(--pa-keyline) solid var(--pa-ink);
   border-radius: 0;
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
   font-family: var(--heading-font-family);
   font-size: 0.7rem;
   font-weight: 700;
@@ -3225,12 +3269,12 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   box-shadow: 2px 2px 0 var(--pa-ink);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-assessment-submission-control__status[data-assessment-submission-status="correct"] {
   background: var(--pa-mint);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-assessment-submission-control__status[data-assessment-submission-status="submitted"] {
   background: var(--pa-paper-muted);
   color: var(--pa-ink);
@@ -3267,7 +3311,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     background-color 120ms steps(2, end);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-assessment-choice[data-selected]:not([data-course-state]) {
   background: color-mix(in srgb, var(--pa-mango) 45%, var(--pa-paper-raised));
   box-shadow: 4px 4px 0 var(--pa-ink);
@@ -3290,17 +3334,38 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   background: var(--pa-violet);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-assessment-choice__indicator[data-shape="radio"],
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-assessment-choice__dot {
   border-radius: 50%;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-assessment-choice__input:focus-visible
   + .sc-course-assessment-choice__indicator {
   outline: 3px solid var(--pa-focus);
   outline-offset: 3px;
+}
+
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  .sc-course-assessment-choices-group[data-choice-layout="visual-cards"]
+  .sc-course-assessment-choice {
+  padding: 0.75rem;
+  gap: 0.75rem;
+}
+
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  :where(.sc-course-assessment-choices-group):where([data-choice-layout="visual-cards"])
+  .sc-course-assessment-choice:has(.sc-course-assessment-choice__input:focus-visible) {
+  outline: 3px solid var(--pa-focus);
+  outline-offset: 3px;
+}
+
+.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-assessment-choice__media {
+  border: var(--pa-keyline) solid var(--pa-ink);
+  border-radius: 0;
+  background: var(--pa-paper);
+  color: var(--pa-ink);
 }
 
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-fill-blanks__body {
@@ -3309,27 +3374,20 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   line-height: 2.15;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   [data-full-slide-question-family="fill-blanks"]
   .sc-course-fill-blanks__body {
   font-size: 1.05rem;
   line-height: 2.55;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   [data-full-slide-question-family="fill-blanks"]
   .sc-course-fill-blanks__scroll {
   padding: 1.25rem 1.5rem;
   border: 0;
   background: transparent;
   box-shadow: none;
-}
-
-.sc-course.sc-course-theme-pocket-atlas-v1
-  [data-full-slide-question-family="fill-blanks"]
-  .sc-course-fill-blank__input {
-  min-height: max(2.75rem, calc(44.5px * var(--sc-slideshow-canvas-inverse-scale, 1)));
-  font-size: 1rem;
 }
 
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-fill-blank__input {
@@ -3339,22 +3397,29 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   border: var(--pa-keyline) solid var(--pa-ink);
   border-radius: 0;
   background: var(--pa-mango);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
   font: 700 0.95rem var(--default-font-family);
   box-shadow: 3px 3px 0 var(--pa-ink);
 }
 
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  [data-full-slide-question-family="fill-blanks"]
+  .sc-course-fill-blank__input {
+  min-height: max(2.75rem, calc(44.5px * var(--sc-slideshow-canvas-inverse-scale, 1)));
+  font-size: 1rem;
+}
+
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-fill-blank__input::placeholder {
-  color: #514879;
+  color: var(--pa-bright-surface-muted-foreground);
   opacity: 1;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-fill-blank__input:focus-visible {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-fill-blank__input:focus-visible {
   outline: 3px solid var(--pa-focus);
   outline-offset: 3px;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-fill-blank__input[data-course-state="correct"] {
   border-color: var(--sc-course-state-correct-border);
   background: var(--sc-course-state-correct-background);
@@ -3362,7 +3427,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   box-shadow: 3px 3px 0 var(--sc-course-state-correct-border);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-fill-blank__input[data-course-state="incorrect"] {
   border-color: var(--sc-course-state-incorrect-border);
   background: var(--sc-course-state-incorrect-background);
@@ -3370,7 +3435,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   box-shadow: 3px 3px 0 var(--sc-course-state-incorrect-border);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-fill-blank__feedback-anchor
   .sc-course-assessment-feedback-action {
   position: relative;
@@ -3382,21 +3447,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     transform 120ms steps(2, end);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
-  .sc-course-fill-blank__input[data-course-state="correct"]
-  ~ .sc-course-fill-blank__feedback-anchor
-  .sc-course-assessment-feedback-action {
-  color: var(--sc-course-state-correct-text);
-}
-
-.sc-course.sc-course-theme-pocket-atlas-v1
-  .sc-course-fill-blank__input[data-course-state="incorrect"]
-  ~ .sc-course-fill-blank__feedback-anchor
-  .sc-course-assessment-feedback-action {
-  color: var(--sc-course-state-incorrect-text);
-}
-
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-fill-blank__feedback-anchor
   .sc-course-assessment-feedback-action:focus-visible {
   outline: 3px solid var(--pa-focus);
@@ -3406,24 +3457,38 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     .sc-course-fill-blank__feedback-anchor
     .sc-course-assessment-feedback-action:hover {
     background: var(--pa-mango);
-    color: #20164f;
+    color: var(--pa-bright-surface-foreground);
     box-shadow: 2px 2px 0 var(--pa-ink);
     transform: translate(-1px, -1px);
   }
 }
 
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  .sc-course-fill-blank__input:where([data-course-state="correct"])
+  ~ .sc-course-fill-blank__feedback-anchor
+  .sc-course-assessment-feedback-action {
+  color: var(--sc-course-state-correct-text);
+}
+
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  .sc-course-fill-blank__input:where([data-course-state="incorrect"])
+  ~ .sc-course-fill-blank__feedback-anchor
+  .sc-course-assessment-feedback-action {
+  color: var(--sc-course-state-incorrect-text);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     [data-full-slide-question-family="fill-blanks"]
     .sc-course-fill-blank__input {
     transition: none;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     .sc-course-fill-blank__feedback-anchor
     .sc-course-assessment-feedback-action {
     transition: none;
@@ -3431,7 +3496,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 }
 
 @media (forced-colors: active) {
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     [data-full-slide-question-family="fill-blanks"]
     .sc-course-fill-blanks__scroll {
     border-color: CanvasText;
@@ -3441,7 +3506,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   }
 
   .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-fill-blank__input,
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     .sc-course-fill-blank__feedback-anchor
     .sc-course-assessment-feedback-action {
     border-color: CanvasText;
@@ -3450,19 +3515,19 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     box-shadow: none;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     .sc-course-fill-blank__input[data-course-state="correct"] {
     border-style: double;
     border-width: 3px;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     .sc-course-fill-blank__input[data-course-state="incorrect"] {
     border-style: dashed;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-fill-blank__input:focus-visible,
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-fill-blank__input:focus-visible,
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     .sc-course-fill-blank__feedback-anchor
     .sc-course-assessment-feedback-action:focus-visible {
     outline-color: Highlight;
@@ -3506,38 +3571,32 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     background-color 120ms steps(2, end);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-dropdown-select__trigger:focus-visible {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-dropdown-select__trigger:focus-visible {
   outline: 3px solid var(--pa-focus);
   outline-offset: 3px;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-dropdown-select__trigger:disabled {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-dropdown-select__trigger:disabled {
   cursor: not-allowed;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
-  .sc-course-dropdown-select__trigger[data-locked]:not([data-course-state]) {
-  background: var(--pa-paper-muted);
-  color: var(--pa-ink-soft);
-  cursor: not-allowed;
-  box-shadow: 1px 1px 0 var(--pa-ink-soft);
-}
-
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-dropdown-select__trigger[data-course-state="correct"] {
   border-color: var(--sc-course-state-correct-border);
   background: var(--sc-course-state-correct-background);
   color: var(--sc-course-state-correct-text);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-dropdown-select__trigger[data-course-state="incorrect"] {
   border-color: var(--sc-course-state-incorrect-border);
   background: var(--sc-course-state-incorrect-background);
   color: var(--sc-course-state-incorrect-text);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-dropdown-select__value[data-placeholder] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-dropdown-select__value[data-placeholder] {
   color: var(--pa-ink-soft);
 }
 
@@ -3570,10 +3629,11 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   user-select: none;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-dropdown-select__item[data-highlighted] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-dropdown-select__item[data-highlighted] {
   outline: none;
   background: var(--pa-mango);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
 }
 
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-dropdown-select__item-indicator {
@@ -3583,38 +3643,38 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   color: var(--pa-violet-deep);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-dropdown-select__side-icon,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-dropdown-select__feedback {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(.sc-course-dropdown-select__side-icon, .sc-course-dropdown-select__feedback) {
   width: 2.75rem;
   min-height: 2.75rem;
   color: currentColor;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-dropdown-select__status[data-assessment-result-state="correct"] {
   color: var(--sc-course-state-correct-indicator);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-dropdown-select__status[data-assessment-result-state="incorrect"] {
   color: var(--sc-course-state-incorrect-indicator);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   [data-full-slide-question-family="dropdown"]
   [data-assessment-interaction-content] {
   border-block: var(--pa-keyline) solid var(--pa-ink);
   background: var(--pa-paper-muted);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   [data-full-slide-question-family="dropdown"]
   .sc-course-dropdown-select__label {
   font-size: 0.82rem;
   line-height: 1.45;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   [data-full-slide-question-family="dropdown"]
   .sc-course-dropdown-select__trigger {
   gap: 1rem;
@@ -3625,9 +3685,17 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   box-shadow: 4px 5px 0 var(--pa-ink);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
-  .sc-assessment-node-view[data-bounded-placement="fill"]
-  > .sc-course-dropdown[data-editable="false"]
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  .sc-course-dropdown-select__trigger[data-locked]:not([data-course-state]) {
+  background: var(--pa-paper-muted);
+  color: var(--pa-ink-soft);
+  cursor: not-allowed;
+  box-shadow: 1px 1px 0 var(--pa-ink-soft);
+}
+
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  .sc-assessment-node-view:where([data-bounded-placement="fill"])
+  > .sc-course-dropdown:where([data-editable="false"])
   [data-slot="dropdown-choices-group"] {
   min-height: min(7rem, 100%);
   padding: clamp(0.75rem, 2cqw, 1rem);
@@ -3644,7 +3712,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     .sc-course-dropdown-select__trigger:not(:disabled):hover {
     background: color-mix(in srgb, var(--pa-mango) 34%, var(--pa-paper-raised));
     box-shadow: 4px 4px 0 var(--pa-ink);
@@ -3657,7 +3725,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     transition: none;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     [data-full-slide-question-family="dropdown"]
     .sc-course-dropdown-select__trigger {
     transition: none;
@@ -3666,24 +3734,26 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 }
 
 @media (forced-colors: active) {
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-dropdown-select__trigger,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-dropdown-select__content {
+  .sc-course.sc-course-theme-pocket-atlas-v1
+    :is(.sc-course-dropdown-select__trigger, .sc-course-dropdown-select__content) {
     border-color: CanvasText;
     background: Canvas;
     color: CanvasText;
     box-shadow: none;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-dropdown-select__trigger:focus-visible {
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
+    .sc-course-dropdown-select__trigger:focus-visible {
     outline-color: Highlight;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-dropdown-select__item[data-highlighted] {
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
+    .sc-course-dropdown-select__item[data-highlighted] {
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     [data-full-slide-question-family="dropdown"]
     .sc-course-dropdown-select__trigger {
     border-color: CanvasText;
@@ -3699,11 +3769,14 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   margin-inline: auto;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__scroll,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__bins,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__items,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__source,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__placed-items {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(
+    .sc-course-categorise__scroll,
+    .sc-course-categorise__bins,
+    .sc-course-categorise__items,
+    .sc-course-categorise__source,
+    .sc-course-categorise__placed-items
+  ) {
   gap: var(--sc-course-categorise-stack-gap, calc(0.75rem * var(--sc-course-author-density)));
 }
 
@@ -3715,13 +3788,13 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   gap: var(--sc-course-categorise-bin-grid-gap, calc(1rem * var(--sc-course-author-density)));
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__item-grid,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__source-grid {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(.sc-course-categorise__item-grid, .sc-course-categorise__source-grid) {
   gap: var(--sc-course-categorise-item-grid-gap, calc(0.625rem * var(--sc-course-author-density)));
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__bin,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__runtime-bin {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(.sc-course-categorise__bin, .sc-course-categorise__runtime-bin) {
   min-height: var(--sc-course-categorise-bin-min-block-size, 5.5rem);
   gap: var(--sc-course-categorise-bin-gap, calc(0.75rem * var(--sc-course-author-density)));
   padding: var(--sc-course-categorise-bin-padding, calc(0.75rem * var(--sc-course-author-density)));
@@ -3741,9 +3814,12 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   background: var(--pa-paper-muted);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__bin-header,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__item-row,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__placed-item-row {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(
+    .sc-course-categorise__bin-header,
+    .sc-course-categorise__item-row,
+    .sc-course-categorise__placed-item-row
+  ) {
   gap: calc(0.5rem * var(--sc-course-author-density));
 }
 
@@ -3751,8 +3827,8 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   gap: calc(0.75rem * var(--sc-course-author-density));
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__bin-title,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__runtime-bin-title {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(.sc-course-categorise__bin-title, .sc-course-categorise__runtime-bin-title) {
   color: var(--pa-ink);
   font-family: var(--heading-font-family);
   font-size: calc(0.78rem * var(--sc-course-author-text-scale));
@@ -3762,10 +3838,13 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   text-transform: uppercase;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__item,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__source-item,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__placed-item,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__drag-preview {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(
+    .sc-course-categorise__item,
+    .sc-course-categorise__source-item,
+    .sc-course-categorise__placed-item,
+    .sc-course-categorise__drag-preview
+  ) {
   min-height: 2.75rem;
   gap: calc(0.5rem * var(--sc-course-author-density));
   border: var(--pa-keyline) solid var(--pa-ink);
@@ -3783,14 +3862,14 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     color 120ms steps(2, end);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__source-item,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__drag-preview {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(.sc-course-categorise__source-item, .sc-course-categorise__drag-preview) {
   padding: calc(0.625rem * var(--sc-course-author-density))
     calc(0.75rem * var(--sc-course-author-density));
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__item-content,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__item-body {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(.sc-course-categorise__item-content, .sc-course-categorise__item-body) {
   padding: calc(0.625rem * var(--sc-course-author-density))
     calc(0.75rem * var(--sc-course-author-density));
   color: currentColor;
@@ -3811,7 +3890,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   text-transform: uppercase;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   [data-categorise-presentation="full-slide"]
   .sc-course-categorise__source {
   border: var(--pa-keyline) solid var(--pa-ink);
@@ -3823,7 +3902,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__source-count {
   border-inline: var(--pa-keyline) solid var(--pa-ink);
   background: var(--pa-paper-muted);
-  color: #514879;
+  color: var(--pa-bright-surface-muted-foreground);
   font-family: var(--heading-font-family);
   font-size: calc(0.68rem * var(--sc-course-author-text-scale));
   font-weight: 700;
@@ -3853,7 +3932,8 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     transform 120ms steps(2, end);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__item-navigation-action:disabled {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-categorise__item-navigation-action:disabled {
   color: var(--pa-ink-soft);
   cursor: not-allowed;
   opacity: 0.5;
@@ -3871,8 +3951,8 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     transform 120ms steps(2, end);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__category-choice,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__category-review-action {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(.sc-course-categorise__category-choice, .sc-course-categorise__category-review-action) {
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -3898,8 +3978,8 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   text-transform: uppercase;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__category-choice-count,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__category-review-action {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(.sc-course-categorise__category-choice-count, .sc-course-categorise__category-review-action) {
   color: var(--pa-ink-soft);
   font-family: var(--heading-font-family);
   font-size: calc(0.64rem * var(--sc-course-author-text-scale));
@@ -3927,7 +4007,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   line-height: 1.4;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-categorise__category-target[data-drop-active] {
   background: color-mix(in srgb, var(--pa-mint) 42%, var(--pa-paper-raised));
   box-shadow: 4px 4px 0 var(--pa-ink);
@@ -3952,9 +4032,12 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     transform 120ms steps(2, end);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__source-empty,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__empty-bin,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__completeness {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(
+    .sc-course-categorise__source-empty,
+    .sc-course-categorise__empty-bin,
+    .sc-course-categorise__completeness
+  ) {
   color: var(--pa-ink-soft);
   font-family: var(--default-font-family);
   font-size: calc(0.875rem * var(--sc-course-author-text-scale));
@@ -3965,40 +4048,42 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   padding-block: 0.5rem;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__source-item[data-selected] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-categorise__source-item[data-selected] {
   background: color-mix(in srgb, var(--pa-mango) 55%, var(--pa-paper-raised));
   box-shadow: 3px 4px 0 var(--pa-ink);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-categorise__runtime-bin[data-placement-ready] {
   border-color: var(--pa-violet);
   background: color-mix(in srgb, var(--pa-mint) 24%, var(--pa-paper-raised));
   cursor: pointer;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__runtime-bin[data-drop-active] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-categorise__runtime-bin[data-drop-active] {
   border-color: var(--pa-violet-deep);
   background: color-mix(in srgb, var(--pa-mint) 42%, var(--pa-paper-raised));
   box-shadow: 4px 5px 0 var(--pa-ink);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-categorise__placed-item[data-course-state="correct"] {
   border-color: var(--sc-course-state-correct-border);
   background: var(--sc-course-state-correct-background);
   color: var(--sc-course-state-correct-text);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-categorise__placed-item[data-course-state="incorrect"] {
   border-color: var(--sc-course-state-incorrect-border);
   background: var(--sc-course-state-incorrect-background);
   color: var(--sc-course-state-incorrect-text);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__item-handle,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__remove-action {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(.sc-course-categorise__item-handle, .sc-course-categorise__remove-action) {
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -4009,16 +4094,17 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     color 120ms steps(2, end);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__source-item:focus-visible,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__runtime-bin:focus-visible,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__item-handle:focus-visible,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__remove-action:focus-visible,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__placement-action:focus-visible,
-.sc-course.sc-course-theme-pocket-atlas-v1
-  .sc-course-categorise__item-navigation-action:focus-visible,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__category-choice:focus-visible,
-.sc-course.sc-course-theme-pocket-atlas-v1
-  .sc-course-categorise__category-review-action:focus-visible {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  :is(
+    .sc-course-categorise__source-item:focus-visible,
+    .sc-course-categorise__runtime-bin:focus-visible,
+    .sc-course-categorise__item-handle:focus-visible,
+    .sc-course-categorise__remove-action:focus-visible,
+    .sc-course-categorise__placement-action:focus-visible,
+    .sc-course-categorise__item-navigation-action:focus-visible,
+    .sc-course-categorise__category-choice:focus-visible,
+    .sc-course-categorise__category-review-action:focus-visible
+  ) {
   position: relative;
   z-index: 1;
   outline: 3px solid var(--pa-focus);
@@ -4026,77 +4112,81 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     .sc-course-categorise__source-item:not([data-selected], [aria-disabled="true"]):hover,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__item--editable:hover {
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-categorise__item--editable:hover {
     background: color-mix(in srgb, var(--pa-mint) 26%, var(--pa-paper-raised));
     box-shadow: 3px 4px 0 var(--pa-ink);
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     .sc-course-categorise__runtime-bin[data-placement-ready]:hover {
     background: color-mix(in srgb, var(--pa-mint) 42%, var(--pa-paper-raised));
     box-shadow: 4px 5px 0 var(--pa-ink);
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__item-handle:hover {
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-categorise__item-handle:hover {
     background: var(--pa-mango);
-    color: #20164f;
+    color: var(--pa-bright-surface-foreground);
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__remove-action:hover {
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-categorise__remove-action:hover {
     background: color-mix(in srgb, var(--pa-coral) 25%, var(--pa-paper-raised));
     color: var(--pa-coral);
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__placement-action:hover {
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-categorise__placement-action:hover {
     background: color-mix(in srgb, var(--pa-mint) 70%, var(--pa-paper-raised));
     box-shadow: 4px 4px 0 var(--pa-ink);
     transform: translate(-1px, -1px);
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     .sc-course-categorise__item-navigation-action:hover:not(:disabled) {
     background: color-mix(in srgb, var(--pa-mint) 34%, var(--pa-paper-raised));
     box-shadow: none;
     transform: none;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     .sc-course-categorise__category-choice:hover:not(:disabled) {
     background: color-mix(in srgb, var(--pa-mint) 35%, var(--pa-paper-raised));
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__category-review-action:hover {
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
+    .sc-course-categorise__category-review-action:hover {
     background: var(--pa-mango);
     color: var(--pa-ink);
   }
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__placement-action:active {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-categorise__placement-action:active {
   box-shadow: 1px 1px 0 var(--pa-ink);
   transform: translate(2px, 2px) scale(0.98);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-categorise__item-navigation-action:active:not(:disabled) {
   box-shadow: none;
   background: var(--pa-mango);
   transform: none;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__category-choice:active,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__category-review-action:active {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  :is(
+    .sc-course-categorise__category-choice:active,
+    .sc-course-categorise__category-review-action:active
+  ) {
   transform: scale(0.97);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__category-choice:disabled {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-categorise__category-choice:disabled {
   cursor: default;
   opacity: 0.65;
 }
 
 @container (min-width: 32rem) {
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     .sc-course-categorise__scroll:not([data-categorise-presentation="full-slide"])
     .sc-course-categorise__source-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -4105,8 +4195,8 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 
 @container (min-width: 48rem) {
   .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__item-grid,
-  .sc-course.sc-course-theme-pocket-atlas-v1
-    .sc-course-categorise__scroll:not([data-categorise-presentation="full-slide"])
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
+    .sc-course-categorise__scroll:where(:not([data-categorise-presentation="full-slide"]))
     .sc-course-categorise__bin-grid:not(.sc-course-categorise__bin-grid--authoring) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -4117,25 +4207,25 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   color: var(--pa-ink);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   [data-full-slide-question-stage]
   .sc-course-selectable-choice-interaction__viewport {
   scrollbar-color: var(--pa-ink-soft) var(--pa-paper);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   [data-full-slide-question-stage]
   .sc-course-assessment-choice {
   padding-block: 0.75rem;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   [data-full-slide-question-stage]
   .sc-course-assessment-choice__label {
   gap: 0.75rem;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   [data-full-slide-question-stage]
   .sc-course-selectable-choice-interaction__legend {
   color: var(--pa-ink-soft);
@@ -4146,7 +4236,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   line-height: 1.35;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   [data-full-slide-question-stage]
   :is(
     .sc-course-selectable-choice-interaction__guidance,
@@ -4160,13 +4250,13 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   line-height: 1.35;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   [data-full-slide-question-stage]
   .sc-course-selectable-choice-interaction__limit-status {
   color: var(--pa-violet);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   [data-full-slide-question-stage]
   .sc-course-selectable-choice-interaction__ordinal {
   border: var(--pa-keyline) solid var(--pa-ink);
@@ -4181,7 +4271,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 }
 
 @media (forced-colors: active) {
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     [data-full-slide-question-stage]
     .sc-course-assessment-choice {
     border-color: CanvasText;
@@ -4190,7 +4280,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     box-shadow: none;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     [data-full-slide-question-stage]
     .sc-course-selectable-choice-interaction__ordinal {
     border-color: CanvasText;
@@ -4201,7 +4291,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     [data-full-slide-question-stage]
     .sc-course-assessment-choice {
     transition: none;
@@ -4209,7 +4299,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   }
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-assessment-slide-surface-view
   :is([data-slot="assessment-title"], [data-slot="assessment-instructions"]) {
   border-block-end: var(--pa-keyline) solid var(--pa-ink);
@@ -4217,7 +4307,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   color: var(--pa-ink);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-assessment-slide-surface-view
   [data-slot="assessment-prompt"] {
   border-block-end: var(--pa-keyline) solid var(--pa-ink);
@@ -4226,7 +4316,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   box-shadow: none;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   [data-full-slide-question-family="categorise"]
   [data-categorise-presentation="full-slide"]
   .sc-course-categorise__source {
@@ -4236,7 +4326,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   box-shadow: none;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   [data-full-slide-question-family="categorise"]
   [data-categorise-presentation="full-slide"]
   .sc-course-categorise__bin-grid {
@@ -4244,7 +4334,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   background: var(--pa-paper-muted);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   [data-full-slide-question-family="categorise"]
   .sc-course-categorise__category-preview {
   border-block-start: var(--pa-keyline) solid var(--pa-ink);
@@ -4255,13 +4345,13 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   line-height: 1.35;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   [data-full-slide-question-family="categorise"]
   .sc-course-categorise__category-preview-item {
   font-weight: 700;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   [data-full-slide-question-family="categorise"]
   .sc-course-categorise__category-preview-more {
   color: var(--pa-ink-soft);
@@ -4272,7 +4362,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   text-transform: uppercase;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-assessment-slide-surface-view
   [data-slot="assessment-actions-group"] {
   border-block-start: var(--pa-keyline) solid var(--pa-ink);
@@ -4280,70 +4370,78 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__bin,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__runtime-bin,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__item,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__source-item,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__placed-item,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__item-handle,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__remove-action,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__placement-action,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__item-navigation-action,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__category-target,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__category-choice,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__category-review-action {
+  .sc-course.sc-course-theme-pocket-atlas-v1
+    :is(
+      .sc-course-categorise__bin,
+      .sc-course-categorise__runtime-bin,
+      .sc-course-categorise__item,
+      .sc-course-categorise__source-item,
+      .sc-course-categorise__placed-item,
+      .sc-course-categorise__item-handle,
+      .sc-course-categorise__remove-action,
+      .sc-course-categorise__placement-action,
+      .sc-course-categorise__item-navigation-action,
+      .sc-course-categorise__category-target,
+      .sc-course-categorise__category-choice,
+      .sc-course-categorise__category-review-action
+    ) {
     transition: none;
   }
 }
 
 @media (forced-colors: active) {
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__bin,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__runtime-bin,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__item,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__source-item,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__placed-item,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__drag-preview,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__placement-action,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__item-navigation,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__item-navigation-action,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__source-count,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__category-target {
+  .sc-course.sc-course-theme-pocket-atlas-v1
+    :is(
+      .sc-course-categorise__bin,
+      .sc-course-categorise__runtime-bin,
+      .sc-course-categorise__item,
+      .sc-course-categorise__source-item,
+      .sc-course-categorise__placed-item,
+      .sc-course-categorise__drag-preview,
+      .sc-course-categorise__placement-action,
+      .sc-course-categorise__item-navigation,
+      .sc-course-categorise__item-navigation-action,
+      .sc-course-categorise__source-count,
+      .sc-course-categorise__category-target
+    ) {
     border-color: CanvasText;
     background: Canvas;
     color: CanvasText;
     box-shadow: none;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     .sc-course-categorise__placed-item[data-course-state="correct"] {
     border-style: double;
     border-width: 3px;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     .sc-course-categorise__placed-item[data-course-state="incorrect"] {
     border-style: dashed;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__source-item:focus-visible,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__runtime-bin:focus-visible,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__item-handle:focus-visible,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__remove-action:focus-visible,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__placement-action:focus-visible,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__category-choice:focus-visible,
-  .sc-course.sc-course-theme-pocket-atlas-v1
-    .sc-course-categorise__category-review-action:focus-visible {
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
+    :is(
+      .sc-course-categorise__source-item:focus-visible,
+      .sc-course-categorise__runtime-bin:focus-visible,
+      .sc-course-categorise__item-handle:focus-visible,
+      .sc-course-categorise__remove-action:focus-visible,
+      .sc-course-categorise__placement-action:focus-visible,
+      .sc-course-categorise__category-choice:focus-visible,
+      .sc-course-categorise__category-review-action:focus-visible
+    ) {
     outline-color: Highlight;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__category-choice,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-categorise__category-review-action {
+  .sc-course.sc-course-theme-pocket-atlas-v1
+    :is(.sc-course-categorise__category-choice, .sc-course-categorise__category-review-action) {
     border-color: CanvasText;
     background: ButtonFace;
     color: ButtonText;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     .sc-assessment-slide-surface-view
     :is(
       [data-slot="assessment-title"],
@@ -4360,17 +4458,20 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   }
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__group,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__scroll,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__pair-list,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__runtime-board,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__runtime-list,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__column {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(
+    .sc-course-matching__group,
+    .sc-course-matching__scroll,
+    .sc-course-matching__pair-list,
+    .sc-course-matching__runtime-board,
+    .sc-course-matching__runtime-list,
+    .sc-course-matching__column
+  ) {
   gap: calc(0.75rem * var(--sc-course-author-density));
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__pair-grid,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__header {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(.sc-course-matching__pair-grid, .sc-course-matching__header) {
   gap: calc(0.5rem * var(--sc-course-author-density));
 }
 
@@ -4378,23 +4479,29 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   gap: calc(1rem * var(--sc-course-author-density));
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-matching__group[data-matching-presentation="full-slide"] {
   --sc-course-matching-runtime-column-gap: clamp(1.25rem, 4cqw, 3rem);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__pair-actions,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__matched-status,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__state-cue,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__completeness {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(
+    .sc-course-matching__pair-actions,
+    .sc-course-matching__matched-status,
+    .sc-course-matching__state-cue,
+    .sc-course-matching__completeness
+  ) {
   gap: calc(0.35rem * var(--sc-course-author-density));
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__field,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__item,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__target,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__matched-item,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__drag-preview {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(
+    .sc-course-matching__field,
+    .sc-course-matching__item,
+    .sc-course-matching__target,
+    .sc-course-matching__matched-item,
+    .sc-course-matching__drag-preview
+  ) {
   border: var(--pa-keyline) solid var(--pa-ink);
   border-radius: 0;
   background: var(--pa-paper-raised);
@@ -4409,15 +4516,18 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     opacity 120ms steps(2, end);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__field,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__target {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(.sc-course-matching__field, .sc-course-matching__target) {
   padding: calc(0.75rem * var(--sc-course-author-density))
     calc(1rem * var(--sc-course-author-density));
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__item,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__matched-item,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__drag-preview {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(
+    .sc-course-matching__item,
+    .sc-course-matching__matched-item,
+    .sc-course-matching__drag-preview
+  ) {
   gap: calc(0.75rem * var(--sc-course-author-density));
   padding: calc(0.75rem * var(--sc-course-author-density));
 }
@@ -4428,20 +4538,20 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   cursor: pointer;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-matching__group[data-matching-presentation="full-slide"]
   .sc-course-matching__runtime-board {
   padding-inline: 0.25rem;
   scrollbar-color: var(--pa-ink-soft) transparent;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-matching__group[data-matching-presentation="full-slide"]
   .sc-course-matching__runtime-board::-webkit-scrollbar {
   inline-size: 0.6rem;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-matching__group[data-matching-presentation="full-slide"]
   .sc-course-matching__runtime-board::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
@@ -4450,36 +4560,27 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   background-clip: content-box;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
-  .sc-course-matching__group[data-matching-presentation="full-slide"]
-  .sc-course-matching__item,
-.sc-course.sc-course-theme-pocket-atlas-v1
-  .sc-course-matching__group[data-matching-presentation="full-slide"]
-  .sc-course-matching__target {
-  background: color-mix(in srgb, var(--pa-paper-raised) 88%, var(--pa-mint));
-}
-
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__matched-item {
   background: var(--pa-paper-muted);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__item[data-selected] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-matching__item[data-selected] {
   border-color: var(--pa-violet);
   background: color-mix(in srgb, var(--pa-mango) 44%, var(--pa-paper-raised));
   box-shadow: 4px 4px 0 var(--pa-ink);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__item[data-matched] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-matching__item[data-matched] {
   opacity: 0.58;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__target[data-active] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-matching__target[data-active] {
   border-color: var(--pa-violet);
   background: color-mix(in srgb, var(--pa-mint) 30%, var(--pa-paper-raised));
   box-shadow: 4px 4px 0 var(--pa-violet);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   :is(.sc-course-matching__target, .sc-course-matching__matched-item)[data-course-state="correct"] {
   border-style: solid;
   border-color: var(--sc-course-state-correct-border);
@@ -4488,7 +4589,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   box-shadow: 3px 3px 0 var(--sc-course-state-correct-border);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   :is(
     .sc-course-matching__target,
     .sc-course-matching__matched-item
@@ -4500,9 +4601,19 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   box-shadow: 3px 3px 0 var(--sc-course-state-incorrect-border);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__header,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__runtime-header,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__heading {
+/* Full-slide cards keep their tint while state rules still supply borders and shadows. */
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  .sc-course-matching__group[data-matching-presentation="full-slide"]
+  :is(.sc-course-matching__item, .sc-course-matching__target) {
+  background: color-mix(in srgb, var(--pa-paper-raised) 88%, var(--pa-mint));
+}
+
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(
+    .sc-course-matching__header,
+    .sc-course-matching__runtime-header,
+    .sc-course-matching__heading
+  ) {
   margin: 0;
   color: var(--pa-ink-soft);
   font-family: var(--heading-font-family);
@@ -4513,8 +4624,8 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   text-transform: uppercase;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__completeness,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__empty-target {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(.sc-course-matching__completeness, .sc-course-matching__empty-target) {
   color: var(--pa-ink-soft);
   font-size: calc(0.875rem * var(--sc-course-author-text-scale));
   line-height: 1.45;
@@ -4529,24 +4640,24 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   opacity: 0.9;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-matching__connector[data-course-state="correct"] {
   color: var(--sc-course-state-correct-indicator);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-matching__connector[data-course-state="incorrect"] {
   color: var(--sc-course-state-incorrect-indicator);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-matching__connector[data-course-state="incorrect"]
   .sc-course-matching__connector-path {
   stroke-dasharray: 7 5;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__item-handle,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__remove-action {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(.sc-course-matching__item-handle, .sc-course-matching__remove-action) {
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -4558,38 +4669,42 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     opacity 120ms steps(2, end);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__item-handle:disabled {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-matching__item-handle:disabled {
   cursor: default;
   opacity: 0.55;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__item:focus-visible,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__place-action:focus-visible,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__remove-action:focus-visible {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  :is(
+    .sc-course-matching__item:focus-visible,
+    .sc-course-matching__place-action:focus-visible,
+    .sc-course-matching__remove-action:focus-visible
+  ) {
   outline: 3px solid var(--pa-focus);
   outline-offset: -3px;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__field:hover,
-  .sc-course.sc-course-theme-pocket-atlas-v1
-    .sc-course-matching__item:not([data-selected]):not([data-matched]):not(
-      [data-course-state]
-    ):hover,
-  .sc-course.sc-course-theme-pocket-atlas-v1
-    .sc-course-matching__target:not([data-active]):not([data-course-state]):hover {
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-matching__field:hover,
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
+    :is(
+      .sc-course-matching__item:where(:not([data-selected])):where(:not([data-matched])):not(
+          [data-course-state]
+        ):hover,
+      .sc-course-matching__target:where(:not([data-active])):not([data-course-state]):hover
+    ) {
     background: color-mix(in srgb, var(--pa-mint) 22%, var(--pa-paper-raised));
     box-shadow: 4px 4px 0 var(--pa-ink);
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     .sc-course-matching__item:hover
     .sc-course-matching__item-handle {
     background: var(--pa-mango);
-    color: #20164f;
+    color: var(--pa-bright-surface-foreground);
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__remove-action:hover {
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-matching__remove-action:hover {
     background: color-mix(in srgb, var(--pa-coral) 25%, var(--pa-paper-raised));
     color: var(--pa-coral);
   }
@@ -4619,7 +4734,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     box-shadow: none;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     :is(
       .sc-course-matching__target,
       .sc-course-matching__matched-item
@@ -4628,7 +4743,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     border-width: 3px;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     :is(
       .sc-course-matching__target,
       .sc-course-matching__matched-item
@@ -4641,16 +4756,18 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     opacity: 1;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__item:focus-visible,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__place-action:focus-visible,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-matching__remove-action:focus-visible {
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
+    :is(
+      .sc-course-matching__item:focus-visible,
+      .sc-course-matching__place-action:focus-visible,
+      .sc-course-matching__remove-action:focus-visible
+    ) {
     outline-color: Highlight;
   }
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-sequencing__group,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-sequencing__scroll,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-sequencing__list {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(.sc-course-sequencing__group, .sc-course-sequencing__scroll, .sc-course-sequencing__list) {
   --sc-course-sequencing-item-border-width: var(--pa-keyline);
   --sc-course-sequencing-item-inline-padding: calc(0.85rem * var(--sc-course-author-density));
   --sc-course-sequencing-row-gap: calc(0.75rem * var(--sc-course-author-density));
@@ -4658,8 +4775,8 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   gap: calc(0.75rem * var(--sc-course-author-density));
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-sequencing__item,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-sequencing__drag-preview {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(.sc-course-sequencing__item, .sc-course-sequencing__drag-preview) {
   min-height: 2.75rem;
   gap: calc(0.75rem * var(--sc-course-author-density));
   padding: calc(0.85rem * var(--sc-course-author-density));
@@ -4689,33 +4806,33 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   box-shadow: 2px 2px 0 var(--pa-ink);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   [data-full-slide-question-family="sequencing"]
   .sc-course-sequencing__list::before,
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-sequencing__group[data-sequencing-presentation="full-slide"]
   .sc-course-sequencing__list::before {
   background: var(--pa-ink);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   [data-full-slide-question-family="sequencing"]
-  .sc-course-sequencing__item:nth-child(3n + 2)
+  .sc-course-sequencing__item:where(:nth-child(3n + 2))
   .sc-course-sequencing__position,
-.sc-course.sc-course-theme-pocket-atlas-v1
-  .sc-course-sequencing__group[data-sequencing-presentation="full-slide"]
-  .sc-course-sequencing__item:nth-child(3n + 2)
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  .sc-course-sequencing__group:where([data-sequencing-presentation="full-slide"])
+  .sc-course-sequencing__item:where(:nth-child(3n + 2))
   .sc-course-sequencing__position {
   background: var(--pa-mango);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   [data-full-slide-question-family="sequencing"]
-  .sc-course-sequencing__item:nth-child(3n)
+  .sc-course-sequencing__item:where(:nth-child(3n))
   .sc-course-sequencing__position,
-.sc-course.sc-course-theme-pocket-atlas-v1
-  .sc-course-sequencing__group[data-sequencing-presentation="full-slide"]
-  .sc-course-sequencing__item:nth-child(3n)
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  .sc-course-sequencing__group:where([data-sequencing-presentation="full-slide"])
+  .sc-course-sequencing__item:where(:nth-child(3n))
   .sc-course-sequencing__position {
   background: var(--pa-pink);
 }
@@ -4732,38 +4849,42 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     color 120ms steps(2, end);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-sequencing__runtime-handle:focus-visible {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-sequencing__runtime-handle:focus-visible {
   outline: 3px solid var(--pa-focus);
   outline-offset: -3px;
   background: var(--pa-mango);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .sc-course.sc-course-theme-pocket-atlas-v1
-    .sc-course-sequencing__item[data-draggable]:not([data-course-state="correct"]):not(
-      [data-course-state="incorrect"]
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
+    .sc-course-sequencing__item[data-draggable]:where(
+      :not([data-course-state="correct"], [data-course-state="incorrect"])
     ):hover {
     background: color-mix(in srgb, var(--pa-mint) 30%, var(--pa-paper-raised));
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-sequencing__runtime-handle:hover {
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-sequencing__runtime-handle:hover {
     background: var(--pa-mango);
-    color: #20164f;
+    color: var(--pa-bright-surface-foreground);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-sequencing__item,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-sequencing__drag-preview,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-sequencing__runtime-handle {
+  .sc-course.sc-course-theme-pocket-atlas-v1
+    :is(
+      .sc-course-sequencing__item,
+      .sc-course-sequencing__drag-preview,
+      .sc-course-sequencing__runtime-handle
+    ) {
     transition: none;
   }
 }
 
 @media (forced-colors: active) {
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-sequencing__item,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-sequencing__drag-preview {
+  .sc-course.sc-course-theme-pocket-atlas-v1
+    :is(.sc-course-sequencing__item, .sc-course-sequencing__drag-preview) {
     border-color: CanvasText;
     background: Canvas;
     color: CanvasText;
@@ -4777,27 +4898,28 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     box-shadow: none;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     [data-full-slide-question-family="sequencing"]
     .sc-course-sequencing__list::before,
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     .sc-course-sequencing__group[data-sequencing-presentation="full-slide"]
     .sc-course-sequencing__list::before {
     background: CanvasText;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     .sc-course-sequencing__item[data-course-state="correct"] {
     border-style: double;
     border-width: 3px;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     .sc-course-sequencing__item[data-course-state="incorrect"] {
     border-style: dashed;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-sequencing__runtime-handle:focus-visible {
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
+    .sc-course-sequencing__runtime-handle:focus-visible {
     outline-color: Highlight;
   }
 }
@@ -4819,7 +4941,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   color: var(--sc-course-state-incorrect-text);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-assessment-choice[data-course-state="correct"] {
   border-color: var(--sc-course-state-correct-border);
   background: var(--sc-course-state-correct-background);
@@ -4829,7 +4951,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 /* Giving up (Show answer) is the quiet keyline secondary; persisting
    (Try again / Submit) keeps the filled cartridge — mirrors Flow's
    text-link vs primary hierarchy. */
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-assessment-support-button[data-assessment-support-intent="answer"]:not(
     [aria-pressed="true"]
   ) {
@@ -4837,52 +4959,56 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   color: var(--pa-ink);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-assessment-support-button[data-assessment-support-intent="answer"][aria-pressed="true"] {
   background: var(--pa-mango);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-assessment-choice[data-course-state="correct"]
   .sc-course-assessment-choice__indicator {
   border-color: var(--sc-course-state-correct-indicator);
   color: var(--sc-course-state-correct-indicator);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-assessment-choice[data-course-state="incorrect"] {
   border-color: var(--sc-course-state-incorrect-border);
   background: var(--sc-course-state-incorrect-background);
   color: var(--sc-course-state-incorrect-text);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-assessment-choice[data-course-state="incorrect"]
   .sc-course-assessment-choice__indicator {
   border-color: var(--sc-course-state-incorrect-indicator);
   color: var(--sc-course-state-incorrect-indicator);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-assessment-choice[data-result-state="missed"] {
   border-style: dashed;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-assessment-submission-control__button:active {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-assessment-submission-control__button:active {
   box-shadow: 1px 1px 0 var(--pa-ink);
   transform: translate(2px, 2px);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-assessment-choice--interactive:hover,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-resource-link--interactive:hover {
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
+    :is(
+      .sc-course-assessment-choice--interactive:hover,
+      .sc-course-resource-link--interactive:hover
+    ) {
     background: color-mix(in srgb, var(--pa-mint) 30%, var(--pa-paper-raised));
     box-shadow: 4px 4px 0 var(--pa-ink);
     transform: translate(-2px, -2px);
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     .sc-course-resource-link--interactive:hover
     .sc-course-resource-link__open-icon--interactive {
     color: var(--pa-coral);
@@ -4891,9 +5017,12 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-assessment-choice,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-resource-link,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-resource-link__open-icon--interactive {
+  .sc-course.sc-course-theme-pocket-atlas-v1
+    :is(
+      .sc-course-assessment-choice,
+      .sc-course-resource-link,
+      .sc-course-resource-link__open-icon--interactive
+    ) {
     transition: none;
   }
 }
@@ -4922,15 +5051,15 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 .sc-course.sc-course-theme-pocket-atlas-v1
   :where(.sc-slide-cover-surface-view, .sc-slide-module-cover-surface-view) {
   background-color: var(--pa-violet);
-  background-image: radial-gradient(circle, rgb(255 255 255 / 0.16) 1px, transparent 1px);
+  background-image: radial-gradient(circle, var(--pa-module-cover-dot) 1px, transparent 1px);
   background-size: 8px 8px;
-  color: #fff;
+  color: var(--pa-white-artwork-foreground);
 }
 
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-slide-cover-surface-view {
   padding: calc(var(--space-8) * var(--sc-course-author-density))
     calc(var(--space-9) * var(--sc-course-author-density));
-  background-image: radial-gradient(circle, rgb(255 255 255 / 0.1) 1px, transparent 1px);
+  background-image: radial-gradient(circle, var(--pa-slide-cover-dot) 1px, transparent 1px);
   color: var(--pa-violet-foreground);
 }
 
@@ -4940,14 +5069,14 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   font-size: calc((var(--font-size-9) + var(--space-1)) * var(--sc-course-author-text-scale));
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-slide-cover-surface-view
   [data-slot="slide-cover-subtitle"] {
   font-size: calc(var(--font-size-5) * var(--sc-course-author-text-scale));
   text-wrap: pretty;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-slide-cover-surface-view
   [data-slot="slide-cover-subtitle"]
   > :where(*) {
@@ -4963,7 +5092,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   color: inherit;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-slide-layout-surface-view[data-slide-layout-variant="slide-image-backdrop-panel"]
   > :is([data-node-view-content-react], [data-surface-content]) {
   box-sizing: border-box;
@@ -4974,7 +5103,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   box-shadow: var(--pa-shadow-md);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-slide-layout-surface-view[data-slide-layout-variant="slide-image-backdrop-panel"]
   [data-slot="slide-title"] {
   margin-block: 0;
@@ -4989,8 +5118,10 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   text-wrap: balance;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
-  .sc-slide-layout-surface-authoring-view[data-slide-layout-variant="slide-image-backdrop-panel"]
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  .sc-slide-layout-surface-authoring-view:where(
+    [data-slide-layout-variant="slide-image-backdrop-panel"]
+  )
   [data-slot="slide-title"].is-empty::before {
   color: currentColor;
   opacity: 0.5;
@@ -5047,9 +5178,12 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   color: var(--pa-ink);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-annotated-figure__stage,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-image-hotspot-fit-stage,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-authoring-fit-stage {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(
+    .sc-course-annotated-figure__stage,
+    .sc-course-image-hotspot-fit-stage,
+    .sc-course-drag-drop-authoring-fit-stage
+  ) {
   overflow: hidden;
   border: var(--pa-keyline) solid var(--pa-ink);
   border-radius: 0;
@@ -5064,11 +5198,13 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   font-family: var(--default-font-family);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-text-wrap-image__shell[data-shape="square"] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-text-wrap-image__shell[data-shape="square"] {
   --sc-course-text-wrap-image-radius: 0;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-text-wrap-image__shell[data-shape="circle"] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-text-wrap-image__shell[data-shape="circle"] {
   --sc-course-text-wrap-image-radius: 50%;
 }
 
@@ -5086,7 +5222,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   line-height: 1.45;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-text-wrap-image__empty[role="alert"] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-text-wrap-image__empty[role="alert"] {
   background: var(--pa-image-error-background);
   color: var(--pa-ink);
 }
@@ -5101,14 +5237,14 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   font-family: var(--default-font-family);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-image-hotspot__canvas-toolbar,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop__canvas-toolbar {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(.sc-course-image-hotspot__canvas-toolbar, .sc-course-drag-drop__canvas-toolbar) {
   gap: 0.5rem;
   margin: 0.75rem;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-image-hotspot__icon-action,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop__icon-action {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(.sc-course-image-hotspot__icon-action, .sc-course-drag-drop__icon-action) {
   border: var(--pa-keyline) solid var(--pa-ink);
   border-radius: 0;
   background: var(--pa-paper-raised);
@@ -5116,14 +5252,14 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   box-shadow: 3px 3px 0 var(--pa-ink);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-image-hotspot-workspace__overlay,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-workspace__overlay {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(.sc-course-image-hotspot-workspace__overlay, .sc-course-drag-drop-workspace__overlay) {
   background: color-mix(in srgb, var(--pa-ink) 78%, transparent);
   backdrop-filter: blur(3px) saturate(0.8);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-image-hotspot-workspace,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-workspace {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(.sc-course-image-hotspot-workspace, .sc-course-drag-drop-workspace) {
   border: var(--pa-keyline) solid var(--pa-ink);
   border-radius: 0;
   background: var(--pa-paper-raised);
@@ -5136,21 +5272,24 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   padding: 1rem;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-image-hotspot-workspace__header,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-workspace__header {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(.sc-course-image-hotspot-workspace__header, .sc-course-drag-drop-workspace__header) {
   border-block-end: var(--pa-keyline) solid var(--pa-ink);
   background: var(--pa-mango);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-image-hotspot-workspace__title,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-image-hotspot-workspace__description,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-workspace__title,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-workspace__description {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(
+    .sc-course-image-hotspot-workspace__title,
+    .sc-course-image-hotspot-workspace__description,
+    .sc-course-drag-drop-workspace__title,
+    .sc-course-drag-drop-workspace__description
+  ) {
   margin: 0;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-image-hotspot-workspace__title,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-workspace__title {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(.sc-course-image-hotspot-workspace__title, .sc-course-drag-drop-workspace__title) {
   color: var(--pa-ink);
   font-family: var(--heading-font-family);
   font-size: 1rem;
@@ -5159,8 +5298,11 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   line-height: 1.25;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-image-hotspot-workspace__description,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-workspace__description {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(
+    .sc-course-image-hotspot-workspace__description,
+    .sc-course-drag-drop-workspace__description
+  ) {
   margin-block-start: 0.25rem;
   color: var(--pa-ink-soft);
   font-size: 0.875rem;
@@ -5197,8 +5339,8 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   background: var(--pa-paper-muted);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-image-hotspot-runtime-toolbar,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-image-hotspot-runtime-counter {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(.sc-course-image-hotspot-runtime-toolbar, .sc-course-image-hotspot-runtime-counter) {
   margin: 0;
 }
 
@@ -5208,7 +5350,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   font-weight: 700;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   [data-full-slide-question-family="image-hotspot"]
   .sc-course-image-hotspot-runtime-counter {
   padding: 0.5rem 0.75rem;
@@ -5219,12 +5361,13 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .sc-course.sc-course-theme-pocket-atlas-v1
-    .sc-course-image-hotspot__icon-action:hover:not(:disabled),
-  .sc-course.sc-course-theme-pocket-atlas-v1
-    .sc-course-drag-drop__icon-action:hover:not(:disabled) {
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
+    :is(
+      .sc-course-image-hotspot__icon-action:hover:not(:disabled),
+      .sc-course-drag-drop__icon-action:hover:not(:disabled)
+    ) {
     background: var(--pa-mango);
-    color: #20164f;
+    color: var(--pa-bright-surface-foreground);
     box-shadow: 4px 4px 0 var(--pa-ink);
     transform: translate(-1px, -1px);
   }
@@ -5240,7 +5383,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   border: var(--pa-keyline) solid var(--pa-ink);
   border-radius: 0;
   background: var(--pa-coral);
-  color: #fff;
+  color: var(--pa-white-artwork-foreground);
   font-family: var(--heading-font-family);
   box-shadow: 3px 3px 0 var(--pa-ink);
 }
@@ -5255,7 +5398,8 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   line-height: 1.4;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-annotated-figure__empty[role="alert"] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-annotated-figure__empty[role="alert"] {
   background: color-mix(in srgb, var(--pa-coral) 18%, var(--pa-paper-raised));
   color: var(--pa-ink);
 }
@@ -5286,31 +5430,31 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   cursor: pointer;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-image-hotspot-marker[data-hotspot-state="pending"] {
   background: var(--pa-mango);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-image-hotspot-marker[data-hotspot-state="submitted"] {
   background: var(--pa-violet);
   color: var(--pa-violet-foreground);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-image-hotspot-marker[data-course-state="correct"] {
   background: var(--pa-mint);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   :is(
     .sc-course-image-hotspot-marker[data-course-state="incorrect"],
     .sc-course-image-hotspot-marker[data-hotspot-state="miss"]
   ) {
   background: var(--pa-coral);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
 }
 
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-image-hotspot__revealed-region {
@@ -5326,19 +5470,22 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   border: var(--pa-keyline) solid var(--pa-ink);
   border-radius: 0;
   background: var(--pa-mango);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
   box-shadow: 2px 2px 0 var(--pa-ink);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-image-hotspot-canvas:focus-visible {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-image-hotspot-canvas:focus-visible {
   outline: 3px solid var(--pa-focus);
   outline-offset: 4px;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-image-hotspot-marker:focus-visible,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-image-hotspot__icon-action:focus-visible,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop__icon-action:focus-visible,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-annotated-figure__pin-activate:focus-visible {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  :is(
+    .sc-course-image-hotspot-marker:focus-visible,
+    .sc-course-image-hotspot__icon-action:focus-visible,
+    .sc-course-drag-drop__icon-action:focus-visible,
+    .sc-course-annotated-figure__pin-activate:focus-visible
+  ) {
   outline: 3px solid var(--pa-focus);
   outline-offset: 4px;
 }
@@ -5350,8 +5497,8 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   font-family: var(--default-font-family);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-keyboard-instructions,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-interaction__progress {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(.sc-course-drag-drop-keyboard-instructions, .sc-course-drag-drop-interaction__progress) {
   color: var(--pa-ink-soft);
   font-size: calc(0.875rem * var(--sc-course-author-text-scale));
   line-height: 1.5;
@@ -5374,7 +5521,9 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   box-shadow: none;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-stage [data-spatial-image-surface] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-drag-drop-stage
+  [data-spatial-image-surface] {
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -5406,7 +5555,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   box-shadow: 2px 2px 0 var(--pa-ink);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-drag-drop-tray[data-drag-drop-return-state="active"]
   .sc-course-drag-drop-tray__return-target {
   border-style: solid;
@@ -5414,12 +5563,12 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   box-shadow: 3px 3px 0 var(--pa-ink);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-tray__placed,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-tray__unplaced {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(.sc-course-drag-drop-tray__placed, .sc-course-drag-drop-tray__unplaced) {
   gap: var(--sc-course-drag-drop-stack-gap, calc(0.5rem * var(--sc-course-author-density)));
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-drag-drop-tray
   .sc-course-drag-drop-tray__actions {
   background: var(--pa-paper-muted);
@@ -5468,12 +5617,12 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     transform 120ms steps(2, end);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-source > button:disabled {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-source > button:disabled {
   cursor: not-allowed;
   opacity: 0.55;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-drag-drop-source
   > button[aria-pressed="true"] {
   background: var(--pa-violet);
@@ -5489,7 +5638,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   cursor: grab;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-marker > button::before {
+:where(.sc-course.sc-course-theme-pocket-atlas-v1) .sc-course-drag-drop-marker > button::before {
   border-width: var(--pa-keyline);
   border-color: var(--pa-ink);
   border-radius: 0;
@@ -5501,20 +5650,20 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     transform 120ms steps(2, end);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-marker > button:disabled {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-marker > button:disabled {
   cursor: default;
 }
 
 /* Selection fill only while no verdict is on the marker — verdict paint
    wins; the stronger single boundary communicates selection without rings. */
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-drag-drop-marker[data-selected]:not([data-course-state])
   > button {
   color: var(--pa-violet-foreground);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
-  .sc-course-drag-drop-marker[data-selected]:not([data-course-state])
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  .sc-course-drag-drop-marker:where([data-selected]):not([data-course-state])
   > button::before {
   background: var(--pa-violet);
   box-shadow: 3px 3px 0 var(--pa-ink);
@@ -5532,33 +5681,33 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   box-shadow: 2px 2px 0 var(--pa-ink);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-drag-drop-marker[data-course-state="correct"]
   > button {
   color: var(--sc-course-state-correct-text);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-drag-drop-marker[data-course-state="correct"]
   > button::before {
   border-color: var(--sc-course-state-correct-border);
   background: var(--sc-course-state-correct-background);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-drag-drop-marker[data-course-state="incorrect"]
   > button {
   color: var(--sc-course-state-incorrect-text);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-drag-drop-marker[data-course-state="incorrect"]
   > button::before {
   border-color: var(--sc-course-state-incorrect-border);
   background: var(--sc-course-state-incorrect-background);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-drag-drop-marker[data-course-state="submitted"]
   > button::before {
   background: var(--pa-violet);
@@ -5570,7 +5719,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 }
 
 @media (max-width: 36rem) {
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     .sc-course-drag-drop-interaction:not([data-drag-drop-presentation="full-slide"])
     .sc-course-drag-drop-tray {
     border-inline-end: 0;
@@ -5590,10 +5739,13 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-tray__reset,
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-tray__actions button,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-tray__placed > div > button,
+:where(.sc-course.sc-course-theme-pocket-atlas-v1) .sc-course-drag-drop-tray__placed > div > button,
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-tray__placed > button,
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-tray__navigation button,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-stage div[role="alert"] button {
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  .sc-course-drag-drop-stage
+  div[role="alert"]
+  button {
   border: var(--pa-keyline) solid var(--pa-ink);
   border-radius: 0;
   background: var(--pa-paper-raised);
@@ -5612,14 +5764,14 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 
 /* Retry accent: the stage alert button carries the attention color, mirroring
    Flow's accent-tinted retry in Atlas vocabulary. */
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-drag-drop-stage
-  div[role="alert"]
+  div:where([role="alert"])
   button:not(:disabled) {
   background: var(--pa-mango);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   :is(
     .sc-course-drag-drop-tray__header,
     .sc-course-drag-drop-tray__actions,
@@ -5627,51 +5779,60 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     .sc-course-drag-drop-tray__navigation
   )
   button:disabled,
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-drag-drop-stage
-  div[role="alert"]
+  div:where([role="alert"])
   button:disabled {
   cursor: not-allowed;
   opacity: 0.55;
   box-shadow: none;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-stage div[role="alert"] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-stage div[role="alert"] {
   color: var(--pa-ink);
   font-size: calc(0.875rem * var(--sc-course-author-text-scale));
   line-height: 1.5;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-workspace__close:focus-visible,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-source > button:focus-visible,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-marker > button:focus-visible,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-tray__reset:focus-visible,
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  :is(
+    .sc-course-drag-drop-workspace__close:focus-visible,
+    .sc-course-drag-drop-tray__reset:focus-visible,
+    .sc-course-drag-drop-keyboard-cursor:focus-visible
+  ),
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-drag-drop-source
+  > button:focus-visible,
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-drag-drop-marker
+  > button:focus-visible,
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   :is(
     .sc-course-drag-drop-tray__actions,
     .sc-course-drag-drop-tray__placed,
     .sc-course-drag-drop-tray__navigation
   )
   button:focus-visible,
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-drag-drop-stage
-  div[role="alert"]
-  button:focus-visible,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-keyboard-cursor:focus-visible {
+  div:where([role="alert"])
+  button:focus-visible {
   outline: 3px solid var(--pa-focus);
   outline-offset: 3px;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
-  .sc-course-drag-drop-workspace__close:active:not(:disabled),
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  :is(
+    .sc-course-drag-drop-workspace__close:active:not(:disabled),
+    .sc-course-drag-drop-tray__reset:active:not(:disabled)
+  ),
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-drag-drop-source
   > button:active:not(:disabled),
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-drag-drop-marker
   > button:active:not(:disabled),
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-tray__reset:active:not(:disabled),
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   :is(
     .sc-course-drag-drop-tray__actions,
     .sc-course-drag-drop-tray__placed,
@@ -5683,14 +5844,14 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     .sc-course-drag-drop-workspace__close:hover:not(:disabled) {
     background: var(--pa-mango);
     box-shadow: 3px 3px 0 var(--pa-ink);
     transform: translate(-1px, -1px);
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     .sc-course-drag-drop-source
     > button:not(:disabled):hover {
     background: var(--pa-mango);
@@ -5698,21 +5859,22 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     transform: translate(-1px, -1px);
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     .sc-course-drag-drop-marker
     > button:not(:disabled):hover {
     color: var(--pa-violet-foreground);
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
-    .sc-course-drag-drop-marker
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
+    :where(.sc-course-drag-drop-marker)
     > button:not(:disabled):hover::before {
     box-shadow: 3px 3px 0 var(--pa-ink);
     transform: translate(-1px, -1px);
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-tray__reset:hover:not(:disabled),
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
+    .sc-course-drag-drop-tray__reset:hover:not(:disabled),
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     :is(
       .sc-course-drag-drop-tray__actions,
       .sc-course-drag-drop-tray__placed,
@@ -5726,12 +5888,12 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 }
 
 @media (forced-colors: active) {
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     .sc-course-drag-drop-stage
     [data-spatial-image-surface],
   .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-tray,
   .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-source > button,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-marker > button::before,
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1) .sc-course-drag-drop-marker > button::before,
   .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-marker__label,
   .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-drag-preview,
   .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-keyboard-cursor {
@@ -5739,21 +5901,26 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     box-shadow: none;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-source > button:focus-visible,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-marker > button:focus-visible,
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
+    .sc-course-drag-drop-source
+    > button:focus-visible,
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
+    .sc-course-drag-drop-marker
+    > button:focus-visible,
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     :is(
       .sc-course-drag-drop-tray__actions,
       .sc-course-drag-drop-tray__placed,
       .sc-course-drag-drop-tray__navigation
     )
     button:focus-visible,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-keyboard-cursor:focus-visible {
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
+    .sc-course-drag-drop-keyboard-cursor:focus-visible {
     outline-color: Highlight;
   }
 
   .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-keyboard-cursor,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-marker > button::before,
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1) .sc-course-drag-drop-marker > button::before,
   .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-source > button {
     background: Canvas;
   }
@@ -5764,14 +5931,14 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     color: CanvasText;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     .sc-course-drag-drop-marker[data-course-state="correct"]
     > button::before {
     border-style: double;
     border-width: 3px;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     .sc-course-drag-drop-marker[data-course-state="incorrect"]
     > button::before {
     border-style: dashed;
@@ -5781,7 +5948,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 @media (prefers-reduced-motion: reduce) {
   .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-source > button,
   .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-marker > button,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-marker > button::before,
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1) .sc-course-drag-drop-marker > button::before,
   .sc-course.sc-course-theme-pocket-atlas-v1
     :is(
       .sc-course-drag-drop-tray__actions,
@@ -5790,7 +5957,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     )
     button,
   .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-marker,
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     .sc-course-drag-drop-stage
     [data-spatial-image-surface],
   .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-workspace {
@@ -5800,7 +5967,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 
 /* The prompt remains a slide-level band; the shared learner interaction owns
    the same marker-rail and image-stage structure in every presentation. */
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   [data-full-slide-question-family="drag-drop"]
   [data-slot="assessment-prompt"] {
   border-block-end: var(--pa-keyline) solid var(--pa-ink);
@@ -5809,7 +5976,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 
 /* The theme's generic data-course-state banner paint must not hit the
    marker wrapper — verdict paint lives on the marker surface. */
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-marker[data-course-state] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-marker[data-course-state] {
   border: 0;
   background: transparent;
   color: inherit;
@@ -5839,7 +6006,8 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   }
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop-workspace[data-state="closed"] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-drag-drop-workspace[data-state="closed"] {
   opacity: 0;
   transform: scale(0.97);
 }
@@ -5853,7 +6021,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   box-shadow: var(--pa-shadow-sm);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   :is(
     .sc-course-annotated-figure__annotation,
     .sc-course-annotated-figure__legend > [data-node="annotated-figure-annotation"]
@@ -5865,7 +6033,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   line-height: 1.55;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   :is(
     .sc-course-annotated-figure__annotation-number,
     .sc-course-annotated-figure__legend
@@ -5898,13 +6066,13 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   line-height: 1.55;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-annotated-figure__runtime-lightbox-composition[data-caption-display="list"] {
   grid-template-rows: minmax(0, 1fr) minmax(8rem, 14rem);
   gap: 1rem;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-media-overlay-button.sc-course-annotated-figure__expand-action {
   width: 2.75rem;
   height: 2.75rem;
@@ -5917,8 +6085,10 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .sc-course.sc-course-theme-pocket-atlas-v1
-    .sc-media-overlay-button.sc-course-annotated-figure__expand-action:hover:not(:disabled) {
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
+    .sc-media-overlay-button.sc-course-annotated-figure__expand-action:hover:where(
+      :not(:disabled)
+    ) {
     border-color: var(--pa-ink);
     background: var(--pa-mango);
     color: var(--pa-ink);
@@ -5927,7 +6097,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 
 @media (forced-colors: active) {
   .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-annotated-figure__pin-number,
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     .sc-media-overlay-button.sc-course-annotated-figure__expand-action {
     border-color: ButtonText;
     background: ButtonFace;
@@ -5946,7 +6116,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   padding: 0.75rem 1rem;
   border-bottom: var(--pa-keyline) solid var(--pa-ink);
   background: var(--pa-mango);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
 }
 
 .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-popover-surface__icon {
@@ -5996,7 +6166,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   color: currentColor;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-assessment-hint-pager__button {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-assessment-hint-pager__button {
   border: 0;
   background: transparent;
   color: currentColor;
@@ -6007,12 +6177,14 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     opacity 120ms steps(2, end);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-assessment-hint-pager__button:focus-visible {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-assessment-hint-pager__button:focus-visible {
   outline: 3px solid currentColor;
   outline-offset: 2px;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-assessment-hint-pager__button:disabled {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-assessment-hint-pager__button:disabled {
   cursor: not-allowed;
   opacity: 0.4;
 }
@@ -6029,10 +6201,10 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     .sc-course-assessment-hint-pager__button:hover:not(:disabled) {
     background: var(--pa-paper-raised);
-    color: #20164f;
+    color: var(--pa-bright-surface-foreground);
   }
 }
 
@@ -6095,26 +6267,24 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   background: var(--pa-paper-raised);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-quiz__runtime-card,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-quiz__completion,
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-quiz__expired {
+.sc-course.sc-course-theme-pocket-atlas-v1
+  :is(.sc-course-quiz__runtime-card, .sc-course-quiz__completion, .sc-course-quiz__expired) {
   gap: 0.75rem;
   padding: 1.25rem 1rem;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
-  :where(
-    [data-authoring-frame="block"],
-    [data-runtime-frame="block"]
-  )[data-bounded-placement="fill"]
-  > .sc-course-quiz[data-quiz-status="not_started"]
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  :where([data-authoring-frame="block"], [data-runtime-frame="block"]):where(
+    [data-bounded-placement="fill"]
+  )
+  > .sc-course-quiz:where([data-quiz-status="not_started"])
   > .sc-course-quiz__container
   > .sc-course-quiz__runtime-card {
   gap: 0;
   padding: 0;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   :where(
     [data-authoring-frame="block"],
     [data-runtime-frame="block"]
@@ -6125,7 +6295,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   padding: clamp(1.5rem, 8%, 3rem) clamp(1rem, 10%, 4rem);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   :where(
     [data-authoring-frame="block"],
     [data-runtime-frame="block"]
@@ -6175,7 +6345,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   align-self: flex-start;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   :where(
     [data-authoring-frame="block"],
     [data-runtime-frame="block"]
@@ -6248,16 +6418,18 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   box-shadow: 2px 2px 0 var(--pa-ink);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-quiz__timer[data-course-state="warning"] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-quiz__timer[data-course-state="warning"] {
   border-color: var(--pa-ink);
   background: var(--pa-mango);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-quiz__timer[data-course-state="error"] {
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-quiz__timer[data-course-state="error"] {
   border-color: var(--pa-ink);
   background: var(--pa-coral);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
 }
 
 .sc-course.sc-course-theme-pocket-atlas-v1
@@ -6278,17 +6450,17 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   block-size: 2.75rem;
   border: var(--pa-keyline) solid var(--pa-ink);
   border-radius: 0;
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
   box-shadow: 3px 3px 0 var(--pa-ink);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-quiz__completion[data-course-state="completed"]
   .sc-course-quiz__completion-mark {
   background: var(--pa-mint);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   :is(
     .sc-course-quiz__expired[data-course-state="warning"] .sc-course-quiz__expired-mark,
     .sc-course-quiz__timesup[data-course-state="warning"] .sc-course-quiz__timesup-mark
@@ -6329,7 +6501,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   color: var(--pa-ink);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   :is(.sc-course-quiz__primary-action, .sc-course-quiz__secondary-action):disabled {
   background: var(--pa-paper-muted);
   color: var(--pa-ink-soft);
@@ -6339,16 +6511,16 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     :is(.sc-course-quiz__primary-action, .sc-course-quiz__secondary-action):hover:not(:disabled) {
     background: var(--pa-mango);
-    color: #20164f;
+    color: var(--pa-bright-surface-foreground);
     box-shadow: 4px 4px 0 var(--pa-ink);
     transform: translate(-1px, -1px);
   }
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   :is(.sc-course-quiz__primary-action, .sc-course-quiz__secondary-action):active:not(:disabled) {
   box-shadow: 1px 1px 0 var(--pa-ink);
   transform: translate(2px, 2px);
@@ -6363,7 +6535,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   background: var(--pa-paper-muted);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-slide-quiz-surface-runtime-view
   [data-surface-quiz]
   [data-slot="assessment-actions-group"] {
@@ -6410,21 +6582,21 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   line-height: 1.5;
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-slide-quiz-surface-runtime-view[data-quiz-status="not_started"]
   .sc-course-slide-quiz__action-dock {
   background: var(--pa-violet);
   color: var(--pa-violet-foreground);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-slide-quiz-surface-runtime-view[data-quiz-status="not_started"]
   .sc-course-quiz__primary-action {
   background: var(--pa-mango);
-  color: #20164f;
+  color: var(--pa-bright-surface-foreground);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-slide-quiz-surface-runtime-view
   [data-slot="assessment-prompt"] {
   padding: clamp(0.75rem, 2.5cqw, 1.25rem) clamp(1rem, 6.25cqw, 4rem);
@@ -6518,7 +6690,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     box-shadow 120ms steps(2, end);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
   .sc-course-assessment-submission-control__button:disabled {
   border-color: var(--pa-ink-soft);
   background: var(--pa-paper-muted);
@@ -6535,8 +6707,6 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     .sc-course-flashcard-reader-controls__flip-button,
     .sc-course-flashcard-rating-button,
     .sc-course-timeline__navigation-button,
-    .sc-course-pdf-embed__nav-button,
-    .sc-course-pdf-embed__zoom-button,
     .sc-course-checklist__reset,
     .sc-course-quiz__primary-action,
     .sc-course-quiz__secondary-action,
@@ -6553,48 +6723,51 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     .sc-course-timeline__navigation-button:hover:not(:disabled) {
     background: var(--pa-mango);
-    color: #20164f;
+    color: var(--pa-bright-surface-foreground);
     box-shadow: 4px 4px 0 var(--pa-ink);
     transform: translate(-1px, -1px);
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-tabs__trigger:hover {
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-tabs__trigger:hover {
     background: var(--pa-mint);
-    color: #20164f;
+    color: var(--pa-bright-surface-foreground);
     transform: translate(-1px, -1px);
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
-    .sc-course-tabs__list[data-variant="underline"]
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
+    .sc-course-tabs__list:where([data-variant="underline"])
     .sc-course-tabs__trigger:hover {
     background: var(--pa-mint);
     transform: none;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
-    .sc-course-tabs__list[data-variant="underline"]
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
+    :where(.sc-course-tabs__list[data-variant="underline"])
     .sc-course-tabs__trigger[data-state="active"]:hover {
     background: transparent;
+    color: var(--pa-ink);
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-checklist__reset:hover:not(:disabled) {
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
+    .sc-course-checklist__reset:hover:not(:disabled) {
     background: var(--pa-mango);
-    color: #20164f;
+    color: var(--pa-bright-surface-foreground);
     box-shadow: 4px 4px 0 var(--pa-ink);
     transform: translate(-1px, -1px);
   }
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
   .sc-course-timeline__navigation-button:active:not(:disabled) {
   box-shadow: 1px 1px 0 var(--pa-ink);
   transform: translate(2px, 2px);
 }
 
-.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-checklist__reset:active:not(:disabled) {
+:where(.sc-course.sc-course-theme-pocket-atlas-v1)
+  .sc-course-checklist__reset:active:not(:disabled) {
   box-shadow: 1px 1px 0 var(--pa-ink);
   transform: translate(2px, 2px);
 }
@@ -6609,7 +6782,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     transform: none;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     :is(
       .sc-course-tabs__trigger,
       .sc-course-flashcard-deck-header__progress .rt-ProgressIndicator,
@@ -6625,7 +6798,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     transition: none;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     :is(
       .sc-course-timeline__navigation-button,
       .sc-course-quiz__primary-action,
@@ -6649,13 +6822,16 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     opacity: 0.8;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-image-hotspot__icon-action:focus-visible,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-drag-drop__icon-action:focus-visible {
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
+    :is(
+      .sc-course-image-hotspot__icon-action:focus-visible,
+      .sc-course-drag-drop__icon-action:focus-visible
+    ) {
     outline-color: Highlight;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-timeline__card,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-timeline__navigation-button {
+  .sc-course.sc-course-theme-pocket-atlas-v1
+    :is(.sc-course-timeline__card, .sc-course-timeline__navigation-button) {
     border-color: CanvasText;
     background: Canvas;
     color: CanvasText;
@@ -6670,7 +6846,8 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     box-shadow: none;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-timeline__navigation-button:disabled {
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
+    .sc-course-timeline__navigation-button:disabled {
     color: GrayText;
   }
 
@@ -6680,12 +6857,12 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     box-shadow: none;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     .sc-course-checklist__checkbox[data-state="checked"]::before {
     background: Highlight;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     .sc-course-checklist__checkbox[data-state="checked"]
     .rt-BaseCheckboxIndicator {
     color: HighlightText;
@@ -6698,21 +6875,24 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     box-shadow: none;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-page-default-surface-view,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-glossary__entry,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-tabs__trigger,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-assessment-submission-control__status,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-quiz__container,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-quiz__header,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-quiz__runtime-controls,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-quiz__review-context,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-quiz__timer,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-quiz__request-feedback,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-quiz__primary-action,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-quiz__secondary-action,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-image-block__fallback,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-image-block__loading,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-image-block__error {
+  .sc-course.sc-course-theme-pocket-atlas-v1
+    :is(
+      .sc-page-default-surface-view,
+      .sc-course-glossary__entry,
+      .sc-course-tabs__trigger,
+      .sc-course-assessment-submission-control__status,
+      .sc-course-quiz__container,
+      .sc-course-quiz__header,
+      .sc-course-quiz__runtime-controls,
+      .sc-course-quiz__review-context,
+      .sc-course-quiz__timer,
+      .sc-course-quiz__request-feedback,
+      .sc-course-quiz__primary-action,
+      .sc-course-quiz__secondary-action,
+      .sc-course-image-block__fallback,
+      .sc-course-image-block__loading,
+      .sc-course-image-block__error
+    ) {
     border-color: CanvasText;
     background: Canvas;
     color: CanvasText;
@@ -6724,11 +6904,11 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     box-shadow: none;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-tabs__trigger:focus-visible {
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-tabs__trigger:focus-visible {
     outline-color: Highlight;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     :is(.sc-course-quiz__primary-action, .sc-course-quiz__secondary-action):focus-visible {
     outline-color: Highlight;
   }
@@ -6745,11 +6925,13 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     box-shadow: none;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-quiz__timer[data-course-state="warning"] {
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
+    .sc-course-quiz__timer[data-course-state="warning"] {
     border-style: dashed;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-quiz__timer[data-course-state="error"] {
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
+    .sc-course-quiz__timer[data-course-state="error"] {
     border-style: double;
     border-width: 3px;
   }
@@ -6767,21 +6949,24 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     filter: none;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-image-hotspot-canvas:focus-visible {
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-image-hotspot-canvas:focus-visible {
     outline-color: Highlight;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-popover-surface,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-popover-surface__header,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-popover-surface__footer,
-  .sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-assessment-hint-pager__button {
+  .sc-course.sc-course-theme-pocket-atlas-v1
+    :is(
+      .sc-course-popover-surface,
+      .sc-course-popover-surface__header,
+      .sc-course-popover-surface__footer
+    ),
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-assessment-hint-pager__button {
     border-color: CanvasText;
     background: Canvas;
     color: CanvasText;
     box-shadow: none;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
     .sc-course-assessment-hint-pager__button:focus-visible {
     outline-color: Highlight;
   }
@@ -6804,7 +6989,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     box-shadow: none;
   }
 
-  .sc-course.sc-course-theme-pocket-atlas-v1
+  :where(.sc-course.sc-course-theme-pocket-atlas-v1)
     :is(
       .sc-course-flashcard-card__surface,
       .sc-course-flashcard-side[data-flashcard-visible-face],
@@ -6815,5 +7000,180 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
       .sc-course-flashcard-mastered__reset
     ):focus-visible {
     outline-color: Highlight;
+  }
+}
+
+/* Reveal & Reflect */
+.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-reveal-reflect__surface {
+  gap: calc(1rem * var(--sc-course-author-density));
+  padding: calc(1.25rem * var(--sc-course-author-density));
+  border: var(--pa-keyline) solid var(--pa-ink);
+  border-radius: 0;
+  background: var(--pa-paper-raised);
+  box-shadow: var(--pa-shadow-sm);
+}
+
+.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-reveal-reflect__header {
+  padding-block-end: 0.65rem;
+  border-bottom: var(--pa-keyline) solid var(--pa-ink);
+}
+
+.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-reveal-reflect__icon {
+  width: 2rem;
+  height: 2rem;
+  border: var(--pa-keyline) solid var(--pa-ink);
+  background: var(--pa-mango);
+  color: var(--pa-bright-surface-foreground);
+  box-shadow: 2px 2px 0 var(--pa-ink);
+}
+
+.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-reveal-reflect__title {
+  color: var(--pa-ink);
+  font-family: var(--heading-font-family);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-reveal-reflect__status {
+  padding: 0.2rem 0.6rem;
+  border: var(--pa-keyline) solid var(--pa-ink);
+  background: var(--pa-paper-muted);
+  color: var(--pa-ink);
+  font-family: var(--heading-font-family);
+  font-size: 0.6875rem;
+  font-weight: 700;
+}
+
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-reveal-reflect__status[data-course-state="completed"] {
+  background: var(--pa-mint);
+  color: var(--pa-bright-surface-foreground);
+}
+
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-reveal-reflect__status[data-course-state="error"] {
+  border-color: var(--pa-ink);
+  background: var(--pa-coral);
+  color: var(--pa-bright-surface-foreground);
+}
+
+.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-reveal-reflect__textarea {
+  padding: 0.75rem;
+  border: var(--pa-keyline) solid var(--pa-ink);
+  border-radius: 0;
+  background: var(--pa-paper);
+  color: var(--pa-ink);
+}
+
+.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-reveal-reflect__toggle {
+  padding: 0.55rem 1rem;
+  border: var(--pa-keyline) solid var(--pa-ink);
+  border-radius: 0;
+  background: var(--pa-violet);
+  color: var(--pa-violet-foreground);
+  font-family: var(--heading-font-family);
+  font-size: 0.75rem;
+  font-weight: 700;
+  box-shadow: 2px 2px 0 var(--pa-ink);
+}
+
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-reveal-reflect__toggle[aria-disabled="true"] {
+  background: var(--pa-paper-muted);
+  color: var(--pa-ink-soft);
+  box-shadow: none;
+}
+
+.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-reveal-reflect__reset {
+  padding: 0.35rem 0.7rem;
+  border: var(--pa-keyline) solid var(--pa-ink);
+  border-radius: 0;
+  background: var(--pa-paper-raised);
+  color: var(--pa-ink);
+  font-family: var(--heading-font-family);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-reveal-reflect__gate {
+  color: var(--pa-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-reveal-reflect__persistence {
+  padding: 0.7rem 0.9rem;
+  border: var(--pa-keyline) solid var(--pa-coral);
+  border-radius: 0;
+  background: var(--pa-image-error-background);
+  color: var(--pa-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.45;
+  box-shadow: var(--pa-shadow-sm);
+}
+
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-reveal-reflect__persistence[data-course-state="error"] {
+  border-color: var(--pa-coral);
+  background: var(--pa-image-error-background);
+  color: var(--pa-ink);
+}
+
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  .sc-course-reveal-reflect__persistence[data-course-state="info"] {
+  border-color: var(--pa-ink);
+  background: var(--pa-paper-muted);
+  color: var(--pa-ink);
+}
+
+.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-reveal-reflect__retry {
+  padding: 0.45rem 0.85rem;
+  border: var(--pa-keyline) solid var(--pa-ink);
+  border-radius: 0;
+  background: var(--pa-paper-raised);
+  color: var(--pa-ink);
+  font-family: var(--heading-font-family);
+  font-size: 0.7rem;
+  font-weight: 700;
+  box-shadow: 2px 2px 0 var(--pa-ink);
+}
+
+:where(.sc-course).sc-course-theme-pocket-atlas-v1 .sc-course-reveal-reflect__retry:hover {
+  background: var(--pa-mango);
+  color: var(--pa-bright-surface-foreground);
+}
+
+.sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-reveal-reflect__insight {
+  gap: 0.5rem;
+  padding: calc(1rem * var(--sc-course-author-density));
+  border: var(--pa-keyline) solid var(--pa-ink);
+  background: color-mix(in srgb, var(--pa-mint) 24%, var(--pa-paper-raised));
+  box-shadow: var(--pa-shadow-sm);
+}
+
+:where(.sc-course).sc-course-theme-pocket-atlas-v1
+  :is(
+    .sc-course-reveal-reflect__toggle,
+    .sc-course-reveal-reflect__reset,
+    .sc-course-reveal-reflect__retry,
+    .sc-course-reveal-reflect__textarea
+  ):focus-visible {
+  outline: 3px solid var(--pa-focus);
+  outline-offset: 3px;
+}
+
+@media (forced-colors: active) {
+  :where(.sc-course).sc-course-theme-pocket-atlas-v1
+    :is(
+      .sc-course-reveal-reflect__status[data-course-state="error"],
+      .sc-course-reveal-reflect__persistence[data-course-state="error"]
+    ) {
+    border-style: double;
+    border-width: 3px;
+    border-color: CanvasText;
+    background: Canvas;
+    color: CanvasText;
+    box-shadow: none;
   }
 }

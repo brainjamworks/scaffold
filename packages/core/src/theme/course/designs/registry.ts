@@ -1,77 +1,36 @@
 import {
   CourseThemeNonColourAuthorOverridesSchema,
-  type CourseDensity,
-  type CourseHeadingLetterSpacing,
-  type CourseLineSpacing,
-  type CourseRoundness,
-  type CourseShadow,
-  type CourseStroke,
-  type CourseTextSize,
   type CourseThemeRef,
 } from "@scaffold/contracts";
-import type { ThemeProps } from "@radix-ui/themes";
 
-import { builtInThemeFonts, type BuiltInThemeFontId } from "@/theme/model/built-in-fonts";
+import { builtInThemeFonts } from "@/theme/model/built-in-fonts";
 
 import { SCAFFOLD_FLOW_DESIGN_V1 } from "./scaffold-flow/v1/definition";
 import { POCKET_ATLAS_DESIGN_V1 } from "./pocket-atlas/v1/definition";
 
-export type CourseDesignRadixConfig = Required<
-  Pick<ThemeProps, "panelBackground" | "radius" | "scaling">
->;
+import {
+  COURSE_BUILT_IN_DESIGN_ROOT_CLASS_NAMES,
+  COURSE_APPROVED_DESIGN_TOKEN_PROPERTIES,
+  type CourseDesignRadixConfig,
+  type CourseThemeNonColourAuthorValues,
+  type CourseThemeAuthorValueMappings,
+  type CourseDesignTokenOverrides,
+  type CourseDesignThemeRevision,
+} from "./revision";
 
-export type CourseThemeNonColourAuthorValues = {
-  typography: {
-    defaultFontId: BuiltInThemeFontId;
-    headingFontId: BuiltInThemeFontId;
-    codeFontId: BuiltInThemeFontId;
-    bodyWeight: 400 | 500 | 600;
-    headingWeight: 400 | 500 | 600 | 700 | 800;
-    courseTextSize: CourseTextSize;
-    bodyLineSpacing: CourseLineSpacing;
-    headingLineSpacing: CourseLineSpacing;
-    headingLetterSpacing: CourseHeadingLetterSpacing;
-    uppercaseHeadings: boolean;
-  };
-  design: {
-    roundness: CourseRoundness;
-    stroke: CourseStroke;
-    shadow: CourseShadow;
-    density: CourseDensity;
-  };
-};
-
-export type CourseThemeAuthorValueMappings = {
-  typography: {
-    courseTextSize: Record<CourseTextSize, string>;
-    bodyLineSpacing: Record<CourseLineSpacing, string>;
-    headingLineSpacing: Record<CourseLineSpacing, string>;
-    headingLetterSpacing: Record<CourseHeadingLetterSpacing, string>;
-  };
-  design: {
-    roundness: Record<CourseRoundness, "none" | "small" | "medium" | "large" | "full">;
-    stroke: Record<CourseStroke, string>;
-    shadow: Record<CourseShadow, string>;
-    density: Record<CourseDensity, string>;
-  };
-};
-
-export type CourseDesignThemeRevision = {
-  id: string;
-  revision: string;
-  label: string;
-  description: string;
-  defaultColourSystem: CourseThemeRef;
-  radix: CourseDesignRadixConfig;
-  typography: {
-    defaultFontId: BuiltInThemeFontId;
-    headingFontId: BuiltInThemeFontId;
-    codeFontId: BuiltInThemeFontId;
-  };
-  authorDefaults: CourseThemeNonColourAuthorValues;
-  authorMappings: CourseThemeAuthorValueMappings;
-  rootClassName: `sc-course-theme-${string}`;
-};
+export {
+  COURSE_BUILT_IN_DESIGN_ROOT_CLASS_NAMES,
+  COURSE_APPROVED_DESIGN_TOKEN_PROPERTIES,
+} from "./revision";
+export type {
+  CourseDesignRadixConfig,
+  CourseThemeNonColourAuthorValues,
+  CourseThemeAuthorValueMappings,
+  CourseBuiltInDesignRootClassName,
+  CourseApprovedDesignTokenProperty,
+  CourseDesignTokenOverrides,
+  CourseDesignThemeRevision,
+} from "./revision";
 
 export type CourseDesignThemeRegistry = Readonly<{
   definitions: readonly CourseDesignThemeRevision[];
@@ -137,11 +96,16 @@ const AUTHOR_MAPPING_FIELDS = {
   };
 };
 const ROOT_CLASS_PATTERN = /^sc-course-theme-[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const SUPPORTED_BASE_ROOT_CLASS_NAMES = new Set<string>(COURSE_BUILT_IN_DESIGN_ROOT_CLASS_NAMES);
+const APPROVED_DESIGN_TOKEN_PROPERTIES = new Set<string>(COURSE_APPROVED_DESIGN_TOKEN_PROPERTIES);
+const DISALLOWED_RAW_CSS_PATTERN =
+  /(?:[;{}<>]|\/\*|\*\/|[\r\n]|\burl\s*\(|@import\b|\bexpression\s*\()/i;
 
 export function createCourseDesignThemeRegistry(
   definitions: readonly CourseDesignThemeRevision[],
 ): CourseDesignThemeRegistry {
   const definitionsById = new Map<string, Map<string, CourseDesignThemeRevision>>();
+  const frozenDefinitions: CourseDesignThemeRevision[] = [];
 
   for (const definition of definitions) {
     validateDefinition(definition);
@@ -155,10 +119,12 @@ export function createCourseDesignThemeRegistry(
       throw new Error(`Duplicate Course design revision: ${definition.id}@${definition.revision}`);
     }
 
-    revisions.set(definition.revision, deepFreeze(definition));
+    const frozen = deepFreeze(definition);
+    revisions.set(definition.revision, frozen);
+    frozenDefinitions.push(frozen);
   }
 
-  const immutableDefinitions = Object.freeze([...definitions]);
+  const immutableDefinitions = Object.freeze(frozenDefinitions);
   return Object.freeze({
     definitions: immutableDefinitions,
     get(reference: CourseThemeRef) {
@@ -167,6 +133,11 @@ export function createCourseDesignThemeRegistry(
   });
 }
 
+/**
+ * Core built-in Course design registry.
+ * Note: "scaffold-flow" (revision "1") is a persisted Course design theme ID, distinct from
+ * product Flow document creation (which creates responsive Page content).
+ */
 export const builtInCourseDesignThemeRegistry = createCourseDesignThemeRegistry([
   SCAFFOLD_FLOW_DESIGN_V1,
   POCKET_ATLAS_DESIGN_V1,
@@ -199,8 +170,41 @@ function validateDefinition(definition: CourseDesignThemeRevision): void {
   }
   validateAuthorDefaults(definition.authorDefaults);
   validateAuthorMappings(definition.authorMappings);
+  if (
+    definition.baseRootClassName !== undefined &&
+    !SUPPORTED_BASE_ROOT_CLASS_NAMES.has(definition.baseRootClassName)
+  ) {
+    throw new Error(
+      `Course design base root class must be a built-in Course theme class: ${String(definition.baseRootClassName)}`,
+    );
+  }
+  if (definition.tokenOverrides !== undefined) {
+    validateTokenOverrides(definition.tokenOverrides);
+  }
   if (!ROOT_CLASS_PATTERN.test(definition.rootClassName)) {
     throw new Error("Course design root class must use the sc-course-theme-* namespace");
+  }
+}
+
+function validateTokenOverrides(tokenOverrides: CourseDesignTokenOverrides): void {
+  if (
+    typeof tokenOverrides !== "object" ||
+    tokenOverrides === null ||
+    Array.isArray(tokenOverrides)
+  ) {
+    throw new Error("Course design token overrides must be a plain object");
+  }
+
+  for (const [property, value] of Object.entries(tokenOverrides)) {
+    if (!APPROVED_DESIGN_TOKEN_PROPERTIES.has(property)) {
+      throw new Error(`Unsupported Course design token override: ${property}`);
+    }
+    if (value === undefined) continue;
+    if (typeof value !== "string" || !isSafeCssTokenValue(value)) {
+      throw new Error(
+        `Course design token override "${property}" contains an invalid CSS token value`,
+      );
+    }
   }
 }
 
@@ -316,9 +320,14 @@ function hasExactNonEmptyStringValues(value: unknown, requiredFields: object): b
   return (
     hasExactKeys(value, requiredFields) &&
     Object.values(value).every(
-      (mapping) => typeof mapping === "string" && mapping.trim().length > 0,
+      (mapping) => typeof mapping === "string" && isSafeCssTokenValue(mapping),
     )
   );
+}
+
+function isSafeCssTokenValue(value: string): boolean {
+  const trimmed = value.trim();
+  return trimmed.length > 0 && !DISALLOWED_RAW_CSS_PATTERN.test(trimmed);
 }
 
 function isNonEmpty(value: string): boolean {

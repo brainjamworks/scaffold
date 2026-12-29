@@ -10,8 +10,8 @@ import {
 } from "@scaffold/contracts";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { createElement } from "react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { createElement, StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { createCourseDocumentRuntimeExtensions } from "@/composition/runtime/create-runtime-composition";
@@ -24,6 +24,7 @@ import { SURFACE_DRAG_DROP_QUESTION_NODE_TYPE } from "@/editor/surfaces/model/as
 import { SURFACE_QUIZ_NODE_TYPE } from "@/editor/surfaces/model/assessment/surface-quiz-node";
 import { createQuizQuestion } from "@/editor/surfaces/model/templates/assessment/slide-quiz";
 import type { AssessmentPort } from "@/host/ports";
+import { UiLocaleProvider } from "@/host/providers/UiLocaleProvider";
 import {
   assessmentQuizOutcome,
   createAssessmentRuntimeTestRoot,
@@ -35,6 +36,7 @@ const QUIZ_ID = EmbeddedNodeIdSchema.parse("quiz00000001");
 const QUESTION_IDS = ["questn_00001", "questn_00002"] as const;
 
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   document.body.replaceChildren();
 });
@@ -104,7 +106,9 @@ describe("SlideQuizSurfaceRuntimeView", () => {
         expect.objectContaining({ authoredGroupId: QUIZ_ID, targetIds: QUESTION_IDS }),
       ]);
 
-      fireEvent.click(screen.getByRole("button", { name: "Start quiz" }));
+      const start = screen.getByRole("button", { name: "Start quiz" });
+      start.focus();
+      fireEvent.click(start);
       await waitFor(() =>
         expect(document.querySelector('[data-quiz-status="in_progress"]')).not.toBeNull(),
       );
@@ -126,7 +130,13 @@ describe("SlideQuizSurfaceRuntimeView", () => {
       fireEvent.click(screen.getByRole("radio", { name: "Answer one A" }));
       const next = screen.getByRole("button", { name: "Next question" });
       await waitFor(() => expect(next).toBeEnabled());
+      next.focus();
       fireEvent.click(next);
+      expect(
+        screen
+          .getByRole("radio", { name: "Answer two A" })
+          .closest("[data-full-slide-question-stage]"),
+      ).toHaveFocus();
       expect(document.querySelector("[data-quiz-view-id]")).toHaveAttribute(
         "data-active-question-id",
         QUESTION_IDS[1],
@@ -139,6 +149,162 @@ describe("SlideQuizSurfaceRuntimeView", () => {
       editor.destroy();
     }
   });
+
+  it.each(["reply received", "reply lost"])(
+    "waits for a pending answer at the deadline and retries the timed finish when the %s",
+    async (reply) => {
+      vi.useFakeTimers();
+      const schedule = vi.spyOn(window, "setTimeout");
+      const now = new Date("2026-08-29T12:00:00.000Z");
+      vi.setSystemTime(now);
+      const editor = createRuntimeEditor({
+        reviewTiming: "after_each_answer",
+        attemptsPerQuestion: 2,
+        timer: { enabled: true, durationSeconds: 1 },
+      });
+      const inProgress = (groupId: string) =>
+        QuizAttemptStateSchema.parse({
+          attemptId: "attempt-1",
+          groupId,
+          status: "in_progress",
+          currentTargetId: QUESTION_IDS[0],
+          submittedTargetIds: [],
+          startedAt: now.toISOString(),
+          finishedAt: null,
+          expiresAt: "2026-08-29T12:00:01.000Z",
+          score: null,
+          successStatus: null,
+          resultsByTargetId: {},
+          answerReviewAuthorized: false,
+        });
+      type QuizPort = NonNullable<AssessmentPort["quiz"]>;
+      type Submission = Awaited<ReturnType<QuizPort["submitQuestion"]>>;
+      let resolveSubmission: (submission: Submission) => void = () => {
+        throw new Error("Expected a pending question submission");
+      };
+      let rejectSubmission: (error: Error) => void = () => {
+        throw new Error("Expected a pending question submission");
+      };
+      const pending = new Promise<Submission>((resolve, reject) => {
+        resolveSubmission = resolve;
+        rejectSubmission = reject;
+      });
+      const result = { isCorrect: false, score: { scaled: 0 }, feedback: null, items: {} };
+      const answered = (request: Parameters<QuizPort["submitQuestion"]>[0]) =>
+        assessmentQuizOutcome(
+          QuizAttemptStateSchema.parse({
+            ...inProgress(request.groupId),
+            resultsByTargetId: { [QUESTION_IDS[0]]: result },
+          }),
+          {
+            [QUESTION_IDS[0]]: AssessmentProblemSnapshotSchema.parse({
+              response: request.response,
+              attemptNumber: 1,
+              hintsShown: 0,
+              checkResult: result,
+              submitted: false,
+              submissionResult: null,
+            }),
+          },
+        );
+      const submitQuestion = vi.fn<QuizPort["submitQuestion"]>().mockReturnValue(pending);
+      const readAttempt = vi
+        .fn<NonNullable<QuizPort["readAttempt"]>>()
+        .mockImplementation(async () => {
+          const request = submitQuestion.mock.calls[0]?.[0];
+          if (!request) throw new Error("Expected a submitted question");
+          return answered(request);
+        });
+      const finishAttempt = vi
+        .fn<QuizPort["finishAttempt"]>()
+        .mockRejectedValueOnce(new Error("Finish request interrupted"))
+        .mockImplementation(async () => {
+          const request = submitQuestion.mock.calls[0]?.[0];
+          if (!request) throw new Error("Expected a submitted question");
+          const hostAnswer = answered(request);
+          return assessmentQuizOutcome(
+            QuizAttemptStateSchema.parse({
+              ...hostAnswer.quizAttempt,
+              status: "expired",
+              currentTargetId: null,
+              finishedAt: "2026-08-29T12:00:01.000Z",
+              score: { scaled: 0 },
+            }),
+            hostAnswer.problemsByTargetId,
+          );
+        });
+      const assessment: AssessmentPort = {
+        type: "runtime",
+        submit: vi.fn(),
+        quiz: {
+          startAttempt: async ({ groupId }) => assessmentQuizOutcome(inProgress(groupId)),
+          submitQuestion,
+          finishAttempt,
+          readAttempt,
+        },
+      };
+
+      try {
+        render(
+          createElement(
+            StrictMode,
+            null,
+            createAssessmentRuntimeTestRoot({
+              assessment,
+              children: createElement(EditorContent, { editor }),
+            }),
+          ),
+        );
+        await act(async () => vi.advanceTimersByTimeAsync(0));
+        await act(async () => screen.getByRole("button", { name: "Start quiz" }).click());
+        fireEvent.click(screen.getByRole("radio", { name: "Answer one A" }));
+        const submit = screen.getByRole("button", { name: "Submit answer" });
+        submit.focus();
+        fireEvent.click(submit);
+        expect(submitQuestion).toHaveBeenCalledOnce();
+        await act(async () => vi.advanceTimersByTime(1100));
+        expect(screen.queryByTestId("quiz-times-up")).not.toBeInTheDocument();
+        expect(finishAttempt).not.toHaveBeenCalled();
+        const submission = submitQuestion.mock.calls[0]?.[0];
+        if (!submission) throw new Error("Expected a submitted question");
+        if (reply === "reply lost") {
+          await act(async () => rejectSubmission(new Error("Quiz request timed out")));
+          expect(screen.getByTestId("quiz-times-up")).toBeInTheDocument();
+          const check = screen.getByRole("button", { name: "Check submission status" });
+          expect(check).toHaveFocus();
+          expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+          expect(finishAttempt).not.toHaveBeenCalled();
+          await act(async () => check.click());
+          expect(readAttempt).toHaveBeenCalledExactlyOnceWith({
+            groupId: submission.groupId,
+            attemptId: submission.attemptId,
+          });
+        } else {
+          await act(async () => resolveSubmission(answered(submission)));
+          expect(readAttempt).not.toHaveBeenCalled();
+        }
+        const retry = screen.getByRole("button", { name: "Retry ending timed attempt" });
+        expect(retry).toHaveFocus();
+        expect(screen.queryByRole("button", { name: "Submit answer" })).not.toBeInTheDocument();
+        expect(screen.getByTestId("quiz-times-up")).toBeInTheDocument();
+        await act(async () => vi.advanceTimersByTime(700));
+        await act(async () => retry.click());
+        expect(document.querySelector('[data-quiz-status="expired"]')).not.toBeNull();
+        expect(screen.getByTestId("quiz-times-up")).toBeInTheDocument();
+        expect(finishAttempt).toHaveBeenCalledTimes(2);
+        expect(submitQuestion).toHaveBeenCalledOnce();
+        await act(async () => vi.advanceTimersByTime(699));
+        expect(screen.getByTestId("quiz-times-up")).toBeInTheDocument();
+        await act(async () => vi.advanceTimersByTime(1));
+        expect(screen.queryByTestId("quiz-times-up")).not.toBeInTheDocument();
+        expect(schedule.mock.calls.filter(([, delay]) => delay === 1400)).toHaveLength(1);
+        expect(screen.getByRole("heading", { name: "Time's up" })).toHaveFocus();
+      } finally {
+        schedule.mockRestore();
+        editor.destroy();
+      }
+    },
+  );
 
   it("summarizes the configured commitment before starting", async () => {
     const editor = createRuntimeEditor({
@@ -163,6 +329,36 @@ describe("SlideQuizSurfaceRuntimeView", () => {
       expect(startState).toHaveTextContent("Pass mark 75%");
       expect(startState).toHaveTextContent("Submit each answer before continuing.");
       expect(document.querySelector(".sc-course-slide-quiz__progress")).toBeNull();
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  it("keeps a mixed duration and fractional pass mark readable with a mounted locale", async () => {
+    const editor = createRuntimeEditor({
+      passingScore: 0.755,
+      timer: { enabled: true, durationSeconds: 125 },
+    });
+
+    try {
+      render(
+        <UiLocaleProvider uiLocale="de-DE-u-nu-arab">
+          {createAssessmentRuntimeTestRoot({
+            assessment: createQuizPort(),
+            children: createElement(EditorContent, { editor }),
+          })}
+        </UiLocaleProvider>,
+      );
+
+      const state = await screen.findByText("Ready to begin?");
+      const startState = state.closest(".sc-course-slide-quiz__state");
+      expect(startState).toHaveTextContent("٢-minute ٥-second time limit");
+      expect(startState).toHaveTextContent("Pass mark ٧٥٫٥٪");
+      fireEvent.click(screen.getByRole("button", { name: "Start quiz" }));
+      expect(await screen.findByTestId("quiz-question-announcement")).toHaveTextContent(
+        "Question ١ of ٢",
+      );
+      expect(screen.getByText("١ / ٢")).toBeInTheDocument();
     } finally {
       editor.destroy();
     }
@@ -199,7 +395,9 @@ describe("SlideQuizSurfaceRuntimeView", () => {
         }),
       );
 
-      fireEvent.click(await screen.findByRole("button", { name: "Review answers" }));
+      const review = await screen.findByRole("button", { name: "Review answers" });
+      review.focus();
+      fireEvent.click(review);
       await waitFor(() =>
         expect(document.querySelector("[data-quiz-view-id]")).toHaveAttribute(
           "data-quiz-reviewing-answers",
@@ -207,6 +405,7 @@ describe("SlideQuizSurfaceRuntimeView", () => {
         ),
       );
       expect(screen.getByTestId("quiz-answer-review-controls")).toBeInTheDocument();
+      expect(document.querySelector("[data-full-slide-question-stage]")).toHaveFocus();
       const showAnswer = screen.getByRole("button", { name: "Show answer" });
       expect(showAnswer).toHaveAttribute("aria-pressed", "false");
       expect(choiceDescription("choice_one01")).toBe("Submitted answer, incorrect");
@@ -223,6 +422,11 @@ describe("SlideQuizSurfaceRuntimeView", () => {
       await waitFor(() => expect(showAnswer).toHaveAttribute("aria-pressed", "false"));
       expect(choiceDescription("choice_one01")).toBe("Submitted answer, incorrect");
       expect(choiceDescription("choice_one02")).toBeNull();
+
+      const summary = screen.getByRole("button", { name: "Quiz summary" });
+      summary.focus();
+      fireEvent.click(summary);
+      expect(screen.getByRole("heading", { name: "Quiz complete" })).toHaveFocus();
     } finally {
       editor.destroy();
     }

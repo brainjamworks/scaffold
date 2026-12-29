@@ -1,3 +1,4 @@
+import { requireSurfaceFixtureValue } from "./surface-fixture-values";
 import type { Editor as TiptapEditor, JSONContent } from "@tiptap/core";
 import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import { createRoot, type Root } from "react-dom/client";
@@ -139,9 +140,7 @@ async function renderDocumentPair(
   authoringComposition: AuthoringComposition,
   runtimeComposition: CourseDocumentRuntimeRendererProps["composition"],
 ): Promise<RenderedCompositionStateCase> {
-  const readiness = checkRuntimeDocumentReadiness(initialContent, runtimeComposition, {
-    scaffoldPlusAuthorized: false,
-  });
+  const readiness = checkRuntimeDocumentReadiness(initialContent, runtimeComposition);
   if (readiness.status !== "supported") {
     throw new Error(
       `Expected a valid composition browser fixture, received ${readiness.status}: ${JSON.stringify(readiness)}`,
@@ -195,7 +194,6 @@ async function renderDocumentPair(
             <CourseDocumentRuntimeRenderer
               composition={runtimeComposition}
               initialContent={cloneJSON(initialContent)}
-              productAccess={{ scaffoldPlusAuthorized: false }}
               visibleSurfaceId={visibleSurfaceId}
               onReady={runtimeReady}
             />
@@ -344,10 +342,7 @@ export function expectCompositionGeometry(
     );
   }
 
-  for (const [key, rect] of Object.entries(sample.participants) as [
-    CompositionParticipantKey,
-    IntrinsicRect,
-  ][]) {
+  for (const [key, rect] of Object.entries(sample.participants)) {
     assertFiniteRect(rect, key, sample);
     if (
       rect.x < -RECT_TOLERANCE ||
@@ -371,8 +366,8 @@ export function expectCompositionRendererParity(
   authoring: CompositionGeometrySample,
   runtime: CompositionGeometrySample,
 ): void {
-  const authoringKeys = (Object.keys(authoring.participants) as CompositionParticipantKey[]).sort();
-  const runtimeKeys = (Object.keys(runtime.participants) as CompositionParticipantKey[]).sort();
+  const authoringKeys = compositionParticipantKeys(authoring.participants).sort();
+  const runtimeKeys = Object.keys(runtime.participants).sort();
   if (JSON.stringify(authoringKeys) !== JSON.stringify(runtimeKeys)) {
     throw new Error(
       `Renderer participant mismatch for ${describeState(authoring.state)}: ` +
@@ -435,7 +430,7 @@ function expectPresence(
 ): void {
   const hidden = new Set(sample.state.title === "hidden" ? relationship.absentWhenTitleHidden : []);
   const expected = relationship.participants.filter((key) => !hidden.has(key)).sort();
-  const actual = (Object.keys(sample.participants) as CompositionParticipantKey[]).sort();
+  const actual = Object.keys(sample.participants).sort();
   assert(
     JSON.stringify(actual) === JSON.stringify(expected),
     sample,
@@ -917,7 +912,7 @@ function nestedGridContent(): JSONContent {
 function assignMissingNodeIds(root: JSONContent): void {
   const stack = [root];
   while (stack.length > 0) {
-    const node = stack.pop()!;
+    const node = requireSurfaceFixtureValue(stack.pop());
     if (node.type !== "doc" && node.type !== "text") {
       node.attrs = { ...node.attrs, id: node.attrs?.["id"] ?? createEmbeddedNodeId() };
     }
@@ -1020,7 +1015,7 @@ function roundIntrinsic(value: number): number {
 
 function assertFiniteRect(
   rect: IntrinsicRect,
-  participant: CompositionParticipantKey,
+  participant: string,
   sample: CompositionGeometrySample,
 ): void {
   if (
@@ -1066,9 +1061,10 @@ function proportionWeights(sample: CompositionGeometrySample): readonly [number,
       return [2, 1];
     case "equal":
       return [1, 1];
-    default:
-      throw new Error(`Missing proportion for ${describeState(sample.state)}.`);
+    case undefined:
+      break;
   }
+  throw new Error(`Missing proportion for ${describeState(sample.state)}.`);
 }
 
 function unionRect(rects: readonly IntrinsicRect[]): IntrinsicRect {
@@ -1151,7 +1147,7 @@ function disposeRendererRoot(root: Root, editor: TiptapEditor | null): void {
 }
 
 function cloneJSON(content: JSONContent): JSONContent {
-  return JSON.parse(JSON.stringify(content)) as JSONContent;
+  return structuredClone(content);
 }
 
 function formatDOMRect(rect: DOMRect): string {
@@ -1167,4 +1163,26 @@ function describeState(state: CompositionStateCase): string {
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function compositionParticipantKeys(
+  participants: CompositionGeometrySample["participants"],
+): CompositionParticipantKey[] {
+  return Object.keys(participants).map((key) => {
+    switch (key) {
+      case "surface":
+      case "content-host":
+      case "title":
+      case "region:main":
+      case "region:primary":
+      case "region:secondary":
+      case "region:tertiary":
+      case "image:primary":
+      case "image:secondary":
+      case "image:tertiary":
+        return key;
+      default:
+        throw new Error(`Unexpected composition participant "${key}"`);
+    }
+  });
 }

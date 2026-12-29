@@ -1,3 +1,4 @@
+import { requirePresent } from "@/document/authoring/testing/require-present";
 import { Editor, type JSONContent } from "@tiptap/core";
 import UniqueID from "@tiptap/extension-unique-id";
 import { EditorContent } from "@tiptap/react";
@@ -40,7 +41,7 @@ const mounted: DropdownAuthoringHarness[] = [];
 
 afterEach(async () => {
   while (mounted.length > 0) {
-    const harness = mounted.pop()!;
+    const harness = requirePresent(mounted.pop());
     await harness.rendered.unmount();
     harness.editor.destroy();
     harness.host.remove();

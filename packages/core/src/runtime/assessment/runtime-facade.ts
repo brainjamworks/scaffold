@@ -4,6 +4,7 @@ import type {
   AnswerReveal,
   AssessmentInteractionKind,
   AssessmentProblemSnapshot,
+  AssessmentResponseValue,
   AssessmentResult,
   QuizAttemptState,
 } from "@scaffold/contracts";
@@ -20,6 +21,7 @@ import type {
   AssessmentRegistrationConfig,
   AssessmentRegistrationInput,
   AssessmentRequestState,
+  QuizExpiryRetry,
   AssessmentAnswerView,
 } from "./types";
 
@@ -71,8 +73,9 @@ export interface AssessmentQuizProblemFacade {
 export interface AssessmentQuizFacadeActions {
   readonly start: () => Promise<QuizAttemptState | null>;
   readonly submitQuestion: (targetId: string) => Promise<QuizAttemptState | null>;
+  readonly readAttempt: () => Promise<QuizAttemptState | null>;
   readonly finish: () => Promise<QuizAttemptState | null>;
-  readonly expire: () => Promise<QuizAttemptState | null>;
+  readonly expire: (retry?: QuizExpiryRetry) => Promise<QuizAttemptState | null>;
   readonly revealAnswers: () => Promise<QuizAttemptState | null>;
 }
 
@@ -85,14 +88,17 @@ export interface AssessmentQuizFacade {
   readonly problemsByTargetId: Readonly<Record<string, AssessmentQuizProblemFacade>>;
   readonly request: AssessmentRequestState | null;
   readonly available: boolean;
+  readonly canReadAttempt: boolean;
   readonly actions: AssessmentQuizFacadeActions;
 }
 
 export function useAssessmentProblemFacade(
   registration: AssessmentRegistrationInput,
 ): AssessmentProblemFacade {
-  const initialRegistration = useRef(registration);
-  initialRegistration.current = registration;
+  const committedRegistration = useRef(registration);
+  useLayoutEffect(() => {
+    committedRegistration.current = registration;
+  }, [registration]);
   const facade = useAssessmentProblemFacadeById(registration.authoredBlockId);
   const register = useAssessmentStoreSelector((state) => state.register);
   const update = useAssessmentStoreSelector((state) => state.update);
@@ -102,7 +108,7 @@ export function useAssessmentProblemFacade(
 
   useEffect(() => {
     if (!identityKey) return undefined;
-    const mountedRegistration = initialRegistration.current;
+    const mountedRegistration = committedRegistration.current;
     register(mountedRegistration);
     return () => {
       unregister(registrationIdentity(mountedRegistration));
@@ -168,7 +174,13 @@ export function useAssessmentProblemFacadeById(
     );
   }
 
-  const localResponse = decodeLocalResponse(registration, problem);
+  const durableResponse = problem?.response ?? null;
+  const registrationKind = registration?.interactionKind;
+  const responseCapability = registration?.response;
+  const localResponse = useMemo(
+    () => decodeLocalResponse(registrationKind, responseCapability, durableResponse),
+    [durableResponse, registrationKind, responseCapability],
+  );
   const quiz = useMemo<AssessmentProblemQuizContext | null>(() => {
     if (!registration) return null;
     const quizRegistration = Object.values(quizRegistrations).find((candidate) =>
@@ -205,31 +217,67 @@ export function useAssessmentProblemFacadeById(
     submit,
   ]);
 
-  return {
-    status: !problemId ? "unsafe-identity" : registration ? "registered" : "missing-registration",
-    authoredBlockId: authoredBlockId ?? "",
-    problemId,
-    targetId: registration?.targetId ?? null,
-    interactionKind: registration?.interactionKind ?? null,
-    capability: registration?.response ?? null,
-    config: registration?.config ?? null,
-    problem: problem ?? null,
-    localResponse,
-    responseReady,
-    request: request ?? null,
-    revealedAnswer: revealedAnswer ?? null,
-    answerView: answerView ?? "submitted",
-    quiz,
-    actions,
-  };
+  const status: AssessmentFacadeStatus = !problemId
+    ? "unsafe-identity"
+    : registration
+      ? "registered"
+      : "missing-registration";
+  const normalizedAuthoredBlockId = authoredBlockId ?? "";
+  const targetId = registration?.targetId ?? null;
+  const interactionKind = registration?.interactionKind ?? null;
+  const capability = registration?.response ?? null;
+  const config = registration?.config ?? null;
+  const snapshot = problem ?? null;
+  const activeRequest = request ?? null;
+  const activeRevealedAnswer = revealedAnswer ?? null;
+  const activeAnswerView = answerView ?? "submitted";
+
+  return useMemo<AssessmentProblemFacade>(
+    () => ({
+      status,
+      authoredBlockId: normalizedAuthoredBlockId,
+      problemId,
+      targetId,
+      interactionKind,
+      capability,
+      config,
+      problem: snapshot,
+      localResponse,
+      responseReady,
+      request: activeRequest,
+      revealedAnswer: activeRevealedAnswer,
+      answerView: activeAnswerView,
+      quiz,
+      actions,
+    }),
+    [
+      actions,
+      activeAnswerView,
+      activeRequest,
+      activeRevealedAnswer,
+      capability,
+      config,
+      interactionKind,
+      localResponse,
+      normalizedAuthoredBlockId,
+      problemId,
+      quiz,
+      responseReady,
+      snapshot,
+      status,
+      targetId,
+    ],
+  );
 }
 
 export function useAssessmentQuizFacade(
   registration: AssessmentQuizRegistrationInput,
   enabled = true,
 ): AssessmentQuizFacade {
-  const initialRegistration = useRef(registration);
-  initialRegistration.current = registration;
+  const committedRegistration = useRef(registration);
+  useLayoutEffect(() => {
+    committedRegistration.current = registration;
+  }, [registration]);
   const assessmentPort = useAssessmentPort();
   const artifactId = useAssessmentStoreSelector((state) => state.artifactId);
   const groupId = enabled ? safeGroupId(artifactId, registration.groupId) : null;
@@ -250,13 +298,14 @@ export function useAssessmentQuizFacade(
   const unregisterQuiz = useAssessmentStoreSelector((state) => state.unregisterQuiz);
   const startQuizAttempt = useAssessmentStoreSelector((state) => state.startQuizAttempt);
   const submitQuizQuestion = useAssessmentStoreSelector((state) => state.submitQuizQuestion);
+  const readQuizAttempt = useAssessmentStoreSelector((state) => state.readQuizAttempt);
   const finishQuizAttempt = useAssessmentStoreSelector((state) => state.finishQuizAttempt);
   const expireQuizAttempt = useAssessmentStoreSelector((state) => state.expireQuizAttempt);
   const revealQuizAnswers = useAssessmentStoreSelector((state) => state.revealQuizAnswers);
 
   useLayoutEffect(() => {
     if (!groupId) return undefined;
-    const mountedRegistration = initialRegistration.current;
+    const mountedRegistration = committedRegistration.current;
     registerQuiz(mountedRegistration);
     return () => {
       unregisterQuiz({ groupId: mountedRegistration.groupId });
@@ -303,8 +352,10 @@ export function useAssessmentQuizFacade(
           interactionKind: problem.interactionKind,
         });
       },
+      readAttempt: () => (quizIdentity ? readQuizAttempt(quizIdentity) : Promise.resolve(null)),
       finish: () => (quizIdentity ? finishQuizAttempt(quizIdentity) : Promise.resolve(null)),
-      expire: () => (quizIdentity ? expireQuizAttempt(quizIdentity) : Promise.resolve(null)),
+      expire: (retry) =>
+        quizIdentity ? expireQuizAttempt(quizIdentity, retry) : Promise.resolve(null),
       revealAnswers: () => (quizIdentity ? revealQuizAnswers(quizIdentity) : Promise.resolve(null)),
     };
   }, [
@@ -313,6 +364,7 @@ export function useAssessmentQuizFacade(
     groupId,
     problemsByTargetId,
     registration.groupId,
+    readQuizAttempt,
     revealQuizAnswers,
     startQuizAttempt,
     submitQuizQuestion,
@@ -331,6 +383,7 @@ export function useAssessmentQuizFacade(
     problemsByTargetId,
     request: request ?? null,
     available: Boolean(assessmentPort?.quiz),
+    canReadAttempt: Boolean(assessmentPort?.quiz?.readAttempt),
     actions,
   };
 }
@@ -374,17 +427,18 @@ function safeGroupId(artifactId: string, authoredGroupId: string): AssessmentGro
 }
 
 function decodeLocalResponse(
-  registration: AssessmentRegistration | undefined,
-  problem: AssessmentProblemSnapshot | undefined,
+  interactionKind: AssessmentInteractionKind | undefined,
+  responseCapability: AssessmentCapabilityResponseDefinition | undefined,
+  durableResponse: AssessmentResponseValue | null,
 ): unknown {
-  if (!registration || !problem?.response) return null;
-  if (problem.response.kind !== registration.interactionKind) {
+  if (!interactionKind || !responseCapability || !durableResponse) return null;
+  if (durableResponse.kind !== interactionKind) {
     throw new Error(
-      `Assessment facade cannot decode response kind "${problem.response.kind}" with registered interaction "${registration.interactionKind}".`,
+      `Assessment facade cannot decode response kind "${durableResponse.kind}" with registered interaction "${interactionKind}".`,
     );
   }
-  const decoded = registration.response.fromContractResponse(problem.response);
-  const parsed = registration.response.schema.safeParse(decoded);
+  const decoded = responseCapability.fromContractResponse(durableResponse);
+  const parsed = responseCapability.schema.safeParse(decoded);
   if (!parsed.success) {
     throw new Error("Assessment facade decoded response failed the registered local schema.");
   }

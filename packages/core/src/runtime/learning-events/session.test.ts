@@ -1,3 +1,4 @@
+import { recordMalformedLearningEvent } from "./malformed-learning-event-inputs.mjs";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
@@ -27,12 +28,12 @@ async function flushPromises(): Promise<void> {
   }
 }
 
-function learningInput(blockId = "block-1"): CoreLearningEventInput {
+function learningInput(blockId = "block-1") {
   return {
     type: "learner-activity.interacted",
     blockId,
     activityKind: "flashcard",
-  };
+  } satisfies CoreLearningEventInput;
 }
 
 function createSequentialUuidFactory() {
@@ -147,11 +148,7 @@ describe("createLearningEventSession", () => {
 
   it("contains invalid producer input and caller-owned lifecycle inputs", async () => {
     const { session, accept, createUuid, now, monotonicNow } = createHarness();
-    const invalidInput = {
-      type: "not.registered",
-    } as unknown as CoreLearningEventInput;
-
-    session.record(invalidInput);
+    recordMalformedLearningEvent(session, { type: "not.registered" });
     session.record({ type: "session.initialized" });
     session.record({ type: "session.terminated", durationMs: 0 });
     await flushPromises();
@@ -196,7 +193,7 @@ describe("createLearningEventSession", () => {
   ])("contains $name before lazy initialization", async ({ input }) => {
     const { session, accept, createUuid, now, monotonicNow } = createHarness();
 
-    expect(() => session.record(input() as unknown as CoreLearningEventInput)).not.toThrow();
+    expect(() => recordMalformedLearningEvent(session, input())).not.toThrow();
     expect(() => session.record(learningInput("suppressed"))).not.toThrow();
     await flushPromises();
 
@@ -574,10 +571,10 @@ describe("createLearningEventSession", () => {
       received.push(event);
     });
     const { session } = createHarness(accept);
-    const input = structuredClone(learningInput()) as CoreLearningEventInput;
+    const input = structuredClone(learningInput());
 
     session.record(input);
-    (input as { blockId: string }).blockId = "caller-mutation";
+    input.blockId = "caller-mutation";
     await flushPromises();
 
     expect(received).toHaveLength(2);

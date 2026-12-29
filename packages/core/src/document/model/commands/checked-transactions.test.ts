@@ -1,5 +1,4 @@
-// @vitest-environment happy-dom
-
+import { requireFixture } from "./test-fixtures";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { Schema, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Transform } from "@tiptap/pm/transform";
@@ -7,7 +6,6 @@ import StarterKit from "@tiptap/starter-kit";
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vite-plus/test";
 
 import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
-import type { EmbeddedNodeId } from "@scaffold/contracts";
 import {
   NON_LAYER_DOCUMENT_MUTATION_ACCESS,
   type LayerEditingContext,
@@ -115,7 +113,7 @@ describe("checked transaction primitives", () => {
       blockDefinitions: createBlockRegistry([]),
       layoutDefinitions: createLayoutRegistry([]),
       openLayerByOwnerId: new Map([
-        ["region000001" as EmbeddedNodeId, "layer0000001" as EmbeddedNodeId],
+        [EmbeddedNodeIdSchema.parse("region000001"), EmbeddedNodeIdSchema.parse("layer0000001")],
       ]),
     } satisfies LayerEditingContext & { blockDefinitions: ReturnType<typeof createBlockRegistry> };
 
@@ -215,8 +213,8 @@ describe("checked transaction primitives", () => {
       blockDefinitions: createBlockRegistry([]),
       layoutDefinitions: createLayoutRegistry([]),
       openLayerByOwnerId: new Map([
-        ["region000001" as EmbeddedNodeId, "layer0000001" as EmbeddedNodeId],
-        ["cell00000001" as EmbeddedNodeId, "celllayer001" as EmbeddedNodeId],
+        [EmbeddedNodeIdSchema.parse("region000001"), EmbeddedNodeIdSchema.parse("layer0000001")],
+        [EmbeddedNodeIdSchema.parse("cell00000001"), EmbeddedNodeIdSchema.parse("celllayer001")],
       ]),
     } satisfies LayerEditingContext & { blockDefinitions: ReturnType<typeof createBlockRegistry> };
     const grid = layeredSchema.node("grid", { id: "grid00000002" }, [
@@ -328,6 +326,24 @@ describe("checked transaction primitives", () => {
     );
   });
 
+  it.each(["delete", "duplicate"] as const)(
+    "rejects a malformed owner ID before adding any %s steps",
+    (operation) => {
+      const original = layeredCellDocument();
+      const ownerType = operation === "delete" ? "grid" : "region";
+      const { pos } = findLayeredNodeByType(original, ownerType);
+      const doc = new Transform(original).setNodeMarkup(pos, undefined, { id: "bad" }).doc;
+      const tr = new Transform(doc);
+      const input = { tr, pos, layerAccess: implicitLayerAccess() };
+
+      expect(() =>
+        operation === "delete" ? deleteNodeChecked(input) : duplicateNodeChecked(input),
+      ).toThrow(`Structural node "${ownerType}" has no stable identity.`);
+      expect(tr.steps).toHaveLength(0);
+      expect(tr.doc).toBe(doc);
+    },
+  );
+
   it("keeps a missing Layer identity observable as an invariant defect", () => {
     const doc = layeredDocument(null);
     const layer = findLayeredNodeByType(doc, "layer");
@@ -341,7 +357,10 @@ describe("checked transaction primitives", () => {
 
   it("inserts a valid node into a transform without dispatching", () => {
     const editor = makeEditor();
-    const node = editor.schema.nodes.paragraph!.createChecked(null, editor.schema.text("Second"));
+    const node = requireFixture(editor.schema.nodes.paragraph).createChecked(
+      null,
+      editor.schema.text("Second"),
+    );
 
     const result = insertNodeChecked({
       tr: editor.state.tr,
@@ -360,7 +379,7 @@ describe("checked transaction primitives", () => {
 
   it("rejects an invalid insert position before mutating the transform", () => {
     const editor = makeEditor();
-    const node = editor.schema.nodes.paragraph!.createChecked();
+    const node = requireFixture(editor.schema.nodes.paragraph).createChecked();
     const tr = editor.state.tr;
 
     const result = insertNodeChecked({
@@ -379,7 +398,7 @@ describe("checked transaction primitives", () => {
 
   it("rejects nodes that cannot be inserted at the target position", () => {
     const editor = makeEditor();
-    const node = editor.schema.nodes.paragraph!.createChecked();
+    const node = requireFixture(editor.schema.nodes.paragraph).createChecked();
     const tr = editor.state.tr;
 
     const result = insertNodeChecked({
@@ -407,7 +426,10 @@ describe("checked transaction primitives", () => {
         },
       ],
     });
-    const node = editor.schema.nodes.paragraph!.createChecked(null, editor.schema.text("Inserted"));
+    const node = requireFixture(editor.schema.nodes.paragraph).createChecked(
+      null,
+      editor.schema.text("Inserted"),
+    );
     const slashPos = findTextPosition(editor, "/callout");
 
     const result = replaceRangeWithNodeChecked({
@@ -426,7 +448,7 @@ describe("checked transaction primitives", () => {
 
   it("rejects invalid replace ranges before mutating the transform", () => {
     const editor = makeEditor();
-    const node = editor.schema.nodes.paragraph!.createChecked();
+    const node = requireFixture(editor.schema.nodes.paragraph).createChecked();
     const tr = editor.state.tr;
 
     const result = replaceRangeWithNodeChecked({
@@ -471,7 +493,7 @@ describe("checked transaction primitives", () => {
       tr,
       pos: 0,
       nodeType: "paragraph",
-      content: [editor.schema.nodes.paragraph!.createChecked()],
+      content: [requireFixture(editor.schema.nodes.paragraph).createChecked()],
       layerAccess: NON_LAYER_DOCUMENT_MUTATION_ACCESS,
     });
 
@@ -623,7 +645,16 @@ describe("checked transaction primitives", () => {
         DOCUMENT_TREE_LIFECYCLE_APPLICATION.capabilities.blocks.registry.getByNodeType(
           family.ownerNodeType,
         );
-      if (definition?.boundedPlacement === "fill") {
+      const exclusive = [
+        "annotated_figure",
+        "flashcard",
+        "gallery",
+        "process_flow",
+        "timeline",
+      ].includes(family.ownerNodeType);
+      expect(definition).toBeDefined();
+      expect(definition?.boundedPlacement === "fill").toBe(exclusive);
+      if (exclusive) {
         expect(result).toMatchObject({
           ok: false,
           issue: {
@@ -697,8 +728,8 @@ function implicitLayerAccess(): Extract<LayerMutationAccess, { kind: "implicit-a
       blockDefinitions: createBlockRegistry([]),
       layoutDefinitions: createLayoutRegistry([]),
       openLayerByOwnerId: new Map([
-        ["region000001" as EmbeddedNodeId, "layer0000001" as EmbeddedNodeId],
-        ["cell00000001" as EmbeddedNodeId, "celllayer001" as EmbeddedNodeId],
+        [EmbeddedNodeIdSchema.parse("region000001"), EmbeddedNodeIdSchema.parse("layer0000001")],
+        [EmbeddedNodeIdSchema.parse("cell00000001"), EmbeddedNodeIdSchema.parse("celllayer001")],
       ]),
     },
   };

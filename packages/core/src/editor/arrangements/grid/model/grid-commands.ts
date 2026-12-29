@@ -1,4 +1,4 @@
-import type { EmbeddedNodeId } from "@scaffold/contracts";
+import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import type { Editor } from "@tiptap/core";
 import type { Schema, Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
@@ -87,6 +87,8 @@ export function addGridCellAt(
   if (!isValidDocPos(editor.state.doc, gridPos)) return false;
   const grid = editor.state.doc.nodeAt(gridPos);
   if (!grid || grid.type.name !== "grid") return false;
+  const gridId = EmbeddedNodeIdSchema.safeParse(grid.attrs["id"]);
+  if (!gridId.success) return false;
   if (!Number.isInteger(cellIndex) || cellIndex < 0 || cellIndex >= grid.childCount) {
     return false;
   }
@@ -99,7 +101,7 @@ export function addGridCellAt(
   if (!tr) return false;
   authorizeExplicitLayerStructuralSteps(tr, {
     fromStep: 0,
-    rootIds: [requireStableGridId(grid)],
+    rootIds: [gridId.data],
   });
 
   return dispatchChecked(editor, tr);
@@ -123,13 +125,15 @@ export function deleteGridAt(editor: Editor, gridPos: number): boolean {
   if (!isValidDocPos(editor.state.doc, gridPos)) return false;
   const grid = editor.state.doc.nodeAt(gridPos);
   if (!grid || grid.type.name !== "grid") return false;
+  const gridId = EmbeddedNodeIdSchema.safeParse(grid.attrs["id"]);
+  if (!gridId.success) return false;
 
   try {
     const tr = editor.state.tr.delete(gridPos, gridPos + grid.nodeSize);
     tr.doc.check();
     authorizeExplicitLayerStructuralSteps(tr, {
       fromStep: 0,
-      rootIds: [requireStableGridId(grid)],
+      rootIds: [gridId.data],
     });
     return dispatchChecked(editor, tr);
   } catch {
@@ -147,6 +151,8 @@ export function deleteGridCellAt(editor: Editor, gridPos: number, cellIndex: num
   if (!isValidDocPos(editor.state.doc, gridPos)) return false;
   const grid = editor.state.doc.nodeAt(gridPos);
   if (!grid || grid.type.name !== "grid") return false;
+  const gridId = EmbeddedNodeIdSchema.safeParse(grid.attrs["id"]);
+  if (!gridId.success) return false;
   if (!Number.isInteger(cellIndex) || cellIndex < 0 || cellIndex >= grid.childCount) {
     return false;
   }
@@ -158,7 +164,7 @@ export function deleteGridCellAt(editor: Editor, gridPos: number, cellIndex: num
   if (!tr) return false;
   authorizeExplicitLayerStructuralSteps(tr, {
     fromStep: 0,
-    rootIds: [requireStableGridId(grid)],
+    rootIds: [gridId.data],
   });
 
   return dispatchChecked(editor, tr);
@@ -211,6 +217,8 @@ export function setGridCellCountAt(editor: Editor, gridPos: number, cellCount: n
   if (!isValidDocPos(editor.state.doc, gridPos)) return false;
   const grid = editor.state.doc.nodeAt(gridPos);
   if (!grid || grid.type.name !== "grid") return false;
+  const gridId = EmbeddedNodeIdSchema.safeParse(grid.attrs["id"]);
+  if (!gridId.success) return false;
   if (!isValidGridColumnCount(cellCount)) return false;
   if (cellCount < MIN_AUTHORED_GRID_COLUMNS) return false;
   if (cellCount === grid.childCount) return false;
@@ -225,7 +233,7 @@ export function setGridCellCountAt(editor: Editor, gridPos: number, cellCount: n
     }
     authorizeExplicitLayerStructuralSteps(tr, {
       fromStep: 0,
-      rootIds: [requireStableGridId(grid)],
+      rootIds: [gridId.data],
     });
     return dispatchChecked(editor, tr);
   }
@@ -239,7 +247,7 @@ export function setGridCellCountAt(editor: Editor, gridPos: number, cellCount: n
 
   authorizeExplicitLayerStructuralSteps(tr, {
     fromStep: 0,
-    rootIds: [requireStableGridId(grid)],
+    rootIds: [gridId.data],
   });
   return dispatchChecked(editor, tr);
 }
@@ -417,12 +425,4 @@ function dispatchChecked(editor: Editor, tr: Transaction): boolean {
   } catch {
     return false;
   }
-}
-
-function requireStableGridId(grid: ProseMirrorNode) {
-  const id = grid.attrs["id"];
-  if (typeof id !== "string" || id.length === 0) {
-    throw new Error("Grid structural operation requires a stable Grid identity.");
-  }
-  return id as EmbeddedNodeId;
 }

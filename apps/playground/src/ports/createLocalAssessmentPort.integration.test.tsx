@@ -38,7 +38,8 @@ describe("Playground local assessment runtime composition", () => {
       { id: "target_00001", correctOptionId: "option_00001" },
     ]);
     const assessment = createLocalAssessmentPortFromProjection(() => assessmentProjection);
-    const finishAttempt = vi.spyOn(assessment.quiz!, "finishAttempt");
+    if (!assessment.quiz) throw new Error("Expected local assessment quiz commands.");
+    const finishAttempt = vi.spyOn(assessment.quiz, "finishAttempt");
 
     expect(JSON.stringify(learnerContent)).not.toContain("correctOptionId");
 
@@ -51,7 +52,6 @@ describe("Playground local assessment runtime composition", () => {
           mode: "page",
           publication: { status: "supported", learnerContent },
         }}
-        productAccess={{ scaffoldPlusAuthorized: false }}
         services={{
           assessment,
         }}
@@ -67,7 +67,8 @@ describe("Playground local assessment runtime composition", () => {
 
     await user.click(screen.getByRole("radio", { name: "Alpha" }));
     const submit = screen.getByRole("button", { name: "Submit quiz" });
-    await waitFor(() => expect((submit as HTMLButtonElement).disabled).toBe(false));
+    if (!(submit instanceof HTMLButtonElement)) throw new Error("Expected a quiz submit button.");
+    await waitFor(() => expect(submit.disabled).toBe(false));
     await user.click(submit);
 
     expect(await screen.findByText("Quiz complete")).toBeInTheDocument();
@@ -159,8 +160,7 @@ function selectableChoice(id: string, text: string): JSONContent {
 function assignMissingNodeIds(document: JSONContent): void {
   let nextId = 1;
   const stack = [document];
-  while (stack.length > 0) {
-    const node = stack.pop()!;
+  for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
     if (node.type !== "doc" && node.type !== "text" && node.attrs?.["id"] == null) {
       node.attrs = { ...node.attrs, id: `playnode${String(nextId).padStart(4, "0")}` };
       nextId += 1;

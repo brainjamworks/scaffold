@@ -136,9 +136,13 @@ export function IconPicker({
   }, []);
 
   const requestCatalog = useCallback(() => {
-    const promise = loadIconCatalog().catch(() => undefined);
+    // The shared loader records the error and clears the in-flight request before rejection.
+    const request = loadIconCatalog();
     setCatalogState(getIconCatalogState());
-    void promise.finally(refreshCatalogState);
+    void request.then(refreshCatalogState, (error: unknown) => {
+      console.error("Failed to load the icon catalog", error);
+      refreshCatalogState();
+    });
   }, [refreshCatalogState]);
 
   const categories = getIconCategories();
@@ -161,9 +165,7 @@ export function IconPicker({
     }
     setOpen(next);
     if (!next) setQuery("");
-    if (next && !catalogState.loaded && !catalogState.loading) {
-      requestCatalog();
-    }
+    if (next) requestCatalog();
   };
 
   const selectValue = (next: IconValue | null) => {
@@ -236,7 +238,10 @@ export function IconPicker({
             authoringChrome
             onOpenAutoFocus={(event) => {
               event.preventDefault();
-              window.setTimeout(() => searchInputRef.current?.focus(), 0);
+              const input = searchInputRef.current;
+              window.setTimeout(() => {
+                if (input?.isConnected && searchInputRef.current === input) input.focus();
+              }, 0);
             }}
             className="sc-icon-emoji-picker-content"
           >

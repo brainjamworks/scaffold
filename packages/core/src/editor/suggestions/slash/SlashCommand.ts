@@ -65,11 +65,8 @@ function resolveSlashQueryRange(
   const from = to - query.length - 1;
   if (from < 0) return undefined;
 
-  try {
-    return editor.state.doc.textBetween(from, to) === `/${query}` ? { from, to } : undefined;
-  } catch {
-    return undefined;
-  }
+  if (to > editor.state.doc.content.size) return undefined;
+  return editor.state.doc.textBetween(from, to) === `/${query}` ? { from, to } : undefined;
 }
 
 export function insertSlashCommandItem(
@@ -165,7 +162,7 @@ export function createSlashCommand({
 
     addProseMirrorPlugins() {
       return [
-        Suggestion({
+        Suggestion<SlashItem, SlashItem>({
           pluginKey: SlashCommandPluginKey,
           editor: this.editor,
           char: "/",
@@ -183,11 +180,10 @@ export function createSlashCommand({
             );
           },
           command: ({ editor, range, props }) => {
-            const item = props as SlashItem;
             insertSlashCommandItem(
               editor,
               range,
-              item,
+              props,
               blockDefinitions,
               layoutDefinitions,
               surfaceVariants,

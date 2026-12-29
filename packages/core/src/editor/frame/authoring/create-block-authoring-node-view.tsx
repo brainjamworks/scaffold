@@ -60,8 +60,8 @@ export function createBlockAuthoringNodeView<T = HTMLElement>({
         doc: props.editor.state.doc,
         getPos: props.getPos,
       })
-      ? getScaffoldCapabilitiesForEditor(props.editor)
-      : null;
+        ? getScaffoldCapabilitiesForEditor(props.editor)
+        : null;
     const activeBoundedPlacement = capabilities
       ? resolveActiveBoundedPlacementForNodeView({
           blockDefinitions: capabilities.blocks.registry,

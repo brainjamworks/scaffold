@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 
+import { useEffect } from "react";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { Editor, Node, type JSONContent } from "@tiptap/core";
-import type { Transaction } from "@tiptap/pm/state";
+import { Plugin, type Transaction } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -95,6 +96,60 @@ describe("createAuthoringNodeTarget", () => {
     expect(result.ok).toBe(true);
     expect(transactionListener).toHaveBeenCalledTimes(1);
     expect(target.read()?.node.attrs["label"]).toBe("after");
+  });
+
+  it("reports refusal when a different root is applied during filtered dispatch", () => {
+    const editor = makeEditor([authoringTarget("target-a", "before")]);
+    const target = createAuthoringNodeTarget(editor, targetRef("target-a"));
+    const unrelated = editor.state.tr.setMeta("unrelated", true);
+    editor.registerPlugin(new Plugin({ filterTransaction: (tr) => !tr.docChanged }));
+    editor.on("beforeTransaction", ({ transaction }) => {
+      if (transaction.docChanged) editor.view.dispatch(unrelated);
+    });
+    const onTransaction = vi.fn();
+    editor.on("transaction", onTransaction);
+
+    expect(
+      target.transact((tr, resolved) => ({
+        ok: true,
+        tr: updateLabel(tr, resolved.pos, resolved.node.attrs, "after"),
+      })),
+    ).toEqual({
+      ok: false,
+      issue: {
+        code: "authoring_transaction_refused",
+        message: "The editor rejected this change. Try saving again.",
+      },
+    });
+    expect(onTransaction).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ transaction: unrelated }),
+    );
+    expect(target.read()?.node.attrs["label"]).toBe("before");
+  });
+
+  it("propagates dispatch exceptions and removes its application listener", () => {
+    const editor = makeEditor([authoringTarget("target-a", "before")]);
+    const target = createAuthoringNodeTarget(editor, targetRef("target-a"));
+    const defect = new Error("Transaction filter defect");
+    editor.registerPlugin(
+      new Plugin({
+        filterTransaction: () => {
+          throw defect;
+        },
+      }),
+    );
+    const on = vi.spyOn(editor, "on");
+    const off = vi.spyOn(editor, "off");
+
+    let thrown: unknown;
+    try {
+      target.transact((tr) => ({ ok: true, tr }));
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBe(defect);
+    expect(on).toHaveBeenCalledExactlyOnceWith("transaction", expect.any(Function));
+    expect(off.mock.calls).toEqual(on.mock.calls);
   });
 
   it("passes through a checked mutation failure without dispatching", () => {
@@ -337,7 +392,9 @@ function AuthoringTargetProbe({
   targetRef: ReturnType<typeof targetRef> | null;
 }) {
   const target = useAuthoringNodeTarget(editor, ref);
-  latestProbeTarget = target;
+  useEffect(() => {
+    latestProbeTarget = target;
+  }, [target]);
   const resolved = target?.read();
   const value = target
     ? `${target.status}:${resolved?.pos ?? ""}:${resolved?.node.attrs["label"] ?? ""}`

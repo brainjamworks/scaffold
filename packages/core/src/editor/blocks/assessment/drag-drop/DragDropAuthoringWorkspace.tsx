@@ -13,8 +13,10 @@ import { WorkspaceDialog } from "@/ui/components/WorkspaceDialog/WorkspaceDialog
 export const DragDropAuthoringWorkspaceRoot = WorkspaceDialog.Root;
 export const DragDropAuthoringWorkspaceTrigger = WorkspaceDialog.Trigger;
 
-interface DragDropAuthoringWorkspaceContentProps
-  extends Omit<ComponentPropsWithoutRef<typeof WorkspaceDialog.Content>, "title"> {
+interface DragDropAuthoringWorkspaceContentProps extends Omit<
+  ComponentPropsWithoutRef<typeof WorkspaceDialog.Content>,
+  "title"
+> {
   title: ReactNode;
   description: ReactNode;
   toolbar?: ReactNode;
@@ -67,15 +69,19 @@ export const DragDropAuthoringWorkspaceContent = forwardRef<
         <WorkspaceDialog.Close aria-label="Close Drag and Drop workspace" />
       </WorkspaceDialog.Header>
       {toolbar ? (
-        <WorkspaceDialog.Toolbar aria-label="Drag and Drop tools">{toolbar}</WorkspaceDialog.Toolbar>
+        <WorkspaceDialog.Toolbar aria-label="Drag and Drop tools">
+          {toolbar}
+        </WorkspaceDialog.Toolbar>
       ) : null}
       <MediaWorkspace.Root>{children}</MediaWorkspace.Root>
     </WorkspaceDialog.Content>
   );
 });
 
-interface DragDropAuthoringActionProps
-  extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "aria-label" | "children"> {
+interface DragDropAuthoringActionProps extends Omit<
+  ButtonHTMLAttributes<HTMLButtonElement>,
+  "aria-label" | "children"
+> {
   children: ReactNode;
   intent?: "add" | "delete" | "edit" | "replace" | "select";
   label: string;

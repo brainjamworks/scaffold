@@ -56,10 +56,18 @@ export function resolveAnnotatedFigureOwnerAtPosition(
   return null;
 }
 
-export function resolveAnnotatedFigureModel(owner: {
-  node: ProseMirrorNode;
-  pos: number;
-}): ResolvedAnnotatedFigureModel | null {
+export interface ResolveAnnotatedFigureModelOptions {
+  readonly allowDuplicateAnnotationIds?: boolean;
+}
+
+export function resolveAnnotatedFigureModel(
+  owner: {
+    node: ProseMirrorNode;
+    pos: number;
+  },
+  options: ResolveAnnotatedFigureModelOptions = {},
+): ResolvedAnnotatedFigureModel | null {
+  const allowDuplicateAnnotationIds = options.allowDuplicateAnnotationIds ?? false;
   if (owner.node.type.name !== ANNOTATED_FIGURE_NODE || owner.node.childCount !== 2) return null;
 
   const data = AnnotatedFigureDataSchema.safeParse(owner.node.attrs["data"]);
@@ -94,7 +102,7 @@ export function resolveAnnotatedFigureModel(owner: {
       annotationNode.childCount !== 1 ||
       annotationNode.child(0).type.name !== "paragraph" ||
       !attrs.success ||
-      seenIds.has(attrs.data.id)
+      (!allowDuplicateAnnotationIds && seenIds.has(attrs.data.id))
     ) {
       return null;
     }

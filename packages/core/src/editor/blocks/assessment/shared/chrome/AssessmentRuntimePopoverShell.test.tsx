@@ -3,7 +3,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vite-plus/test";
 
-import { AssessmentRuntimePopoverShell } from "./AssessmentRuntimePopoverShell";
+import { AssessmentRuntimePopoverShell } from "@/editor/assessment/shared/chrome/AssessmentRuntimePopoverShell";
 
 describe("AssessmentRuntimePopoverShell", () => {
   it("renders an accessible runtime title, action, and body content", () => {

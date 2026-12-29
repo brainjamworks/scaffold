@@ -1,7 +1,6 @@
 import type { Editor } from "@tiptap/core";
 import type { Transaction } from "@tiptap/pm/state";
 import type { BlockFrameDefinition, BlockFrameResizeMode } from "@/editor/blocks/block-definition";
-import type { HorizontalAlignment } from "@/schemas/course-document";
 
 export type BlockFrameWidthMode = "fill" | "percent";
 export type BlockFrameAlign = "start" | "center" | "end";
@@ -154,7 +153,7 @@ export function setBlockFrameAt(editor: Editor, pos: number, frame: unknown): bo
 export function setBlockFrameHorizontalAlignmentInTransaction(
   tr: Transaction,
   pos: number,
-  value: HorizontalAlignment,
+  value: unknown,
 ): Transaction | null {
   const align = horizontalAlignmentToBlockFrameAlign(value);
   if (!align) return null;
@@ -320,7 +319,7 @@ function nodeWithFrameAt(tr: Transaction, pos: number) {
   return node?.type.spec.attrs?.["frame"] ? node : null;
 }
 
-function horizontalAlignmentToBlockFrameAlign(value: HorizontalAlignment): BlockFrameAlign | null {
+function horizontalAlignmentToBlockFrameAlign(value: unknown): BlockFrameAlign | null {
   if (value === "left") return "start";
   if (value === "center") return "center";
   if (value === "right") return "end";

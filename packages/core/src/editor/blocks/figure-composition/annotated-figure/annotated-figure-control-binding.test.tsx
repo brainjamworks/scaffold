@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { EmbeddedNodeId } from "@scaffold/contracts";
+import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
@@ -40,9 +40,9 @@ vi.mock("@/runtime/learning-events/LearningEventRuntimeProvider", async (importO
 
 const application = createScaffoldApplication();
 const editors: Editor[] = [];
-const OWNER_ID = "annotFigCtl1" as EmbeddedNodeId;
-const FIRST_ANNOTATION_ID = "annotPinCtl1" as EmbeddedNodeId;
-const SECOND_ANNOTATION_ID = "annotPinCtl2" as EmbeddedNodeId;
+const OWNER_ID = EmbeddedNodeIdSchema.parse("annotFigCtl1");
+const FIRST_ANNOTATION_ID = EmbeddedNodeIdSchema.parse("annotPinCtl1");
+const SECOND_ANNOTATION_ID = EmbeddedNodeIdSchema.parse("annotPinCtl2");
 
 afterEach(() => {
   cleanup();
@@ -215,7 +215,7 @@ describe("Annotated Figure Control Binding", () => {
 
     expect(() =>
       binding.stateReader?.read({
-        targetId: "foreignAnn01" as EmbeddedNodeId,
+        targetId: EmbeddedNodeIdSchema.parse("foreignAnn01"),
         key: "open",
       }),
     ).toThrow(`Control target "foreignAnn01" does not belong to owner "${OWNER_ID}".`);
@@ -319,7 +319,7 @@ describe("Annotated Figure Control Binding", () => {
     const firstPosition = requireNodePosition(editor, FIRST_ANNOTATION_ID);
     const firstAnnotation = editor.state.doc.nodeAt(firstPosition);
     if (!firstAnnotation) throw new Error("Expected the first Annotated Figure annotation.");
-    const replacementId = "annotPinCtl3" as EmbeddedNodeId;
+    const replacementId = EmbeddedNodeIdSchema.parse("annotPinCtl3");
     editor.view.dispatch(
       editor.state.tr
         .setNodeMarkup(firstPosition, undefined, {

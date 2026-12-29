@@ -2,12 +2,13 @@ import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import type { Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Result } from "better-result";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
+import type { ControlEventListener } from "@/document/control-binding";
 import {
-  tryGetControlBindingRegistryForEditor,
-  type ControlEventListener,
-} from "@/document/control-binding";
+  isControlOwnerPublicInEditor,
+  usePublicControlBindingRegistry,
+} from "@/document/control-binding/use-public-control-binding-registry";
 
 import { GALLERY_ITEM_NODE, GALLERY_NODE } from "./content";
 import type { GalleryRuntimeController } from "./gallery-runtime-controller";
@@ -24,16 +25,16 @@ interface GalleryControlBindingInput {
 /** Mounts one carousel-only Gallery binding over the block-local active item authority. */
 export function useGalleryControlBinding(input: GalleryControlBindingInput): void {
   const { controller, editor, enabled, ownerId } = input;
-  const registry = tryGetControlBindingRegistryForEditor(editor);
+  const { ownerId: mountedOwnerId, registry } = usePublicControlBindingRegistry(editor, ownerId);
   const listenersRef = useRef(new Set<ControlEventListener>());
   const behaviorRef = useRef(input);
-  behaviorRef.current = input;
+  useLayoutEffect(() => {
+    behaviorRef.current = input;
+  }, [input]);
 
   useEffect(() => {
-    if (!enabled || !registry) return;
-    const parsedOwnerId = EmbeddedNodeIdSchema.safeParse(ownerId);
-    if (!parsedOwnerId.success) return;
-    const mountedOwnerId = parsedOwnerId.data;
+    if (!enabled || !registry || !mountedOwnerId) return;
+    if (!isControlOwnerPublicInEditor(editor, mountedOwnerId)) return;
     const listeners = listenersRef.current;
     const unsubscribeChanges = controller.subscribeToChanges((change) => {
       if (change.origin !== "learner" || change.activeId === null) return;
@@ -84,7 +85,7 @@ export function useGalleryControlBinding(input: GalleryControlBindingInput): voi
         listeners.clear();
       }
     };
-  }, [controller, editor, enabled, ownerId, registry]);
+  }, [controller, editor, enabled, mountedOwnerId, registry]);
 }
 
 function requireCurrentGalleryItem(

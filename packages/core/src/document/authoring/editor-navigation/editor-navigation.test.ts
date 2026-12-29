@@ -27,7 +27,7 @@ import {
 describe("editor navigation", () => {
   it("delegates reachability exactly once before applying authoring effects", async () => {
     const session = makeSession();
-    const targetId = session.fixture.surfaces[0]!.surface;
+    const targetId = requirePresent(session.fixture.surfaces[0]).surface;
     const order: string[] = [];
     const activate = vi.fn(async () => {
       order.push("activation");
@@ -78,7 +78,7 @@ describe("editor navigation", () => {
 
   it("reaches a current target through outer-to-inner bindings without focusing the editor", async () => {
     const session = makeSession();
-    const targetId = session.fixture.surfaces[0]!.publishedParagraph;
+    const targetId = requirePresent(session.fixture.surfaces[0]).publishedParagraph;
     const activationPath = requireLocation(session.documentTree, targetId).activationPath;
     const activationOrder: string[] = [];
     const activationRequests: SemanticActivationRequest[] = [];
@@ -101,7 +101,9 @@ describe("editor navigation", () => {
     );
     expect(new Set(activationRequests.map(({ causationId }) => causationId)).size).toBe(1);
     expect(activationRequests[0]?.causationId).toMatch(/^semantic-target-interaction:/);
-    expect(session.presentSurface).toHaveBeenCalledWith(session.fixture.surfaces[0]!.surface);
+    expect(session.presentSurface).toHaveBeenCalledWith(
+      requirePresent(session.fixture.surfaces[0]).surface,
+    );
     expect(session.createActivationTransaction).toHaveBeenCalledTimes(2);
     expect(session.bringIntoView).toHaveBeenCalledOnce();
     expect(session.focusEditor).not.toHaveBeenCalled();
@@ -113,7 +115,7 @@ describe("editor navigation", () => {
 
   it("returns missing without using stale locations", async () => {
     const session = makeSession();
-    const missingId = session.fixture.surfaces[0]!.privateAssessmentParagraph;
+    const missingId = requirePresent(session.fixture.surfaces[0]).privateAssessmentParagraph;
 
     await expect(
       session.controller.showTarget(missingId, { origin: "document-outline" }),
@@ -124,7 +126,7 @@ describe("editor navigation", () => {
 
   it("keeps Surface presentation defects observable without authoring effects", async () => {
     const session = makeSession();
-    const targetId = session.fixture.surfaces[0]!.surface;
+    const targetId = requirePresent(session.fixture.surfaces[0]).surface;
     const beforeSelection = session.state().selection.toJSON();
     const beforeSnapshot = session.controller.getSelectionSnapshot();
     session.presentSurface.mockRejectedValueOnce(new Error("presentation failed"));
@@ -144,33 +146,72 @@ describe("editor navigation", () => {
     expect(session.focusEditor).not.toHaveBeenCalled();
   });
 
-  it("leaves editor, semantic and focus state unchanged when scrolling throws", async () => {
-    const session = makeSession();
-    const targetId = session.fixture.surfaces[0]!.surface;
-    const beforeSelection = session.state().selection.toJSON();
-    const beforeSnapshot = session.controller.getSelectionSnapshot();
-    session.bringIntoView.mockRejectedValueOnce(new Error("scroll failed"));
+  it.each(["preflight", "scroll", "selection"] as const)(
+    "rejects a %s defect without changing selection or focus",
+    async (stage) => {
+      const session = makeSession();
+      const targetId = requirePresent(session.fixture.surfaces[0]).surface;
+      const beforeSelection = session.state().selection.toJSON();
+      const beforeSnapshot = session.controller.getSelectionSnapshot();
+      const defect = new Error(`${stage} failed`);
+      if (stage === "scroll") {
+        session.bringIntoView.mockRejectedValueOnce(defect);
+      } else {
+        if (stage === "selection") {
+          session.createActivationTransaction.mockReturnValueOnce(session.state().tr);
+        }
+        session.createActivationTransaction.mockImplementationOnce(() => {
+          throw defect;
+        });
+      }
 
-    await expect(
-      session.controller.showTarget(targetId, {
-        origin: "document-outline",
-        focusEditor: true,
-      }),
-    ).resolves.toEqual({ kind: "interrupted", id: targetId });
-    expect(session.state().selection.toJSON()).toEqual(beforeSelection);
-    expect(session.controller.getSelectionSnapshot()).toMatchObject({
-      selectedId: beforeSnapshot.selectedId,
-      selectionOrigin: beforeSnapshot.selectionOrigin,
-    });
-    expect(session.focusEditor).not.toHaveBeenCalled();
-  });
+      await expect(
+        session.controller.showTarget(targetId, {
+          origin: "document-outline",
+          focusEditor: true,
+        }),
+      ).rejects.toBe(defect);
+      expect(session.state().selection.toJSON()).toEqual(beforeSelection);
+      expect(session.controller.getSelectionSnapshot()).toMatchObject({
+        selectedId: beforeSnapshot.selectedId,
+        selectionOrigin: beforeSnapshot.selectionOrigin,
+      });
+      expect(session.focusEditor).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["frame-missing", "layer-hidden"] as const)(
+    "interrupts on a %s viewport outcome without dispatching or focusing",
+    async (kind) => {
+      const session = makeSession();
+      const targetId = requirePresent(session.fixture.surfaces[0]).surface;
+      const dispatch = vi.fn();
+      const focus = vi.fn();
+      const coordinator = new EditorNavigationCoordinator({
+        targetInteractions: { activate: async () => ({ kind: "reached", requestedId: targetId }) },
+        getDocumentTree: () => session.documentTree.getSnapshot(),
+        getCourseStructure: () => session.fixture.courseStructure,
+        editor: { dispatch, focus },
+        environment: {
+          ...session.environment,
+          bringIntoView: async () => ({ kind, id: targetId }),
+        },
+      });
+
+      await expect(
+        coordinator.showTarget(targetId, { origin: "document-outline", focusEditor: true }),
+      ).resolves.toEqual({ kind: "interrupted", id: targetId });
+      expect(dispatch).not.toHaveBeenCalled();
+      expect(focus).not.toHaveBeenCalled();
+    },
+  );
 
   it("degrades to the nearest reachable owner for unavailable and refused activation", async () => {
     const targetKinds = ["missing", "unavailable", "refused"] as const;
 
     for (const targetKind of targetKinds) {
       const session = makeSession();
-      const targetId = session.fixture.surfaces[0]!.publishedParagraph;
+      const targetId = requirePresent(session.fixture.surfaces[0]).publishedParagraph;
       const [firstRelationship] = requireLocation(session.documentTree, targetId).activationPath;
       if (!firstRelationship) throw new Error("expected an activation relationship");
 
@@ -213,7 +254,7 @@ describe("editor navigation", () => {
 
   it("keeps activation binding defects observable", async () => {
     const session = makeSession();
-    const targetId = session.fixture.surfaces[0]!.publishedParagraph;
+    const targetId = requirePresent(session.fixture.surfaces[0]).publishedParagraph;
     const [firstRelationship] = requireLocation(session.documentTree, targetId).activationPath;
     if (!firstRelationship) throw new Error("expected an activation relationship");
     session.targetInteractions.registry.register({
@@ -230,8 +271,8 @@ describe("editor navigation", () => {
 
   it("interrupts stale requests before they can apply selection or scroll effects", async () => {
     const session = makeSession();
-    const staleTargetId = session.fixture.surfaces[0]!.publishedParagraph;
-    const currentTargetId = session.fixture.surfaces[0]!.surface;
+    const staleTargetId = requirePresent(session.fixture.surfaces[0]).publishedParagraph;
+    const currentTargetId = requirePresent(session.fixture.surfaces[0]).surface;
     const [firstRelationship] = requireLocation(session.documentTree, staleTargetId).activationPath;
     if (!firstRelationship) throw new Error("expected an activation relationship");
     const started = deferred<void>();
@@ -268,8 +309,8 @@ describe("editor navigation", () => {
 
   it("lets component selection interrupt shared activation before authoring effects", async () => {
     const session = makeSession();
-    const targetId = session.fixture.surfaces[0]!.publishedParagraph;
-    const componentTargetId = session.fixture.surfaces[0]!.surface;
+    const targetId = requirePresent(session.fixture.surfaces[0]).publishedParagraph;
+    const componentTargetId = requirePresent(session.fixture.surfaces[0]).surface;
     const [firstRelationship] = requireLocation(session.documentTree, targetId).activationPath;
     if (!firstRelationship) throw new Error("expected an activation relationship");
     const started = deferred<void>();
@@ -307,7 +348,7 @@ describe("editor navigation", () => {
 
   it("interrupts shared activation on controller destruction without authoring effects", async () => {
     const session = makeSession();
-    const targetId = session.fixture.surfaces[0]!.publishedParagraph;
+    const targetId = requirePresent(session.fixture.surfaces[0]).publishedParagraph;
     const [firstRelationship] = requireLocation(session.documentTree, targetId).activationPath;
     if (!firstRelationship) throw new Error("expected an activation relationship");
     const started = deferred<void>();
@@ -341,8 +382,8 @@ describe("editor navigation", () => {
 
   it("suppresses stale dispatch and focus after awaited viewport movement", async () => {
     const session = makeSession();
-    const staleTargetId = session.fixture.surfaces[0]!.surface;
-    const currentTargetId = session.fixture.surfaces[0]!.publishedParagraph;
+    const staleTargetId = requirePresent(session.fixture.surfaces[0]).surface;
+    const currentTargetId = requirePresent(session.fixture.surfaces[0]).publishedParagraph;
     for (const relationship of requireLocation(session.documentTree, currentTargetId)
       .activationPath) {
       session.targetInteractions.registry.register(
@@ -373,7 +414,7 @@ describe("editor navigation", () => {
 
   it("suppresses authoring effects when external cancellation occurs during viewport movement", async () => {
     const session = makeSession();
-    const targetId = session.fixture.surfaces[0]!.surface;
+    const targetId = requirePresent(session.fixture.surfaces[0]).surface;
     const cancellation = new AbortController();
     const viewportStarted = deferred<void>();
     const viewportWaiting = deferred<void>();
@@ -399,7 +440,7 @@ describe("editor navigation", () => {
 
   it("re-resolves the target after an awaited activation when the document changes", async () => {
     const session = makeSession();
-    const targetId = session.fixture.surfaces[0]!.publishedParagraph;
+    const targetId = requirePresent(session.fixture.surfaces[0]).publishedParagraph;
     const [firstRelationship] = requireLocation(session.documentTree, targetId).activationPath;
     if (!firstRelationship) throw new Error("expected an activation relationship");
     const started = deferred<void>();
@@ -431,12 +472,124 @@ describe("editor navigation", () => {
         focusEditor: true,
       }),
     ).resolves.toEqual({ kind: "reached", id: sectionId });
-    expect(session.presentSurface).toHaveBeenCalledWith(session.fixture.surfaces[0]!.surface);
+    expect(session.presentSurface).toHaveBeenCalledWith(
+      requirePresent(session.fixture.surfaces[0]).surface,
+    );
     expect(session.bringIntoView).toHaveBeenCalledWith(
-      requireLocation(session.documentTree, session.fixture.surfaces[0]!.surface),
+      requireLocation(session.documentTree, requirePresent(session.fixture.surfaces[0]).surface),
       "smooth",
     );
     expect(session.focusEditor).toHaveBeenCalledOnce();
+  });
+
+  it("cancels pending environment scrolls on supersession, abort, clearEnvironment and dispose", async () => {
+    const session = makeSession();
+    const targetId = requirePresent(session.fixture.surfaces[0]).surface;
+    const cancelPendingScroll = vi.fn();
+    session.controller.setEnvironment({
+      ...session.environment,
+      cancelPendingScroll,
+    });
+
+    const viewportStarted = deferred<void>();
+    const viewportWaiting = deferred<void>();
+    session.bringIntoView.mockImplementationOnce(async () => {
+      viewportStarted.resolve(undefined);
+      await viewportWaiting.promise;
+    });
+
+    const abortController = new AbortController();
+    const first = session.controller.showTarget(targetId, {
+      origin: "document-outline",
+      signal: abortController.signal,
+    });
+    await viewportStarted.promise;
+    const cancelsBeforeAbort = cancelPendingScroll.mock.calls.length;
+    abortController.abort();
+    expect(cancelPendingScroll.mock.calls.length).toBeGreaterThan(cancelsBeforeAbort);
+    viewportWaiting.resolve(undefined);
+    await expect(first).resolves.toEqual({ kind: "interrupted", id: targetId });
+
+    const cancelsBeforeClear = cancelPendingScroll.mock.calls.length;
+    session.controller.clearEnvironment();
+    expect(cancelPendingScroll.mock.calls.length).toBeGreaterThan(cancelsBeforeClear);
+
+    session.controller.setEnvironment({
+      ...session.environment,
+      cancelPendingScroll,
+    });
+    const cancelsBeforeDispose = cancelPendingScroll.mock.calls.length;
+    session.controller.dispose();
+    expect(cancelPendingScroll.mock.calls.length).toBeGreaterThan(cancelsBeforeDispose);
+  });
+
+  it("returns interrupted for missingEnvironmentPolicy='interrupt' when unmounted or cleared while keeping mounted defects thrown", async () => {
+    const fixture = createRepresentativeDocumentTreeFixture({ kind: "page" });
+    let state = EditorState.create({ doc: fixture.doc });
+    const lifecycle = createDocumentAuthoringLifecycle(state, navigationDefinitions(fixture));
+    const targetId = requirePresent(fixture.surfaces[0]).surface;
+
+    // 1. Headless (never mounted): missingEnvironmentPolicy="interrupt" returns typed interrupted.
+    await expect(
+      lifecycle.editorNavigation.showTarget(targetId, {
+        origin: "document-outline",
+        missingEnvironmentPolicy: "interrupt",
+      }),
+    ).resolves.toEqual({ kind: "interrupted", id: targetId });
+
+    // Default policy still throws missing environment invariant.
+    await expect(
+      lifecycle.editorNavigation.showTarget(targetId, {
+        origin: "document-outline",
+      }),
+    ).rejects.toThrow("Authoring editor navigation environment is not mounted");
+
+    // 2. Mount, then clearEnvironment(): missingEnvironmentPolicy="interrupt" returns typed interrupted.
+    const presentSurface = vi.fn(async () => undefined);
+    const bringIntoView = vi.fn(async () => undefined);
+    lifecycle.editorNavigation.setEditor({
+      dispatch: (tr) => {
+        state = state.apply(tr);
+        lifecycle.applyTransaction(tr, state);
+      },
+      focus: vi.fn(),
+    });
+    lifecycle.editorNavigation.setEnvironment({
+      presentSurface,
+      bringIntoView,
+      createActivationTransaction: () => state.tr,
+    });
+    lifecycle.editorNavigation.clearEnvironment();
+
+    await expect(
+      lifecycle.editorNavigation.showTarget(targetId, {
+        origin: "document-outline",
+        missingEnvironmentPolicy: "interrupt",
+      }),
+    ).resolves.toEqual({ kind: "interrupted", id: targetId });
+    expect(presentSurface).not.toHaveBeenCalled();
+
+    // 3. Re-mounted with an unexpected presentSurface defect: STILL throws even with missingEnvironmentPolicy="interrupt".
+    presentSurface.mockRejectedValueOnce(new Error("Mounted surface defect"));
+    lifecycle.editorNavigation.setEditor({
+      dispatch: (tr) => {
+        state = state.apply(tr);
+        lifecycle.applyTransaction(tr, state);
+      },
+      focus: vi.fn(),
+    });
+    lifecycle.editorNavigation.setEnvironment({
+      presentSurface,
+      bringIntoView,
+      createActivationTransaction: () => state.tr,
+    });
+
+    await expect(
+      lifecycle.editorNavigation.showTarget(targetId, {
+        origin: "document-outline",
+        missingEnvironmentPolicy: "interrupt",
+      }),
+    ).rejects.toThrow("Mounted surface defect");
   });
 });
 
@@ -622,4 +775,9 @@ function deferred<T>(): {
     resolve = promiseResolve;
   });
   return { promise, resolve };
+}
+
+function requirePresent<T>(value: T): NonNullable<T> {
+  if (value === null || value === undefined) throw new Error("Expected a fixture value.");
+  return value;
 }

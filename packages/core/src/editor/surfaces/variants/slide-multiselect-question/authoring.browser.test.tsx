@@ -1,3 +1,4 @@
+import { requireSurfaceFixtureValue } from "../../testing/surface-fixture-values";
 import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
@@ -105,7 +106,7 @@ describe("full-slide Multi-select authoring", () => {
 
     const initialChoiceIds = choiceIds(editor);
     const firstHandle = requiredElement<HTMLButtonElement>(
-      rows()[0]!,
+      requireSurfaceFixtureValue(rows()[0]),
       "[data-contained-movement-handle]",
     );
     firstHandle.focus({ preventScroll: true });

@@ -4,11 +4,19 @@ import {
   AssessmentLearnerSnapshotSchema,
   LearnerActivitySnapshotSchema,
 } from "@scaffold/contracts";
-import { ScaffoldArtifactSchema, type ScaffoldArtifact } from "@scaffold/core/format";
+import {
+  ScaffoldArtifactSchema,
+  ScaffoldDocumentContentSchema,
+  type ScaffoldArtifact,
+} from "@scaffold/core/format";
 import type { ScaffoldLearnerPublication } from "@scaffold/core/ports";
 
-import { moodleCall, parseJsonField, type MoodleAjaxResponse } from "./api";
-import { parseMoodlePublicationStatus } from "./learner-publication-port";
+import { MoodleResponseEnvelopeError, MoodleServiceError, moodleCall } from "./api";
+import { isRecord } from "./bridge/protocol";
+import {
+  InvalidMoodlePublicationStatus,
+  parseMoodlePublicationStatus,
+} from "./learner-publication-port";
 import type {
   MoodleApplicationConfig,
   MoodleArtifactAccess,
@@ -16,142 +24,283 @@ import type {
   MoodlePayload,
 } from "./types";
 
-interface PayloadResponse extends MoodleAjaxResponse {
-  artifactAccessJson?: unknown;
-  artifactJson?: unknown;
-  assessmentSnapshotJson?: unknown;
-  learnerActivitySnapshotJson?: unknown;
-  learnerPublicationJson?: unknown;
-  publicationStatusJson?: unknown;
-}
+class InvalidMoodlePayload extends Error {}
 
-export function useMoodlePayload(config: MoodleApplicationConfig): {
-  readonly payload: MoodlePayload | null;
-  readonly loadError: string | null;
-} {
-  const [payload, setPayload] = useState<MoodlePayload | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const surface = config.surface;
+type PayloadLoadState =
+  | { status: "loading" }
+  | { status: "loaded"; payload: MoodlePayload }
+  | { status: "service-failure"; cause: MoodleServiceError }
+  | { status: "invalid-response"; cause: InvalidMoodlePayload | MoodleResponseEnvelopeError }
+  | { status: "defect"; cause: unknown };
+
+export function useMoodlePayload(config: MoodleApplicationConfig) {
+  const { cmid, surface } = config;
+  const [request, setRequest] = useState({ cmid, surface });
+  const [completion, setCompletion] = useState<{
+    request: typeof request;
+    state: PayloadLoadState;
+  }>();
+  const matchesConfig = request.cmid === cmid && request.surface === surface;
+  if (!matchesConfig) setRequest({ cmid, surface });
 
   useEffect(() => {
     let cancelled = false;
-
-    async function loadPayload() {
-      try {
-        const response = await moodleCall<PayloadResponse>("mod_scaffold_get_payload", {
-          cmid: config.cmid,
-          purpose: surface,
-        });
-        if (cancelled) return;
-        const artifactAccess = parseArtifactAccess(
-          parseJsonField(response.artifactAccessJson, null),
-        );
-        const isSupported = artifactAccess.status === "supported";
-        if (surface === "learner" && !isJsonNull(response.artifactJson)) {
-          throw new Error("Learner payload must not include a canonical artifact.");
-        }
-        if (surface === "authoring" && !isSupported && !isJsonNull(response.artifactJson)) {
-          throw new Error("Withheld Scaffold content must not include an artifact.");
-        }
-        const parsedArtifact =
-          surface === "authoring" && isSupported
-            ? ScaffoldArtifactSchema.safeParse(parseJsonField(response.artifactJson, null))
-            : null;
-        if (parsedArtifact && !parsedArtifact.success) {
-          throw new Error(parsedArtifact.error.message);
-        }
-        const artifact = parsedArtifact?.data ?? null;
-        if (
-          surface === "authoring" &&
-          artifact &&
-          !artifactMatchesMetadata(artifact, artifactAccess.artifact)
-        ) {
-          throw new Error("Scaffold artifact metadata does not match its access result.");
-        }
-        const assessmentSnapshot =
-          surface === "learner" && isSupported
-            ? AssessmentLearnerSnapshotSchema.parse(
-                parseJsonField(response.assessmentSnapshotJson, null),
-              )
-            : undefined;
-        const learnerActivitySnapshot =
-          surface === "learner" && isSupported
-            ? LearnerActivitySnapshotSchema.parse(
-                parseJsonField(response.learnerActivitySnapshotJson, null),
-              )
-            : undefined;
-        const learnerPublication =
-          surface === "learner"
-            ? parseLearnerPublication(parseJsonField(response.learnerPublicationJson, null))
-            : undefined;
-        const publicationStatus =
-          surface === "authoring" && isSupported
-            ? parseMoodlePublicationStatus(response.publicationStatusJson)
-            : undefined;
-        if (
-          surface === "learner" &&
-          !isSupported &&
-          learnerPublication?.status !== artifactAccess.status
-        ) {
-          throw new Error("Learner publication does not match the artifact access result.");
-        }
-        setPayload({
-          artifactAccess,
-          artifact,
-          ...(assessmentSnapshot === undefined ? {} : { assessmentSnapshot }),
-          ...(learnerActivitySnapshot === undefined ? {} : { learnerActivitySnapshot }),
-          ...(learnerPublication === undefined ? {} : { learnerPublication }),
-          ...(publicationStatus === undefined ? {} : { publicationStatus }),
-        });
-      } catch (error) {
-        if (cancelled) return;
-        setLoadError(
-          error instanceof Error ? error.message : "Scaffold content could not be loaded.",
-        );
-      }
+    function complete(state: PayloadLoadState) {
+      if (!cancelled) setCompletion({ request, state });
     }
 
-    void loadPayload();
+    function invalidResponse(cause: InvalidMoodlePayload | MoodleResponseEnvelopeError) {
+      console.error("Invalid Scaffold Moodle payload.", { ...request, cause });
+      complete({ status: "invalid-response", cause });
+    }
+
+    void moodleCall("mod_scaffold_get_payload", {
+      cmid: request.cmid,
+      purpose: request.surface,
+    }).then(
+      (response) => {
+        if (cancelled) return;
+        try {
+          complete({ status: "loaded", payload: parsePayload(response, request.surface) });
+        } catch (cause) {
+          if (cause instanceof InvalidMoodlePayload) {
+            invalidResponse(cause);
+          } else {
+            complete({ status: "defect", cause });
+          }
+        }
+      },
+      (cause: unknown) => {
+        if (cancelled) return;
+        if (cause instanceof MoodleResponseEnvelopeError) {
+          invalidResponse(cause);
+          return;
+        }
+        complete(
+          cause instanceof MoodleServiceError
+            ? { status: "service-failure", cause }
+            : { status: "defect", cause },
+        );
+      },
+    );
 
     return () => {
       cancelled = true;
     };
-  }, [config.cmid, surface]);
+  }, [request]);
 
-  return { payload, loadError };
+  const state: PayloadLoadState =
+    matchesConfig && completion?.request === request ? completion.state : { status: "loading" };
+  if (state.status === "defect") throw state.cause;
+
+  return {
+    state,
+    retry: () => {
+      if (state.status === "service-failure") {
+        setRequest((current) => (current === request ? { ...request } : current));
+      }
+    },
+  };
+}
+
+function parsePayloadField(response: Record<string, unknown>, field: string): unknown {
+  const value = response[field];
+  if (typeof value !== "string")
+    throw new InvalidMoodlePayload(`Missing Moodle payload field: ${field}`);
+  try {
+    return JSON.parse(value);
+  } catch (cause) {
+    if (!(cause instanceof SyntaxError)) throw cause;
+    throw new InvalidMoodlePayload(`Invalid JSON in Moodle payload field: ${field}`, { cause });
+  }
+}
+
+function parsePayload(
+  response: Record<string, unknown>,
+  surface: MoodleApplicationConfig["surface"],
+): MoodlePayload {
+  if (response.success !== true)
+    throw new InvalidMoodlePayload("Missing Moodle payload success flag.");
+  const artifactAccess = parseArtifactAccess(parsePayloadField(response, "artifactAccessJson"));
+  const isSupported = artifactAccess.status === "supported";
+  if (surface === "learner" && !isJsonNull(response.artifactJson)) {
+    throw new InvalidMoodlePayload("Learner payload must not include a canonical artifact.");
+  }
+  if (surface === "authoring" && !isSupported && !isJsonNull(response.artifactJson)) {
+    throw new InvalidMoodlePayload("Withheld Scaffold content must not include an artifact.");
+  }
+  const parsedArtifact =
+    surface === "authoring" && isSupported
+      ? ScaffoldArtifactSchema.safeParse(parsePayloadField(response, "artifactJson"))
+      : null;
+  if (parsedArtifact && !parsedArtifact.success) {
+    throw new InvalidMoodlePayload("Invalid Scaffold artifact.", { cause: parsedArtifact.error });
+  }
+  const artifact = parsedArtifact?.data ?? null;
+  if (
+    surface === "authoring" &&
+    artifact &&
+    !artifactMatchesMetadata(artifact, artifactAccess.artifact)
+  ) {
+    throw new InvalidMoodlePayload("Scaffold artifact metadata does not match its access result.");
+  }
+  const assessmentSnapshot =
+    surface === "learner" && isSupported
+      ? readPayloadSchema(
+          AssessmentLearnerSnapshotSchema.safeParse(
+            parsePayloadField(response, "assessmentSnapshotJson"),
+          ),
+          "assessmentSnapshotJson",
+        )
+      : undefined;
+  const learnerActivitySnapshot =
+    surface === "learner" && isSupported
+      ? readPayloadSchema(
+          LearnerActivitySnapshotSchema.safeParse(
+            parsePayloadField(response, "learnerActivitySnapshotJson"),
+          ),
+          "learnerActivitySnapshotJson",
+        )
+      : undefined;
+  const learnerPublication =
+    surface === "learner"
+      ? parseLearnerPublication(parsePayloadField(response, "learnerPublicationJson"))
+      : undefined;
+  const publicationStatus =
+    surface === "authoring" && isSupported ? readPublicationStatus(response) : undefined;
+  if (
+    surface === "learner" &&
+    !isSupported &&
+    learnerPublication?.status !== artifactAccess.status
+  ) {
+    throw new InvalidMoodlePayload(
+      "Learner publication does not match the artifact access result.",
+    );
+  }
+  return {
+    artifactAccess,
+    artifact,
+    ...(assessmentSnapshot === undefined ? {} : { assessmentSnapshot }),
+    ...(learnerActivitySnapshot === undefined ? {} : { learnerActivitySnapshot }),
+    ...(learnerPublication === undefined ? {} : { learnerPublication }),
+    ...(publicationStatus === undefined ? {} : { publicationStatus }),
+  };
+}
+
+function readPayloadSchema<T>(
+  result: { success: true; data: T } | { success: false; error: unknown },
+  field: string,
+): T {
+  if (result.success) return result.data;
+  throw new InvalidMoodlePayload(`Invalid Moodle payload field: ${field}`, { cause: result.error });
+}
+
+function readPublicationStatus(response: Record<string, unknown>) {
+  const value = parsePayloadField(response, "publicationStatusJson");
+  try {
+    return parseMoodlePublicationStatus(value);
+  } catch (cause) {
+    if (!(cause instanceof InvalidMoodlePublicationStatus)) throw cause;
+    throw new InvalidMoodlePayload("Invalid Moodle publication status.", { cause });
+  }
 }
 
 function parseLearnerPublication(value: unknown): ScaffoldLearnerPublication {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new Error("Learner publication must be a JSON object.");
+  if (!isRecord(value)) {
+    throw new InvalidMoodlePayload("Learner publication must be a JSON object.");
   }
-  const publication = value as Record<string, unknown>;
-  if (publication.status === "supported" && publication.learnerContent) {
-    return publication as unknown as ScaffoldLearnerPublication;
+  switch (value.status) {
+    case "supported": {
+      const content = ScaffoldDocumentContentSchema.safeParse(value.learnerContent);
+      if (content.success) {
+        return { status: value.status, learnerContent: content.data };
+      }
+      throw new InvalidMoodlePayload("Invalid learner publication content.", {
+        cause: content.error,
+      });
+    }
+    case "not-published":
+      return { status: value.status };
+    case "invalid":
+      if (isUnknownArray(value.issues) && value.issues.every(isPublicationIssue)) {
+        return { status: value.status, issues: value.issues };
+      }
+      break;
+    case "unavailable-content":
+      if (
+        isUnknownArray(value.unavailableContent) &&
+        value.unavailableContent.every(isUnavailableContentRef)
+      ) {
+        return { status: value.status, unavailableContent: value.unavailableContent };
+      }
+      break;
+    case "unsupported-core-format":
+      if (
+        typeof value.documentVersion === "number" &&
+        Number.isInteger(value.documentVersion) &&
+        typeof value.supportedVersion === "number" &&
+        Number.isInteger(value.supportedVersion) &&
+        typeof value.message === "string"
+      ) {
+        return {
+          status: value.status,
+          documentVersion: value.documentVersion,
+          supportedVersion: value.supportedVersion,
+          message: value.message,
+        };
+      }
+      break;
   }
-  if (
-    publication.status === "unavailable-content" ||
-    publication.status === "invalid" ||
-    publication.status === "unsupported-core-format" ||
-    publication.status === "requires-scaffold-plus" ||
-    publication.status === "not-published"
-  ) {
-    return publication as unknown as ScaffoldLearnerPublication;
-  }
-  throw new Error("Learner publication status is invalid.");
+  throw new InvalidMoodlePayload("Learner publication status is invalid.");
+}
+
+function isUnknownArray(value: unknown): value is unknown[] {
+  return Array.isArray(value);
+}
+
+function isPublicationPath(value: unknown): value is (string | number)[] {
+  return (
+    isUnknownArray(value) &&
+    value.every((part) => typeof part === "string" || typeof part === "number")
+  );
+}
+
+function isPublicationIssue(
+  value: unknown,
+): value is Extract<ScaffoldLearnerPublication, { status: "invalid" }>["issues"][number] {
+  return (
+    isRecord(value) &&
+    typeof value.code === "string" &&
+    typeof value.message === "string" &&
+    isPublicationPath(value.path)
+  );
+}
+
+function isUnavailableContentRef(
+  value: unknown,
+): value is Extract<
+  ScaffoldLearnerPublication,
+  { status: "unavailable-content" }
+>["unavailableContent"][number] {
+  return (
+    isRecord(value) &&
+    (value.kind === "block" || value.kind === "layout" || value.kind === "surface") &&
+    typeof value.capabilityId === "string" &&
+    typeof value.stableId === "string" &&
+    isPublicationPath(value.path)
+  );
 }
 
 function parseArtifactAccess(value: unknown): MoodleArtifactAccess {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new Error("Artifact access must be a JSON object.");
+  if (!isRecord(value)) {
+    throw new InvalidMoodlePayload("Artifact access must be a JSON object.");
   }
 
-  const access = value as Record<string, unknown>;
+  const access = value;
   const artifact = parseArtifactMetadata(access["artifact"]);
   if (
     access["status"] === "supported" ||
     access["status"] === "not-published" ||
-    access["status"] === "requires-scaffold-plus" ||
     access["status"] === "invalid"
   ) {
     return { status: access["status"], artifact };
@@ -171,14 +320,14 @@ function parseArtifactAccess(value: unknown): MoodleArtifactAccess {
     };
   }
 
-  throw new Error("Artifact access status is invalid.");
+  throw new InvalidMoodlePayload("Artifact access status is invalid.");
 }
 
 function parseArtifactMetadata(value: unknown): MoodleArtifactMetadata {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new Error("Artifact access metadata must be a JSON object.");
+  if (!isRecord(value)) {
+    throw new InvalidMoodlePayload("Artifact access metadata must be a JSON object.");
   }
-  const metadata = value as Record<string, unknown>;
+  const metadata = value;
   if (
     typeof metadata["id"] !== "string" ||
     typeof metadata["title"] !== "string" ||
@@ -186,7 +335,7 @@ function parseArtifactMetadata(value: unknown): MoodleArtifactMetadata {
       metadata["mode"] !== "slideshow" &&
       metadata["mode"] !== "branching")
   ) {
-    throw new Error("Artifact access metadata is invalid.");
+    throw new InvalidMoodlePayload("Artifact access metadata is invalid.");
   }
   return {
     id: metadata["id"],

@@ -1,3 +1,4 @@
+import { requireSurfaceFixtureValue } from "../../testing/surface-fixture-values";
 import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
@@ -78,12 +79,15 @@ describe("full-slide Dropdown authoring", () => {
       ),
     ).toBe(true);
     expect(
-      requiredElement<HTMLButtonElement>(rows()[0]!, '[data-intent="correctness"]'),
+      requiredElement<HTMLButtonElement>(
+        requireSurfaceFixtureValue(rows()[0]),
+        '[data-intent="correctness"]',
+      ),
     ).toHaveAttribute("data-active");
 
     const initialChoiceIds = choiceIds(editor);
     const firstHandle = requiredElement<HTMLButtonElement>(
-      rows()[0]!,
+      requireSurfaceFixtureValue(rows()[0]),
       "[data-contained-movement-handle]",
     );
     firstHandle.focus({ preventScroll: true });
@@ -104,9 +108,12 @@ describe("full-slide Dropdown authoring", () => {
     expect(rail.lastElementChild).toBe(add);
 
     await userEvent.click(
-      requiredElement<HTMLButtonElement>(rows()[1]!, '[aria-label="Delete choice 2"]'),
+      requiredElement<HTMLButtonElement>(
+        requireSurfaceFixtureValue(rows()[1]),
+        '[aria-label="Delete choice 2"]',
+      ),
     );
-    await waitForCondition(() => choiceIds(editor!).length === 4);
+    await waitForCondition(() => choiceIds(requireSurfaceFixtureValue(editor)).length === 4);
     expect(choiceIds(editor)).not.toContain(initialChoiceIds[0]);
   });
 });

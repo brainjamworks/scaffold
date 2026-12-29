@@ -162,9 +162,7 @@ export const EditableOverlayPopoverShell = forwardRef<
               <h2 id={titleId} className="sc-app-editable-overlay-popover__title">
                 {title}
               </h2>
-              {meta ? (
-                <span className="sc-app-editable-overlay-popover__meta">{meta}</span>
-              ) : null}
+              {meta ? <span className="sc-app-editable-overlay-popover__meta">{meta}</span> : null}
             </div>
             {description ? (
               <p id={descriptionId} className="sc-app-editable-overlay-popover__description">
@@ -173,9 +171,7 @@ export const EditableOverlayPopoverShell = forwardRef<
             ) : null}
           </div>
           {headerActions ? (
-            <div className="sc-app-editable-overlay-popover__header-actions">
-              {headerActions}
-            </div>
+            <div className="sc-app-editable-overlay-popover__header-actions">{headerActions}</div>
           ) : null}
         </header>
 

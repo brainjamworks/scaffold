@@ -32,7 +32,7 @@ describe("createLayoutInsertAction", () => {
       title: "Semantic layout",
       description: "Layout semantics fixture",
       icon: ColumnsIcon,
-      control: undefined as never,
+      control: undefined,
       documentTree: {
         describe: describeLayout,
         projectChildren: projectLayoutChildren,
@@ -106,7 +106,7 @@ describe("createLayoutInsertAction", () => {
               { type: "selected", label: "Selected again" },
             ],
           },
-        } as never,
+        },
         createContent: () => ({
           type: "layout",
           attrs: { variant: "invalid-controlled-layout" },

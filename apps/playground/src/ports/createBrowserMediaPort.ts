@@ -1,8 +1,8 @@
 import {
+  MEDIA_UPLOAD_TYPES,
   type MediaPort,
   type MediaUploadMeta,
   type MediaUploadResult,
-  type MediaUploadType,
 } from "@scaffold/core/ports";
 import { filterMediaList, validateMediaUploadFile } from "@scaffold/core/media-policy";
 
@@ -19,7 +19,14 @@ import { getBrowserStorageDb, MEDIA_STORE, type StoredMedia } from "./browserSto
  * URL slots on every render.
  */
 
+export interface BrowserMediaListDiagnostic {
+  readonly reason: "invalid-stored-media-type";
+  readonly id: string;
+  readonly mediaType: unknown;
+}
+
 export interface BrowserMediaPortOptions {
+  reportListDiagnostic?: (diagnostic: BrowserMediaListDiagnostic) => void;
   idFactory?: () => string;
   createObjectUrl?: (blob: Blob) => string;
   revokeObjectUrl?: (url: string) => void;
@@ -42,6 +49,15 @@ export function createBrowserMediaPort(options: BrowserMediaPortOptions = {}): B
   const createObjectUrl = options.createObjectUrl ?? defaultCreateObjectUrl;
   const revokeObjectUrl = options.revokeObjectUrl ?? defaultRevokeObjectUrl;
 
+  const reportListDiagnostic =
+    options.reportListDiagnostic ??
+    ((diagnostic: BrowserMediaListDiagnostic) => {
+      console.error(
+        "Playground media library skipped a stored item with an invalid media type.",
+        diagnostic,
+      );
+    });
+
   // Object URLs are per-session, not per-blob; cache them so repeated
   // resolves of the same media don't allocate new URL slots.
   const urlCache = new Map<string, string>();
@@ -59,15 +75,30 @@ export function createBrowserMediaPort(options: BrowserMediaPortOptions = {}): B
     return url;
   };
 
-  const toListItem = (stored: StoredMedia): BrowserMediaListItem => ({
-    id: stored.id,
-    url: urlFor(stored.id, stored.blob),
-    mediaType: stored.mediaType as MediaUploadType,
-    fileName: stored.fileName,
-    mimeType: stored.mimeType,
-    size: stored.size,
-    createdAt: stored.createdAt,
-  });
+  const toListCandidate = (stored: StoredMedia): BrowserMediaListItem[] => {
+    const mediaType = MEDIA_UPLOAD_TYPES.find((type) => type === stored.mediaType);
+    if (!mediaType) {
+      reportListDiagnostic({
+        reason: "invalid-stored-media-type",
+        id: stored.id,
+        mediaType: stored.mediaType,
+      });
+      return [];
+    }
+    return [
+      {
+        id: stored.id,
+        get url() {
+          return urlFor(stored.id, stored.blob);
+        },
+        mediaType,
+        fileName: stored.fileName,
+        mimeType: stored.mimeType,
+        size: stored.size,
+        createdAt: stored.createdAt,
+      },
+    ];
+  };
 
   return {
     releaseUrls,
@@ -84,10 +115,11 @@ export function createBrowserMediaPort(options: BrowserMediaPortOptions = {}): B
       const db = await getBrowserStorageDb();
       if (!db) return [];
       const all = await db.getAll(MEDIA_STORE);
-      const items = all.map(toListItem);
-      return filterMediaList(items, filter).sort((a, b) =>
-        (b.createdAt ?? "").localeCompare(a.createdAt ?? ""),
-      );
+      const candidates = all.flatMap(toListCandidate);
+      // Materialize URL getters only for items included in the returned list.
+      return filterMediaList(candidates, filter)
+        .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))
+        .map((item) => ({ ...item }));
     },
 
     async upload(

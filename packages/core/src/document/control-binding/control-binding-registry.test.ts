@@ -1,4 +1,4 @@
-import type { EmbeddedNodeId } from "@scaffold/contracts";
+import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import { Result } from "better-result";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -20,16 +20,17 @@ import type {
   ControlCommandError,
   ControlCommandRequest,
   ControlEvent,
+  ControlEventListener,
   EventSource,
   StateReader,
 } from "./control-binding";
 import { createControlBindingRegistry } from "./control-binding-registry";
 
-const OWNER_ID = "controlowner01" as EmbeddedNodeId;
-const OTHER_OWNER_ID = "controlowner02" as EmbeddedNodeId;
-const UNRELATED_OWNER_ID = "controlowner03" as EmbeddedNodeId;
-const CHILD_ID = "controlchild01" as EmbeddedNodeId;
-const FOREIGN_CHILD_ID = "controlchild02" as EmbeddedNodeId;
+const OWNER_ID = EmbeddedNodeIdSchema.parse("ctrlowner001");
+const OTHER_OWNER_ID = EmbeddedNodeIdSchema.parse("ctrlowner002");
+const UNRELATED_OWNER_ID = EmbeddedNodeIdSchema.parse("ctrlowner003");
+const CHILD_ID = EmbeddedNodeIdSchema.parse("ctrlchild001");
+const FOREIGN_CHILD_ID = EmbeddedNodeIdSchema.parse("ctrlchild002");
 
 const FULL_CONTROL = control({
   owner: {
@@ -74,7 +75,7 @@ const FULL_CONTROL = control({
     },
   },
 });
-const OWNER_CAPABILITIES = FULL_CONTROL.owner!;
+const OWNER_CAPABILITIES = requirePresent(FULL_CONTROL.owner);
 
 describe("ControlBindingRegistry", () => {
   it("uses the catalogue target map to validate an exact semantic child", () => {
@@ -119,7 +120,7 @@ describe("ControlBindingRegistry", () => {
     });
     registry.register({ ownerId: OWNER_ID, ...bindingFacets(), eventSource: source.eventSource });
     const listener = vi.fn();
-    requireBinding(registry.get(OWNER_ID)).eventSource!.subscribe(listener);
+    requirePresent(requireBinding(registry.get(OWNER_ID)).eventSource).subscribe(listener);
 
     source.emit({ targetId: CHILD_ID, type: "selected" });
 
@@ -186,7 +187,7 @@ describe("ControlBindingRegistry", () => {
       expect(registry.get(OWNER_ID)).toBeUndefined();
     }
 
-    const eventOnly = control({ owner: { events: OWNER_CAPABILITIES.events! } });
+    const eventOnly = control({ owner: { events: requirePresent(OWNER_CAPABILITIES.events) } });
     expect(() =>
       registryFor(eventOnly).register({
         ownerId: OWNER_ID,
@@ -202,7 +203,7 @@ describe("ControlBindingRegistry", () => {
       }),
     ).toThrow(`Control binding for owner "${OWNER_ID}" has undeclared commandExecutor facet.`);
 
-    const stateOnly = control({ owner: { states: OWNER_CAPABILITIES.states! } });
+    const stateOnly = control({ owner: { states: requirePresent(OWNER_CAPABILITIES.states) } });
     expect(() =>
       registryFor(stateOnly).register({
         ownerId: OWNER_ID,
@@ -214,7 +215,9 @@ describe("ControlBindingRegistry", () => {
 
   it("mounts an event-only owner without placeholder state or command facets", () => {
     const source = createEventSource();
-    const registry = registryFor(control({ owner: { events: OWNER_CAPABILITIES.events! } }));
+    const registry = registryFor(
+      control({ owner: { events: requirePresent(OWNER_CAPABILITIES.events) } }),
+    );
     registry.register({ ownerId: OWNER_ID, eventSource: source.eventSource });
     const binding = requireBinding(registry.get(OWNER_ID));
     const listener = vi.fn();
@@ -227,8 +230,46 @@ describe("ControlBindingRegistry", () => {
     expect(binding.commandExecutor).toBeUndefined();
   });
 
+  it("forwards listener completion and rejection until the owner is unregistered", async () => {
+    const source = createEventSource();
+    const registry = registryFor(
+      control({ owner: { events: requirePresent(OWNER_CAPABILITIES.events) } }),
+    );
+    const unregister = registry.register({ ownerId: OWNER_ID, eventSource: source.eventSource });
+    const eventSource = requirePresent(requireBinding(registry.get(OWNER_ID)).eventSource);
+    const event = { targetId: OWNER_ID, type: "submitted" };
+    const completion = Promise.resolve();
+    const defect = new Error("listener rejected");
+    const synchronousValue = Symbol("listener result");
+    const listener = vi
+      .fn()
+      .mockReturnValueOnce(synchronousValue)
+      .mockImplementationOnce(() => {
+        throw defect;
+      })
+      .mockReturnValueOnce(completion)
+      .mockRejectedValueOnce(defect);
+    eventSource.subscribe(listener);
+
+    expect(source.emit(event)).toEqual([synchronousValue]);
+    expect(() => source.emit(event)).toThrow(defect);
+
+    const [delivery] = source.emit(event);
+    expect(delivery).toBe(completion);
+    await expect(delivery).resolves.toBeUndefined();
+
+    const [rejection] = source.emit(event);
+    await expect(rejection).rejects.toBe(defect);
+    unregister();
+    unregister();
+    expect(source.emit(event)).toEqual([]);
+    expect(listener).toHaveBeenCalledTimes(4);
+  });
+
   it("mounts a state-only owner without placeholder event or command facets", () => {
-    const registry = registryFor(control({ owner: { states: OWNER_CAPABILITIES.states! } }));
+    const registry = registryFor(
+      control({ owner: { states: requirePresent(OWNER_CAPABILITIES.states) } }),
+    );
     registry.register({ ownerId: OWNER_ID, stateReader: { read: () => true } });
     const binding = requireBinding(registry.get(OWNER_ID));
 
@@ -239,7 +280,9 @@ describe("ControlBindingRegistry", () => {
 
   it("mounts a command-only owner without placeholder event or state facets", async () => {
     const execute = vi.fn(async () => Result.ok());
-    const registry = registryFor(control({ owner: { commands: OWNER_CAPABILITIES.commands! } }));
+    const registry = registryFor(
+      control({ owner: { commands: requirePresent(OWNER_CAPABILITIES.commands) } }),
+    );
     registry.register({ ownerId: OWNER_ID, commandExecutor: { execute } });
     const binding = requireBinding(registry.get(OWNER_ID));
     const request = commandRequest(OWNER_ID, "reset");
@@ -271,9 +314,11 @@ describe("ControlBindingRegistry", () => {
 
   it("rejects foreign and undeclared Event Source occurrences without swallowing listener defects", () => {
     const source = createEventSource();
-    const registry = registryFor(control({ owner: { events: OWNER_CAPABILITIES.events! } }));
+    const registry = registryFor(
+      control({ owner: { events: requirePresent(OWNER_CAPABILITIES.events) } }),
+    );
     registry.register({ ownerId: OWNER_ID, eventSource: source.eventSource });
-    const eventSource = requireBinding(registry.get(OWNER_ID)).eventSource!;
+    const eventSource = requirePresent(requireBinding(registry.get(OWNER_ID)).eventSource);
     const defect = new Error("broken event listener");
     eventSource.subscribe((event) => {
       if (event.type === "submitted") throw defect;
@@ -296,7 +341,7 @@ describe("ControlBindingRegistry", () => {
       ...bindingFacets(),
       stateReader: { read: () => stateValue },
     });
-    const reader = requireBinding(registry.get(OWNER_ID)).stateReader!;
+    const reader = requirePresent(requireBinding(registry.get(OWNER_ID)).stateReader);
 
     expect(() => reader.read({ targetId: FOREIGN_CHILD_ID, key: "ready" })).toThrow(
       `Control target "${FOREIGN_CHILD_ID}" does not belong to owner "${OWNER_ID}".`,
@@ -323,7 +368,7 @@ describe("ControlBindingRegistry", () => {
     const execute = vi.fn(async () => Result.ok());
     const registry = registryFor(FULL_CONTROL);
     registry.register({ ownerId: OWNER_ID, ...bindingFacets(), commandExecutor: { execute } });
-    const executor = requireBinding(registry.get(OWNER_ID)).commandExecutor!;
+    const executor = requirePresent(requireBinding(registry.get(OWNER_ID)).commandExecutor);
 
     await expect(executor.execute(commandRequest(FOREIGN_CHILD_ID, "reset"))).rejects.toThrow(
       `Control target "${FOREIGN_CHILD_ID}" does not belong to owner "${OWNER_ID}".`,
@@ -359,15 +404,13 @@ describe("ControlBindingRegistry", () => {
       }),
     );
     registry.register({ ownerId: OWNER_ID, commandExecutor: { execute } });
-    const executor = requireBinding(registry.get(OWNER_ID)).commandExecutor!;
+    const executor = requirePresent(requireBinding(registry.get(OWNER_ID)).commandExecutor);
 
     await expect(executor.execute(commandRequest(OWNER_ID, "seek-to", 86_400))).resolves.toSatisfy(
       (result) => result.isOk(),
     );
     for (const invalid of [-1, Number.NaN, Number.POSITIVE_INFINITY, "12"]) {
-      await expect(
-        executor.execute(commandRequest(OWNER_ID, "seek-to", invalid as ControlValue)),
-      ).rejects.toThrow(
+      await expect(executor.execute(commandRequest(OWNER_ID, "seek-to", invalid))).rejects.toThrow(
         `Control command "seek-to" received invalid input for target "${OWNER_ID}".`,
       );
     }
@@ -392,16 +435,16 @@ describe("ControlBindingRegistry", () => {
             },
           ],
         },
-      } as never),
+      }),
     );
     registry.register({ ownerId: OWNER_ID, stateReader: { read: () => pageNumber } });
-    const reader = requireBinding(registry.get(OWNER_ID)).stateReader!;
+    const reader = requirePresent(requireBinding(registry.get(OWNER_ID)).stateReader);
 
     expect(reader.read({ targetId: OWNER_ID, key: "page-number" })).toBe(2);
     pageNumber = 100_000;
     expect(reader.read({ targetId: OWNER_ID, key: "page-number" })).toBe(100_000);
     for (const invalid of [0, 1.5, Number.NaN, Number.POSITIVE_INFINITY, "2"]) {
-      pageNumber = invalid as ControlValue;
+      pageNumber = invalid;
       expect(() => reader.read({ targetId: OWNER_ID, key: "page-number" })).toThrow(
         `Control state "page-number" returned an invalid value for target "${OWNER_ID}".`,
       );
@@ -444,7 +487,7 @@ describe("ControlBindingRegistry", () => {
         },
       },
     });
-    const executor = requireBinding(registry.get(OWNER_ID)).commandExecutor!;
+    const executor = requirePresent(requireBinding(registry.get(OWNER_ID)).commandExecutor);
 
     await expect(executor.execute(commandRequest(OWNER_ID, "reset"))).resolves.toSatisfy((result) =>
       result.isOk(),
@@ -617,21 +660,21 @@ describe("ControlBindingRegistry", () => {
       eventSource: source.eventSource,
     });
     const mounted = requireBinding(registry.get(OWNER_ID));
-    const unsubscribe = mounted.eventSource!.subscribe(vi.fn());
+    const unsubscribe = requirePresent(mounted.eventSource).subscribe(vi.fn());
     expect(source.listenerCount()).toBe(1);
 
     unregister();
     expect(source.listenerCount()).toBe(0);
     unsubscribe();
     unsubscribe();
-    expect(() => mounted.eventSource!.subscribe(vi.fn())).toThrow(
+    expect(() => requirePresent(mounted.eventSource).subscribe(vi.fn())).toThrow(
       `Control Binding for owner "${OWNER_ID}" is no longer mounted.`,
     );
-    expect(() => mounted.stateReader!.read({ targetId: OWNER_ID, key: "ready" })).toThrow(
-      `Control Binding for owner "${OWNER_ID}" is no longer mounted.`,
-    );
+    expect(() =>
+      requirePresent(mounted.stateReader).read({ targetId: OWNER_ID, key: "ready" }),
+    ).toThrow(`Control Binding for owner "${OWNER_ID}" is no longer mounted.`);
     await expect(
-      mounted.commandExecutor!.execute(commandRequest(OWNER_ID, "reset")),
+      requirePresent(mounted.commandExecutor).execute(commandRequest(OWNER_ID, "reset")),
     ).rejects.toThrow(`Control Binding for owner "${OWNER_ID}" is no longer mounted.`);
   });
 
@@ -649,8 +692,10 @@ describe("ControlBindingRegistry", () => {
       commandExecutor: { execute: async () => (await pending, Result.ok()) },
     });
     const mounted = requireBinding(registry.get(OWNER_ID));
-    mounted.eventSource!.subscribe(vi.fn());
-    const execution = mounted.commandExecutor!.execute(commandRequest(OWNER_ID, "reset"));
+    requirePresent(mounted.eventSource).subscribe(vi.fn());
+    const execution = requirePresent(mounted.commandExecutor).execute(
+      commandRequest(OWNER_ID, "reset"),
+    );
 
     registry.dispose();
     registry.dispose();
@@ -726,10 +771,10 @@ function commandRequest(
 
 function createEventSource(): {
   readonly eventSource: EventSource;
-  emit(event: ControlEvent): void;
+  emit(event: ControlEvent): unknown[];
   listenerCount(): number;
 } {
-  const listeners = new Set<(event: ControlEvent) => void>();
+  const listeners = new Set<ControlEventListener>();
   return {
     eventSource: {
       subscribe(listener) {
@@ -743,7 +788,7 @@ function createEventSource(): {
       },
     },
     emit(event) {
-      for (const listener of listeners) listener(event);
+      return [...listeners].map((listener) => listener(event));
     },
     listenerCount: () => listeners.size,
   };
@@ -773,3 +818,58 @@ function control(definition: ControlDefinition): ControlDefinition {
   if (!normalized) throw new Error("Expected a Control Definition fixture.");
   return normalized;
 }
+
+function requirePresent<T>(value: T): NonNullable<T> {
+  if (value === undefined || value === null)
+    throw new Error("Expected fixture value to be present");
+  return value;
+}
+
+it.each(["unsubscribe", "unregister", "dispose"] as const)(
+  "ignores callbacks captured by a reentrant, throwing disposer during %s",
+  (close) => {
+    const registry = registryFor(
+      control({ owner: { events: requirePresent(OWNER_CAPABILITIES.events) } }),
+    );
+    const event = { targetId: OWNER_ID, type: "submitted" };
+    const defect = new Error("source cleanup failed");
+    let live = 0;
+    let disposals = 0;
+    const unregister = registry.register({
+      ownerId: OWNER_ID,
+      eventSource: {
+        subscribe(deliver) {
+          live += 1;
+          return () => {
+            disposals += 1;
+            live -= 1;
+            deliver(event);
+            if (disposals === 1) throw defect;
+          };
+        },
+      },
+    });
+    const source = requirePresent(requireBinding(registry.get(OWNER_ID)).eventSource);
+    const receive = vi.fn();
+    const unsubscribe = source.subscribe(receive);
+    const otherUnsubscribe = source.subscribe(receive);
+    expect(receive).not.toHaveBeenCalled();
+    const closeSubscription = { unsubscribe, unregister, dispose: () => registry.dispose() }[close];
+    let failure: unknown;
+    try {
+      closeSubscription();
+    } catch (error) {
+      failure = error;
+    }
+    unsubscribe();
+    otherUnsubscribe();
+    registry.dispose();
+
+    expect({ failure, deliveries: receive.mock.calls.length, disposals, live }).toEqual({
+      failure: defect,
+      deliveries: 0,
+      disposals: 2,
+      live: 0,
+    });
+  },
+);

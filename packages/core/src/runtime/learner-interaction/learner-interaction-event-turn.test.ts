@@ -1,4 +1,9 @@
-import type { EmbeddedDataId, EmbeddedNodeId } from "@scaffold/contracts";
+import {
+  EmbeddedDataIdSchema,
+  EmbeddedNodeIdSchema,
+  type EmbeddedDataId,
+  type EmbeddedNodeId,
+} from "@scaffold/contracts";
 import { Result } from "better-result";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -18,9 +23,17 @@ import type {
 import { createLearnerInteractionEventKey } from "@/learner-interaction/model";
 import { executeLearnerInteractionEventTurn } from "./learner-interaction-event-turn";
 
-const SURFACE_ID = "surface-1" as EmbeddedNodeId;
-const OWNER_ID = "owner-1" as EmbeddedNodeId;
-const TARGET_ID = "target-1" as EmbeddedNodeId;
+function fixtureId(label: string): string {
+  // Retain readable prefixes and make long labels distinct within the fixed-width ID.
+  const suffix = Array.from(label)
+    .reduce((hash, character) => (Math.imul(hash, 31) + character.charCodeAt(0)) >>> 0, 0)
+    .toString(36);
+  return `${label.slice(0, 12 - suffix.length).padEnd(12 - suffix.length, "0")}${suffix}`;
+}
+
+const SURFACE_ID = EmbeddedNodeIdSchema.parse("surface-1000");
+const OWNER_ID = EmbeddedNodeIdSchema.parse("owner-100000");
+const TARGET_ID = EmbeddedNodeIdSchema.parse("target-10000");
 const EVENT_REFERENCE: CompiledControlEventReference = {
   ownerId: OWNER_ID,
   targetId: TARGET_ID,
@@ -28,7 +41,7 @@ const EVENT_REFERENCE: CompiledControlEventReference = {
 };
 
 function ruleId(value: string): EmbeddedDataId {
-  return value as EmbeddedDataId;
+  return EmbeddedDataIdSchema.parse(fixtureId(value));
 }
 
 function programWithRules(
@@ -105,7 +118,7 @@ it("returns a frozen completed report when the event has no exact rule bucket", 
 });
 
 it("matches an exact zero-condition rule and records expected navigation cancellation", async () => {
-  const destinationId = "surface-2" as EmbeddedNodeId;
+  const destinationId = EmbeddedNodeIdSchema.parse("surface-2000");
   const rule = {
     id: ruleId("rule-zero-conditions"),
     when: EVENT_REFERENCE,
@@ -130,10 +143,10 @@ it("matches an exact zero-condition rule and records expected navigation cancell
   expect(report).toEqual({
     turnNumber: 5,
     event: { targetId: TARGET_ID, type: "selected" },
-    ruleEvaluations: [{ kind: "matched", ruleId: "rule-zero-conditions", conditions: [] }],
+    ruleEvaluations: [{ kind: "matched", ruleId: ruleId("rule-zero-conditions"), conditions: [] }],
     commandExecutions: [
       {
-        address: { ruleId: "rule-zero-conditions", commandIndex: 0 },
+        address: { ruleId: ruleId("rule-zero-conditions"), commandIndex: 0 },
         outcome: { kind: "navigation-cancelled" },
       },
     ],
@@ -145,13 +158,13 @@ it("matches an exact zero-condition rule and records expected navigation cancell
 it.each([
   {
     name: "owner",
-    ownerId: "owner-other" as EmbeddedNodeId,
+    ownerId: EmbeddedNodeIdSchema.parse("owner-other0"),
     event: { targetId: TARGET_ID, type: "selected" },
   },
   {
     name: "target",
     ownerId: OWNER_ID,
-    event: { targetId: "target-other" as EmbeddedNodeId, type: "selected" },
+    event: { targetId: EmbeddedNodeIdSchema.parse("target-other"), type: "selected" },
   },
   {
     name: "type",
@@ -185,8 +198,8 @@ it.each([
 });
 
 it("reads unique condition state before commands and evaluates every rule against that view", async () => {
-  const stateOwnerId = "owner-state" as EmbeddedNodeId;
-  const stateTargetId = "target-state" as EmbeddedNodeId;
+  const stateOwnerId = EmbeddedNodeIdSchema.parse("owner-state0");
+  const stateTargetId = EmbeddedNodeIdSchema.parse("target-state");
   const signal = new AbortController().signal;
   const operations: string[] = [];
   let complete = false;
@@ -284,17 +297,17 @@ it("reads unique condition state before commands and evaluates every rule agains
   expect(report.ruleEvaluations).toEqual([
     {
       kind: "matched",
-      ruleId: "rule-equals",
+      ruleId: ruleId("rule-equals"),
       conditions: [{ conditionIndex: 0, actualValue: false, matched: true }],
     },
     {
       kind: "matched",
-      ruleId: "rule-not-equals",
+      ruleId: ruleId("rule-not-equals"),
       conditions: [{ conditionIndex: 0, actualValue: false, matched: true }],
     },
     {
       kind: "not-matched",
-      ruleId: "rule-not-matched",
+      ruleId: ruleId("rule-not-matched"),
       conditions: [
         { conditionIndex: 0, actualValue: false, matched: false },
         { conditionIndex: 1, actualValue: true, matched: true },
@@ -303,11 +316,11 @@ it("reads unique condition state before commands and evaluates every rule agains
   ]);
   expect(report.commandExecutions).toEqual([
     {
-      address: { ruleId: "rule-equals", commandIndex: 0 },
+      address: { ruleId: ruleId("rule-equals"), commandIndex: 0 },
       outcome: { kind: "succeeded" },
     },
     {
-      address: { ruleId: "rule-not-equals", commandIndex: 0 },
+      address: { ruleId: ruleId("rule-not-equals"), commandIndex: 0 },
       outcome: { kind: "succeeded" },
     },
   ]);
@@ -325,7 +338,7 @@ it("reads unique condition state before commands and evaluates every rule agains
 });
 
 it("reveals a target with the configured origin and shared signal", async () => {
-  const revealTargetId = "target-reveal" as EmbeddedNodeId;
+  const revealTargetId = EmbeddedNodeIdSchema.parse(fixtureId("target-reveal"));
   const rule = {
     id: ruleId("rule-reveal"),
     when: EVENT_REFERENCE,
@@ -353,31 +366,31 @@ it("reveals a target with the configured origin and shared signal", async () => 
   });
   expect(report.commandExecutions).toEqual([
     {
-      address: { ruleId: "rule-reveal", commandIndex: 0 },
+      address: { ruleId: ruleId("rule-reveal"), commandIndex: 0 },
       outcome: { kind: "succeeded" },
     },
   ]);
 });
 
 it.each([
-  { kind: "missing-target", requestedId: "target-reveal" as EmbeddedNodeId },
+  { kind: "missing-target", requestedId: EmbeddedNodeIdSchema.parse(fixtureId("target-reveal")) },
   {
     kind: "unavailable",
-    requestedId: "target-reveal" as EmbeddedNodeId,
-    ownerId: "owner-semantic" as EmbeddedNodeId,
-    childId: "child-semantic" as EmbeddedNodeId,
+    requestedId: EmbeddedNodeIdSchema.parse(fixtureId("target-reveal")),
+    ownerId: EmbeddedNodeIdSchema.parse(fixtureId("owner-semantic")),
+    childId: EmbeddedNodeIdSchema.parse(fixtureId("child-semantic")),
     nearestReachableOwnerId: null,
     reason: "owner-unmounted",
   },
   {
     kind: "refused",
-    requestedId: "target-reveal" as EmbeddedNodeId,
-    ownerId: "owner-semantic" as EmbeddedNodeId,
-    childId: "child-semantic" as EmbeddedNodeId,
-    nearestReachableOwnerId: "owner-nearest" as EmbeddedNodeId,
+    requestedId: EmbeddedNodeIdSchema.parse(fixtureId("target-reveal")),
+    ownerId: EmbeddedNodeIdSchema.parse(fixtureId("owner-semantic")),
+    childId: EmbeddedNodeIdSchema.parse(fixtureId("child-semantic")),
+    nearestReachableOwnerId: EmbeddedNodeIdSchema.parse(fixtureId("owner-nearest")),
     reason: "authority-boundary",
   },
-  { kind: "interrupted", requestedId: "target-reveal" as EmbeddedNodeId },
+  { kind: "interrupted", requestedId: EmbeddedNodeIdSchema.parse(fixtureId("target-reveal")) },
 ] satisfies readonly Exclude<SemanticTargetInteractionResult, { readonly kind: "reached" }>[])(
   "records semantic $kind as an exact target-not-reached outcome",
   async (semanticResult) => {
@@ -402,7 +415,7 @@ it.each([
 
     expect(report.commandExecutions).toEqual([
       {
-        address: { ruleId: `rule-${semanticResult.kind}`, commandIndex: 0 },
+        address: { ruleId: ruleId(`rule-${semanticResult.kind}`), commandIndex: 0 },
         outcome: { kind: "target-not-reached", result: semanticResult },
       },
     ]);
@@ -419,8 +432,8 @@ it.each([
 ] satisfies readonly ControlCommandError[])(
   "records Control Command $reason with exact facts and no semantic activation",
   async (error) => {
-    const commandOwnerId = "owner-command-error" as EmbeddedNodeId;
-    const commandTargetId = "target-command-error" as EmbeddedNodeId;
+    const commandOwnerId = EmbeddedNodeIdSchema.parse(fixtureId("owner-command-error"));
+    const commandTargetId = EmbeddedNodeIdSchema.parse(fixtureId("target-command-error"));
     const execute = vi.fn(async () => Result.err(error));
     const activate = vi.fn();
     const rule = {
@@ -453,7 +466,7 @@ it.each([
 
     expect(report.commandExecutions).toEqual([
       {
-        address: { ruleId: `rule-${error.reason}`, commandIndex: 0 },
+        address: { ruleId: ruleId(`rule-${error.reason}`), commandIndex: 0 },
         outcome: { kind: "control-command-error", error },
       },
     ]);
@@ -468,11 +481,11 @@ it.each([
 );
 
 it("preserves ordered outcomes until successful navigation skips every later command", async () => {
-  const revealTargetId = "target-missing" as EmbeddedNodeId;
-  const commandOwnerId = "owner-ordered" as EmbeddedNodeId;
-  const commandTargetId = "target-ordered" as EmbeddedNodeId;
-  const cancelledSurfaceId = "surface-cancelled" as EmbeddedNodeId;
-  const committedSurfaceId = "surface-committed" as EmbeddedNodeId;
+  const revealTargetId = EmbeddedNodeIdSchema.parse(fixtureId("target-missing"));
+  const commandOwnerId = EmbeddedNodeIdSchema.parse(fixtureId("owner-ordered"));
+  const commandTargetId = EmbeddedNodeIdSchema.parse(fixtureId("target-ordered"));
+  const cancelledSurfaceId = EmbeddedNodeIdSchema.parse(fixtureId("surface-cancelled"));
+  const committedSurfaceId = EmbeddedNodeIdSchema.parse(fixtureId("surface-committed"));
   const controlError = { reason: "playback-not-allowed" as const };
   const activate = vi.fn(async () => ({
     kind: "missing-target" as const,
@@ -514,7 +527,10 @@ it("preserves ordered outcomes until successful navigation skips every later com
       conditions: [],
       commands: [
         { kind: "navigate-surface", surfaceId: committedSurfaceId },
-        { kind: "reveal-target", targetId: "target-skipped" as EmbeddedNodeId },
+        {
+          kind: "reveal-target",
+          targetId: EmbeddedNodeIdSchema.parse(fixtureId("target-skipped")),
+        },
       ],
     },
     {
@@ -548,34 +564,34 @@ it("preserves ordered outcomes until successful navigation skips every later com
 
   expect(report.commandExecutions).toEqual([
     {
-      address: { ruleId: "rule-expected-outcomes", commandIndex: 0 },
+      address: { ruleId: ruleId("rule-expected-outcomes"), commandIndex: 0 },
       outcome: {
         kind: "target-not-reached",
         result: { kind: "missing-target", requestedId: revealTargetId },
       },
     },
     {
-      address: { ruleId: "rule-expected-outcomes", commandIndex: 1 },
+      address: { ruleId: ruleId("rule-expected-outcomes"), commandIndex: 1 },
       outcome: { kind: "control-command-error", error: controlError },
     },
     {
-      address: { ruleId: "rule-expected-outcomes", commandIndex: 2 },
+      address: { ruleId: ruleId("rule-expected-outcomes"), commandIndex: 2 },
       outcome: { kind: "navigation-cancelled" },
     },
     {
-      address: { ruleId: "rule-expected-outcomes", commandIndex: 3 },
+      address: { ruleId: ruleId("rule-expected-outcomes"), commandIndex: 3 },
       outcome: { kind: "succeeded" },
     },
     {
-      address: { ruleId: "rule-navigation", commandIndex: 0 },
+      address: { ruleId: ruleId("rule-navigation"), commandIndex: 0 },
       outcome: { kind: "succeeded" },
     },
     {
-      address: { ruleId: "rule-navigation", commandIndex: 1 },
+      address: { ruleId: ruleId("rule-navigation"), commandIndex: 1 },
       outcome: { kind: "skipped", reason: "surface-navigation-committed" },
     },
     {
-      address: { ruleId: "rule-after-navigation", commandIndex: 0 },
+      address: { ruleId: ruleId("rule-after-navigation"), commandIndex: 0 },
       outcome: { kind: "skipped", reason: "surface-navigation-committed" },
     },
   ]);
@@ -587,8 +603,8 @@ it("preserves ordered outcomes until successful navigation skips every later com
 });
 
 it("awaits each command before starting the next one", async () => {
-  const commandOwnerId = "owner-sequential" as EmbeddedNodeId;
-  const commandTargetId = "target-sequential" as EmbeddedNodeId;
+  const commandOwnerId = EmbeddedNodeIdSchema.parse(fixtureId("owner-sequential"));
+  const commandTargetId = EmbeddedNodeIdSchema.parse(fixtureId("target-sequential"));
   const firstExecution = deferred<ControlCommandResult>();
   let activeExecutions = 0;
   let maximumActiveExecutions = 0;
@@ -648,8 +664,8 @@ it("awaits each command before starting the next one", async () => {
 });
 
 it("stops before dispatching another command when aborted during the current command", async () => {
-  const commandOwnerId = "owner-aborted" as EmbeddedNodeId;
-  const commandTargetId = "target-aborted" as EmbeddedNodeId;
+  const commandOwnerId = EmbeddedNodeIdSchema.parse(fixtureId("owner-aborted"));
+  const commandTargetId = EmbeddedNodeIdSchema.parse(fixtureId("target-aborted"));
   const controller = new AbortController();
   const firstExecution = deferred<ControlCommandResult>();
   const execute = vi.fn(async (request: ControlCommandRequest) => {
@@ -708,18 +724,18 @@ describe("programming defects", () => {
     },
     {
       name: "missing State Reader",
-      get: () => ({ ownerId: "owner-state-defect" as EmbeddedNodeId }),
+      get: () => ({ ownerId: EmbeddedNodeIdSchema.parse(fixtureId("owner-state-defect")) }),
       expected: /State Reader/,
     },
   ])("rejects condition evaluation for a $name", async ({ get, expected }) => {
-    const stateOwnerId = "owner-state-defect" as EmbeddedNodeId;
+    const stateOwnerId = EmbeddedNodeIdSchema.parse(fixtureId("owner-state-defect"));
     const rule = {
       id: ruleId("rule-state-defect"),
       when: EVENT_REFERENCE,
       conditions: [
         {
           ownerId: stateOwnerId,
-          targetId: "target-state-defect" as EmbeddedNodeId,
+          targetId: EmbeddedNodeIdSchema.parse(fixtureId("target-state-defect")),
           key: "complete",
           operator: "equals",
           value: true,
@@ -751,11 +767,11 @@ describe("programming defects", () => {
     },
     {
       name: "missing Command Executor",
-      get: () => ({ ownerId: "owner-command-defect" as EmbeddedNodeId }),
+      get: () => ({ ownerId: EmbeddedNodeIdSchema.parse(fixtureId("owner-command-defect")) }),
       expected: /Command Executor/,
     },
   ])("rejects target-command execution for a $name", async ({ get, expected }) => {
-    const commandOwnerId = "owner-command-defect" as EmbeddedNodeId;
+    const commandOwnerId = EmbeddedNodeIdSchema.parse(fixtureId("owner-command-defect"));
     const rule = {
       id: ruleId("rule-command-defect"),
       when: EVENT_REFERENCE,
@@ -764,7 +780,7 @@ describe("programming defects", () => {
         {
           kind: "target-command",
           ownerId: commandOwnerId,
-          targetId: "target-command-defect" as EmbeddedNodeId,
+          targetId: EmbeddedNodeIdSchema.parse(fixtureId("target-command-defect")),
           type: "run",
         },
       ],
@@ -786,7 +802,7 @@ describe("programming defects", () => {
   });
 
   it("rejects a semantic result for a different target", async () => {
-    const requestedId = "target-requested" as EmbeddedNodeId;
+    const requestedId = EmbeddedNodeIdSchema.parse(fixtureId("target-requested"));
     const rule = {
       id: ruleId("rule-semantic-identity"),
       when: EVENT_REFERENCE,
@@ -804,7 +820,7 @@ describe("programming defects", () => {
         semanticTargets: {
           activate: vi.fn(async () => ({
             kind: "reached" as const,
-            requestedId: "target-other" as EmbeddedNodeId,
+            requestedId: EmbeddedNodeIdSchema.parse("target-other"),
           })),
         },
         surfaceNavigation: { navigate: vi.fn(async () => Result.ok()) },
@@ -816,14 +832,14 @@ describe("programming defects", () => {
 
   it("preserves a thrown state-reader defect", async () => {
     const defect = new Error("state reader defect");
-    const stateOwnerId = "owner-state-throw" as EmbeddedNodeId;
+    const stateOwnerId = EmbeddedNodeIdSchema.parse(fixtureId("owner-state-throw"));
     const rule = {
       id: ruleId("rule-state-throw"),
       when: EVENT_REFERENCE,
       conditions: [
         {
           ownerId: stateOwnerId,
-          targetId: "target-state-throw" as EmbeddedNodeId,
+          targetId: EmbeddedNodeIdSchema.parse(fixtureId("target-state-throw")),
           key: "value",
           operator: "equals",
           value: true,
@@ -860,18 +876,18 @@ describe("programming defects", () => {
     "preserves a rejected $kind dependency",
     async (kind) => {
       const defect = new Error(`${kind} dependency defect`);
-      const commandOwnerId = "owner-rejected" as EmbeddedNodeId;
+      const commandOwnerId = EmbeddedNodeIdSchema.parse(fixtureId("owner-rejected"));
       const command =
         kind === "semantic"
           ? ({
               kind: "reveal-target",
-              targetId: "target-rejected" as EmbeddedNodeId,
+              targetId: EmbeddedNodeIdSchema.parse(fixtureId("target-rejected")),
             } as const)
           : kind === "command"
             ? ({
                 kind: "target-command",
                 ownerId: commandOwnerId,
-                targetId: "target-rejected" as EmbeddedNodeId,
+                targetId: EmbeddedNodeIdSchema.parse(fixtureId("target-rejected")),
                 type: "reject",
               } as const)
             : ({ kind: "navigate-surface", surfaceId: SURFACE_ID } as const);
@@ -905,15 +921,15 @@ describe("programming defects", () => {
 });
 
 it("returns deeply frozen copied plain report data", async () => {
-  const dataOwnerId = "owner-plain-data" as EmbeddedNodeId;
-  const dataTargetId = "target-plain-data" as EmbeddedNodeId;
-  const revealTargetId = "target-plain-reveal" as EmbeddedNodeId;
+  const dataOwnerId = EmbeddedNodeIdSchema.parse(fixtureId("owner-plain-data"));
+  const dataTargetId = EmbeddedNodeIdSchema.parse(fixtureId("target-plain-data"));
+  const revealTargetId = EmbeddedNodeIdSchema.parse(fixtureId("target-plain-reveal"));
   const event: ControlEvent = { targetId: TARGET_ID, type: "selected" };
   const semanticResult = {
     kind: "refused" as const,
     requestedId: revealTargetId,
-    ownerId: "owner-semantic" as EmbeddedNodeId,
-    childId: "child-semantic" as EmbeddedNodeId,
+    ownerId: EmbeddedNodeIdSchema.parse(fixtureId("owner-semantic")),
+    childId: EmbeddedNodeIdSchema.parse(fixtureId("child-semantic")),
     nearestReachableOwnerId: dataOwnerId,
     reason: "learner-interaction-precedence" as const,
   };
@@ -987,15 +1003,15 @@ it("returns deeply frozen copied plain report data", async () => {
 });
 
 it("executes every command kind without touching a learner Event Source", async () => {
-  const commandOwnerId = "owner-no-events" as EmbeddedNodeId;
-  const commandTargetId = "target-no-events" as EmbeddedNodeId;
+  const commandOwnerId = EmbeddedNodeIdSchema.parse(fixtureId("owner-no-events"));
+  const commandTargetId = EmbeddedNodeIdSchema.parse(fixtureId("target-no-events"));
   const subscribe = vi.fn();
   const rule = {
     id: ruleId("rule-no-events"),
     when: EVENT_REFERENCE,
     conditions: [],
     commands: [
-      { kind: "reveal-target", targetId: "target-reveal" as EmbeddedNodeId },
+      { kind: "reveal-target", targetId: EmbeddedNodeIdSchema.parse(fixtureId("target-reveal")) },
       {
         kind: "target-command",
         ownerId: commandOwnerId,

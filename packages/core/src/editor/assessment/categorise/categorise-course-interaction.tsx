@@ -1,13 +1,14 @@
 import {
   CaretLeftIcon as CaretLeft,
   CaretRightIcon as CaretRight,
+  CheckIcon as Check,
   ListBulletsIcon as ListBullets,
   XIcon as X,
 } from "@phosphor-icons/react";
 import { AssessmentFeedbackContentSchema } from "@scaffold/contracts";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { RichFeedbackRuntimePopover } from "@/editor/blocks/assessment/shared/chrome/RichFeedbackRuntimePopover";
+import { RichFeedbackRuntimePopover } from "@/editor/assessment/shared/chrome/RichFeedbackRuntimePopover";
 import { useAssessmentRuntimeById } from "@/editor/assessment/shared/runtime/use-assessment-runtime";
 import { InteractionDragActivationArea } from "@/editor/interactions/drag/react/InteractionDragActivationArea";
 import { InteractionDragSession } from "@/editor/interactions/drag/react/InteractionDragSession";
@@ -41,12 +42,38 @@ type CategoriseFeedbackResultItems = Record<
 >;
 
 interface CategoriseDragData {
+  readonly dragKind: "categorise-item";
   readonly html: string;
   readonly itemId: string;
 }
 
+function isCategoriseDragData(value: unknown): value is CategoriseDragData {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    "dragKind" in value &&
+    value.dragKind === "categorise-item" &&
+    "html" in value &&
+    typeof value.html === "string" &&
+    "itemId" in value &&
+    typeof value.itemId === "string"
+  );
+}
+
 interface CategoriseDropData {
+  readonly dragKind: "categorise-category";
   readonly categoryId: string;
+}
+
+function isCategoriseDropData(value: unknown): value is CategoriseDropData {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    "dragKind" in value &&
+    value.dragKind === "categorise-category" &&
+    "categoryId" in value &&
+    typeof value.categoryId === "string"
+  );
 }
 
 type ItemTransitionDirection = "backward" | "forward";
@@ -115,6 +142,10 @@ export function CategoriseCourseInteraction({
     `${shuffleScopeId ?? "categorise"}|${items.map((item) => item.id).join("|")}`,
   );
   const availableItems = orderedItems.filter((item) => displayPlacements[item.id] === undefined);
+  const lastAvailableItemIndex = Math.max(availableItems.length - 1, 0);
+  if (activeItemIndex > lastAvailableItemIndex) {
+    setActiveItemIndex(lastAvailableItemIndex);
+  }
   const currentItem = availableItems[activeItemIndex] ?? null;
   const currentItemNumber = currentItem ? activeItemIndex + 1 : 0;
   const itemById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
@@ -137,10 +168,6 @@ export function CategoriseCourseInteraction({
       setSelectedItemId(null);
     }
   }, [currentItem?.id, interactionLocked, selectedItemCurrentPlacement, selectedItemId]);
-
-  useLayoutEffect(() => {
-    setActiveItemIndex((index) => Math.min(index, Math.max(availableItems.length - 1, 0)));
-  }, [availableItems.length]);
 
   const navigateToItem = (nextIndex: number, animateHandoff: boolean) => {
     const resolvedIndex = Math.min(Math.max(nextIndex, 0), Math.max(availableItems.length - 1, 0));
@@ -248,6 +275,9 @@ export function CategoriseCourseInteraction({
             </div>
           )}
           sessionId={`categorise-${assessmentTargetId ?? "runtime"}`}
+          getActiveDataIdentity={(data) => data.itemId}
+          validateActiveData={isCategoriseDragData}
+          validateOverData={isCategoriseDropData}
         >
           <div
             className="sc-course-categorise__source"
@@ -396,7 +426,7 @@ function CategoriseRuntimeCurrentItem({
 }) {
   const descriptionId = useId();
   const drag = useInteractionDragSource<CategoriseDragData>({
-    data: { html: item.html, itemId: item.id },
+    data: { dragKind: "categorise-item", html: item.html, itemId: item.id },
     disabled: interactionLocked,
     id: `categorise-runtime-current-item:${item.id}`,
     label: `Categorise ${item.label || "current item"}`,
@@ -478,7 +508,7 @@ function CategoriseRuntimeCategory({
   submitted: boolean;
 }) {
   const drop = useInteractionDropTarget<CategoriseDropData>({
-    data: { categoryId: category.id },
+    data: { dragKind: "categorise-category", categoryId: category.id },
     disabled: interactionLocked,
     id: `categorise-runtime-category:${category.id}`,
   });
@@ -622,8 +652,7 @@ function CategoriseRuntimePlacedItem({
   submitted: boolean;
 }) {
   const detail = feedbackResultItems?.[item.id] ?? null;
-  const correct =
-    answerView === "correct" ? true : showFeedback && detail ? detail.correct : null;
+  const correct = answerView === "correct" ? true : showFeedback && detail ? detail.correct : null;
   const feedback =
     revealFeedbackByItemId?.[item.id] !== undefined
       ? revealFeedbackByItemId[item.id]
@@ -647,6 +676,7 @@ function CategoriseRuntimePlacedItem({
       className="sc-course-categorise__placed-item"
     >
       <div className="sc-course-categorise__placed-item-row">
+        <CategoriseItemCorrectness correct={correct} />
         <div className="sc-course-categorise__item-content">
           {renderStaticHtml(item.html, "Item")}
         </div>
@@ -687,16 +717,31 @@ function CategoriseRuntimePreviewItem({
   item: CategoriseItemProjection;
   showFeedback: boolean;
 }) {
-  const correct =
-    answerView === "correct" ? true : showFeedback && detail ? detail.correct : null;
+  const correct = answerView === "correct" ? true : showFeedback && detail ? detail.correct : null;
 
   return (
-    <span
+    <div
       className="sc-course-categorise__category-preview-item"
       data-course-state={correct === null ? undefined : correct ? "correct" : "incorrect"}
     >
-      {renderStaticHtml(item.html, item.label || "Item")}
-    </span>
+      <CategoriseItemCorrectness correct={correct} />
+      <div className="sc-course-categorise__item-content">
+        {renderStaticHtml(item.html, item.label || "Item")}
+      </div>
+    </div>
+  );
+}
+
+function CategoriseItemCorrectness({ correct }: { correct: boolean | null }) {
+  if (correct === null) return null;
+  const Icon = correct ? Check : X;
+  return (
+    <Icon
+      aria-hidden="true"
+      className="sc-course-categorise__item-correctness"
+      size={iconSm}
+      weight="bold"
+    />
   );
 }
 

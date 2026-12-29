@@ -1,3 +1,4 @@
+import { requireSurfaceFixtureValue } from "../../testing/surface-fixture-values";
 import {
   EmbeddedNodeIdSchema,
   QuizAttemptStateSchema,
@@ -47,7 +48,6 @@ import "@/theme/course/designs/scaffold-flow/v1/theme.css";
 
 const mountedRoots: Root[] = [];
 const runtimeComposition = createCoreScaffoldRuntimeComposition();
-const coreProductAccess = { scaffoldPlusAuthorized: false } as const;
 const QUIZ_ID = "quiz00000001";
 const QUESTION_IDS = ["questn_00001", "questn_00002"] as const;
 const QUESTION_FAMILY_GEOMETRY = [
@@ -106,7 +106,7 @@ const QUESTION_FAMILY_GEOMETRY = [
     expectedOverflow: "auto",
     presentationSelector: '[data-drag-drop-presentation="full-slide"]',
     scrollProperty: "overflowY",
-    scrollSelector: ".sc-course-drag-drop-tray",
+    scrollSelector: ".sc-course-drag-drop-tray__unplaced",
   },
   {
     family: "fill-blanks",
@@ -261,7 +261,7 @@ describe("full-slide Quiz runtime geometry", () => {
     viewport.dispatchEvent(new Event("scroll"));
     await waitForCondition(() => viewport.hasAttribute("data-bounded-scroll-end"));
     expect(getComputedStyle(scrollHint).visibility).toBe("hidden");
-    visibleRadios[0]!.focus();
+    requireSurfaceFixtureValue(visibleRadios[0]).focus();
     await userEvent.keyboard("{ArrowRight}");
     await waitForCondition(
       () =>
@@ -398,10 +398,13 @@ describe("full-slide Quiz runtime geometry", () => {
     });
     await waitForCondition(() => host.querySelector(".sc-slide-quiz-surface-runtime-view"));
     normalizePlayerGeometry(host);
-    requiredElement<HTMLButtonElement>(host, "button.sc-course-quiz__primary-action").click();
+    const start = requiredElement<HTMLButtonElement>(host, "button.sc-course-quiz__primary-action");
+    start.focus();
+    await userEvent.keyboard("{Enter}");
     await waitForCondition(() => host.querySelector('[data-quiz-status="in_progress"]'));
 
     const surface = requiredElement<HTMLElement>(host, ".sc-slide-quiz-surface-runtime-view");
+    expect(requiredElement(surface, "[data-full-slide-question-stage]")).toHaveFocus();
     const firstInteraction = requiredElement<HTMLElement>(
       surface,
       '[data-mcq-presentation="full-slide"]',
@@ -409,10 +412,12 @@ describe("full-slide Quiz runtime geometry", () => {
     requiredElement<HTMLInputElement>(firstInteraction, 'input[type="radio"]').click();
     const next = requiredElement<HTMLButtonElement>(surface, "button[aria-label='Next question']");
     await waitForCondition(() => !next.disabled);
-    next.click();
+    next.focus();
+    await userEvent.keyboard("{Enter}");
     await waitForCondition(
       () => surface.getAttribute("data-active-question-id") === QUESTION_IDS[1],
     );
+    expect(requiredElement(surface, "[data-full-slide-question-stage]")).toHaveFocus();
     const secondInteraction = requiredElement<HTMLElement>(
       surface,
       '[data-mcq-presentation="full-slide"]',
@@ -424,13 +429,19 @@ describe("full-slide Quiz runtime geometry", () => {
       );
       return submit?.textContent?.includes("Submit quiz") && !submit.disabled;
     });
-    requiredElement<HTMLButtonElement>(surface, "button.sc-course-quiz__primary-action").click();
+    const submit = requiredElement<HTMLButtonElement>(
+      surface,
+      "button.sc-course-quiz__primary-action",
+    );
+    submit.focus();
+    await userEvent.keyboard("{Enter}");
     await waitForCondition(() => surface.getAttribute("data-quiz-status") === "completed");
 
     const completion = requiredElement<HTMLElement>(
       surface,
       '[data-testid="quiz-completion-summary"]',
     );
+    expect(requiredElement(completion, "h3")).toHaveFocus();
     expect(completion).toHaveTextContent("Quiz complete");
     expect(completion).toHaveTextContent("2 / 2");
     expect(completion).toHaveTextContent("100%");
@@ -539,7 +550,7 @@ function mountQuiz({
     longPrompt,
     ...(questions ? { questions } : {}),
   });
-  const readiness = checkRuntimeDocumentReadiness(content, runtimeComposition, coreProductAccess);
+  const readiness = checkRuntimeDocumentReadiness(content, runtimeComposition);
   if (readiness.status !== "supported") {
     throw new Error(`Expected supported Quiz fixture: ${JSON.stringify(readiness)}`);
   }
@@ -911,7 +922,7 @@ function normalizeRuntimeFixtureIds(content: JSONContent): void {
   const seen = new Set<string>();
   const stack = [content];
   while (stack.length > 0) {
-    const node = stack.pop()!;
+    const node = requireSurfaceFixtureValue(stack.pop());
     if (node.type !== "doc" && node.type !== "text") {
       const id = node.attrs?.id;
       if (!EmbeddedNodeIdSchema.safeParse(id).success || seen.has(String(id))) {

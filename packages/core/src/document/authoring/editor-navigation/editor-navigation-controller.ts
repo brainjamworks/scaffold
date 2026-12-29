@@ -1,5 +1,5 @@
 import type { EmbeddedNodeId } from "@scaffold/contracts";
-import type { EditorState, Transaction } from "@tiptap/pm/state";
+import { PluginKey, Transaction, type EditorState } from "@tiptap/pm/state";
 
 import type { ProjectedCourseStructure } from "@/document/model/course-structure";
 import type { DocumentTreeSnapshot } from "@/document/model/document-tree";
@@ -17,14 +17,34 @@ import {
   type EditorNavigationResult,
 } from "./editor-navigation";
 import {
-  readEditorSelectionTransactionMeta,
+  readEditorSelectionTransactionsMeta,
   type EditorSelectionOrigin,
 } from "./editor-selection-origin";
 import { projectEditorSelection } from "./editor-selection-projection";
 
+const preservedComponentSelectionKey = new PluginKey<EmbeddedNodeId>(
+  "editorPreservedComponentSelection",
+);
+
+/**
+ * Tags a structural transaction that restores ProseMirror selection so
+ * `EditorNavigationController` preserves an active `"component"` selection
+ * without publishing a transient `"editor"` selection or opening hidden Layers.
+ */
+export function preserveComponentSelectionInTransaction(
+  transaction: Transaction,
+  intendedId: EmbeddedNodeId,
+): Transaction {
+  return transaction.setMeta(preservedComponentSelectionKey, intendedId);
+}
+
 export interface EditorSelectionSnapshot {
   readonly selectedId: EmbeddedNodeId | null;
   readonly selectionOrigin: EditorSelectionOrigin | null;
+}
+
+export interface PreparedEditorSelectionUpdate {
+  commit(): (() => void) | null;
 }
 
 export interface CreateEditorNavigationControllerInput {
@@ -46,6 +66,7 @@ export class EditorNavigationController {
   readonly #onEnvironmentChanged: (environment: EditorNavigationEnvironment | null) => void;
   #documentTree: DocumentTreeSnapshot;
   #snapshot: EditorSelectionSnapshot;
+  #notifiedSnapshot: EditorSelectionSnapshot;
   #disposed = false;
 
   constructor({
@@ -63,6 +84,7 @@ export class EditorNavigationController {
     this.#documentTree = getDocumentTree();
     const selectedId = projectEditorSelection(state.selection, this.#documentTree.itemById);
     this.#snapshot = createSelectionSnapshot(selectedId, selectedId ? "editor" : null);
+    this.#notifiedSnapshot = this.#snapshot;
     this.authoringLayers = new AuthoringLayerState({
       documentTree: this.#documentTree,
       activationRegistry: layerActivationRegistry,
@@ -104,53 +126,117 @@ export class EditorNavigationController {
   }
 
   applySelectionTransaction(transaction: Transaction, state: EditorState): void {
-    const transactionMeta = readEditorSelectionTransactionMeta(transaction);
-    if (
-      this.#disposed ||
-      (!transaction.docChanged && !transaction.selectionSet && !transactionMeta)
-    ) {
-      return;
+    this.applySelectionTransactions([transaction], state);
+  }
+
+  applySelectionTransactions(transactions: readonly Transaction[], state: EditorState): void {
+    this.stageSelectionTransactions(transactions, state)?.();
+  }
+
+  prepareSelectionTransactions(
+    transactions: readonly Transaction[],
+    state: EditorState,
+    nextTree: DocumentTreeSnapshot = this.#getDocumentTree(),
+  ): PreparedEditorSelectionUpdate | null {
+    if (this.#disposed || transactions.length === 0) return null;
+    const docChanged = transactions.some((transaction) => transaction.docChanged);
+    const selectionSet = transactions.some((transaction) => transaction.selectionSet);
+    const transactionMeta = readEditorSelectionTransactionsMeta(transactions);
+    const preservedComponentId = transactionMeta
+      ? null
+      : readPreservedComponentSelectionMeta(transactions);
+    if (!docChanged && !selectionSet && !transactionMeta && !preservedComponentId) {
+      return null;
     }
 
     const previous = this.#snapshot;
-    if ((transaction.selectionSet && !transactionMeta) || transactionMeta?.origin === "editor") {
-      this.#navigation.interrupt();
-    }
+    const shouldInterruptNavigation =
+      (selectionSet && !transactionMeta && !preservedComponentId) ||
+      transactionMeta?.origin === "editor";
 
-    const tree = this.#getDocumentTree();
-    if (transaction.docChanged) this.authoringLayers.reconcile(tree);
-    let selectedId = transaction.docChanged
-      ? reconcileSelectedId(previous.selectedId, this.#documentTree, tree)
+    let selectedId = docChanged
+      ? reconcileSelectedId(previous.selectedId, this.#documentTree, nextTree)
       : previous.selectedId;
     let selectionOrigin = selectedId ? previous.selectionOrigin : null;
 
     let shouldOpenSelectionAncestors = false;
-    if (
-      transaction.docChanged &&
-      !transaction.selectionSet &&
-      previous.selectionOrigin === "editor"
-    ) {
-      selectedId = projectEditorSelection(state.selection, tree.itemById);
+    if (docChanged && !selectionSet && previous.selectionOrigin === "editor") {
+      selectedId = projectEditorSelection(state.selection, nextTree.itemById);
       selectionOrigin = selectedId ? "editor" : null;
       shouldOpenSelectionAncestors = true;
-    } else if (transaction.selectionSet || transactionMeta) {
-      if (transactionMeta && tree.itemById.has(transactionMeta.intendedId)) {
+    } else if (selectionSet || transactionMeta || preservedComponentId) {
+      if (transactionMeta && nextTree.itemById.has(transactionMeta.intendedId)) {
         selectedId = transactionMeta.intendedId;
         selectionOrigin = transactionMeta.origin;
+        shouldOpenSelectionAncestors = true;
+      } else if (preservedComponentId && nextTree.itemById.has(preservedComponentId)) {
+        selectedId = preservedComponentId;
+        selectionOrigin = "component";
+        shouldOpenSelectionAncestors = false;
       } else {
-        selectedId = projectEditorSelection(state.selection, tree.itemById);
+        selectedId = projectEditorSelection(state.selection, nextTree.itemById);
         selectionOrigin = selectedId ? "editor" : null;
+        shouldOpenSelectionAncestors = true;
       }
-      shouldOpenSelectionAncestors = true;
     }
 
-    this.#documentTree = tree;
-    if (selectedId && shouldOpenSelectionAncestors) {
-      this.authoringLayers.openAncestorsForTarget(tree, selectedId);
-    }
-    if (selectedId === previous.selectedId && selectionOrigin === previous.selectionOrigin) return;
-    this.#snapshot = createSelectionSnapshot(selectedId, selectionOrigin);
-    for (const listener of this.#listeners) listener();
+    const preparedLayers = this.authoringLayers.prepareUpdate({
+      documentTree: nextTree,
+      reconcile: docChanged,
+      openTargetId: selectedId && shouldOpenSelectionAncestors ? selectedId : null,
+    });
+
+    return Object.freeze({
+      commit: () => {
+        if (this.#disposed) return null;
+        if (shouldInterruptNavigation) {
+          this.#navigation.interrupt();
+        }
+        const flushLayers = preparedLayers ? preparedLayers.commit() : null;
+        this.#documentTree = nextTree;
+        if (
+          selectedId !== this.#snapshot.selectedId ||
+          selectionOrigin !== this.#snapshot.selectionOrigin
+        ) {
+          this.#snapshot = createSelectionSnapshot(selectedId, selectionOrigin);
+        }
+        const hasSelectionNotification =
+          this.#snapshot.selectedId !== this.#notifiedSnapshot.selectedId ||
+          this.#snapshot.selectionOrigin !== this.#notifiedSnapshot.selectionOrigin;
+        if (!flushLayers && !hasSelectionNotification) return null;
+        return () => {
+          if (this.#disposed) return;
+          let firstError: unknown;
+          let hasError = false;
+          if (flushLayers) {
+            try {
+              flushLayers();
+            } catch (error) {
+              hasError = true;
+              firstError = error;
+            }
+          }
+          if (!this.#disposed) {
+            try {
+              this.#flushSelectionNotifications();
+            } catch (error) {
+              if (!hasError) {
+                hasError = true;
+                firstError = error;
+              }
+            }
+          }
+          if (hasError) throw firstError;
+        };
+      },
+    });
+  }
+
+  stageSelectionTransactions(
+    transactions: readonly Transaction[],
+    state: EditorState,
+  ): (() => void) | null {
+    return this.prepareSelectionTransactions(transactions, state)?.commit() ?? null;
   }
 
   setEditor(editor: EditorNavigationEditor): void {
@@ -170,6 +256,7 @@ export class EditorNavigationController {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    this.#notifiedSnapshot = this.#snapshot;
     this.#navigation.dispose();
     this.authoringLayers.dispose();
     this.#onEnvironmentChanged(null);
@@ -184,7 +271,32 @@ export class EditorNavigationController {
       return;
     }
     this.#snapshot = createSelectionSnapshot(selectedId, selectionOrigin);
-    for (const listener of this.#listeners) listener();
+    this.#flushSelectionNotifications();
+  }
+
+  #flushSelectionNotifications(): void {
+    if (this.#disposed) return;
+    if (
+      this.#snapshot.selectedId === this.#notifiedSnapshot.selectedId &&
+      this.#snapshot.selectionOrigin === this.#notifiedSnapshot.selectionOrigin
+    ) {
+      return;
+    }
+    this.#notifiedSnapshot = this.#snapshot;
+    let firstError: unknown;
+    let hasError = false;
+    for (const listener of [...this.#listeners]) {
+      if (this.#disposed || !this.#listeners.has(listener)) continue;
+      try {
+        listener();
+      } catch (error) {
+        if (!hasError) {
+          hasError = true;
+          firstError = error;
+        }
+      }
+    }
+    if (hasError) throw firstError;
   }
 }
 
@@ -193,6 +305,36 @@ function createSelectionSnapshot(
   selectionOrigin: EditorSelectionOrigin | null,
 ): EditorSelectionSnapshot {
   return Object.freeze({ selectedId, selectionOrigin });
+}
+
+function readPreservedComponentSelectionMeta(
+  transactions: readonly Transaction[],
+): EmbeddedNodeId | null {
+  for (let index = transactions.length - 1; index >= 0; index -= 1) {
+    const direct = transactions[index]?.getMeta(preservedComponentSelectionKey);
+    if (direct) return direct;
+  }
+  for (let index = transactions.length - 1; index >= 0; index -= 1) {
+    const transaction = transactions[index];
+    if (!transaction) continue;
+    const inherited = readPreservedComponentSelectionFromChain(transaction);
+    if (inherited) return inherited;
+  }
+  return null;
+}
+
+function readPreservedComponentSelectionFromChain(transaction: Transaction): EmbeddedNodeId | null {
+  const visited = new Set<Transaction>();
+  let current = transaction;
+  while (!visited.has(current)) {
+    visited.add(current);
+    const direct = current.getMeta(preservedComponentSelectionKey);
+    if (direct) return direct;
+    const appended: unknown = current.getMeta("appendedTransaction");
+    if (!(appended instanceof Transaction)) return null;
+    current = appended;
+  }
+  return null;
 }
 
 function reconcileSelectedId(

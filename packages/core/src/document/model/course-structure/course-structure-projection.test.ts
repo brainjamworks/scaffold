@@ -1,6 +1,6 @@
 import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import type { JSONContent } from "@tiptap/core";
-import { describe, expect, expectTypeOf, it } from "vite-plus/test";
+import { assert, describe, expect, expectTypeOf, it } from "vite-plus/test";
 
 import { createScaffoldDocumentContent } from "../../../format/artifact";
 
@@ -159,7 +159,9 @@ describe("projectCourseStructure", () => {
 
   it("keeps authoring-only unavailable Surfaces outside canonical projection", () => {
     const content = createScaffoldDocumentContent({ mode: "page", surfaceId: PAGE_SURFACE_ID });
-    content.content![0]!.content = [
+    const courseDocument = content.content?.[0];
+    assert.exists(courseDocument);
+    courseDocument.content = [
       {
         type: "unavailable_surface",
         attrs: {
@@ -181,7 +183,9 @@ describe("projectCourseStructure", () => {
     });
     expect(projectCourseStructure(content)?.kind).toBe("slideshow");
 
-    content.content![0]!.attrs!["mode"] = "branching";
+    const attrs = content.content?.[0]?.attrs;
+    assert.exists(attrs);
+    attrs["mode"] = "branching";
 
     expect(projectCourseStructure(content)).toBeNull();
   });

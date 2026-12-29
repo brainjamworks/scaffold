@@ -1,4 +1,4 @@
-import type { EmbeddedNodeId } from "@scaffold/contracts";
+import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import type {
@@ -9,9 +9,9 @@ import type {
 } from "./semantic-target-interaction";
 import { createSemanticActivationRegistry } from "./semantic-activation-registry";
 
-const OWNER_ID = "owner000001" as EmbeddedNodeId;
-const OTHER_OWNER_ID = "owner000002" as EmbeddedNodeId;
-const CHILD_ID = "child000001" as EmbeddedNodeId;
+const OWNER_ID = EmbeddedNodeIdSchema.parse("owner0000001");
+const OTHER_OWNER_ID = EmbeddedNodeIdSchema.parse("owner0000002");
+const CHILD_ID = EmbeddedNodeIdSchema.parse("child0000001");
 
 describe("SemanticActivationRegistry", () => {
   it("resolves only the exact mounted owner", () => {
@@ -122,7 +122,7 @@ describe("SemanticActivationRegistry", () => {
 
     for (const [index, expected] of outcomes.entries()) {
       nextOutcome = expected;
-      const origin = origins[index % origins.length]!;
+      const origin = requirePresent(origins[index % origins.length]);
       const request = activationRequest(origin);
 
       await expect(resolution.binding.activate(request)).resolves.toBe(expected);
@@ -175,4 +175,10 @@ function activationRequest(origin: SemanticInteractionOrigin): SemanticActivatio
     causationId: "test-causation",
     signal: new AbortController().signal,
   };
+}
+
+function requirePresent<T>(value: T): NonNullable<T> {
+  if (value === undefined || value === null)
+    throw new Error("Expected fixture value to be present");
+  return value;
 }

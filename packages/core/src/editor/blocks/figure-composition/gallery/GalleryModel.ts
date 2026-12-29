@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import {
   GalleryDataSchema,
@@ -7,6 +7,7 @@ import {
   type GalleryItemData,
 } from "@scaffold/contracts";
 
+import type { MediaResolutionFailure } from "@/editor/media/presentation/use-resolved-media-block-source";
 import type { LightboxItem } from "@/ui/components/Lightbox/Lightbox";
 import { renderRuntimeRichTextNode } from "@/editor/rich-text/runtime/render-rich-text";
 import {
@@ -16,7 +17,6 @@ import {
   type ScaffoldRichTextDocument,
 } from "@/schemas/rich-text";
 
-import { mediaUnavailableMessage } from "@/editor/media/accessibility/media-accessibility";
 import { GALLERY_ITEM_NODE, emptyGalleryData } from "./content";
 
 type CoreGalleryData = Omit<GalleryData, "caption"> & {
@@ -38,7 +38,9 @@ export interface GalleryResolvedItem {
   caption: ScaffoldRichTextDocument;
   url: string | null;
   loading: boolean;
-  error: string | null;
+  failure: MediaResolutionFailure | null;
+  retry?: () => void;
+  retainInLightbox?: boolean;
 }
 
 export interface GalleryMediaPort {
@@ -79,57 +81,69 @@ function toCoreGalleryItemData(data: GalleryItemData): CoreGalleryItemData {
   };
 }
 
+interface GalleryLookup {
+  mediaId: string;
+  port: GalleryMediaPort | null;
+  retainInLightbox: boolean;
+}
+
+type GalleryResolution =
+  | { status: "pending" }
+  | { status: "resolved"; url: string }
+  | { status: "failed"; failure: MediaResolutionFailure };
+
+interface GalleryRequest {
+  lookup: GalleryLookup;
+  resolution: GalleryResolution;
+}
+
 export function useResolvedGalleryItems(
   rawItems: readonly GalleryRawItem[],
   mediaPort: GalleryMediaPort | null,
 ): GalleryResolvedItem[] {
-  const [resolvedUrls, setResolvedUrls] = useState<
-    Record<string, { mediaId: string; url: string | null; error: string | null }>
-  >({});
+  const [requests, setRequests] = useState<ReadonlyMap<string, GalleryRequest>>(() =>
+    reconcileGalleryRequests(rawItems, mediaPort, new Map()),
+  );
+  // Editor snapshots may recreate the item array during a render. Reconcile source identities.
+  const nextRequests = reconcileGalleryRequests(rawItems, mediaPort, requests);
+  if (nextRequests !== requests) setRequests(nextRequests);
+
+  // Each lookup starts once per mount, even when sibling requests change.
+  const started = useRef(new WeakSet<GalleryLookup>());
+  useEffect(
+    () => () => {
+      started.current = new WeakSet();
+    },
+    [],
+  );
 
   useEffect(() => {
-    let cancelled = false;
-    const ids = rawItems
-      .filter((item) => item.data?.image?.mode === "managed")
-      .map((item) => ({
-        id: item.id,
-        mediaId: item.data?.image?.mode === "managed" ? item.data.image.mediaId : "",
-      }))
-      .filter((item) => item.mediaId);
+    const attempts = started.current;
+    for (const [id, { lookup, resolution }] of requests) {
+      const { mediaId, port } = lookup;
+      if (resolution.status !== "pending" || !port || attempts.has(lookup)) continue;
 
-    ids.forEach(async ({ id, mediaId }) => {
-      if (resolvedUrls[id]?.mediaId === mediaId) return;
-      if (!mediaPort) {
-        if (!cancelled) {
-          setResolvedUrls((prev) => ({
-            ...prev,
-            [id]: { mediaId, url: null, error: mediaUnavailableMessage("image") },
-          }));
-        }
-        return;
-      }
-      try {
-        const url = await mediaPort.resolve(mediaId);
-        if (cancelled) return;
-        setResolvedUrls((prev) => ({ ...prev, [id]: { mediaId, url, error: null } }));
-      } catch (error) {
-        if (cancelled) return;
-        const message =
-          error instanceof Error && error.message
-            ? error.message
-            : mediaUnavailableMessage("image");
-        setResolvedUrls((prev) => ({
-          ...prev,
-          [id]: { mediaId, url: null, error: message },
-        }));
-      }
-    });
-
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rawItems, mediaPort]);
+      const publish = (next: GalleryResolution) => {
+        if (started.current !== attempts) return;
+        setRequests((current) => {
+          if (current.get(id)?.lookup !== lookup) return current;
+          const requests = new Map(current);
+          requests.set(id, { lookup, resolution: next });
+          return requests;
+        });
+      };
+      const promise = port.resolve(mediaId);
+      attempts.add(lookup);
+      void promise.then(
+        (url) => publish({ status: "resolved", url }),
+        (cause: unknown) =>
+          publish({
+            status: "failed",
+            failure: { reason: "resolve-rejected", mediaId, cause },
+          }),
+      );
+    }
+  }, [requests]);
 
   return useMemo(() => {
     return rawItems.map(({ id, data }) => {
@@ -140,7 +154,7 @@ export function useResolvedGalleryItems(
           caption: EmptyScaffoldRichTextDocument,
           url: null,
           loading: false,
-          error: null,
+          failure: null,
         };
       }
       if (data.image?.mode === "external") {
@@ -150,7 +164,7 @@ export function useResolvedGalleryItems(
           caption: data.caption,
           url: data.image.src,
           loading: false,
-          error: null,
+          failure: null,
         };
       }
       if (!data.image) {
@@ -160,38 +174,101 @@ export function useResolvedGalleryItems(
           caption: data.caption,
           url: null,
           loading: false,
-          error: null,
+          failure: null,
         };
       }
-      const resolved = resolvedUrls[id];
-      const currentResolution = resolved?.mediaId === data.image.mediaId ? resolved : undefined;
+      const request = requests.get(id);
+      const resolution = request?.resolution;
+      const canRetry =
+        resolution?.status === "resolved" ||
+        (resolution?.status === "failed" && resolution.failure.reason === "resolve-rejected");
       return {
         key: id,
         alt: data.image.alt ?? "",
         caption: data.caption,
-        url: currentResolution?.url ?? null,
-        loading: !currentResolution || (!currentResolution.url && !currentResolution.error),
-        error: currentResolution?.error ?? null,
+        url: resolution?.status === "resolved" ? resolution.url : null,
+        loading: resolution?.status === "pending",
+        failure: resolution?.status === "failed" ? resolution.failure : null,
+        retainInLightbox: request?.lookup.retainInLightbox ?? false,
+        ...(canRetry && request
+          ? {
+              retry: () => {
+                setRequests((current) => {
+                  if (current.get(id) !== request) return current;
+                  const requests = new Map(current);
+                  requests.set(id, {
+                    lookup: {
+                      ...request.lookup,
+                      retainInLightbox:
+                        request.lookup.retainInLightbox || resolution.status === "resolved",
+                    },
+                    resolution: { status: "pending" },
+                  });
+                  return requests;
+                });
+              },
+            }
+          : {}),
       };
     });
-  }, [rawItems, resolvedUrls]);
+  }, [rawItems, requests]);
 }
 
-export function useGalleryLightboxItems(items: readonly GalleryResolvedItem[]): LightboxItem[] {
+function reconcileGalleryRequests(
+  rawItems: readonly GalleryRawItem[],
+  port: GalleryMediaPort | null,
+  previous: ReadonlyMap<string, GalleryRequest>,
+): ReadonlyMap<string, GalleryRequest> {
+  const requests = new Map<string, GalleryRequest>();
+  for (const { id, data } of rawItems) {
+    const image = data?.image;
+    if (image?.mode !== "managed") continue;
+    const { mediaId } = image;
+    const existing = previous.get(id);
+    if (existing?.lookup.mediaId === mediaId && existing.lookup.port === port) {
+      requests.set(id, existing);
+      continue;
+    }
+    requests.set(id, {
+      lookup: { mediaId, port, retainInLightbox: false },
+      resolution: port
+        ? { status: "pending" }
+        : { status: "failed", failure: { reason: "missing-media-port", mediaId } },
+    });
+  }
+  if (requests.size !== previous.size) return requests;
+  for (const [id, request] of requests) {
+    if (previous.get(id) !== request) return requests;
+  }
+  return previous;
+}
+
+export function useGalleryLightboxItems(
+  items: readonly GalleryResolvedItem[],
+  renderImage: (item: GalleryResolvedItem) => ReactNode,
+): LightboxItem[] {
   return useMemo<LightboxItem[]>(
     () =>
       items
-        .filter((item) => Boolean(item.url))
+        .filter((item) => item.url || item.retainInLightbox)
         .map((item) => {
           const base: LightboxItem = {
             key: item.key,
-            src: item.url!,
+            src: item.url ?? "",
+            render: () => renderImage(item),
             alt: item.alt,
           };
           return isScaffoldRichTextDocumentEmpty(item.caption)
             ? base
-            : { ...base, caption: renderRuntimeRichTextNode(item.caption) };
+            : {
+                ...base,
+                caption: renderRuntimeRichTextNode(
+                  item.caption,
+                  `gallery-lightbox-caption:${item.key}`,
+                  { markPresentationTargets: false },
+                ),
+              };
         }),
-    [items],
+    [items, renderImage],
   );
 }

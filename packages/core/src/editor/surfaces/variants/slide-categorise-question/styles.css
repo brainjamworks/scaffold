@@ -11,11 +11,13 @@
     --sc-course-categorise-item-grid-gap: 0.625rem;
   }
 
-  [data-full-slide-question-family="categorise"] [data-assessment-interaction-content] {
+  :where(.sc-assessment-slide-surface-view, .sc-slide-quiz-surface-view)
+    [data-full-slide-question-family="categorise"]
+    [data-assessment-interaction-content] {
     --sc-course-categorise-max-inline-size: none;
   }
 
-  [data-categorise-presentation="full-slide"] {
+  :where(.sc-course-categorise__scroll)[data-categorise-presentation="full-slide"] {
     --sc-course-categorise-stack-gap: 0.75rem;
     --sc-course-categorise-bin-grid-gap: 0.75rem;
     --sc-course-categorise-bin-min-block-size: 0;
@@ -32,7 +34,8 @@
     padding: 0;
   }
 
-  [data-categorise-presentation="full-slide"] .sc-course-categorise__bin-grid {
+  :where(.sc-course-categorise__scroll)[data-categorise-presentation="full-slide"]
+    .sc-course-categorise__bin-grid {
     min-block-size: 0;
     overflow-x: auto;
     overflow-y: hidden;
@@ -49,39 +52,49 @@
     scrollbar-gutter: stable;
   }
 
-  [data-categorise-presentation="full-slide"][data-category-count="1"]
+  :where(
+      .sc-course-categorise__scroll
+    )[data-categorise-presentation="full-slide"][data-category-count="1"]
     .sc-course-categorise__bin-grid {
     grid-template-columns: minmax(0, 1fr);
     grid-auto-flow: row;
     padding-inline: clamp(12rem, 28cqw, 18rem);
   }
 
-  [data-categorise-presentation="full-slide"][data-category-count="2"]
+  :where(
+      .sc-course-categorise__scroll
+    )[data-categorise-presentation="full-slide"][data-category-count="2"]
     .sc-course-categorise__bin-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-auto-flow: row;
   }
 
-  [data-categorise-presentation="full-slide"][data-category-count="3"]
+  :where(
+      .sc-course-categorise__scroll
+    )[data-categorise-presentation="full-slide"][data-category-count="3"]
     .sc-course-categorise__bin-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     grid-auto-flow: row;
   }
 
-  [data-categorise-presentation="full-slide"][data-category-count="4"]
+  :where(
+      .sc-course-categorise__scroll
+    )[data-categorise-presentation="full-slide"][data-category-count="4"]
     .sc-course-categorise__bin-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     grid-auto-flow: row;
   }
 
-  [data-categorise-presentation="full-slide"] .sc-course-categorise__category-target {
+  :where(.sc-course-categorise__scroll)[data-categorise-presentation="full-slide"]
+    .sc-course-categorise__category-target {
     position: relative;
     min-block-size: 8.5rem;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
   }
 
-  [data-categorise-presentation="full-slide"] .sc-course-categorise__category-choice {
+  :where(.sc-course-categorise__scroll)[data-categorise-presentation="full-slide"]
+    .sc-course-categorise__category-choice {
     block-size: 100%;
     align-items: flex-start;
     grid-column: 1;
@@ -90,14 +103,16 @@
     padding-inline-end: 6rem;
   }
 
-  [data-categorise-presentation="full-slide"] .sc-course-categorise__category-review-action {
+  :where(.sc-course-categorise__scroll)[data-categorise-presentation="full-slide"]
+    .sc-course-categorise__category-review-action {
     position: absolute;
     z-index: 2;
     inset-block-start: 0;
     inset-inline-end: 0;
   }
 
-  [data-categorise-presentation="full-slide"] .sc-course-categorise__source {
+  :where(.sc-course-categorise__scroll)[data-categorise-presentation="full-slide"]
+    .sc-course-categorise__source {
     min-block-size: 0;
     max-block-size: 12rem;
     display: grid;
@@ -108,7 +123,8 @@
     padding: clamp(1rem, 2.5cqw, 1.5rem) clamp(1rem, 6.25cqw, 4rem);
   }
 
-  [data-categorise-presentation="full-slide"] .sc-course-categorise__source-heading {
+  :where(.sc-course-categorise__scroll)[data-categorise-presentation="full-slide"]
+    .sc-course-categorise__source-heading {
     display: flex;
     min-inline-size: 0;
     flex-wrap: wrap;
@@ -117,7 +133,8 @@
     gap: 0.75rem;
   }
 
-  [data-categorise-presentation="full-slide"] .sc-course-categorise__source-grid {
+  :where(.sc-course-categorise__scroll)[data-categorise-presentation="full-slide"]
+    .sc-course-categorise__source-grid {
     inline-size: min(32rem, 100%);
     min-block-size: 0;
     align-content: start;
@@ -126,7 +143,8 @@
     justify-self: center;
   }
 
-  [data-categorise-presentation="full-slide"] .sc-course-categorise__source[data-empty] {
+  :where(.sc-course-categorise__scroll)[data-categorise-presentation="full-slide"]
+    .sc-course-categorise__source[data-empty] {
     max-block-size: none;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: auto;
@@ -134,14 +152,15 @@
     padding-block: clamp(0.75rem, 1.75cqw, 1rem);
   }
 
-  [data-categorise-presentation="full-slide"]
+  :where(.sc-course-categorise__scroll):where([data-categorise-presentation="full-slide"])
     .sc-course-categorise__source[data-empty]
     .sc-course-categorise__source-grid {
     inline-size: auto;
     justify-self: end;
   }
 
-  [data-categorise-presentation="full-slide"] .sc-course-categorise__source-item {
+  :where(.sc-course-categorise__scroll)[data-categorise-presentation="full-slide"]
+    .sc-course-categorise__source-item {
     inline-size: min(32rem, 100%);
     min-block-size: 5.5rem;
     max-block-size: 7.5rem;
@@ -150,7 +169,8 @@
     justify-self: center;
   }
 
-  [data-categorise-presentation="full-slide"] .sc-course-categorise__category-preview {
+  :where(.sc-course-categorise__scroll)[data-categorise-presentation="full-slide"]
+    .sc-course-categorise__category-preview {
     display: flex;
     position: absolute;
     z-index: 1;
@@ -165,7 +185,7 @@
     pointer-events: none;
   }
 
-  [data-categorise-presentation="full-slide"]
+  :where(.sc-course-categorise__scroll)[data-categorise-presentation="full-slide"]
     :is(
       .sc-course-categorise__category-preview-item,
       .sc-course-categorise__category-preview-more
@@ -176,14 +196,16 @@
     white-space: nowrap;
   }
 
-  [data-categorise-presentation="full-slide"] .sc-course-categorise__category-preview-item p {
+  :where(.sc-course-categorise__scroll)[data-categorise-presentation="full-slide"]
+    .sc-course-categorise__category-preview-item
+    p {
     margin: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  [data-categorise-presentation="full-slide"]
+  :where(.sc-course-categorise__scroll)[data-categorise-presentation="full-slide"]
     .sc-course-categorise__category-preview-item[data-course-state] {
     display: flex;
     align-items: center;
@@ -263,8 +285,8 @@
     overflow: visible;
   }
 
-  .sc-assessment-slide-surface-authoring-view
-    [data-full-slide-question-family="categorise"]
+  :where(.sc-assessment-slide-surface-authoring-view)
+    :where([data-full-slide-question-family="categorise"])
     .sc-course-categorise__item-body
     p.is-empty::before {
     display: block;

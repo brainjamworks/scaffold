@@ -1,4 +1,4 @@
-import type { JSONContent } from "@tiptap/core";
+import { serializeDocumentNode } from "@/document/model/commands/serialize-document-node";
 import type { Schema, Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Fragment } from "@tiptap/pm/model";
 
@@ -113,8 +113,9 @@ export function resizeAdjacentColumnWidths(
   if (!Number.isFinite(delta)) return null;
   if (!isPositiveFiniteNumber(minColumnWidth)) return null;
 
-  const left = widths[leftColumnIndex]!;
-  const right = widths[leftColumnIndex + 1]!;
+  const left = widths[leftColumnIndex];
+  const right = widths[leftColumnIndex + 1];
+  if (left === undefined || right === undefined) return null;
   const pairWidth = left + right;
   if (pairWidth < minColumnWidth * 2) return null;
 
@@ -164,7 +165,11 @@ export function createGridCell(
   const layerJson =
     suppliedContent === null || suppliedContent.childCount === 0
       ? createBlankLayer()
-      : createLayerWithContent(suppliedContent.toJSON() as JSONContent[]);
+      : createLayerWithContent(
+          Array.from({ length: suppliedContent.childCount }, (_, index) =>
+            serializeDocumentNode(suppliedContent.child(index)),
+          ),
+        );
   const layer = schema.nodeFromJSON(layerJson);
   layer.check();
   const layerFragment = Fragment.from(layer);

@@ -1,12 +1,13 @@
 import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import type { Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
+import type { ControlEventListener } from "@/document/control-binding";
 import {
-  tryGetControlBindingRegistryForEditor,
-  type ControlEventListener,
-} from "@/document/control-binding";
+  isControlOwnerPublicInEditor,
+  usePublicControlBindingRegistry,
+} from "@/document/control-binding/use-public-control-binding-registry";
 import { useScopedLearnerActivityApi } from "@/runtime/learner-activity/LearnerActivityRuntimeProvider";
 
 import { CHECKLIST_ITEM_NODE, CHECKLIST_NODE } from "./content";
@@ -26,16 +27,16 @@ export function useChecklistControlBinding(input: ChecklistControlBindingInput):
   if (!activityStore) {
     throw new Error("Checklist Control Binding requires a valid runtime artifact identity.");
   }
-  const registry = tryGetControlBindingRegistryForEditor(editor);
+  const { ownerId, registry } = usePublicControlBindingRegistry(editor, blockId);
   const listenersRef = useRef(new Set<ControlEventListener>());
   const behaviorRef = useRef(input);
-  behaviorRef.current = input;
+  useLayoutEffect(() => {
+    behaviorRef.current = input;
+  }, [input]);
 
   useEffect(() => {
-    if (!registry) return;
-    const parsedOwnerId = EmbeddedNodeIdSchema.safeParse(blockId);
-    if (!parsedOwnerId.success) return;
-    const ownerId = parsedOwnerId.data;
+    if (!registry || !ownerId) return;
+    if (!isControlOwnerPublicInEditor(editor, ownerId)) return;
     const listeners = listenersRef.current;
     const unsubscribeCommits = subscribeToChecklistLearnerCommits(editor, ownerId, (commit) => {
       const targetId =
@@ -86,7 +87,7 @@ export function useChecklistControlBinding(input: ChecklistControlBindingInput):
         listeners.clear();
       }
     };
-  }, [activityStore, blockId, editor, registry]);
+  }, [activityStore, editor, ownerId, registry]);
 }
 
 function requireCurrentChecklistTarget(

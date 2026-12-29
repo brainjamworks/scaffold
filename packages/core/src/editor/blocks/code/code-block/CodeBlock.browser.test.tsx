@@ -1,6 +1,7 @@
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { userEvent } from "vite-plus/test/browser/context";
 import "@/styles/globals.css";
 
 import { CodeBlockSurface, parseCodeBlockData } from "./CodeBlockSurface";
@@ -50,6 +51,9 @@ describe("CodeBlock browser behavior", () => {
 
     expect(getComputedStyle(header).display).toBe("flex");
     expect(copyButton.getAttribute("aria-label")).toBe("Copy code");
+    await userEvent.click(copyButton);
+    expect(document.activeElement).toBe(copyButton);
+    expect(clipboardWriteText).toHaveBeenCalledWith("const answer = 42;");
     expect(document.querySelector(".sc-code-block__shell")).toBeNull();
     expect(document.querySelector('[class^="sc-app-"]')).toBeNull();
   });

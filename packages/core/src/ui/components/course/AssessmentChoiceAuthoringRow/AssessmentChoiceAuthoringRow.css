@@ -44,6 +44,109 @@
     line-height: inherit;
   }
 
+  .sc-course-assessment-choice__authoring-media {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .sc-course-assessment-choice--authoring[data-has-media="true"]:not(
+      [data-choice-layout="visual-cards"]
+    ) {
+    grid-template-rows: auto auto;
+  }
+
+  .sc-course-assessment-choice--authoring[data-has-media="true"]:where(
+      :not([data-choice-layout="visual-cards"])
+    )
+    .sc-course-assessment-choice__authoring-media {
+    grid-column: 3;
+    grid-row: 1;
+    max-width: 14rem;
+  }
+
+  .sc-course-assessment-choice--authoring[data-has-media="true"]:where(
+      :not([data-choice-layout="visual-cards"])
+    )
+    .sc-course-assessment-choice__authoring-content {
+    grid-column: 3;
+    grid-row: 2;
+  }
+
+  .sc-course-assessment-choice--authoring[data-choice-layout="visual-cards"] {
+    display: grid;
+    height: 100%;
+    grid-template-columns: 2.75rem 2.75rem minmax(0, 1fr) 2.75rem 2.75rem;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    align-items: center;
+    align-content: start;
+  }
+
+  .sc-course-assessment-choice--authoring[data-choice-layout="visual-cards"]
+    .sc-app-assessment-choice__authoring-movement {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .sc-course-assessment-choice--authoring[data-choice-layout="visual-cards"]
+    .sc-app-assessment-choice__authoring-correctness {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .sc-course-assessment-choice--authoring[data-choice-layout="visual-cards"]
+    .sc-app-assessment-choice__authoring-feedback {
+    grid-column: 4;
+    grid-row: 1;
+  }
+
+  .sc-course-assessment-choice--authoring[data-choice-layout="visual-cards"]
+    .sc-app-assessment-choice__authoring-delete {
+    grid-column: 5;
+    grid-row: 1;
+  }
+
+  .sc-course-assessment-choice--authoring[data-choice-layout="visual-cards"]
+    .sc-course-assessment-choice__authoring-media {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .sc-course-assessment-choice--authoring[data-choice-layout="visual-cards"]
+    .sc-course-assessment-choice__authoring-content {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    align-self: start;
+  }
+
+  .sc-app-assessment-choice__media-empty-action {
+    width: 100%;
+    height: 100%;
+    min-height: 7.5rem;
+  }
+
+  .sc-app-assessment-choice__media-actions {
+    position: absolute;
+    inset-block-start: 0.375rem;
+    inset-inline-end: 0.375rem;
+    display: inline-flex;
+    max-width: calc(100% - 0.75rem);
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.25rem;
+  }
+
+  .sc-app-assessment-choice__alt-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+  }
+
+  .sc-app-assessment-choice__alt-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
+
   .sc-app-assessment-choice-add {
     display: inline-flex;
     box-sizing: border-box;
@@ -65,60 +168,135 @@
 
   @container (max-width: 20rem) {
     :is(
-      .sc-course-assessment-choice.sc-course-assessment-choice--authoring,
+      .sc-course-assessment-choice.sc-course-assessment-choice--authoring:not(
+          [data-choice-layout="visual-cards"]
+        ),
       .sc-app-assessment-choice-authoring-surface--workspace
     ) {
       grid-template-columns: repeat(2, 2.75rem) minmax(0, 1fr) repeat(2, 2.75rem);
       grid-template-rows: auto auto;
     }
 
-    .sc-course-assessment-choice__authoring-content {
+    :is(
+        .sc-course-assessment-choice--authoring:not([data-choice-layout="visual-cards"]),
+        .sc-app-assessment-choice-authoring-surface--workspace
+      )
+      .sc-course-assessment-choice__authoring-content {
       grid-column: 1 / -1;
       grid-row: 1;
     }
 
-    .sc-app-assessment-choice__authoring-movement,
-    .sc-course-assessment-choice__authoring-movement {
+    :is(
+        .sc-course-assessment-choice--authoring:not([data-choice-layout="visual-cards"]),
+        .sc-app-assessment-choice-authoring-surface--workspace
+      )
+      :is(
+        .sc-app-assessment-choice__authoring-movement,
+        .sc-course-assessment-choice__authoring-movement
+      ) {
       grid-column: 1;
       grid-row: 2;
     }
 
-    .sc-app-assessment-choice__authoring-correctness,
-    .sc-course-assessment-choice__authoring-correctness {
+    :is(
+        .sc-course-assessment-choice--authoring:not([data-choice-layout="visual-cards"]),
+        .sc-app-assessment-choice-authoring-surface--workspace
+      )
+      :is(
+        .sc-app-assessment-choice__authoring-correctness,
+        .sc-course-assessment-choice__authoring-correctness
+      ) {
       grid-column: 2;
       grid-row: 2;
     }
 
-    .sc-app-assessment-choice__authoring-feedback,
-    .sc-course-assessment-choice__authoring-feedback {
+    :is(
+        .sc-course-assessment-choice--authoring:not([data-choice-layout="visual-cards"]),
+        .sc-app-assessment-choice-authoring-surface--workspace
+      )
+      :is(
+        .sc-app-assessment-choice__authoring-feedback,
+        .sc-course-assessment-choice__authoring-feedback
+      ) {
       grid-column: 4;
       grid-row: 2;
     }
 
-    .sc-app-assessment-choice__authoring-delete,
-    .sc-course-assessment-choice__authoring-delete {
+    :is(
+        .sc-course-assessment-choice--authoring:not([data-choice-layout="visual-cards"]),
+        .sc-app-assessment-choice-authoring-surface--workspace
+      )
+      :is(
+        .sc-app-assessment-choice__authoring-delete,
+        .sc-course-assessment-choice__authoring-delete
+      ) {
       grid-column: 5;
       grid-row: 2;
     }
   }
 
+  @container (max-width: 18rem) {
+    .sc-course-assessment-choice.sc-course-assessment-choice--authoring[data-choice-layout="visual-cards"] {
+      grid-template-columns: repeat(2, 2.75rem) minmax(0, 1fr);
+      grid-template-rows: auto auto auto minmax(0, 1fr);
+    }
+
+    .sc-course-assessment-choice--authoring[data-choice-layout="visual-cards"]
+      .sc-app-assessment-choice__authoring-feedback {
+      grid-column: 1;
+      grid-row: 2;
+    }
+
+    .sc-course-assessment-choice--authoring[data-choice-layout="visual-cards"]
+      .sc-app-assessment-choice__authoring-delete {
+      grid-column: 2;
+      grid-row: 2;
+    }
+
+    .sc-course-assessment-choice--authoring[data-choice-layout="visual-cards"]
+      .sc-course-assessment-choice__authoring-media {
+      grid-column: 1 / -1;
+      grid-row: 3;
+    }
+
+    .sc-course-assessment-choice--authoring[data-choice-layout="visual-cards"]
+      .sc-course-assessment-choice__authoring-content {
+      grid-column: 1 / -1;
+      grid-row: 4;
+    }
+  }
+
   @container (max-width: 12rem) {
     :is(
-      .sc-course-assessment-choice.sc-course-assessment-choice--authoring,
+      .sc-course-assessment-choice.sc-course-assessment-choice--authoring:not(
+          [data-choice-layout="visual-cards"]
+        ),
       .sc-app-assessment-choice-authoring-surface--workspace
     ) {
       grid-template-columns: repeat(2, 2.75rem) minmax(0, 1fr);
       grid-template-rows: auto auto auto;
     }
 
-    .sc-app-assessment-choice__authoring-feedback,
-    .sc-course-assessment-choice__authoring-feedback {
+    :is(
+        .sc-course-assessment-choice--authoring:not([data-choice-layout="visual-cards"]),
+        .sc-app-assessment-choice-authoring-surface--workspace
+      )
+      :is(
+        .sc-app-assessment-choice__authoring-feedback,
+        .sc-course-assessment-choice__authoring-feedback
+      ) {
       grid-column: 1;
       grid-row: 3;
     }
 
-    .sc-app-assessment-choice__authoring-delete,
-    .sc-course-assessment-choice__authoring-delete {
+    :is(
+        .sc-course-assessment-choice--authoring:not([data-choice-layout="visual-cards"]),
+        .sc-app-assessment-choice-authoring-surface--workspace
+      )
+      :is(
+        .sc-app-assessment-choice__authoring-delete,
+        .sc-course-assessment-choice__authoring-delete
+      ) {
       grid-column: 2;
       grid-row: 3;
     }
@@ -164,21 +342,27 @@
     color: var(--sc-app-color-primary);
   }
 
+  .sc-app-assessment-choice__media-action {
+    background: var(--sc-app-color-background, var(--white-a11));
+    color: var(--sc-app-color-text);
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--black-a4) 80%, transparent);
+  }
+
   .sc-app-assessment-choice__authoring-action[data-intent="correctness"][data-active] {
     background: var(--sc-app-color-success-background);
     color: var(--sc-app-color-success-text);
   }
 
-  .sc-app-assessment-choice__authoring-action:not([aria-disabled="true"]):not(
-    [data-active]
-  ):focus-visible {
+  .sc-app-assessment-choice__authoring-action:where(:not([aria-disabled="true"])):not(
+      [data-active]
+    ):focus-visible {
     background: var(--sc-app-color-primary-muted);
     color: var(--sc-app-color-primary);
   }
 
-  .sc-app-assessment-choice__authoring-action[data-intent="delete"]:not(
-    [aria-disabled="true"]
-  ):focus-visible {
+  .sc-app-assessment-choice__authoring-action[data-intent="delete"]:where(
+      :not([aria-disabled="true"])
+    ):focus-visible {
     background: var(--sc-app-color-error-background);
     color: var(--sc-app-color-error-text);
   }
@@ -228,9 +412,9 @@
       color: var(--sc-app-color-primary);
     }
 
-    .sc-app-assessment-choice__authoring-action[data-intent="delete"]:not(
-      [aria-disabled="true"]
-    ):hover {
+    .sc-app-assessment-choice__authoring-action[data-intent="delete"]:where(
+        :not([aria-disabled="true"])
+      ):hover {
       background: var(--sc-app-color-error-background);
       color: var(--sc-app-color-error-text);
     }
@@ -275,17 +459,18 @@
       transition: none;
     }
   }
+}
 
-  [data-authoring-movement-silhouette]
-    :is(
-      .sc-course-assessment-choice--authoring,
-      .sc-app-assessment-choice-authoring-surface--workspace
-    )[data-authoring-movement-silhouette-surface] {
-    border-color: var(--gray-a7) !important;
-    border-style: dashed !important;
-    background: transparent !important;
-    box-shadow: none !important;
-    outline: none !important;
-    transition: none !important;
-  }
+/* Match the unlayered course designs while the movement preview owns the surface. */
+[data-authoring-movement-silhouette]
+  :is(
+    .sc-course-assessment-choice--authoring,
+    .sc-app-assessment-choice-authoring-surface--workspace
+  )[data-authoring-movement-silhouette-surface] {
+  border-color: var(--gray-a7);
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  transition: none;
 }

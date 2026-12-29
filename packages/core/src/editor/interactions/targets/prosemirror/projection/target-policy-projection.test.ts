@@ -1,4 +1,5 @@
-import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { z } from "zod";
+import { Schema, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { BlockDefinition } from "@/editor/blocks/block-definition";
@@ -30,19 +31,25 @@ function blockContext(
   };
   return {
     definition,
-    node: {
-      attrs: { id: input.id },
-      type: { name: nodeType },
-    } as unknown as ProseMirrorNode,
+    node: fixtureNode(nodeType, input.id),
     nodeType,
     pos: input.pos ?? 7,
   };
 }
 
 function structuralNode(id?: string): ProseMirrorNode {
-  return {
-    attrs: { id },
-  } as unknown as ProseMirrorNode;
+  return fixtureNode("structure", id);
+}
+
+function fixtureNode(nodeType: string, id: string | undefined): ProseMirrorNode {
+  const schema = new Schema({
+    nodes: {
+      doc: {},
+      text: {},
+      [nodeType]: { attrs: { id: { default: null } } },
+    },
+  });
+  return schema.node(nodeType, { id });
 }
 
 describe("target ref projection", () => {
@@ -85,7 +92,13 @@ describe("target policy projection", () => {
       definition: {
         frame: { resizable: true },
         interaction: { embeddedChildSelection: "delegate-to-parent" },
-        settingsSheet: { nodeType: "projection_test_block" } as never,
+        settingsSheet: {
+          nodeType: "projection_test_block",
+          attr: "settings",
+          schema: z.object({}),
+          sections: [],
+          title: "Projection",
+        },
       },
       id: "block-resizable",
       pos: 5,

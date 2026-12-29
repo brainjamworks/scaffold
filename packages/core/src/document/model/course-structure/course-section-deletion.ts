@@ -1,3 +1,4 @@
+import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Result, type Result as ResultType } from "better-result";
 
@@ -86,8 +87,8 @@ export function resolveCourseSectionDeletion(
   const toChildIndex = sectionIndices[sectionIndex + 1] ?? children.length;
   const surfaceIds = Object.freeze(
     children.slice(fromChildIndex + 1, toChildIndex).flatMap((node) => {
-      const id = node.attrs["id"];
-      return isCourseSurfaceRoot(node) && typeof id === "string" ? [id as SurfaceId] : [];
+      if (!isCourseSurfaceRoot(node)) return [];
+      return [EmbeddedNodeIdSchema.parse(node.attrs["id"])];
     }),
   );
 

@@ -1,7 +1,7 @@
-import type { EmbeddedNodeId, LearnerInteractionRuleId } from "@scaffold/contracts";
+import { EmbeddedDataIdSchema, EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import type { LearnerInteractionAuthoringProjection } from "@/editor/learner-interaction/model/learner-interaction-authoring-projection";
+import type { LearnerInteractionAuthoringProjection } from "@/learner-interaction/model/learner-interaction-configuration-projection";
 import type {
   LearnerInteractionCommandOutcome,
   LearnerInteractionTurnReport,
@@ -9,14 +9,14 @@ import type {
 
 import { projectLearnerInteractionPreviewReport } from "./learner-interaction-preview-report-projection";
 
-const SURFACE_ID = "surface00001" as EmbeddedNodeId;
-const NEXT_SURFACE_ID = "surface00002" as EmbeddedNodeId;
-const TRIGGER_ID = "trigger00001" as EmbeddedNodeId;
-const STATE_ID = "state000001" as EmbeddedNodeId;
-const COMMAND_ID = "command00001" as EmbeddedNodeId;
-const REVEAL_ID = "reveal000001" as EmbeddedNodeId;
-const RULE_ID = "rule00000001" as LearnerInteractionRuleId;
-const ZERO_CONDITION_RULE_ID = "rule00000002" as LearnerInteractionRuleId;
+const SURFACE_ID = EmbeddedNodeIdSchema.parse("surface00001");
+const NEXT_SURFACE_ID = EmbeddedNodeIdSchema.parse("surface00002");
+const TRIGGER_ID = EmbeddedNodeIdSchema.parse("trigger00001");
+const STATE_ID = EmbeddedNodeIdSchema.parse("state0000001");
+const COMMAND_ID = EmbeddedNodeIdSchema.parse("command00001");
+const REVEAL_ID = EmbeddedNodeIdSchema.parse("reveal000001");
+const RULE_ID = EmbeddedDataIdSchema.parse("rule00000001");
+const ZERO_CONDITION_RULE_ID = EmbeddedDataIdSchema.parse("rule00000002");
 
 describe("projectLearnerInteractionPreviewReport", () => {
   it("projects matched and unmatched rules with exact predicate facts and source addresses", () => {
@@ -200,7 +200,7 @@ describe("projectLearnerInteractionPreviewReport", () => {
           turnNumber: 1,
           event: { targetId: TRIGGER_ID, type: "selected" },
           ruleEvaluations: [
-            { kind: "matched", ruleId: "missing-rule" as LearnerInteractionRuleId, conditions: [] },
+            { kind: "matched", ruleId: EmbeddedDataIdSchema.parse("missing-rule"), conditions: [] },
           ],
           commandExecutions: [],
           end: "completed",

@@ -1,3 +1,4 @@
+import { requirePresent } from "@/document/authoring/testing/require-present";
 import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import { Result } from "better-result";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -184,13 +185,22 @@ describe("AuthorPreviewSessionController", () => {
     controller.observeDocument({
       status: "invalid",
       revision: 2,
-      failure: { status: "requires-scaffold-plus" },
+      failure: {
+        status: "unsupported-core-format",
+        documentVersion: 7,
+        supportedVersion: 6,
+        message: "Unsupported document format.",
+      },
     });
 
     expect(playback.pauseCalls).toBe(1);
     expect(controller.getSnapshot()).toMatchObject({
       status: "refresh-failed",
-      failure: { reason: "preview-requires-scaffold-plus" },
+      failure: {
+        reason: "preview-unsupported-core-format",
+        documentVersion: 7,
+        supportedVersion: 6,
+      },
     });
     expect(controller.transport.play(SURFACE_ID)).toMatchObject({
       error: { reason: "preview-not-ready", status: "loading" },
@@ -222,7 +232,12 @@ describe("AuthorPreviewSessionController", () => {
     controller.observeDocument({
       status: "invalid",
       revision: 2,
-      failure: { status: "requires-scaffold-plus" },
+      failure: {
+        status: "unsupported-core-format",
+        documentVersion: 7,
+        supportedVersion: 6,
+        message: "Unsupported document format.",
+      },
     });
     pending.resolve(Result.ok(prepared(services)));
 
@@ -232,7 +247,11 @@ describe("AuthorPreviewSessionController", () => {
     expect(controller.getSnapshot()).toMatchObject({
       status: "refresh-failed",
       active: { surfaceId: SURFACE_ID },
-      failure: { reason: "preview-requires-scaffold-plus" },
+      failure: {
+        reason: "preview-unsupported-core-format",
+        documentVersion: 7,
+        supportedVersion: 6,
+      },
     });
   });
 
@@ -409,7 +428,10 @@ function validState(
 ): Extract<AuthoringDocumentState, { status: "valid" }> {
   const content = createScaffoldDocumentContent({ mode: "page", surfaceId: SURFACE_ID });
   if (learnerInteractions !== null) {
-    content.content![0]!.attrs = { ...content.content![0]!.attrs, learnerInteractions };
+    requirePresent(requirePresent(content.content)[0]).attrs = {
+      ...requirePresent(requirePresent(content.content)[0]).attrs,
+      learnerInteractions,
+    };
   }
   return {
     status: "valid",

@@ -6,8 +6,16 @@ import {
 } from "@tiptap/react";
 import { useEffect, useState, type CSSProperties } from "react";
 
+import { tryGetScaffoldCapabilitiesForEditor } from "@/composition/extensions/scaffold-capabilities-storage";
 import type { BlockDefinitionLookup } from "@/editor/blocks/block-registry";
-import { boundedPlacementAttributes } from "@/editor/frame/model/bounded-placement";
+import {
+  mayHaveBoundedContainerParentForNodeView,
+  resolveActiveBoundedPlacementForNodeView,
+} from "@/editor/bounded-containers/model/bounded-container-placement";
+import {
+  boundedPlacementAttributes,
+  type BoundedPlacement,
+} from "@/editor/frame/model/bounded-placement";
 import {
   authoringChromeActiveAttributes,
   structuralAuthoringFrameAttributes,
@@ -54,6 +62,7 @@ export function GridNodeView(props: GridNodeViewProps) {
   const controlledColumnIds = Array.from({ length: props.node.childCount }, (_, index) =>
     gridCellDomId(props.node.child(index).attrs.id),
   );
+  const boundedPlacement = resolveAuthoringGridBoundedPlacement(props);
   const style: CSSProperties | undefined = columnWidths.length
     ? {
         gridTemplateColumns: columnWidths.map((width) => `minmax(0, ${width}fr)`).join(" "),
@@ -85,7 +94,7 @@ export function GridNodeView(props: GridNodeViewProps) {
         nodeType: "grid",
         frameKind: "grid",
       })}
-      {...boundedPlacementAttributes("fill")}
+      {...boundedPlacementAttributes(boundedPlacement)}
       {...authoringChromeActiveAttributes(showGridOutline)}
       className={cn(
         "sc-grid",
@@ -95,19 +104,56 @@ export function GridNodeView(props: GridNodeViewProps) {
       style={style}
     >
       <GridColumnControls
+        key={typeof props.node.attrs.id === "string" ? props.node.attrs.id : undefined}
         columnWidths={columnWidths}
         controlledColumnIds={controlledColumnIds}
         editable={editable}
         onCommitResize={(leftColumnIndex, delta) => {
           const pos =
             typeof props.getPos === "function" ? (safeGetPos(props.getPos) ?? null) : null;
-          if (pos === null) return false;
+          if (pos === null || !props.editor.isEditable) return false;
+          // Editor transactions can change the grid before React updates the controls.
+          const grid = props.editor.state.doc.nodeAt(pos);
+          if (!grid?.sameMarkup(props.node) || grid.childCount !== controlledColumnIds.length) {
+            return false;
+          }
+          if (
+            controlledColumnIds.some(
+              (id, index) => gridCellDomId(grid.child(index).attrs.id) !== id,
+            )
+          ) {
+            return false;
+          }
           return resizeGridColumnsAt(props.editor, pos, leftColumnIndex, delta);
         }}
       />
       <NodeViewContent data-grid-column-content="" className="sc-grid__content" />
     </NodeViewWrapper>
   );
+}
+
+function resolveAuthoringGridBoundedPlacement(
+  props: GridNodeViewProps,
+): BoundedPlacement | undefined {
+  if (
+    !mayHaveBoundedContainerParentForNodeView({
+      doc: props.editor.state.doc,
+      getPos: props.getPos,
+    })
+  ) {
+    return "fill";
+  }
+
+  const capabilities = tryGetScaffoldCapabilitiesForEditor(props.editor);
+  if (!capabilities) return "fill";
+
+  return resolveActiveBoundedPlacementForNodeView({
+    blockDefinitions: capabilities.blocks.registry,
+    capability: "fill",
+    doc: props.editor.state.doc,
+    getPos: props.getPos,
+    layoutDefinitions: capabilities.layouts.registry,
+  });
 }
 
 function parseColumnWidths(value: unknown): number[] {

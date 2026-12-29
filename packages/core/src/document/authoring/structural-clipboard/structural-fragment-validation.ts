@@ -4,7 +4,10 @@ import type { Node as ProseMirrorNode, Schema } from "@tiptap/pm/model";
 
 import { getBlockAttrSchema } from "@/editor/blocks/block-definition";
 import type { BlockRegistry } from "@/editor/blocks/block-registry";
-import { projectAssessmentTargetContract } from "@/editor/blocks/assessment/shared/publication/assessment-target";
+import {
+  isSurfaceAssessmentQuestionNodeType,
+  validateAssessmentAuthoredReferences,
+} from "@/editor/blocks/assessment/shared/publication/assessment-target";
 import type { LayoutRegistry } from "@/editor/arrangements/layout/model/layout-registry";
 import {
   matchFixedSurfaceChildren,
@@ -23,6 +26,7 @@ import {
 import type {
   StructuralFragmentContent,
   StructuralFragmentJsonObject,
+  StructuralFragmentJsonValue,
   StructuralFragmentRootKind,
   StructuralFragmentV1Envelope,
 } from "./structural-fragment-codec";
@@ -41,6 +45,7 @@ export type StructuralFragmentValidationRefusalReason =
   | "unavailable_surface"
   | "invalid_block_attrs"
   | "invalid_assessment_contract"
+  | "dangling_assessment_reference"
   | "invalid_layout_attrs"
   | "invalid_surface_settings"
   | "invalid_surface_structure"
@@ -62,8 +67,20 @@ export type StructuralFragmentValidationResult =
   | { readonly status: "ok"; readonly value: ValidatedStructuralFragment }
   | {
       readonly status: "refused";
-      readonly reason: Exclude<StructuralFragmentValidationRefusalReason, "layer_context_invalid">;
+      readonly reason: Exclude<
+        StructuralFragmentValidationRefusalReason,
+        "layer_context_invalid" | "dangling_assessment_reference"
+      >;
       readonly path: readonly (string | number)[];
+    }
+  | {
+      readonly status: "refused";
+      readonly reason: "dangling_assessment_reference";
+      readonly path: readonly (string | number)[];
+      readonly nodeType: string;
+      readonly nodeId: string;
+      readonly referencePath: readonly (string | number)[];
+      readonly message: string;
     }
   | {
       readonly status: "refused";
@@ -101,7 +118,7 @@ export function validateStructuralFragment(input: {
 
     const content = current.node["content"];
     if (content === undefined) continue;
-    if (!Array.isArray(content)) return refused("malformed_node", [...current.path, "content"]);
+    if (!isJsonArray(content)) return refused("malformed_node", [...current.path, "content"]);
 
     for (let index = content.length - 1; index >= 0; index -= 1) {
       const child = asStructuralNode(content[index]);
@@ -218,13 +235,23 @@ function validateMountedNode(
     }
     const blockId = attrs?.["id"];
     if (block.capabilities?.assessment && isEmbeddedId(blockId)) {
-      try {
-        projectAssessmentTargetContract({
-          blockId,
-          definition: block,
-          node: node as JSONContent,
-        });
-      } catch {
+      const assessmentValidation = validateAssessmentAuthoredReferences({
+        blockId,
+        definition: block,
+        node: node as JSONContent,
+      });
+      if (assessmentValidation.status === "dangling-reference") {
+        return {
+          status: "refused",
+          reason: "dangling_assessment_reference",
+          path,
+          nodeType: assessmentValidation.nodeType,
+          nodeId: assessmentValidation.nodeId,
+          referencePath: Object.freeze([...path, ...assessmentValidation.referencePath]),
+          message: assessmentValidation.message,
+        };
+      }
+      if (assessmentValidation.status === "invalid-contract") {
         return refused("invalid_assessment_contract", path);
       }
     }
@@ -247,7 +274,7 @@ function validateMountedNode(
 
     const sectionConfiguration = definition.section?.configuration;
     const content = node["content"];
-    if (sectionConfiguration && Array.isArray(content)) {
+    if (sectionConfiguration && isJsonArray(content)) {
       for (let index = 0; index < content.length; index += 1) {
         const section = asStructuralNode(content[index]);
         if (!section || section.type !== "section") continue;
@@ -294,7 +321,31 @@ function validateMountedNode(
     return null;
   }
 
-  return schema.nodes[node.type] ? null : refused("schema_mismatch", path);
+  if (!schema.nodes[node.type]) return refused("schema_mismatch", path);
+
+  const surfaceQuestionId = attrs?.["id"];
+  if (isSurfaceAssessmentQuestionNodeType(node.type) && isEmbeddedId(surfaceQuestionId)) {
+    const assessmentValidation = validateAssessmentAuthoredReferences({
+      blockId: surfaceQuestionId,
+      node: node as JSONContent,
+    });
+    if (assessmentValidation.status === "dangling-reference") {
+      return {
+        status: "refused",
+        reason: "dangling_assessment_reference",
+        path,
+        nodeType: assessmentValidation.nodeType,
+        nodeId: assessmentValidation.nodeId,
+        referencePath: Object.freeze([...path, ...assessmentValidation.referencePath]),
+        message: assessmentValidation.message,
+      };
+    }
+    if (assessmentValidation.status === "invalid-contract") {
+      return refused("invalid_assessment_contract", path);
+    }
+  }
+
+  return null;
 }
 
 function compatibilityReason(
@@ -313,10 +364,16 @@ function compatibilityReason(
   }
 }
 
-function asStructuralNode(value: unknown): StructuralFragmentContent | null {
-  return isJsonObject(value) && typeof value["type"] === "string" && value["type"].length > 0
-    ? (value as StructuralFragmentContent)
-    : null;
+function asStructuralNode(
+  value: StructuralFragmentJsonValue | undefined,
+): StructuralFragmentContent | null {
+  return isStructuralNode(value) ? value : null;
+}
+
+function isStructuralNode(
+  value: StructuralFragmentJsonValue | undefined,
+): value is StructuralFragmentContent {
+  return isJsonObject(value) && typeof value["type"] === "string" && value["type"].length > 0;
 }
 
 function readAttrs(
@@ -327,12 +384,23 @@ function readAttrs(
   return isJsonObject(attrs) ? attrs : null;
 }
 
-function isJsonObject(value: unknown): value is StructuralFragmentJsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+function isJsonObject(
+  value: StructuralFragmentJsonValue | undefined,
+): value is StructuralFragmentJsonObject {
+  return typeof value === "object" && value !== null && !isJsonArray(value);
+}
+
+function isJsonArray(
+  value: StructuralFragmentJsonValue | undefined,
+): value is readonly StructuralFragmentJsonValue[] {
+  return Array.isArray(value);
 }
 
 function refused(
-  reason: Exclude<StructuralFragmentValidationRefusalReason, "layer_context_invalid">,
+  reason: Exclude<
+    StructuralFragmentValidationRefusalReason,
+    "layer_context_invalid" | "dangling_assessment_reference"
+  >,
   path: readonly (string | number)[],
 ): StructuralFragmentValidationResult {
   return { status: "refused", reason, path };

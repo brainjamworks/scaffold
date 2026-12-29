@@ -47,13 +47,7 @@ export function createKeyValueListNode(options: KeyValueListNodeOptions = {}) {
       return ["dl", mergeAttributes(HTMLAttributes, { "data-node": "key-value-list" }), 0];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }
 

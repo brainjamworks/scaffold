@@ -2,15 +2,13 @@ import { type Editor as TiptapEditor, type JSONContent } from "@tiptap/core";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 
 import "@/editor/shell/authoring/cursors.css";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { ScaffoldArtifactIdentityProvider } from "@/host/providers/ScaffoldArtifactIdentityProvider";
 import { AuthoringDocumentChrome } from "@/editor/shell/authoring/AuthoringDocumentChrome";
 import { readSurfaceViewSettingsFromProseMirrorDoc } from "@/document/model/surface-view-settings";
 import { getDocumentTreeForEditor } from "@/document/authoring/document-tree";
-import {
-  getEditorNavigationForEditor,
-} from "@/document/authoring/editor-navigation";
+import { getEditorNavigationForEditor } from "@/document/authoring/editor-navigation";
 import { createAuthoringEditorNavigationEnvironment } from "@/document/authoring/editor-navigation/authoring-editor-navigation-environment";
 import { getCourseDocumentAuthoringEnvironmentState } from "@/composition/authoring/create-authoring-composition";
 import {
@@ -24,6 +22,7 @@ import {
 } from "@/document/authoring/prepared-authoring-mount";
 import { PersistedCourseThemeSchema } from "@/schemas/course-document";
 import { CourseThemeProvider } from "@/theme/course/CourseThemeProvider";
+import type { CourseThemeRegistries } from "@/theme/course/registries";
 import type { ScaffoldColorMode } from "@/theme/state/color-mode";
 import { AuthoringSurfaceView } from "@/editor/surfaces/authoring/views/AuthoringSurfaceView";
 import "./CourseDocumentEditor.css";
@@ -54,9 +53,6 @@ export type CourseDocumentAuthoringFailure =
   | {
       readonly status: "canonicalization-failed";
       readonly issues: readonly DocumentEstablishmentIssue[];
-    }
-  | {
-      readonly status: "requires-scaffold-plus";
     }
   | {
       readonly status: "unsupported-core-format";
@@ -94,13 +90,15 @@ export function CourseDocumentEditor({
     onUpdate,
     onUnavailableContentChange,
   });
-  callbackRef.current = {
-    onChange,
-    onDocumentError,
-    onReady,
-    onUpdate,
-    onUnavailableContentChange,
-  };
+  useLayoutEffect(() => {
+    callbackRef.current = {
+      onChange,
+      onDocumentError,
+      onReady,
+      onUpdate,
+      onUnavailableContentChange,
+    };
+  }, [onChange, onDocumentError, onReady, onUpdate, onUnavailableContentChange]);
 
   useEffect(() => {
     callbackRef.current.onUnavailableContentChange?.(mountState.unavailableContent);
@@ -118,8 +116,6 @@ export function CourseDocumentEditor({
         workingDocument: editor.getJSON(),
         capabilities: environmentState.capabilities,
         authoringSchema: environmentState.schema,
-        expectedRequiresScaffoldPlus: mountState.expectedRequiresScaffoldPlus,
-        productAccess: mountState.productAccess,
       });
       if (canonical.status === "invalid") {
         callbackRef.current.onDocumentError?.({
@@ -132,14 +128,10 @@ export function CourseDocumentEditor({
         callbackRef.current.onDocumentError?.(canonical);
         return;
       }
-      if (canonical.status === "requires-scaffold-plus") {
-        callbackRef.current.onDocumentError?.(canonical);
-        return;
-      }
       callbackRef.current.onUnavailableContentChange?.(canonical.unavailableContent);
       observer?.(canonical.canonicalDocument, canonical.unavailableContent, editor.state.doc);
     },
-    [environmentState, mountState.expectedRequiresScaffoldPlus, mountState.productAccess],
+    [environmentState],
   );
 
   return (
@@ -249,6 +241,7 @@ function MountedCourseDocumentEditor({
       <ScaffoldArtifactIdentityProvider artifactId={artifactId ?? null}>
         <AuthoringDocumentChrome
           courseAppearance={courseAppearance}
+          courseThemes={composition.courseThemes}
           editable={editable && !readOnly}
           editor={editor}
           overlayContainer={overlayContainer}
@@ -263,6 +256,7 @@ function MountedCourseDocumentEditor({
           <ThemedCourseDocumentContent
             editor={editor}
             courseAppearance={courseAppearance}
+            courseThemes={composition.courseThemes}
             surfaceViewSettings={surfaceViewSettings}
           />
         </AuthoringDocumentChrome>
@@ -274,10 +268,12 @@ function MountedCourseDocumentEditor({
 function ThemedCourseDocumentContent({
   editor,
   courseAppearance,
+  courseThemes,
   surfaceViewSettings,
 }: Readonly<{
   editor: TiptapEditor;
   courseAppearance: ScaffoldColorMode;
+  courseThemes: CourseThemeRegistries;
   surfaceViewSettings: NonNullable<ReturnType<typeof readSurfaceViewSettingsFromProseMirrorDoc>>;
 }>) {
   const liveTheme = useEditorState({
@@ -295,6 +291,8 @@ function ThemedCourseDocumentContent({
     <CourseThemeProvider
       theme={parsedTheme.data}
       appearance={courseAppearance}
+      designs={courseThemes.designs}
+      colourSystems={courseThemes.colourSystems}
       hasBackground={false}
     >
       <AuthoringSurfaceView settings={surfaceViewSettings}>

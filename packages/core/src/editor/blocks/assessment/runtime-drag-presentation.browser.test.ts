@@ -1,3 +1,4 @@
+import { requirePresent } from "./drag-drop/require-present.test-helper";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import "@/editor/assessment/categorise/Categorise.css";
@@ -21,7 +22,7 @@ describe("runtime assessment drag presentation", () => {
 
     expect(getComputedStyle(source).pointerEvents).toBe("none");
     expect(getComputedStyle(source, "::after").content).toBe("none");
-    expect(getComputedStyle(source.firstElementChild!).visibility).toBe("hidden");
+    expect(getComputedStyle(requirePresent(source.firstElementChild)).visibility).toBe("hidden");
     expect(getComputedStyle(source).borderStyle).toBe("dashed");
   });
 
@@ -34,8 +35,8 @@ describe("runtime assessment drag presentation", () => {
 
     expect(getComputedStyle(source).pointerEvents).toBe("none");
     expect(getComputedStyle(source).borderStyle).toBe("dashed");
-    expect(getComputedStyle(source.children[0]!).visibility).toBe("visible");
-    expect(getComputedStyle(source.children[1]!).visibility).toBe("hidden");
+    expect(getComputedStyle(requirePresent(source.children[0])).visibility).toBe("visible");
+    expect(getComputedStyle(requirePresent(source.children[1])).visibility).toBe("hidden");
   });
 
   it.each([

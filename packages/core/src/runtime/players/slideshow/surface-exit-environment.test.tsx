@@ -1,11 +1,15 @@
 // @vitest-environment happy-dom
 
+import {
+  registerGuardWithInvalidQuizStatus,
+  registerGuardWithInvalidWaitId,
+  registerGuardWithUnknownBlocker,
+} from "./malformed-slideshow-cases.mjs";
 import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import { renderHook } from "@testing-library/react";
 import type { PropsWithChildren } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import type { PresentationWaitId } from "@/runtime/presentation/compiled-presentation-program";
 import {
   createSurfaceExitEnvironment,
   type SurfaceExitBlocker,
@@ -16,6 +20,7 @@ import {
   SurfaceExitEnvironmentProvider,
   useSurfaceExitEnvironmentAvailability,
 } from "./SurfaceExitEnvironmentProvider";
+import { fixtureDataId, requirePresent } from "./slideshow-test-fixtures";
 
 const SURFACE_ONE = EmbeddedNodeIdSchema.parse("surface00001");
 const SURFACE_TWO = EmbeddedNodeIdSchema.parse("surface00002");
@@ -207,8 +212,8 @@ describe("Surface Exit Environment", () => {
     });
     owner.environment.registerGuard(first.guard);
     owner.environment.registerGuard(second.guard);
-    const staleListener = first.capturedListeners[0]!;
-    const firstUnsubscribe = first.unsubscribeFunctions[0]!;
+    const staleListener = requirePresent(first.capturedListeners[0]);
+    const firstUnsubscribe = requirePresent(first.unsubscribeFunctions[0]);
     const environmentListener = vi.fn();
     owner.environment.subscribe(environmentListener);
 
@@ -314,59 +319,14 @@ describe("Surface Exit Environment", () => {
   });
 
   it("throws for invalid reason-specific blocker facts", () => {
-    const invalidQuizStatus = {
-      status: "blocked",
-      blocker: {
-        reason: "quiz-not-complete",
-        ownerId: "quiz-one",
-        surfaceId: SURFACE_ONE,
-        attemptStatus: "complete",
-      },
-    } as unknown as SurfaceExitGuardSnapshot;
-    const invalidWaitId = {
-      status: "blocked",
-      blocker: {
-        reason: "presentation-learner-wait",
-        ownerId: "presentation-one",
-        surfaceId: SURFACE_ONE,
-        waitId: "invalid",
-      },
-    } as unknown as SurfaceExitGuardSnapshot;
-    const invalidReason = {
-      status: "blocked",
-      blocker: {
-        reason: "unknown",
-        ownerId: "unknown-one",
-        surfaceId: SURFACE_ONE,
-      },
-    } as unknown as SurfaceExitGuardSnapshot;
-
     expect(() =>
-      createOwner().environment.registerGuard(
-        createGuard({
-          ownerId: "quiz-one",
-          surfaceId: SURFACE_ONE,
-          snapshot: invalidQuizStatus,
-        }).guard,
-      ),
+      registerGuardWithInvalidQuizStatus(createOwner().environment, SURFACE_ONE),
     ).toThrowError('Surface Exit Guard "quiz-one" returned an invalid blocker');
     expect(() =>
-      createOwner().environment.registerGuard(
-        createGuard({
-          ownerId: "presentation-one",
-          surfaceId: SURFACE_ONE,
-          snapshot: invalidWaitId,
-        }).guard,
-      ),
+      registerGuardWithInvalidWaitId(createOwner().environment, SURFACE_ONE),
     ).toThrowError('Surface Exit Guard "presentation-one" returned an invalid blocker');
     expect(() =>
-      createOwner().environment.registerGuard(
-        createGuard({
-          ownerId: "unknown-one",
-          surfaceId: SURFACE_ONE,
-          snapshot: invalidReason,
-        }).guard,
-      ),
+      registerGuardWithUnknownBlocker(createOwner().environment, SURFACE_ONE),
     ).toThrowError('Surface Exit Guard "unknown-one" returned an invalid blocker');
   });
 
@@ -481,7 +441,7 @@ function presentationBlocker(
     reason: "presentation-learner-wait",
     ownerId,
     surfaceId,
-    waitId: waitId as PresentationWaitId,
+    waitId: fixtureDataId(waitId),
   };
 }
 

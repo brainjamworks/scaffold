@@ -14,17 +14,21 @@ import {
   type LearningEventReporter,
 } from "@/runtime/learning-events/LearningEventRuntimeProvider";
 import { useStatefulBlockSemanticActivationBinding } from "@/document/semantic-target-interaction/use-stateful-block-semantic-activation-binding";
+import { resolveRuntimeExposedChildVisualTargetIds } from "@/runtime/presentation/visual/runtime-visual-target-eligibility";
+import { useRuntimeExposedChildVisualTargetIds } from "@/runtime/presentation/visual/use-runtime-visual-target-eligibility";
 
 import {
   parseGalleryData,
   readGalleryItems,
   useGalleryLightboxItems,
   useResolvedGalleryItems,
+  type GalleryResolvedItem,
 } from "./GalleryModel";
 import {
   GalleryCarousel,
   GalleryEmptyState,
   GalleryGrid,
+  GalleryLightboxImage,
   GallerySharedCaption,
 } from "./GallerySurface";
 import { galleryDefinition } from "./gallery-definition";
@@ -39,6 +43,18 @@ import "./Gallery.css";
 function GalleryRuntimeView(props: NodeViewProps) {
   const data = parseGalleryData(props.node.attrs["data"]);
   const rawItems = useMemo(() => readGalleryItems(props.node), [props.node]);
+  const rawItemIds = useMemo(() => rawItems.map((item) => item.id), [rawItems]);
+  const eligibleItemTargetIds = useRuntimeExposedChildVisualTargetIds(props.editor, (editor) =>
+    resolveRuntimeExposedChildVisualTargetIds({
+      childIds: rawItemIds,
+      childNodeType: GALLERY_ITEM_NODE,
+      editor,
+      getOwnerPos: props.getPos,
+      ownerDefinition: galleryDefinition,
+      ownerNode: props.node,
+      ownerNodeType: GALLERY_NODE,
+    }),
+  );
   const mediaPort = useMediaPort();
   const learningEventReporter = useLearningEventReporter();
   const presentedSurfaceId = useRuntimePresentedSurfaceId();
@@ -138,7 +154,33 @@ function GalleryRuntimeView(props: NodeViewProps) {
   const activeItem = resolved[activeIndex] ?? null;
 
   const [lightboxOpen, setLightboxOpen] = useState(false);
-  const lightboxItems = useGalleryLightboxItems(resolved);
+  const lightboxOpenerRef = useRef<{
+    trigger: HTMLButtonElement;
+    region: HTMLElement | null;
+  } | null>(null);
+  const lightboxReturnFocusRef = {
+    get current() {
+      const opener = lightboxOpenerRef.current;
+      return opener?.trigger.isConnected ? opener.trigger : (opener?.region ?? null);
+    },
+  };
+
+  const openLightbox = (trigger: HTMLButtonElement) => {
+    lightboxOpenerRef.current = { trigger, region: trigger.parentElement };
+    semanticActivationItemRef.current = null;
+    setLightboxOpen(true);
+  };
+  const renderLightboxImage = useCallback(
+    (item: GalleryResolvedItem) => (
+      <GalleryLightboxImage
+        key={item.key}
+        item={item}
+        onLoad={() => recordDisplayedItem(item.key)}
+      />
+    ),
+    [recordDisplayedItem],
+  );
+  const lightboxItems = useGalleryLightboxItems(resolved, renderLightboxImage);
   const lightboxInitialIndex = Math.max(
     0,
     lightboxItems.findIndex((item) => item.key === activeId),
@@ -153,10 +195,10 @@ function GalleryRuntimeView(props: NodeViewProps) {
           ) : data.layout === "grid" ? (
             <GalleryGrid
               items={resolved}
-              onTileClick={(id) => {
-                semanticActivationItemRef.current = null;
+              markItemTargets={eligibleItemTargetIds}
+              onTileClick={(id, trigger) => {
                 controller.setActiveId(id, "lightbox");
-                setLightboxOpen(true);
+                openLightbox(trigger);
               }}
             />
           ) : (
@@ -164,15 +206,13 @@ function GalleryRuntimeView(props: NodeViewProps) {
               items={resolved}
               activeIndex={activeIndex}
               activeItem={activeItem}
+              markItemTargets={eligibleItemTargetIds}
               onActiveItemLoad={recordDisplayedItem}
               onSelect={(id) => {
                 semanticActivationItemRef.current = null;
                 controller.setActiveId(id, "learner");
               }}
-              onOpenLightbox={() => {
-                semanticActivationItemRef.current = null;
-                setLightboxOpen(true);
-              }}
+              onOpenLightbox={openLightbox}
             />
           )}
         </div>
@@ -189,7 +229,7 @@ function GalleryRuntimeView(props: NodeViewProps) {
         items={lightboxItems}
         initialIndex={lightboxInitialIndex}
         ariaLabel="Gallery viewer"
-        onActiveItemLoad={recordDisplayedItem}
+        returnFocusRef={lightboxReturnFocusRef}
       />
     </>
   );

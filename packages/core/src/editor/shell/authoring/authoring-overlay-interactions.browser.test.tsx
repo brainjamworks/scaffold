@@ -284,6 +284,12 @@ describe("authoring nested rich text dismissal", () => {
   });
 });
 
+const dialogFixtureColors: CSSProperties & Record<`--${string}`, string> = {
+  "--color-background": "rgb(1 2 3)",
+  "--color-text-primary": "rgb(4 5 6)",
+  "--color-border": "rgb(7 8 9)",
+};
+
 function DarkApplicationDialogHarness() {
   const [application, setApplication] = useState<HTMLDivElement | null>(null);
 
@@ -291,15 +297,7 @@ function DarkApplicationDialogHarness() {
     <AppThemeProvider appearance="dark">
       <div ref={setApplication} className="sc-scaffold-authoring-app">
         <OverlayBoundary container={application} kind="viewport">
-          <div
-            style={
-              {
-                "--color-background": "rgb(1 2 3)",
-                "--color-text-primary": "rgb(4 5 6)",
-                "--color-border": "rgb(7 8 9)",
-              } as CSSProperties
-            }
-          >
+          <div style={dialogFixtureColors}>
             <WorkspaceDialog.Root open>
               <WorkspaceDialog.Content size="small">
                 <WorkspaceDialog.Header>

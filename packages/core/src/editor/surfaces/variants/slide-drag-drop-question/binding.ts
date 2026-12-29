@@ -16,7 +16,7 @@ import {
   requireFixedQuestionDefinition,
   SURFACE_REGIONS_SECTION_ID,
 } from "../../authoring/assessment-surface-draft";
-import { builtInSurfaceVariantRegistry } from "../../model/built-in-surface-variant-definitions";
+import { slideDragDropQuestionSurfaceDefinition } from "../../model/templates/assessment/slide-drag-drop-question";
 
 /**
  * Explicit surface configuration for the slide drag-drop question.
@@ -28,10 +28,7 @@ import { builtInSurfaceVariantRegistry } from "../../model/built-in-surface-vari
  * helpers. If the block definition drifts from this pairing, add the
  * missing controls here by hand: nothing projects them automatically.
  */
-const surfaceDefinition = builtInSurfaceVariantRegistry.get("slide-drag-drop-question");
-if (!surfaceDefinition)
-  throw new Error('Surface variant "slide-drag-drop-question" is not registered.');
-const expectedQuestion = requireFixedQuestionDefinition(surfaceDefinition);
+const expectedQuestion = requireFixedQuestionDefinition(slideDragDropQuestionSurfaceDefinition);
 
 const questionEditSchema = dragDropConfiguration.editSchema ?? dragDropConfiguration.schema;
 
@@ -103,18 +100,18 @@ const slideDragDropQuestionControls = [
 export const slideDragDropQuestionSurfaceConfiguration: ConfigurationDefinition =
   defineConfiguration({
     attr: "settings",
-    schema: surfaceDefinition.settingsSchema,
+    schema: slideDragDropQuestionSurfaceDefinition.settingsSchema,
     editSchema: slideDragDropEditSchema,
     read: ({ target }) =>
       readAssessmentSurfaceDraft({
-        surfaceDefinition,
+        surfaceDefinition: slideDragDropQuestionSurfaceDefinition,
         questionConfiguration: dragDropConfiguration,
         expectedQuestion,
         target,
       }),
     apply: ({ tr, target, value }) =>
       applyAssessmentSurfaceDraft({
-        surfaceDefinition,
+        surfaceDefinition: slideDragDropQuestionSurfaceDefinition,
         questionConfiguration: dragDropConfiguration,
         expectedQuestion,
         editSchema: slideDragDropEditSchema,

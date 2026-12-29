@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 
+import { requireSurfaceFixtureValue } from "../../testing/surface-fixture-values";
+
 import { Editor } from "@tiptap/core";
 import {
   EmbeddedNodeIdSchema,
@@ -92,13 +94,24 @@ describe("surface Multiple Choice question", () => {
     try {
       const choices = choicePositions(editor);
       expect(choices).toHaveLength(4);
-      expect(toggleChoiceCorrect(editor, choices[1]!)).toBe(true);
+      expect(toggleChoiceCorrect(editor, requireSurfaceFixtureValue(choices[1]))).toBe(true);
 
-      const secondChoiceId = String(editor.state.doc.nodeAt(choices[1]!)?.attrs["id"] ?? "");
-      const firstChoiceId = String(editor.state.doc.nodeAt(choices[0]!)?.attrs["id"] ?? "");
-      const state = readPrivateChoiceState(editor, choices[1]!, secondChoiceId);
+      const secondChoiceId = String(
+        editor.state.doc.nodeAt(requireSurfaceFixtureValue(choices[1]))?.attrs["id"] ?? "",
+      );
+      const firstChoiceId = String(
+        editor.state.doc.nodeAt(requireSurfaceFixtureValue(choices[0]))?.attrs["id"] ?? "",
+      );
+      const state = readPrivateChoiceState(
+        editor,
+        requireSurfaceFixtureValue(choices[1]),
+        secondChoiceId,
+      );
       expect(state.isCorrect).toBe(true);
-      expect(readPrivateChoiceState(editor, choices[0]!, firstChoiceId).isCorrect).toBe(false);
+      expect(
+        readPrivateChoiceState(editor, requireSurfaceFixtureValue(choices[0]), firstChoiceId)
+          .isCorrect,
+      ).toBe(false);
     } finally {
       editor.destroy();
     }

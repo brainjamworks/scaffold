@@ -12,9 +12,8 @@ import {
   type ScaffoldRuntimeComposition,
 } from "@/composition/runtime/scaffold-runtime-composition";
 import { createEmbeddedNodeId } from "@/document/model/identity/stable-ids";
-import { projectCourseStructure, type SurfaceId } from "@/document/model/course-structure";
+import { projectCourseStructure } from "@/document/model/course-structure";
 import { createScaffoldDocumentContent } from "@/format/artifact";
-import type { ScaffoldProductAccess } from "@/host/contracts/product-access";
 import type { AssessmentPort } from "@/host/ports";
 import {
   assessmentProblemOutcome,
@@ -22,16 +21,21 @@ import {
   createAssessmentRuntimeTestRoot,
 } from "@/runtime/assessment/test-utils";
 import type { AssessmentStoreApi } from "@/runtime/assessment/types";
-import type { PresentationWaitId } from "@/runtime/presentation/compiled-presentation-program";
 import {
   checkRuntimeDocumentReadiness,
   type PreparedCourseDocumentRuntimeRendererProps,
 } from "@/runtime/renderer/CourseDocumentRuntimeRenderer";
 
 import { SlideshowPlayer, type SlideshowPlayerProps } from "./SlideshowPlayer";
-import type { SlideshowSurfaceRuntimeProgramSource } from "./slideshow-surface-runtime-composition";
+import type { SlideshowSurfaceRuntimeProgramSource } from "@/composition/model/slideshow-surface-program";
 import type { SurfaceExitEnvironment } from "./surface-exit-environment";
 import type { SurfaceExitEnvironmentAvailability } from "./SurfaceExitEnvironmentProvider";
+import {
+  fixtureDataId,
+  fixtureNodeId,
+  requirePresent,
+  resizeObserverEntry,
+} from "./slideshow-test-fixtures";
 
 const BEFORE_SURFACE_ID = "slide_000001";
 const QUIZ_SURFACE_ID = "slide_000002";
@@ -41,7 +45,7 @@ const QUESTION_1_ID = "questn_00001";
 const QUESTION_2_ID = "questn_00002";
 const SCOPED_QUIZ_ID = `artifact:artifact-1/group:${QUIZ_ID}`;
 const surfaceExitEnvironmentProbe = vi.hoisted(() => ({
-  availability: null as unknown,
+  availability: null as SurfaceExitEnvironmentAvailability | null,
   guardEnabledAtRender: [] as boolean[],
 }));
 
@@ -76,16 +80,12 @@ vi.mock("@/editor/assessment/quiz/use-quiz-surface-exit-guard", async (importOri
 });
 
 const runtimeComposition = createCoreScaffoldRuntimeComposition();
-const coreProductAccess = { scaffoldPlusAuthorized: false } as const;
 let restoreFullscreenHarness: (() => void) | null = null;
 
 class ResizeObserverStub implements ResizeObserver {
   readonly observe = vi.fn((target: Element) => {
     if (!target.matches(".sc-slideshow-player__viewport, .sc-slideshow-player__stage")) return;
-    this.callback(
-      [{ target, contentRect: { width: 1024, height: 576 } } as ResizeObserverEntry],
-      this,
-    );
+    this.callback([resizeObserverEntry(target, 1024, 576)], this);
   });
   readonly unobserve = vi.fn();
   readonly disconnect = vi.fn();
@@ -117,7 +117,7 @@ describe("Quiz Surface exit integration", () => {
             presentation: {
               autoAdvance: false,
               timeline: {
-                surfaceId: QUIZ_SURFACE_ID as SurfaceId,
+                surfaceId: fixtureNodeId(QUIZ_SURFACE_ID),
                 durationMs: 50,
                 transition: null,
                 layerTracks: [],
@@ -126,13 +126,13 @@ describe("Quiz Surface exit integration", () => {
                 waits: [
                   {
                     kind: "manual-wait",
-                    id: "quiz-presentation-wait" as PresentationWaitId,
+                    id: fixtureDataId("quiz-presentation-wait"),
                     atMs: 50,
                     boundary: "before-actions",
                   },
                 ],
                 visualProgram: {
-                  surfaceId: QUIZ_SURFACE_ID as SurfaceId,
+                  surfaceId: fixtureNodeId(QUIZ_SURFACE_ID),
                   durationMs: 50,
                   targetById: new Map(),
                   segments: [],
@@ -608,12 +608,11 @@ function TestSlideshowPlayer(
   props: Omit<SlideshowPlayerProps, "preparedDocument" | "structure"> & {
     readonly composition: ScaffoldRuntimeComposition;
     readonly initialContent: JSONContent;
-    readonly productAccess?: ScaffoldProductAccess;
   },
 ) {
-  const { composition, initialContent, productAccess = coreProductAccess, ...playerProps } = props;
+  const { composition, initialContent, ...playerProps } = props;
   normalizeRuntimeFixtureIds(initialContent);
-  const readiness = checkRuntimeDocumentReadiness(initialContent, composition, productAccess);
+  const readiness = checkRuntimeDocumentReadiness(initialContent, composition);
   if (readiness.status !== "supported") {
     throw new Error(`Expected a prepared Slideshow fixture, received ${readiness.status}.`);
   }
@@ -749,7 +748,7 @@ function normalizeRuntimeFixtureIds(content: JSONContent): void {
   const seen = new Set<string>();
   const stack = [content];
   while (stack.length > 0) {
-    const node = stack.pop()!;
+    const node = requirePresent(stack.pop());
     if (node.type !== "doc" && node.type !== "text") {
       const id = node.attrs?.id;
       if (!EmbeddedNodeIdSchema.safeParse(id).success || seen.has(String(id))) {
@@ -762,9 +761,8 @@ function normalizeRuntimeFixtureIds(content: JSONContent): void {
 }
 
 function surfaceExitEnvironment(): SurfaceExitEnvironment {
-  const availability =
-    surfaceExitEnvironmentProbe.availability as SurfaceExitEnvironmentAvailability;
-  if (availability.status !== "available") {
+  const availability = surfaceExitEnvironmentProbe.availability;
+  if (availability?.status !== "available") {
     throw new Error("Slideshow renderer did not receive the Surface Exit Environment.");
   }
   return availability.environment;

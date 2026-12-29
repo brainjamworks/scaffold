@@ -1,7 +1,9 @@
+import UniqueID from "@tiptap/extension-unique-id";
 import { getSchema, type Extensions } from "@tiptap/core";
 import { UndoRedo } from "@tiptap/extensions";
 import type { Schema } from "@tiptap/pm/model";
 
+import { createEmbeddedNodeId } from "@/document/model/identity/stable-ids";
 import { createGridAuthoringNodes } from "@/editor/arrangements/grid/authoring/grid-nodes";
 import { createLayoutAuthoringNodes } from "@/editor/arrangements/layout/authoring/layout-nodes";
 import { AssessmentActionsGroupNode } from "@/editor/blocks/assessment/shared/nodes/assessment-actions-group";
@@ -98,14 +100,15 @@ export function createCourseDocumentAuthoringEnvironment({
   composition: ScaffoldAuthoringComposition;
   editable?: boolean;
 }): CourseDocumentAuthoringEnvironment {
-  const extensions = Object.freeze([
+  const extensions: Extensions = [
     ...createCourseDocumentAuthoringExtensions({ editable, composition }),
     UndoRedo,
-  ]) as unknown as Extensions;
+  ];
+  Object.freeze(extensions);
   const schema = getSchema(extensions);
   assertMountedNodeIdentitySchema(schema);
 
-  const environment = Object.freeze({}) as CourseDocumentAuthoringEnvironment;
+  const environment = Object.freeze({ [courseDocumentAuthoringEnvironmentBrand]: true as const });
   environmentStates.set(
     environment,
     Object.freeze({
@@ -179,7 +182,12 @@ export function createCourseDocumentAuthoringExtensions({
     resizableBlockNodeTypes: blockRegistry.resizableNodeTypes,
     sectionNode,
     surfaceNode,
-    updateDocumentIds: editable,
+    nodeIdentityExtension: UniqueID.configure({
+      types: "all",
+      attributeName: "id",
+      updateDocument: editable,
+      generateID: () => createEmbeddedNodeId(),
+    }),
     vocabularyTermNode: VocabularyTermAuthoringNode,
   }).map((extension) =>
     extension.name === CourseDocumentNode.name ? courseDocumentNode : extension,

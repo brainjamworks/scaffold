@@ -23,7 +23,18 @@
     grid-auto-rows: minmax(0, 1fr);
   }
 
-  [data-node="region"] .sc-grid[data-bounded-placement="fill"] [data-node="cell"] {
+  :where([data-node="region"]) .sc-grid[data-bounded-placement="fill"] > [data-node="cell"],
+  :where([data-node="region"])
+    .sc-grid[data-bounded-placement="fill"]
+    > :where(.sc-grid__content)
+    > :where(.react-renderer)
+    > [data-node="cell"],
+  :where([data-node="region"])
+    .sc-grid[data-bounded-placement="fill"]
+    > :where(.sc-grid__content)
+    > :where([data-node-view-content-react])
+    > :where(.react-renderer)
+    > [data-node="cell"] {
     min-height: 0;
     max-height: 100%;
     container-type: size;
@@ -73,16 +84,31 @@
     height: 100%;
   }
 
-  .sc-grid-cell[data-vertical-content-position="middle"]
-    > [data-bounded-scroll-frame]
-    > [data-bounded-scroll] {
-    align-content: center;
+  /* Active Flow Layers use the bounded viewport's safe alignment so overflow remains readable. */
+  .sc-grid-cell[data-vertical-content-position="middle"] {
+    --sc-grid-cell-scroll-alignment: center;
   }
 
-  .sc-grid-cell[data-vertical-content-position="bottom"]
-    > [data-bounded-scroll-frame]
-    > [data-bounded-scroll] {
-    align-content: end;
+  .sc-grid-cell[data-vertical-content-position="bottom"] {
+    --sc-grid-cell-scroll-alignment: end;
+  }
+
+  .sc-grid-cell:is(
+      [data-vertical-content-position="middle"],
+      [data-vertical-content-position="bottom"]
+    )
+    > :where([data-bounded-scroll-frame])
+    > [data-bounded-scroll]:not(
+      :where(
+        :has(
+          > .react-renderer > .sc-layer[data-layer-state="active"][data-layer-composition="flow"],
+          > [data-node-view-content-react]
+            > .react-renderer
+            > .sc-layer[data-layer-state="active"][data-layer-composition="flow"]
+        )
+      )
+    ) {
+    align-content: var(--sc-grid-cell-scroll-alignment);
   }
 
   .sc-grid-cell__content > *,
@@ -91,16 +117,16 @@
   }
 
   .sc-grid-cell__content
-    > .react-renderer
+    > :where(.react-renderer)
     > .sc-layer
-    > [data-node-view-content]
+    > :where([data-node-view-content])
     > [data-node-view-content-react]
     > *,
   .sc-grid-cell__content
-    > [data-node-view-content-react]
-    > .react-renderer
+    > :where([data-node-view-content-react])
+    > :where(.react-renderer)
     > .sc-layer
-    > [data-node-view-content]
+    > :where([data-node-view-content])
     > [data-node-view-content-react]
     > * {
     margin-block: 0;

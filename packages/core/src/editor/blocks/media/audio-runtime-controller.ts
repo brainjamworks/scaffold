@@ -10,8 +10,12 @@ export interface AudioPlaybackCommit {
 export type AudioCommandOutcome =
   | { readonly kind: "success" }
   | { readonly kind: "cancelled" }
-  | { readonly kind: "playback-not-allowed" }
-  | { readonly kind: "media-unavailable"; readonly mediaErrorCode: number | null }
+  | { readonly kind: "playback-not-allowed"; readonly cause: DOMException }
+  | {
+      readonly kind: "media-unavailable";
+      readonly mediaErrorCode: number | null;
+      readonly cause?: DOMException | MediaError;
+    }
   | {
       readonly kind: "seek-out-of-range";
       readonly requestedSeconds: number;
@@ -53,6 +57,8 @@ const CANCELLED = Object.freeze({ kind: "cancelled" as const });
 export function createAudioRuntimeController(): AudioRuntimeController {
   let audio: HTMLAudioElement | null = null;
   let sourceKey: string | null = null;
+  let attachmentRevision = 0;
+  let confirmationRevision = 0;
   let status: AudioPlaybackStatus = "idle";
   let playbackOrigin: AudioPlaybackOrigin = "reconciliation";
   let pending: PendingConfirmation | null = null;
@@ -117,9 +123,17 @@ export function createAudioRuntimeController(): AudioRuntimeController {
   };
   const handleError = () => {
     if (!pending) return;
-    const current = requireAudio();
+    const cause = requireAudio().error;
+    if (cause && cause.code === cause.MEDIA_ERR_ABORTED) {
+      closePending(CANCELLED);
+      return;
+    }
     closePending(
-      Object.freeze({ kind: "media-unavailable", mediaErrorCode: current.error?.code ?? null }),
+      Object.freeze({
+        kind: "media-unavailable",
+        mediaErrorCode: cause?.code ?? null,
+        ...(cause ? { cause } : {}),
+      }),
     );
   };
   const requireAudio = () => {
@@ -133,6 +147,7 @@ export function createAudioRuntimeController(): AudioRuntimeController {
     requestedSeconds?: number,
   ) => {
     if (signal.aborted) return Promise.resolve<AudioCommandOutcome>(CANCELLED);
+    confirmationRevision += 1;
     closePending(CANCELLED);
     return new Promise<AudioCommandOutcome>((resolve, reject) => {
       const handleAbort = () => {
@@ -179,6 +194,7 @@ export function createAudioRuntimeController(): AudioRuntimeController {
         nextAudio.removeEventListener("seeked", handleSeeked);
         nextAudio.removeEventListener("error", handleError);
         if (audio !== nextAudio || sourceKey !== nextSourceKey) return;
+        attachmentRevision += 1;
         audio = null;
         sourceKey = null;
         status = "idle";
@@ -200,31 +216,37 @@ export function createAudioRuntimeController(): AudioRuntimeController {
       if (status === "playing" && !current.paused) return SUCCESS;
       const confirmation = waitForConfirmation("play", origin, signal);
       if (signal.aborted) return confirmation;
-      try {
-        void current.play().catch((error: unknown) => {
-          if (pending?.kind !== "play") return;
-          try {
-            closePending(classifyPlayFailure(current, error));
-          } catch (defect) {
-            failPending(defect);
-          }
-        });
-      } catch (error) {
+      const playing = pending;
+      const handlePlayFailure = (error: unknown) => {
+        if (pending !== playing) return;
         try {
           closePending(classifyPlayFailure(current, error));
         } catch (defect) {
           failPending(defect);
         }
+      };
+      try {
+        void current.play().catch(handlePlayFailure);
+      } catch (error) {
+        handlePlayFailure(error);
       }
       return confirmation;
     },
     async seekTo(seconds, origin, signal) {
-      let current = requireAudio();
+      const current = requireAudio();
       if (signal.aborted) return CANCELLED;
       if (!hasUsableDuration(current)) {
-        const metadata = await waitForConfirmation("metadata", origin, signal);
+        const attachment = attachmentRevision;
+        const confirmation = waitForConfirmation("metadata", origin, signal);
+        const revision = confirmationRevision;
+        const metadata = await confirmation;
         if (metadata.kind !== "success") return metadata;
-        current = requireAudio();
+
+        // Metadata settles its own confirmation before the seek can begin.
+        if (attachmentRevision !== attachment) {
+          return Object.freeze({ kind: "media-unavailable", mediaErrorCode: null });
+        }
+        if (signal.aborted || confirmationRevision !== revision) return CANCELLED;
       }
       const durationSeconds = current.duration;
       if (seconds > durationSeconds) {
@@ -254,12 +276,17 @@ function hasUsableDuration(audio: HTMLAudioElement): boolean {
   return Number.isFinite(audio.duration) && audio.duration >= 0;
 }
 
-function classifyPlayFailure(audio: HTMLAudioElement, error: unknown): AudioCommandOutcome {
+export function classifyPlayFailure(audio: HTMLAudioElement, error: unknown): AudioCommandOutcome {
   if (error instanceof DOMException && error.name === "NotAllowedError") {
-    return Object.freeze({ kind: "playback-not-allowed" });
+    return Object.freeze({ kind: "playback-not-allowed", cause: error });
   }
-  if (error instanceof DOMException && ["AbortError", "NotSupportedError"].includes(error.name)) {
-    return Object.freeze({ kind: "media-unavailable", mediaErrorCode: audio.error?.code ?? null });
+  if (error instanceof DOMException && error.name === "AbortError") return CANCELLED;
+  if (error instanceof DOMException && error.name === "NotSupportedError") {
+    return Object.freeze({
+      kind: "media-unavailable",
+      mediaErrorCode: audio.error?.code ?? null,
+      cause: error,
+    });
   }
   throw error;
 }

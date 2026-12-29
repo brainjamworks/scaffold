@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 
-import type { EmbeddedNodeId } from "@scaffold/contracts";
-import type { Editor } from "@tiptap/core";
+import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -13,7 +12,9 @@ import { audioBlockDefinition } from "./audio-block-definition";
 import { createAudioControlBinding, useAudioControlBinding } from "./audio-control-binding";
 import { createAudioRuntimeController } from "./audio-runtime-controller";
 
-const OWNER_ID = "audioOwnr001" as EmbeddedNodeId;
+import { createAudioTestEditor, createAudioTestNode } from "./audio-editor.testing";
+
+const OWNER_ID = EmbeddedNodeIdSchema.parse("audioOwnr001");
 
 afterEach(() => {
   cleanup();
@@ -169,7 +170,14 @@ describe("Audio Control Binding", () => {
     if (blocked.isOk()) throw new Error("Expected blocked playback.");
     expect(blocked.error).toEqual({ reason: "playback-not-allowed" });
 
-    media.native.error = { code: 4 } as MediaError;
+    media.native.error = {
+      code: 4,
+      message: "",
+      MEDIA_ERR_ABORTED: 1,
+      MEDIA_ERR_NETWORK: 2,
+      MEDIA_ERR_DECODE: 3,
+      MEDIA_ERR_SRC_NOT_SUPPORTED: 4,
+    };
     media.play.mockRejectedValueOnce(new DOMException("unsupported", "NotSupportedError"));
     const unavailable = await binding.commandExecutor.execute(command("play"));
     expect(unavailable.isErr()).toBe(true);
@@ -183,13 +191,8 @@ describe("Audio Control Binding", () => {
     controller.attach(media.audio, "source-a");
     const registry = audioRegistry();
     let liveNode = audioNode();
-    const editor = {
-      storage: {
-        controlBindingRegistryStorage: { getRegistry: () => registry },
-      },
-      state: { doc: { nodeAt: () => liveNode } },
-    } as unknown as Editor;
-    const getPos = () => 4;
+    const editor = createAudioTestEditor(liveNode, registry);
+    const getPos = () => 0;
     const rendered = render(
       <AudioBindingHost
         controller={controller}
@@ -213,6 +216,7 @@ describe("Audio Control Binding", () => {
     await waitFor(() => expect(registry.get(OWNER_ID)).toBeDefined());
     const binding = registry.get(OWNER_ID);
     liveNode = audioNode();
+    editor.commands.setContent({ type: "doc", content: [liveNode.toJSON()] });
     rendered.rerender(
       <AudioBindingHost
         controller={controller}
@@ -226,6 +230,7 @@ describe("Audio Control Binding", () => {
     expect(binding?.stateReader?.read({ targetId: OWNER_ID, key: "status" })).toBe("idle");
 
     rendered.unmount();
+    editor.destroy();
     await waitFor(() => expect(registry.get(OWNER_ID)).toBeUndefined());
     expect(() => binding?.stateReader?.read({ targetId: OWNER_ID, key: "status" })).toThrow(
       `Control Binding for owner "${OWNER_ID}" is no longer mounted.`,
@@ -245,10 +250,7 @@ function AudioBindingHost({
 }
 
 function audioNode(): ProseMirrorNode {
-  return {
-    type: { name: "audio_block" },
-    attrs: { id: OWNER_ID },
-  } as unknown as ProseMirrorNode;
+  return createAudioTestNode({ id: OWNER_ID });
 }
 
 function audioRegistry() {

@@ -55,7 +55,7 @@
   .sc-editor-rail-frame > .sc-editor-rail-scrollport > .sc-editor-rail-panel,
   .sc-editor-rail-frame
     > .sc-editor-rail-scrollport
-    > .sc-editor-rail-stack
+    > :where(.sc-editor-rail-stack)
     > .sc-editor-rail-panel {
     padding: 0;
     border: 0;

@@ -327,9 +327,10 @@ export function createLocalAssessmentPortFromProjection(
 
         const result = gradeQuizResponse(readProjection, args.targetId, args.response);
         applyProblemResult(args.targetId, args.response, result, true);
+        const nextAttemptCount = previousAttemptCount + 1;
         const attemptCountsByTargetId = {
           ...previousRecord.attemptCountsByTargetId,
-          [args.targetId]: previousAttemptCount + 1,
+          [args.targetId]: nextAttemptCount,
         };
         const submittedTargetIds = Array.from(
           new Set([...previous.submittedTargetIds, args.targetId]),
@@ -338,8 +339,7 @@ export function createLocalAssessmentPortFromProjection(
           ...previous.resultsByTargetId,
           [args.targetId]: result,
         };
-        const hasAttemptsRemaining =
-          attemptCountsByTargetId[args.targetId]! < settings.attemptsPerQuestion;
+        const hasAttemptsRemaining = nextAttemptCount < settings.attemptsPerQuestion;
         const shouldStayOnTarget = !result.isCorrect && hasAttemptsRemaining;
         const expired = isExpired(previous.expiresAt);
         const nextTargetId = shouldStayOnTarget
@@ -398,17 +398,45 @@ export function createLocalAssessmentPortFromProjection(
         if (unknownTargetId) {
           throw new Error(`local quiz target not found: ${unknownTargetId}`);
         }
-        const resultsByTargetId = Object.fromEntries(
-          Object.entries(args.responsesByTargetId).map(([targetId, response]) => [
-            targetId,
-            gradeQuizResponse(readProjection, targetId, response),
-          ]),
-        );
-        for (const [targetId, response] of Object.entries(args.responsesByTargetId)) {
-          applyProblemResult(targetId, response, resultsByTargetId[targetId]!, true);
+        if (previous.status !== "in_progress") {
+          return {
+            quizAttempt: previous,
+            problemsByTargetId: problemSelection(previous.submittedTargetIds),
+          };
         }
-        const submittedTargetIds = Object.keys(resultsByTargetId);
         const expired = isExpired(previous.expiresAt);
+        if (group.settings.reviewTiming === "after_each_answer") {
+          if (!expired) {
+            throw new Error("local quiz finish requires after_quiz timing or an expired attempt");
+          }
+          const quizAttempt = terminalQuizAttempt(
+            previous,
+            targetIds,
+            group.settings,
+            "expired",
+            previous.submittedTargetIds,
+            previous.resultsByTargetId,
+          );
+          attempts.set(args.attemptId, { ...previousRecord, quizAttempt });
+          return {
+            quizAttempt,
+            problemsByTargetId: problemSelection(previous.submittedTargetIds),
+          };
+        }
+        const gradedResponses = Object.entries(args.responsesByTargetId).map(
+          ([targetId, response]) => ({
+            targetId,
+            response,
+            result: gradeQuizResponse(readProjection, targetId, response),
+          }),
+        );
+        for (const { targetId, response, result } of gradedResponses) {
+          applyProblemResult(targetId, response, result, true);
+        }
+        const resultsByTargetId = Object.fromEntries(
+          gradedResponses.map(({ targetId, result }) => [targetId, result]),
+        );
+        const submittedTargetIds = Object.keys(resultsByTargetId);
         const quizAttempt = terminalQuizAttempt(
           previous,
           targetIds,

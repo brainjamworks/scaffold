@@ -188,20 +188,20 @@ class AssessmentContractResourceTest(unittest.TestCase):
         schema["definitions"]["UnsupportedKeywordProbe"] = {
             "type": "object",
             "properties": {
-                "maxLength": {"type": "string"},
+                "minProperties": {"type": "string"},
                 "definitions": {"type": "string"},
             },
-            "maxLength": 1,
+            "minProperties": 1,
         }
 
         with patch.object(json_schema, "load_assessment_schema", return_value=schema):
             with self.assertRaisesRegex(
                 json_schema.UnsupportedJsonSchemaKeywordError,
-                r"definitions\.UnsupportedKeywordProbe\.maxLength",
+                r"definitions\.UnsupportedKeywordProbe\.minProperties",
             ):
                 json_schema.validate_assessment_definition(
                     "UnsupportedKeywordProbe",
-                    {"maxLength": "value", "definitions": "value"},
+                    {"minProperties": "value", "definitions": "value"},
                 )
 
     def test_enforces_minimum_string_length(self):

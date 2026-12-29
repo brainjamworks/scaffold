@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { requirePresent } from "../require-present.test-helper";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Editor, type Extensions, type JSONContent } from "@tiptap/core";
@@ -81,7 +82,10 @@ describe("Process Flow presentation block", () => {
     const target = document.querySelector<HTMLElement>(`[data-process-flow-step-id="${targetId}"]`);
     expect(scrollport).not.toBeNull();
     expect(target).not.toBeNull();
-    const scrollTo = installHorizontalRevealGeometry(scrollport!, target!);
+    const scrollTo = installHorizontalRevealGeometry(
+      requirePresent(scrollport, "scrollport"),
+      requirePresent(target, "target"),
+    );
     const binding = await waitFor(() => {
       const resolution = semanticHarness.registry.resolve(ownerId);
       expect(resolution.kind).toBe("resolved");
@@ -128,7 +132,10 @@ describe("Process Flow presentation block", () => {
       );
       expect(scrollport).not.toBeNull();
       expect(target).not.toBeNull();
-      const scrollTo = installHorizontalRevealGeometry(scrollport!, target!);
+      const scrollTo = installHorizontalRevealGeometry(
+        requirePresent(scrollport, "scrollport"),
+        requirePresent(target, "target"),
+      );
       const environment = getSemanticTargetInteractionEnvironmentForEditor(editor);
       await waitFor(() => expect(environment.registry.resolve(ownerId).kind).toBe("resolved"));
       const authoredDocument = editor.getJSON();
@@ -184,7 +191,10 @@ describe("Process Flow presentation block", () => {
       );
       expect(scrollport).not.toBeNull();
       expect(target).not.toBeNull();
-      const scrollTo = installHorizontalRevealGeometry(scrollport!, target!);
+      const scrollTo = installHorizontalRevealGeometry(
+        requirePresent(scrollport, "scrollport"),
+        requirePresent(target, "target"),
+      );
       const environment = getSemanticTargetInteractionEnvironmentForEditor(editor);
       const binding = await waitFor(() => {
         const resolution = environment.registry.resolve(ownerId);
@@ -297,7 +307,16 @@ describe("Process Flow presentation block", () => {
   });
 
   it("uses auto scrolling for a reduced-motion runtime reveal", async () => {
-    vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
+    vi.spyOn(window, "matchMedia").mockReturnValue({
+      matches: true,
+      media: "(prefers-reduced-motion: reduce)",
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(() => true),
+    });
     const editor = new Editor({
       editable: false,
       extensions: createCourseDocumentRuntimeExtensions({
@@ -379,13 +398,13 @@ describe("Process Flow presentation block", () => {
       expect(item.tagName).toBe("DIV");
       expect(item).toHaveAttribute("role", "listitem");
       expect(item).not.toHaveAttribute("as");
+      expect(item.parentElement).toHaveAttribute("data-movement-target-axis", "horizontal");
     }
     expect(handles).toHaveLength(3);
     expect(handles[0]).toHaveAttribute(
       "aria-keyshortcuts",
       "Space Enter ArrowLeft ArrowRight Escape",
     );
-    expect(items[0]).toHaveAttribute("data-movement-target-axis", "horizontal");
     expect(region.querySelector(".sc-app-contained-movement-handle")).not.toBeNull();
     expect(region.querySelector(".sc-app-compact-movement-handle")).not.toBeNull();
     expect(region.querySelector(".sc-app-block-add.sc-app-process-flow-add")).not.toBeNull();
@@ -423,7 +442,10 @@ describe("Process Flow presentation block", () => {
 
   it("keeps the last required step focusable and prevents its deletion", async () => {
     const fixtureContent = processFlowFixture("vertical");
-    fixtureContent.content![0]!.content = [createProcessFlowStep(0, { title: "Only step" })];
+    requirePresent(
+      requirePresent(fixtureContent.content, "fixtureContent.content")[0],
+      "fixtureContent.content![0]",
+    ).content = [createProcessFlowStep(0, { title: "Only step" })];
     const fixture = renderProcessFlowEditor(fixtureContent);
     const deleteButton = await screen.findByRole("button", {
       name: "Delete process flow step 1",
@@ -476,9 +498,18 @@ describe("Process Flow presentation block", () => {
     expect(titleOnly?.childCount).toBe(1);
     expect(() =>
       stepType?.createChecked(undefined, [
-        fixture.editor.schema.nodes.paragraph!.create(),
-        fixture.editor.schema.nodes.paragraph!.create(),
-        fixture.editor.schema.nodes.paragraph!.create(),
+        requirePresent(
+          fixture.editor.schema.nodes.paragraph,
+          "fixture.editor.schema.nodes.paragraph",
+        ).create(),
+        requirePresent(
+          fixture.editor.schema.nodes.paragraph,
+          "fixture.editor.schema.nodes.paragraph",
+        ).create(),
+        requirePresent(
+          fixture.editor.schema.nodes.paragraph,
+          "fixture.editor.schema.nodes.paragraph",
+        ).create(),
       ]),
     ).toThrow();
 

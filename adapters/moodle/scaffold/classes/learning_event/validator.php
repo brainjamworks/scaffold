@@ -80,7 +80,7 @@ final class validator {
      * @param array $allowed Allowed fields.
      */
     private static function keys(\stdClass $value, array $allowed): void {
-        foreach (get_object_vars($value) as $key => $_unused) {
+        foreach (array_keys(get_object_vars($value)) as $key) {
             if (!in_array($key, $allowed, true)) {
                 self::reject('Learning Event contains an unsupported field');
             }
@@ -92,7 +92,9 @@ final class validator {
      * @param mixed $value Value.
      */
     private static function verb(mixed $value): void {
-        if (!$value instanceof \stdClass) self::reject('Learning Event verb is invalid');
+        if (!$value instanceof \stdClass) {
+            self::reject('Learning Event verb is invalid');
+        }
         self::keys($value, ['id', 'display']);
         self::iri($value->id ?? null);
         self::language_map($value->display ?? null);
@@ -103,11 +105,17 @@ final class validator {
      * @param mixed $value Value.
      */
     private static function activity(mixed $value): void {
-        if (!$value instanceof \stdClass) self::reject('Learning Event object is invalid');
+        if (!$value instanceof \stdClass) {
+            self::reject('Learning Event object is invalid');
+        }
         self::keys($value, ['objectType', 'id', 'definition']);
-        if (($value->objectType ?? null) !== 'Activity') self::reject('Learning Event object type is invalid');
+        if (($value->objectType ?? null) !== 'Activity') {
+            self::reject('Learning Event object type is invalid');
+        }
         self::iri($value->id ?? null);
-        if (property_exists($value, 'definition')) self::definition($value->definition);
+        if (property_exists($value, 'definition')) {
+            self::definition($value->definition);
+        }
     }
 
     /**
@@ -115,21 +123,35 @@ final class validator {
      * @param mixed $value Value.
      */
     private static function definition(mixed $value): void {
-        if (!$value instanceof \stdClass) self::reject('Learning Event definition is invalid');
+        if (!$value instanceof \stdClass) {
+            self::reject('Learning Event definition is invalid');
+        }
         self::non_empty($value, 'Learning Event definition is invalid');
         self::keys($value, ['name', 'description', 'type', 'interactionType', 'choices', 'source', 'target', 'extensions']);
         foreach (['name', 'description'] as $field) {
-            if (property_exists($value, $field)) self::language_map($value->{$field});
+            if (property_exists($value, $field)) {
+                self::language_map($value->{$field});
+            }
         }
-        if (property_exists($value, 'type')) self::iri($value->type);
-        if (property_exists($value, 'interactionType') && !in_array($value->interactionType, [
+        if (property_exists($value, 'type')) {
+            self::iri($value->type);
+        }
+        if (
+            property_exists($value, 'interactionType') && !in_array($value->interactionType, [
             'true-false', 'choice', 'fill-in', 'long-fill-in', 'matching', 'performance',
             'sequencing', 'likert', 'numeric', 'other',
-        ], true)) self::reject('Learning Event interaction type is invalid');
-        foreach (['choices', 'source', 'target'] as $field) {
-            if (property_exists($value, $field)) self::components($value->{$field});
+            ], true)
+        ) {
+            self::reject('Learning Event interaction type is invalid');
         }
-        if (property_exists($value, 'extensions')) self::extensions($value->extensions);
+        foreach (['choices', 'source', 'target'] as $field) {
+            if (property_exists($value, $field)) {
+                self::components($value->{$field});
+            }
+        }
+        if (property_exists($value, 'extensions')) {
+            self::extensions($value->extensions);
+        }
     }
 
     /**
@@ -137,14 +159,20 @@ final class validator {
      * @param mixed $value Value.
      */
     private static function components(mixed $value): void {
-        if (!is_array($value)) self::reject('Learning Event components are invalid');
+        if (!is_array($value)) {
+            self::reject('Learning Event components are invalid');
+        }
         foreach ($value as $component) {
-            if (!$component instanceof \stdClass) self::reject('Learning Event component is invalid');
+            if (!$component instanceof \stdClass) {
+                self::reject('Learning Event component is invalid');
+            }
             self::keys($component, ['id', 'description']);
             if (!is_string($component->id ?? null) || trim($component->id) === '') {
                 self::reject('Learning Event component id is invalid');
             }
-            if (property_exists($component, 'description')) self::language_map($component->description);
+            if (property_exists($component, 'description')) {
+                self::language_map($component->description);
+            }
         }
     }
 
@@ -153,18 +181,28 @@ final class validator {
      * @param mixed $value Value.
      */
     private static function result(mixed $value): void {
-        if (!$value instanceof \stdClass) self::reject('Learning Event result is invalid');
+        if (!$value instanceof \stdClass) {
+            self::reject('Learning Event result is invalid');
+        }
         self::non_empty($value, 'Learning Event result is invalid');
         self::keys($value, ['score', 'success', 'completion', 'response', 'duration', 'extensions']);
-        if (property_exists($value, 'score')) self::score($value->score);
-        foreach (['success', 'completion'] as $field) {
-            if (property_exists($value, $field) && !is_bool($value->{$field})) self::reject('Learning Event boolean is invalid');
+        if (property_exists($value, 'score')) {
+            self::score($value->score);
         }
-        if (property_exists($value, 'response') && !is_string($value->response)) self::reject('Learning Event response is invalid');
+        foreach (['success', 'completion'] as $field) {
+            if (property_exists($value, $field) && !is_bool($value->{$field})) {
+                self::reject('Learning Event boolean is invalid');
+            }
+        }
+        if (property_exists($value, 'response') && !is_string($value->response)) {
+            self::reject('Learning Event response is invalid');
+        }
         if (property_exists($value, 'duration') && (!is_string($value->duration) || !self::duration($value->duration))) {
             self::reject('Learning Event duration is invalid');
         }
-        if (property_exists($value, 'extensions')) self::extensions($value->extensions);
+        if (property_exists($value, 'extensions')) {
+            self::extensions($value->extensions);
+        }
     }
 
     /**
@@ -172,12 +210,16 @@ final class validator {
      * @param mixed $value Value.
      */
     private static function score(mixed $value): void {
-        if (!$value instanceof \stdClass) self::reject('Learning Event score is invalid');
+        if (!$value instanceof \stdClass) {
+            self::reject('Learning Event score is invalid');
+        }
         $keys = array_keys(get_object_vars($value));
         sort($keys);
         $scaledonly = $keys === ['scaled'];
         $full = $keys === ['max', 'min', 'raw', 'scaled'];
-        if (!$scaledonly && !$full) self::reject('Learning Event score is invalid');
+        if (!$scaledonly && !$full) {
+            self::reject('Learning Event score is invalid');
+        }
         if (
             (!is_int($value->scaled) && !is_float($value->scaled))
             || !is_finite((float) $value->scaled)
@@ -186,9 +228,13 @@ final class validator {
         ) {
             self::reject('Learning Event scaled score is invalid');
         }
-        if (!$full) return;
+        if (!$full) {
+            return;
+        }
         foreach (['raw', 'min', 'max'] as $field) {
-            if (!self::safe_integer($value->{$field})) self::reject('Learning Event score is invalid');
+            if (!self::safe_integer($value->{$field})) {
+                self::reject('Learning Event score is invalid');
+            }
             $value->{$field} = (int) $value->{$field};
         }
         if ($value->min >= $value->max) {
@@ -221,23 +267,33 @@ final class validator {
      * @param mixed $value Value.
      */
     private static function context(mixed $value): void {
-        if (!$value instanceof \stdClass) self::reject('Learning Event context is invalid');
+        if (!$value instanceof \stdClass) {
+            self::reject('Learning Event context is invalid');
+        }
         self::non_empty($value, 'Learning Event context is invalid');
         self::keys($value, ['contextActivities', 'extensions']);
         if (property_exists($value, 'contextActivities')) {
-            if (!$value->contextActivities instanceof \stdClass) self::reject('Learning Event context activities are invalid');
+            if (!$value->contextActivities instanceof \stdClass) {
+                self::reject('Learning Event context activities are invalid');
+            }
             self::non_empty($value->contextActivities, 'Learning Event context activities are invalid');
             self::keys($value->contextActivities, ['parent', 'grouping', 'category', 'other']);
             foreach (['parent', 'grouping', 'category', 'other'] as $field) {
                 if (property_exists($value->contextActivities, $field)) {
-                    if (!is_array($value->contextActivities->{$field}) || $value->contextActivities->{$field} === []) self::reject('Learning Event context activities are invalid');
-                    foreach ($value->contextActivities->{$field} as $activity) self::activity($activity);
+                    if (!is_array($value->contextActivities->{$field}) || $value->contextActivities->{$field} === []) {
+                        self::reject('Learning Event context activities are invalid');
+                    }
+                    foreach ($value->contextActivities->{$field} as $activity) {
+                        self::activity($activity);
+                    }
                 }
             }
         }
         if (property_exists($value, 'extensions')) {
             self::extensions($value->extensions);
-            if (property_exists($value->extensions, self::CMID_EXTENSION)) self::reject('Learning Event Moodle context is supplied by Moodle');
+            if (property_exists($value->extensions, self::CMID_EXTENSION)) {
+                self::reject('Learning Event Moodle context is supplied by Moodle');
+            }
         }
     }
 
@@ -246,7 +302,9 @@ final class validator {
      * @param mixed $value Value.
      */
     private static function language_map(mixed $value): void {
-        if (!$value instanceof \stdClass || get_object_vars($value) === []) self::reject('Learning Event language map is invalid');
+        if (!$value instanceof \stdClass || get_object_vars($value) === []) {
+            self::reject('Learning Event language map is invalid');
+        }
         foreach (get_object_vars($value) as $language => $text) {
             if (!self::language_tag($language) || !is_string($text) || trim($text) === '') {
                 self::reject('Learning Event language map is invalid');
@@ -257,22 +315,29 @@ final class validator {
     /**
      * Validates one BCP 47 language tag and its uniqueness constraints.
      * @param string $value Language tag.
+     * @return bool Whether the language tag is valid.
      */
     private static function language_tag(string $value): bool {
-        if ($value !== trim($value) || $value === '') return false;
+        if ($value !== trim($value) || $value === '') {
+            return false;
+        }
         $lower = strtolower($value);
-        if (in_array($lower, self::GRANDFATHERED_LANGUAGE_TAGS, true)
-                || preg_match('/^x(?:-[A-Za-z\d]{1,8})+$/i', $value)) {
+        if (
+            in_array($lower, self::GRANDFATHERED_LANGUAGE_TAGS, true)
+                || preg_match('/^x(?:-[A-Za-z\d]{1,8})+$/i', $value)
+        ) {
             return true;
         }
-        if (!preg_match(
-            '/^(?:(?:[A-Za-z]{2,3}(?:-[A-Za-z]{3}){0,1}|[A-Za-z]{5,8})'
+        if (
+            !preg_match(
+                '/^(?:(?:[A-Za-z]{2,3}(?:-[A-Za-z]{3}){0,1}|[A-Za-z]{5,8})'
                 . '(?:-[A-Za-z]{4})?(?:-(?:[A-Za-z]{2}|\d{3}))?'
                 . '(?:-(?:[A-Za-z\d]{5,8}|\d[A-Za-z\d]{3}))*'
                 . '(?:-[0-9A-WY-Za-wy-z](?:-[A-Za-z\d]{2,8})+)*'
                 . '(?:-x(?:-[A-Za-z\d]{1,8})+)?)$/',
-            $value,
-        )) {
+                $value,
+            )
+        ) {
             return false;
         }
 
@@ -280,14 +345,22 @@ final class validator {
         $singletons = [];
         $inextensions = false;
         foreach (array_slice(explode('-', $lower), 1) as $subtag) {
-            if ($subtag === 'x') break;
+            if ($subtag === 'x') {
+                break;
+            }
             if (strlen($subtag) === 1) {
-                if (isset($singletons[$subtag])) return false;
+                if (isset($singletons[$subtag])) {
+                    return false;
+                }
                 $singletons[$subtag] = true;
                 $inextensions = true;
-            } elseif (!$inextensions && ((strlen($subtag) === 4 && ctype_digit($subtag[0]))
-                    || (strlen($subtag) >= 5 && strlen($subtag) <= 8))) {
-                if (isset($variants[$subtag])) return false;
+            } else if (
+                !$inextensions && ((strlen($subtag) === 4 && ctype_digit($subtag[0]))
+                    || (strlen($subtag) >= 5 && strlen($subtag) <= 8))
+            ) {
+                if (isset($variants[$subtag])) {
+                    return false;
+                }
                 $variants[$subtag] = true;
             }
         }
@@ -297,28 +370,37 @@ final class validator {
     /**
      * Validates the unsigned xAPI ISO 8601 duration grammar.
      * @param string $value Duration.
+     * @return bool Whether the duration is valid.
      */
     private static function duration(string $value): bool {
-        if (!preg_match(
-            '/^P(?:(\d+(?:[.,]\d+)?)W|(?:(\d+(?:[.,]\d+)?)Y)?'
+        if (
+            !preg_match(
+                '/^P(?:(\d+(?:[.,]\d+)?)W|(?:(\d+(?:[.,]\d+)?)Y)?'
                 . '(?:(\d+(?:[.,]\d+)?)M)?(?:(\d+(?:[.,]\d+)?)D)?'
                 . '(?:T(?:(\d+(?:[.,]\d+)?)H)?(?:(\d+(?:[.,]\d+)?)M)?'
                 . '(?:(\d+(?:[.,]\d+)?)S)?)?)$/',
-            $value,
-            $parts,
-            PREG_UNMATCHED_AS_NULL,
-        )) {
+                $value,
+                $parts,
+                PREG_UNMATCHED_AS_NULL,
+            )
+        ) {
             return false;
         }
-        if ($parts[1] !== null) return true;
+        if ($parts[1] !== null) {
+            return true;
+        }
         $components = array_slice($parts, 2);
         $present = array_values(array_filter($components, fn($component) => $component !== null));
-        if ($present === [] || (str_contains($value, 'T')
-                && !array_filter(array_slice($components, 3), fn($component) => $component !== null))) {
+        if (
+            $present === [] || (str_contains($value, 'T')
+                && !array_filter(array_slice($components, 3), fn($component) => $component !== null))
+        ) {
             return false;
         }
         foreach (array_slice($present, 0, -1) as $component) {
-            if (str_contains($component, '.') || str_contains($component, ',')) return false;
+            if (str_contains($component, '.') || str_contains($component, ',')) {
+                return false;
+            }
         }
         return true;
     }
@@ -328,7 +410,9 @@ final class validator {
      * @param mixed $value Value.
      */
     private static function extensions(mixed $value): void {
-        if (!$value instanceof \stdClass || get_object_vars($value) === []) self::reject('Learning Event extensions are invalid');
+        if (!$value instanceof \stdClass || get_object_vars($value) === []) {
+            self::reject('Learning Event extensions are invalid');
+        }
         foreach (get_object_vars($value) as $key => $extension) {
             self::iri($key);
             self::json_value($extension);
@@ -338,11 +422,16 @@ final class validator {
     /**
      * Validates a finite JSON-safe tree.
      * @param mixed $value Value.
+     * @param int $depth Current nesting level, starting at zero.
      */
     private static function json_value(mixed $value, int $depth = 0): void {
-        if ($value === null || is_bool($value) || is_string($value)) return;
+        if ($value === null || is_bool($value) || is_string($value)) {
+            return;
+        }
         if (is_int($value) || is_float($value)) {
-            if (!is_finite((float) $value)) self::reject('Learning Event JSON value is invalid');
+            if (!is_finite((float) $value)) {
+                self::reject('Learning Event JSON value is invalid');
+            }
             return;
         }
         if ($value instanceof \stdClass || is_array($value)) {
@@ -352,7 +441,9 @@ final class validator {
             if ($value instanceof \stdClass && get_object_vars($value) === []) {
                 self::reject('Learning Event JSON value is invalid');
             }
-            foreach ((array) $value as $child) self::json_value($child, $depth + 1);
+            foreach ((array) $value as $child) {
+                self::json_value($child, $depth + 1);
+            }
             return;
         }
         self::reject('Learning Event JSON value is invalid');
@@ -363,15 +454,24 @@ final class validator {
      * @param mixed $value Value.
      */
     private static function iri(mixed $value): void {
-        if (!is_string($value) || $value !== trim($value) || preg_match('/\s/', $value) || str_contains($value, '\\') ||
-                preg_match('/%(?![0-9A-Fa-f]{2})/', $value)
-                || !preg_match('/^([A-Za-z][A-Za-z\d+.-]*:)(.+)$/', $value, $match)) {
+        if (
+            !is_string($value) ||
+            $value !== trim($value) ||
+            preg_match('/\s/', $value) ||
+            str_contains($value, '\\') ||
+                preg_match('/%(?![0-9A-Fa-f]{2})/', $value) ||
+                !preg_match('/^([A-Za-z][A-Za-z\d+.-]*:)(.+)$/', $value, $match)
+        ) {
             self::reject('Learning Event IRI is invalid');
         }
         $parts = parse_url($value);
-        if ($parts === false) self::reject('Learning Event IRI is invalid');
-        if (in_array(strtolower(rtrim($match[1], ':')), ['http', 'https'], true)
-                && (!str_starts_with($match[2], '//') || empty($parts['host']))) {
+        if ($parts === false) {
+            self::reject('Learning Event IRI is invalid');
+        }
+        if (
+            in_array(strtolower(rtrim($match[1], ':')), ['http', 'https'], true)
+                && (!str_starts_with($match[2], '//') || empty($parts['host']))
+        ) {
             self::reject('Learning Event IRI is invalid');
         }
     }
@@ -381,7 +481,10 @@ final class validator {
      * @param mixed $value Value.
      */
     private static function uuid(mixed $value): void {
-        if (!is_string($value) || !preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i', $value)) self::reject('Learning Event id is invalid');
+        $pattern = '/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i';
+        if (!is_string($value) || !preg_match($pattern, $value)) {
+            self::reject('Learning Event id is invalid');
+        }
     }
 
     /**
@@ -389,13 +492,19 @@ final class validator {
      * @param mixed $value Value.
      */
     private static function timestamp(mixed $value): void {
-        if (!is_string($value) || !preg_match(
-            '/^(?!0000)(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})\.\d{3,}Z$/',
-            $value,
-            $parts,
-        )) self::reject('Learning Event timestamp is invalid');
-        if (!checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])
-                || (int) $parts[4] > 23 || (int) $parts[5] > 59 || (int) $parts[6] > 59) {
+        if (
+            !is_string($value) || !preg_match(
+                '/^(?!0000)(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})\.\d{3,}Z$/',
+                $value,
+                $parts,
+            )
+        ) {
+            self::reject('Learning Event timestamp is invalid');
+        }
+        if (
+            !checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])
+                || (int) $parts[4] > 23 || (int) $parts[5] > 59 || (int) $parts[6] > 59
+        ) {
             self::reject('Learning Event timestamp is invalid');
         }
     }
@@ -406,7 +515,9 @@ final class validator {
      * @param string $message Error message.
      */
     private static function non_empty(\stdClass $value, string $message): void {
-        if (get_object_vars($value) === []) self::reject($message);
+        if (get_object_vars($value) === []) {
+            self::reject($message);
+        }
     }
 
     /**

@@ -14,7 +14,9 @@
     pointer-events: none;
   }
 
-  [data-radix-popper-content-wrapper][style*="--radix-popper-available-width"]:not([style*="-200%"])
+  [data-radix-popper-content-wrapper][style*="--radix-popper-available-width"]:where(
+      :not([style*="-200%"])
+    )
     > .sc-overlay-positioned-content {
     visibility: visible;
     pointer-events: auto;

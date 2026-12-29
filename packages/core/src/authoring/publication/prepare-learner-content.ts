@@ -8,9 +8,16 @@ import {
 import { Result, type Result as ResultType } from "better-result";
 import type { Schema } from "@tiptap/pm/model";
 
-import type { DocumentCapabilityLookups } from "@/document/model/establishment";
-import { checkLearnerProjectionReadiness } from "@/document/model/establishment";
-import type { ScaffoldProductAccess } from "@/host/contracts/product-access";
+import {
+  checkLearnerProjectionReadiness,
+  documentCapabilityLookupsFromCapabilities,
+  type DocumentCapabilityLookups,
+  type LearnerProjectionDestination,
+} from "@/document/model/establishment";
+import type {
+  LearnerPublicationDestination,
+  LearnerPublicationDestinationComposition,
+} from "@/host/ports/learner-publication";
 
 import {
   ArtifactSavePayloadError,
@@ -22,8 +29,7 @@ import { projectLearnerPublication, type AssessmentProjectionWarning } from "./d
 export interface LearnerPreparationContext {
   readonly capabilities: DocumentCapabilityLookups;
   readonly authoringSchema: Schema;
-  readonly expectedRequiresScaffoldPlus: boolean;
-  readonly productAccess: ScaffoldProductAccess;
+  readonly destination?: LearnerProjectionDestination;
 }
 
 export interface PreparedLearnerContent {
@@ -42,7 +48,6 @@ export type LearnerContentPreparationError =
         readonly path: readonly (string | number)[];
       }[];
     }
-  | { readonly reason: "requires-scaffold-plus" }
   | {
       readonly reason: "unsupported-core-format";
       readonly documentVersion: number;
@@ -57,6 +62,10 @@ export type LearnerContentPreparationError =
         readonly stableId: string;
         readonly path: readonly (string | number)[];
       }[];
+    }
+  | {
+      readonly reason: "unknown-destination";
+      readonly destinationId: string | null;
     }
   | {
       readonly reason: "projection-warning";
@@ -74,6 +83,60 @@ export type LearnerContentPreparationResult = ResultType<
   LearnerContentPreparationError
 >;
 
+export function assertValidLearnerPublicationDestination(
+  destination: LearnerPublicationDestination | undefined,
+): void {
+  if (destination === undefined) return;
+  if (!destination || typeof destination !== "object" || Array.isArray(destination)) {
+    throw new Error("Learner publication destination must be an object when provided.");
+  }
+  if (
+    destination.destinationId !== undefined &&
+    (typeof destination.destinationId !== "string" || destination.destinationId.trim().length === 0)
+  ) {
+    throw new Error("Learner publication destinationId must be a non-empty string when provided.");
+  }
+  if (destination.status === "unknown") return;
+  if (destination.status !== "known") {
+    throw new Error(
+      `Learner publication destination has unsupported status "${String((destination as { status?: unknown }).status)}".`,
+    );
+  }
+  if (!destination.composition || typeof destination.composition !== "object") {
+    throw new Error("Known learner publication destination must provide its composition.");
+  }
+  documentCapabilityLookupsFromCapabilities(destination.composition.capabilities);
+}
+
+export function resolveLearnerPublicationDestination(
+  destination: LearnerPublicationDestination | undefined,
+  sameAppComposition: LearnerPublicationDestinationComposition,
+): LearnerProjectionDestination {
+  assertValidLearnerPublicationDestination(destination);
+  if (destination === undefined) {
+    return Object.freeze({
+      status: "known" as const,
+      capabilities: documentCapabilityLookupsFromCapabilities(sameAppComposition.capabilities),
+    });
+  }
+  if (destination.status === "unknown") {
+    return Object.freeze({
+      status: "unknown" as const,
+      ...(destination.destinationId !== undefined
+        ? { destinationId: destination.destinationId.trim() }
+        : {}),
+    });
+  }
+
+  return Object.freeze({
+    status: "known" as const,
+    capabilities: documentCapabilityLookupsFromCapabilities(destination.composition.capabilities),
+    ...(destination.destinationId !== undefined
+      ? { destinationId: destination.destinationId.trim() }
+      : {}),
+  });
+}
+
 export function prepareLearnerContent(
   document: ScaffoldDocumentContent,
   context: LearnerPreparationContext,
@@ -82,8 +145,7 @@ export function prepareLearnerContent(
     workingDocument: document,
     capabilities: context.capabilities,
     authoringSchema: context.authoringSchema,
-    expectedRequiresScaffoldPlus: context.expectedRequiresScaffoldPlus,
-    productAccess: context.productAccess,
+    ...(context.destination !== undefined ? { destination: context.destination } : {}),
   });
   const projection = projectLearnerPublication(
     readiness,
@@ -103,8 +165,6 @@ export function prepareLearnerContent(
           ),
         }),
       );
-    case "requires-scaffold-plus":
-      return Result.err(Object.freeze({ reason: "requires-scaffold-plus" as const }));
     case "unsupported-core-format":
       return Result.err(
         Object.freeze({
@@ -128,6 +188,13 @@ export function prepareLearnerContent(
               }),
             ),
           ),
+        }),
+      );
+    case "unknown-destination":
+      return Result.err(
+        Object.freeze({
+          reason: "unknown-destination" as const,
+          destinationId: projection.destinationId,
         }),
       );
     case "supported":

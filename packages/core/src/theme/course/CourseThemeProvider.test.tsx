@@ -7,6 +7,13 @@ import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import { createDefaultPersistedCourseTheme } from "./default-course-theme";
 import {
+  createExampleHostPersistedCourseTheme,
+  createExampleHostThemeExtension,
+  createSecondHostPersistedCourseTheme,
+  createSecondHostThemeExtension,
+} from "./fixtures/host-course-theme-fixture";
+import { createCourseThemeRegistries } from "./registries";
+import {
   CourseThemePortalBoundary,
   CourseThemeProvider,
   useCourseTheme,
@@ -58,11 +65,12 @@ describe("CourseThemeProvider", () => {
     ["design", themeWithReference("design", "missing-design")],
     ["colourSystem", themeWithReference("colourSystem", "missing-colour-system")],
   ] as const)(
-    "renders an explicit unavailable status for a missing %s revision",
+    "renders explicit author feedback with a safe default scope for a missing %s revision",
     (missing, theme) => {
+      const savedBefore = structuredClone(theme);
       render(
         <CourseThemeProvider theme={theme} appearance="light">
-          <div data-testid="course-content" />
+          <ResolvedThemeProbe />
         </CourseThemeProvider>,
       );
 
@@ -71,10 +79,125 @@ describe("CourseThemeProvider", () => {
       expect(status).toHaveAttribute("data-course-theme-missing", missing);
       expect(status).toHaveAttribute("data-course-theme-reference", `${theme[missing].id}@1`);
       expect(status).toHaveTextContent("Course theme unavailable");
-      expect(screen.queryByTestId("course-content")).not.toBeInTheDocument();
-      expect(document.querySelector(".sc-course")).toBeNull();
+
+      const content = screen.getByTestId("course-content");
+      const root = content.parentElement;
+      expect(root).toHaveClass(
+        "radix-themes",
+        "light",
+        "sc-course",
+        "sc-course-theme-scaffold-flow-v1",
+      );
+      expect(root).toHaveAttribute("data-course-theme-fallback", "true");
+      expect(root).toHaveAttribute("data-course-theme-missing", missing);
+      expect(root).toHaveAttribute("data-course-theme-reference", `${theme[missing].id}@1`);
+      expect(screen.getByTestId("resolved-theme")).toHaveTextContent(
+        "scaffold-flow@1/scaffold-indigo@1/light",
+      );
+      expect(theme).toEqual(savedBefore);
     },
   );
+
+  it("falls back silently to the safe default when unavailableFeedback is silent", () => {
+    render(
+      <CourseThemeProvider
+        theme={createExampleHostPersistedCourseTheme()}
+        appearance="dark"
+        unavailableFeedback="silent"
+      >
+        <ResolvedThemeProbe />
+      </CourseThemeProvider>,
+    );
+
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    const root = screen.getByTestId("course-content").parentElement;
+    expect(root).toHaveClass(
+      "radix-themes",
+      "dark",
+      "sc-course",
+      "sc-course-theme-scaffold-flow-v1",
+    );
+    expect(root).toHaveAttribute("data-course-theme-fallback", "true");
+    expect(root).toHaveAttribute("data-course-theme-missing", "design");
+    expect(root).toHaveAttribute("data-course-theme-reference", "acme-editorial@1");
+  });
+
+  it("isolates two simultaneous hosts with different custom themes and restores host appearance on reinstall", () => {
+    const hostA = createCourseThemeRegistries(createExampleHostThemeExtension());
+    const hostB = createCourseThemeRegistries(createSecondHostThemeExtension());
+    const themeA = createExampleHostPersistedCourseTheme();
+    const themeB = createSecondHostPersistedCourseTheme();
+
+    const view = render(
+      <>
+        <CourseThemeProvider
+          theme={themeA}
+          appearance="light"
+          designs={hostA.designs}
+          colourSystems={hostA.colourSystems}
+        >
+          <div data-testid="host-a-content" />
+        </CourseThemeProvider>
+        <CourseThemeProvider
+          theme={themeB}
+          appearance="dark"
+          designs={hostB.designs}
+          colourSystems={hostB.colourSystems}
+        >
+          <div data-testid="host-b-content" />
+        </CourseThemeProvider>
+      </>,
+    );
+
+    const rootA = screen.getByTestId("host-a-content").parentElement;
+    const rootB = screen.getByTestId("host-b-content").parentElement;
+    expect(rootA).toHaveClass(
+      "sc-course",
+      "sc-course-theme-scaffold-flow-v1",
+      "sc-course-theme-acme-editorial-v1",
+    );
+    expect(rootA).toHaveAttribute("data-accent-color", "mint");
+    expect(rootA?.style.getPropertyValue("--sc-container-flow-gap")).toBe("1.25rem");
+    expect(rootB).toHaveClass(
+      "sc-course",
+      "sc-course-theme-scaffold-flow-v1",
+      "sc-course-theme-beacon-studio-v1",
+    );
+    expect(rootB).toHaveAttribute("data-accent-color", "orange");
+    expect(rootB?.style.getPropertyValue("--sc-container-flow-gap")).toBe("0.5rem");
+
+    // Uninstall Host A's custom theme (Core-only registries): preserves saved themeA, shows feedback + safe default.
+    view.rerender(
+      <CourseThemeProvider theme={themeA} appearance="light">
+        <div data-testid="host-a-content" />
+      </CourseThemeProvider>,
+    );
+    expect(screen.getByRole("status")).toHaveAttribute(
+      "data-course-theme-reference",
+      "acme-editorial@1",
+    );
+    const fallbackRoot = screen.getByTestId("host-a-content").parentElement;
+    expect(fallbackRoot).toHaveAttribute("data-course-theme-fallback", "true");
+    expect(fallbackRoot).not.toHaveClass("sc-course-theme-acme-editorial-v1");
+    expect(themeA.design).toEqual({ id: "acme-editorial", revision: "1" });
+
+    // Reinstall Host A's theme: immediately restores full appearance without status banner.
+    view.rerender(
+      <CourseThemeProvider
+        theme={themeA}
+        appearance="light"
+        designs={hostA.designs}
+        colourSystems={hostA.colourSystems}
+      >
+        <div data-testid="host-a-content" />
+      </CourseThemeProvider>,
+    );
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    const restoredRoot = screen.getByTestId("host-a-content").parentElement;
+    expect(restoredRoot).not.toHaveAttribute("data-course-theme-fallback");
+    expect(restoredRoot).toHaveClass("sc-course-theme-acme-editorial-v1");
+    expect(restoredRoot?.style.getPropertyValue("--sc-container-flow-gap")).toBe("1.25rem");
+  });
 
   it("applies the resolved scope directly to a custom portal host", () => {
     const portalContainer = document.createElement("div");

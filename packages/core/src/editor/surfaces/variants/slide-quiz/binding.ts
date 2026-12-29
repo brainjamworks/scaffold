@@ -15,7 +15,7 @@ import {
   requireFixedQuestionDefinition,
   SURFACE_REGIONS_SECTION_ID,
 } from "../../authoring/assessment-surface-draft";
-import { builtInSurfaceVariantRegistry } from "../../model/built-in-surface-variant-definitions";
+import { slideQuizSurfaceDefinition } from "../../model/templates/assessment/slide-quiz";
 
 /**
  * Explicit surface configuration for the slide quiz.
@@ -27,9 +27,7 @@ import { builtInSurfaceVariantRegistry } from "../../model/built-in-surface-vari
  * helpers. If the block definition drifts from this pairing, add the
  * missing controls here by hand: nothing projects them automatically.
  */
-const surfaceDefinition = builtInSurfaceVariantRegistry.get("slide-quiz");
-if (!surfaceDefinition) throw new Error('Surface variant "slide-quiz" is not registered.');
-const expectedQuestion = requireFixedQuestionDefinition(surfaceDefinition);
+const expectedQuestion = requireFixedQuestionDefinition(slideQuizSurfaceDefinition);
 
 const questionEditSchema = quizConfiguration.editSchema ?? quizConfiguration.schema;
 
@@ -134,18 +132,18 @@ const slideQuizQuestionControls = [
 
 export const slideQuizSurfaceConfiguration: ConfigurationDefinition = defineConfiguration({
   attr: "settings",
-  schema: surfaceDefinition.settingsSchema,
+  schema: slideQuizSurfaceDefinition.settingsSchema,
   editSchema: slideQuizEditSchema,
   read: ({ target }) =>
     readAssessmentSurfaceDraft({
-      surfaceDefinition,
+      surfaceDefinition: slideQuizSurfaceDefinition,
       questionConfiguration: quizConfiguration,
       expectedQuestion,
       target,
     }),
   apply: ({ tr, target, value }) =>
     applyAssessmentSurfaceDraft({
-      surfaceDefinition,
+      surfaceDefinition: slideQuizSurfaceDefinition,
       questionConfiguration: quizConfiguration,
       expectedQuestion,
       editSchema: slideQuizEditSchema,

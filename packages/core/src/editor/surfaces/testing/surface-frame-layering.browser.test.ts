@@ -1,3 +1,4 @@
+import { requireSurfaceFixtureValue } from "./surface-fixture-values";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import "@/styles/globals.css";
@@ -30,12 +31,14 @@ describe("Surface frame cascade layering", () => {
     courseFrame.style.setProperty("--sc-border-width", "3px");
     document.body.append(applicationFrame, courseFrame);
 
-    expect(getComputedStyle(applicationFrame.querySelector("[data-surface]")!).borderTopWidth).toBe(
-      "1px",
-    );
-    expect(getComputedStyle(courseFrame.querySelector("[data-surface]")!).borderTopWidth).toBe(
-      "3px",
-    );
+    expect(
+      getComputedStyle(requireSurfaceFixtureValue(applicationFrame.querySelector("[data-surface]")))
+        .borderTopWidth,
+    ).toBe("1px");
+    expect(
+      getComputedStyle(requireSurfaceFixtureValue(courseFrame.querySelector("[data-surface]")))
+        .borderTopWidth,
+    ).toBe("3px");
   });
 
   it("keeps slide separator and empty-media presentation out of the neutral layer", () => {
@@ -68,8 +71,12 @@ describe("Surface frame cascade layering", () => {
     `;
     document.body.append(course);
 
-    const slot = course.querySelector<HTMLElement>(".sc-surface-owned-image-slot")!;
-    const missing = course.querySelector<HTMLElement>(".sc-surface-owned-image-slot__missing")!;
+    const slot = requireSurfaceFixtureValue(
+      course.querySelector<HTMLElement>(".sc-surface-owned-image-slot"),
+    );
+    const missing = requireSurfaceFixtureValue(
+      course.querySelector<HTMLElement>(".sc-surface-owned-image-slot__missing"),
+    );
     expect(getComputedStyle(slot).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
     expect(getComputedStyle(missing).borderTopWidth).toBe(expectedBorder);
   });
@@ -164,11 +171,17 @@ function createSlideMetricFixture(): HTMLElement {
 
 function readSlideMetricBorders(fixture: ParentNode): string[] {
   return [
-    getComputedStyle(fixture.querySelector('[data-slot="slide-image-cover-image"]')!)
-      .borderLeftWidth,
-    getComputedStyle(fixture.querySelector(".sc-slide-image-band-image__missing")!).borderTopWidth,
-    getComputedStyle(fixture.querySelector('[data-slot="slide-cover-subtitle"]')!).borderTopWidth,
-    getComputedStyle(fixture.querySelector(".sc-surface-owned-image-slot__missing")!)
-      .borderTopWidth,
+    getComputedStyle(
+      requireSurfaceFixtureValue(fixture.querySelector('[data-slot="slide-image-cover-image"]')),
+    ).borderLeftWidth,
+    getComputedStyle(
+      requireSurfaceFixtureValue(fixture.querySelector(".sc-slide-image-band-image__missing")),
+    ).borderTopWidth,
+    getComputedStyle(
+      requireSurfaceFixtureValue(fixture.querySelector('[data-slot="slide-cover-subtitle"]')),
+    ).borderTopWidth,
+    getComputedStyle(
+      requireSurfaceFixtureValue(fixture.querySelector(".sc-surface-owned-image-slot__missing")),
+    ).borderTopWidth,
   ];
 }

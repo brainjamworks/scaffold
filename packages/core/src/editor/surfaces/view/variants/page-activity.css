@@ -1,0 +1,41 @@
+@layer sc-reset, sc-base, sc-components, sc-overlays, sc-adapters;
+
+@layer sc-components {
+  .sc-page-activity-surface-view {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .scaffold-runtime-surface-view[data-course-mode="page"] .sc-page-activity-surface-view {
+    --sc-surface-flow-gap: 1rem;
+
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow: none;
+  }
+
+  .scaffold-runtime-surface-view[data-course-mode="page"]
+    .sc-page-activity-surface-view
+    > :where([data-surface-content]) {
+    box-sizing: border-box;
+    display: block;
+    width: 100%;
+    min-width: 0;
+    padding: var(--sc-page-activity-content-inset, clamp(0.5rem, 2cqi, 1rem));
+  }
+
+  :where(.scaffold-runtime-surface-view)[data-course-mode="page"]
+    .sc-page-activity-surface-view
+    [data-slot="surface-header"] {
+    margin-block-end: var(--sc-surface-flow-gap);
+  }
+
+  :where(.scaffold-runtime-surface-view)[data-course-mode="page"]
+    .sc-page-activity-surface-view
+    [data-slot="surface-footer"] {
+    margin-block-start: var(--sc-surface-flow-gap);
+  }
+}

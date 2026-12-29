@@ -1,3 +1,4 @@
+import { movementNodeFixture } from "../testing/movement-node-fixture";
 import { describe, expect, it } from "vite-plus/test";
 
 import { deriveMovementIntentFromGeometry } from "./geometry";
@@ -136,8 +137,8 @@ function targetAt(Target: TargetConstructor, pos: number): AnyMovementTarget {
     {
       ancestors: [],
       index: 0,
-      node: {} as MovementNodeContext["node"],
-      nodeType: { name: "test" } as MovementNodeContext["nodeType"],
+      node: movementNodeFixture("test"),
+      nodeType: movementNodeFixture("test").type,
       parent: null,
       parentPos: null,
       parentType: null,

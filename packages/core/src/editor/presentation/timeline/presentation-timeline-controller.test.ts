@@ -1,4 +1,10 @@
-import type { EmbeddedDataId, EmbeddedNodeId, TimelineActionV1 } from "@scaffold/contracts";
+import {
+  EmbeddedDataIdSchema,
+  EmbeddedNodeIdSchema,
+  type EmbeddedDataId,
+  type EmbeddedNodeId,
+  type TimelineActionV1,
+} from "@scaffold/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
@@ -306,9 +312,9 @@ function animateAction(): TimelineActionV1 {
 }
 
 function nodeId(value: string): EmbeddedNodeId {
-  return value.padEnd(12, "0").slice(0, 12) as EmbeddedNodeId;
+  return EmbeddedNodeIdSchema.parse(value.padEnd(12, "0").slice(0, 12));
 }
 
 function dataId(value: string): EmbeddedDataId {
-  return value.padEnd(12, "0").slice(0, 12) as EmbeddedDataId;
+  return EmbeddedDataIdSchema.parse(value.padEnd(12, "0").slice(0, 12));
 }

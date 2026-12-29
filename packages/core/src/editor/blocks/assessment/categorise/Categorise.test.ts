@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { requirePresent } from "../drag-drop/require-present.test-helper";
 
 import { Editor, Node as TiptapNode, type JSONContent } from "@tiptap/core";
 import UniqueID from "@tiptap/extension-unique-id";
@@ -156,15 +157,10 @@ function renderMovementEditor(editor: Editor) {
     },
     createElement(EditorContent, { editor }),
   );
-  const dragEnvironment = createElement(InteractionDragEnvironmentProvider, {
-    children: movementLayer,
-    coordinateRoot,
-    coordinateSpace,
-  });
-  const overlayBoundary = createElement(AuthoringOverlayBoundary, {
-    children: dragEnvironment,
-    ownerRoot: coordinateRoot,
-  });
+  const dragEnvironmentProps = { coordinateRoot, coordinateSpace, children: movementLayer };
+  const dragEnvironment = createElement(InteractionDragEnvironmentProvider, dragEnvironmentProps);
+  const overlayProps = { children: dragEnvironment, ownerRoot: coordinateRoot };
+  const overlayBoundary = createElement(AuthoringOverlayBoundary, overlayProps);
   return render(
     createAssessmentRuntimeTestRoot({
       children: createElement(
@@ -346,16 +342,16 @@ function nodePositionById(editor: Editor, typeName: string, id: string): number 
 }
 
 function categoriseDocWithItemFeedback(itemId: string, feedback: string) {
-  const doc = categoriseDoc() as JSONContent;
-  const block = doc.content?.[0] as JSONContent | undefined;
-  const assessment = block?.attrs?.["assessment"];
-  if (block && typeof assessment === "object" && assessment !== null) {
+  const doc = categoriseDoc();
+  const block = requirePresent(doc.content[0]);
+  const assessment = block.attrs.assessment;
+  {
     block.attrs = {
       ...block.attrs,
       assessment: {
         ...assessment,
         feedbackByItemId: {
-          ...(assessment as { feedbackByItemId?: Record<string, unknown> }).feedbackByItemId,
+          ...assessment.feedbackByItemId,
           [itemId]: richFeedback(feedback),
         },
       },
@@ -366,7 +362,7 @@ function categoriseDocWithItemFeedback(itemId: string, feedback: string) {
 
 function learnerCategoriseDoc(settings: Record<string, unknown> = {}): JSONContent {
   const authoring = categoriseDoc(settings);
-  const categorise = authoring.content?.[0] as JSONContent;
+  const categorise = requirePresent(authoring.content?.[0]);
   return {
     type: "doc",
     content: [projectCategoriseLearnerNode(categorise)],
@@ -480,7 +476,7 @@ describe("composite categorise node", () => {
       );
       expect(element).toBeInstanceOf(HTMLElement);
       expect(element).not.toHaveAttribute("data-id");
-      return element as HTMLElement;
+      return requirePresent(element);
     });
     expect(within(item).queryByRole("combobox")).toBeNull();
     expect(within(item).queryByRole("button", { name: /delete item/i })).toBeNull();
@@ -565,10 +561,10 @@ describe("composite categorise node", () => {
         [],
     );
     expect(disclosures).toHaveLength(2);
-    fireEvent.click(disclosures[0]!);
+    fireEvent.click(requirePresent(disclosures[0]));
     expect(disclosures[0]).toHaveAttribute("aria-expanded", "false");
     expect(disclosures[1]).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(disclosures[1]!);
+    fireEvent.click(requirePresent(disclosures[1]));
     expect(disclosures[0]).toHaveAttribute("aria-expanded", "false");
     expect(disclosures[1]).toHaveAttribute("aria-expanded", "true");
     expect(
@@ -668,13 +664,13 @@ describe("composite categorise node", () => {
       }
     });
 
-    expect(moveSiblingNode(editor, fishBinPos!, "up")).toBe(true);
+    expect(moveSiblingNode(editor, requirePresent(fishBinPos), "up")).toBe(true);
 
     const blockJson = editor.getJSON().content?.[0] as JSONContent | undefined;
     const content = blockJson?.content?.[3] as JSONContent | undefined;
     const bins = (content?.content?.[0] as JSONContent | undefined)?.content ?? [];
     expect(bins.map((bin) => bin.attrs?.["id"])).toEqual(["fish__000001", "birds_000001"]);
-    expect(projectCategoriseAssessment(blockJson!)).toMatchObject({
+    expect(projectCategoriseAssessment(requirePresent(blockJson))).toMatchObject({
       correctPlacements: [
         { itemId: "salmon_00001", categoryId: "fish__000001" },
         { itemId: "eagle_000001", categoryId: "birds_000001" },
@@ -721,7 +717,7 @@ describe("composite categorise node", () => {
     const runtimeEditor = makeEditor(false);
     runtimeEditor.commands.setContent({
       type: "doc",
-      content: [projectCategoriseLearnerNode(doc.content?.[0] as JSONContent)],
+      content: [projectCategoriseLearnerNode(requirePresent(doc.content?.[0]))],
     });
     const runtimeView = renderAssessmentEditor(runtimeEditor);
 
@@ -778,12 +774,16 @@ describe("composite categorise node", () => {
     const binsGroup = document.body.querySelector('[data-slot="categorise-bins-group"]');
     expect(binsGroup?.className).toContain("sc-course-categorise__bins");
 
-    const birdsBin = document.body.querySelector(
-      '[data-node="categorise-bin"][data-bin-id="birds_000001"]',
-    ) as HTMLElement;
-    const fishBin = document.body.querySelector(
-      '[data-node="categorise-bin"][data-bin-id="fish__000001"]',
-    ) as HTMLElement;
+    const birdsBin = requirePresent(
+      document.body.querySelector<HTMLElement>(
+        '[data-node="categorise-bin"][data-bin-id="birds_000001"]',
+      ),
+    );
+    const fishBin = requirePresent(
+      document.body.querySelector<HTMLElement>(
+        '[data-node="categorise-bin"][data-bin-id="fish__000001"]',
+      ),
+    );
     expect(birdsBin.textContent).toContain("Eagle");
     expect(fishBin.textContent).toContain("Salmon");
 
@@ -818,7 +818,7 @@ describe("composite categorise node", () => {
         '[data-node="categorise-item"][data-item-id="salmon_00001"]',
       );
       expect(element).toBeInstanceOf(HTMLElement);
-      return element!;
+      return requirePresent(element);
     });
     await user.click(within(salmonItem).getByRole("button", { name: "Item options for ‘Salmon’" }));
 
@@ -850,7 +850,7 @@ describe("composite categorise node", () => {
         '[data-node="categorise-bin"][data-bin-id="birds_000001"]',
       );
       expect(element).not.toBeNull();
-      return element!;
+      return requirePresent(element);
     });
 
     await user.click(within(birdsBin).getByRole("button", { name: "Add item to category 1" }));
@@ -866,7 +866,7 @@ describe("composite categorise node", () => {
     );
     expect(birdsBin.querySelectorAll("[data-contained-movement-target]")).toHaveLength(2);
 
-    fireEvent.keyDown(handles[1]!, { key: "ArrowUp" });
+    fireEvent.keyDown(requirePresent(handles[1]), { key: "ArrowUp" });
 
     const after = editor.getJSON();
     expect(categoriseItemIdsInBin(after, "birds_000001")).toEqual(beforeIds);
@@ -917,8 +917,9 @@ describe("composite categorise node", () => {
     const fixture = createDisposableCategoriseEditor({
       type: "doc",
       content: [
-        categoriseDocWithItemFeedback("salmon_00001", "Salmon are fish.")
-          .content?.[0] as JSONContent,
+        requirePresent(
+          categoriseDocWithItemFeedback("salmon_00001", "Salmon are fish.").content[0],
+        ),
         {
           type: "paragraph",
           content: [{ type: "text", text: "Keep after categorise" }],
@@ -940,7 +941,7 @@ describe("composite categorise node", () => {
     );
     expect(salmonItem).toBeInstanceOf(HTMLElement);
     await user.click(
-      within(salmonItem!).getByRole("button", { name: "Item options for ‘Salmon’" }),
+      within(requirePresent(salmonItem)).getByRole("button", { name: "Item options for ‘Salmon’" }),
     );
     fireEvent.click(await screen.findByRole("button", { name: "Delete item" }));
 
@@ -983,7 +984,7 @@ describe("composite categorise node", () => {
     const fixture = createDisposableCategoriseEditor({
       type: "doc",
       content: [
-        doc.content?.[0] as JSONContent,
+        requirePresent(doc.content?.[0]),
         {
           type: "paragraph",
           content: [{ type: "text", text: "Keep after category delete" }],
@@ -1011,10 +1012,7 @@ describe("composite categorise node", () => {
     expect(categorise?.attrs?.["assessment"]).toMatchObject({
       feedbackByItemId: { eagle_000001: richFeedback("Eagles are birds.") },
     });
-    const categoriseAssessment = categorise?.attrs?.["assessment"] as
-      | { feedbackByItemId?: Record<string, unknown> }
-      | undefined;
-    expect(categoriseAssessment?.feedbackByItemId).not.toHaveProperty("salmon_00001");
+    expect(readItemFeedback(categorise?.attrs?.["assessment"])).not.toHaveProperty("salmon_00001");
 
     view.unmount();
     fixture.destroy();
@@ -1024,8 +1022,9 @@ describe("composite categorise node", () => {
     const fixture = createDisposableCategoriseEditor({
       type: "doc",
       content: [
-        categoriseDocWithItemFeedback("salmon_00001", "Salmon are fish.")
-          .content?.[0] as JSONContent,
+        requirePresent(
+          categoriseDocWithItemFeedback("salmon_00001", "Salmon are fish.").content[0],
+        ),
         {
           type: "paragraph",
           content: [{ type: "text", text: "Keep after item delete" }],
@@ -1041,7 +1040,7 @@ describe("composite categorise node", () => {
         '[data-node="categorise-item"][data-item-id="salmon_00001"]',
       );
       expect(element).toBeInstanceOf(HTMLElement);
-      return element!;
+      return requirePresent(element);
     });
     await user.click(within(salmonItem).getByRole("button", { name: "Item options for ‘Salmon’" }));
     fireEvent.click(await screen.findByRole("button", { name: "Delete item" }));
@@ -1066,13 +1065,7 @@ describe("composite categorise node", () => {
     expect(categorise?.attrs?.["assessment"]).toMatchObject({
       feedbackByItemId: { eagle_000001: richFeedback("Eagles are birds.") },
     });
-    expect(
-      (
-        categorise?.attrs?.["assessment"] as
-          | { feedbackByItemId?: Record<string, unknown> }
-          | undefined
-      )?.feedbackByItemId,
-    ).not.toHaveProperty("salmon_00001");
+    expect(readItemFeedback(categorise?.attrs?.["assessment"])).not.toHaveProperty("salmon_00001");
 
     view.unmount();
     fixture.destroy();
@@ -1109,7 +1102,7 @@ describe("composite categorise node", () => {
     expect(birdsTitle?.content?.[0]?.content?.[0]?.text).toBe("Birds");
     expect(birdsItems?.content?.[0]?.attrs?.["id"]).toBe("eagle_000001");
     expect(birdsItems?.content?.[0]?.content?.[0]?.content?.[0]?.content?.[0]?.text).toBe("Eagle");
-    expect(projectCategoriseAssessment(categorise!)).toMatchObject({
+    expect(projectCategoriseAssessment(requirePresent(categorise))).toMatchObject({
       correctPlacements: [
         { itemId: "salmon_00001", categoryId: "fish__000001" },
         { itemId: "eagle_000001", categoryId: "birds_000001" },
@@ -1119,7 +1112,7 @@ describe("composite categorise node", () => {
   });
 
   it("projects bin-owned items into the learner source list and derives placements", () => {
-    const categorise = categoriseDoc().content?.[0] as JSONContent;
+    const categorise = requirePresent(categoriseDoc().content?.[0]);
     const learner = projectCategoriseLearnerNode(categorise);
     const learnerContent = childOfType(learner, "categorise_content");
     const learnerBins = childOfType(learnerContent, "categorise_bins_group")?.content;
@@ -1315,7 +1308,7 @@ describe("composite categorise node", () => {
 
     await waitFor(() => {
       expect(localAssessmentResponse(assessmentStore, problemId)).toMatchObject({
-        placements: { [selectedItemId!]: "birds_000001" },
+        placements: { [requirePresent(selectedItemId)]: "birds_000001" },
       });
     });
     editor.destroy();
@@ -1338,7 +1331,7 @@ describe("composite categorise node", () => {
     expect(source).toHaveAttribute("aria-pressed", "true");
 
     setAssessmentResponseField(assessmentStore, problemId, "placements", {
-      [selectedItemId!]: "fish__000001",
+      [requirePresent(selectedItemId)]: "fish__000001",
     });
     await waitFor(() => {
       expect(
@@ -1360,7 +1353,7 @@ describe("composite categorise node", () => {
     expect(category).toBeDisabled();
     fireEvent.click(category);
     expect(localAssessmentResponse(assessmentStore, problemId)).toMatchObject({
-      placements: { [selectedItemId!]: "fish__000001" },
+      placements: { [requirePresent(selectedItemId)]: "fish__000001" },
     });
 
     editor.destroy();
@@ -1476,9 +1469,7 @@ describe("composite categorise node", () => {
     fireEvent.click(screen.getByText("Submit"));
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Show answer" })).toBeInstanceOf(
-        HTMLButtonElement,
-      );
+      expect(screen.getByRole("button", { name: "Show answer" })).toBeInstanceOf(HTMLButtonElement);
     });
     fireEvent.click(screen.getByRole("button", { name: "Show answer" }));
     await waitFor(() => {
@@ -1517,3 +1508,10 @@ describe("composite categorise node", () => {
     editor.destroy();
   });
 });
+
+function readItemFeedback(assessment: unknown): unknown {
+  if (assessment && typeof assessment === "object" && "feedbackByItemId" in assessment) {
+    return assessment.feedbackByItemId;
+  }
+  return undefined;
+}

@@ -3,9 +3,11 @@
 import {
   EmbeddedDataIdSchema,
   EmbeddedNodeIdSchema,
+  LearnerInteractionConfigurationV1Schema,
   type LearnerInteractionConfigurationV1,
   type LearnerInteractionRuleV1,
 } from "@scaffold/contracts";
+import { requirePresent } from "@/document/authoring/testing/require-present";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
@@ -350,7 +352,7 @@ describe("learner interaction authoring commands", () => {
 
   it("throws malformed established roots and duplicate identities", () => {
     const malformed = createEditor({
-      learnerInteractions: { schemaVersion: 2 } as unknown as LearnerInteractionConfigurationV1,
+      learnerInteractions: { schemaVersion: 2 },
     });
     expect(() =>
       setLearnerInteractionRuleEnabled({
@@ -457,13 +459,14 @@ function savedRule(
   id: LearnerInteractionRuleV1["id"],
   draft: LearnerInteractionRuleDraft,
 ): LearnerInteractionRuleV1 {
-  if (!draft.when || draft.commands.length === 0) throw new Error("Expected complete draft.");
+  const [first, ...rest] = draft.commands;
+  if (!draft.when || !first) throw new Error("Expected complete draft.");
   return {
     id,
     isEnabled: draft.isEnabled,
     when: draft.when,
     conditions: [...draft.conditions],
-    commands: [...draft.commands] as LearnerInteractionRuleV1["commands"],
+    commands: [first, ...rest],
   };
 }
 
@@ -479,7 +482,10 @@ function createEditor({
   mode = "slideshow",
 }: {
   readonly editable?: boolean;
-  readonly learnerInteractions?: LearnerInteractionConfigurationV1 | null;
+  readonly learnerInteractions?:
+    | LearnerInteractionConfigurationV1
+    | { readonly schemaVersion: 2 }
+    | null;
   readonly mode?: "page" | "slideshow";
 } = {}): Editor {
   const composition = createCoreScaffoldAuthoringComposition();
@@ -494,7 +500,7 @@ function createEditor({
 
 function courseDocument(
   mode: "page" | "slideshow",
-  learnerInteractions: LearnerInteractionConfigurationV1 | null,
+  learnerInteractions: LearnerInteractionConfigurationV1 | { readonly schemaVersion: 2 } | null,
 ): JSONContent {
   const first = slideMultipleChoiceQuestionSurfaceDefinition.createSurface({
     surfaceId: IDS.firstSurface,
@@ -524,7 +530,7 @@ function courseDocument(
 function assignMissingNodeIds(root: JSONContent): void {
   const stack = [root];
   while (stack.length > 0) {
-    const node = stack.pop()!;
+    const node = requirePresent(stack.pop());
     if (node.type !== "doc" && node.type !== "text") {
       node.attrs = { ...node.attrs, id: node.attrs?.["id"] ?? createEmbeddedNodeId() };
     }
@@ -534,7 +540,7 @@ function assignMissingNodeIds(root: JSONContent): void {
 
 function readConfiguration(editor: Editor): LearnerInteractionConfigurationV1 | null {
   const value = editor.getJSON().content?.[0]?.attrs?.["learnerInteractions"];
-  return (value ?? null) as LearnerInteractionConfigurationV1 | null;
+  return value == null ? null : LearnerInteractionConfigurationV1Schema.parse(value);
 }
 
 function trackChangedTransactions(editor: Editor): () => number {

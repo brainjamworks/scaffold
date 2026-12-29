@@ -100,7 +100,7 @@ const variants = [
     label: "Multiple choice",
     configuration: mcqConfiguration,
     blockDefinition: mcqBlockDefinition,
-    sheetOnlyNames: ["points", "maxAttempts", "legend"],
+    sheetOnlyNames: ["points", "maxAttempts", "choiceLayout", "legend"],
   },
   {
     label: "Multi-select",

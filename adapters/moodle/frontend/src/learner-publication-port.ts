@@ -10,11 +10,8 @@ import {
   learnerPublishSucceeded,
 } from "@scaffold/core/ports";
 
-import { MoodleServiceError, moodleCall, type MoodleAjaxResponse } from "./api";
-
-interface PublishContentResponse extends MoodleAjaxResponse {
-  publicationStatusJson?: unknown;
-}
+import { MoodleServiceError, moodleCall } from "./api";
+import { isRecord } from "./bridge/protocol";
 
 export function createMoodleLearnerPublicationPort(
   cmid: number,
@@ -28,7 +25,7 @@ export function createMoodleLearnerPublicationPort(
 
     async publish(payload: LearnerPublicationPayload) {
       try {
-        const response = await moodleCall<PublishContentResponse>("mod_scaffold_publish_content", {
+        const response = await moodleCall("mod_scaffold_publish_content", {
           cmid,
           sourceartifactrevision: payload.sourceArtifactRevision,
           artifactmetadatajson: JSON.stringify(payload.artifact),
@@ -48,17 +45,22 @@ export function createMoodleLearnerPublicationPort(
   };
 }
 
+export class InvalidMoodlePublicationStatus extends Error {}
+
 export function parseMoodlePublicationStatus(value: unknown): LearnerPublicationStatus {
   let parsed: unknown;
   try {
     parsed = typeof value === "string" ? JSON.parse(value) : value;
-  } catch {
-    throw new Error("Moodle publication status is not valid JSON");
+  } catch (cause) {
+    if (!(cause instanceof SyntaxError)) throw cause;
+    throw new InvalidMoodlePublicationStatus("Moodle publication status is not valid JSON", {
+      cause,
+    });
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error("Moodle publication status must be an object");
+  if (!isRecord(parsed)) {
+    throw new InvalidMoodlePublicationStatus("Moodle publication status must be an object");
   }
-  const status = parsed as Record<string, unknown>;
+  const status = parsed;
   const publishedRevision = status["publishedArtifactRevision"];
   const publishedAt = status["publishedAt"];
   if (
@@ -68,7 +70,7 @@ export function parseMoodlePublicationStatus(value: unknown): LearnerPublication
     (publishedAt !== null && typeof publishedAt !== "string") ||
     (publishedRevision === null) !== (publishedAt === null)
   ) {
-    throw new Error("Moodle publication status is invalid");
+    throw new InvalidMoodlePublicationStatus("Moodle publication status is invalid");
   }
   return {
     currentArtifactRevision: status["currentArtifactRevision"],

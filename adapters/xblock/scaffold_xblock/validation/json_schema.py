@@ -15,6 +15,7 @@ class UnsupportedJsonSchemaKeywordError(JsonSchemaValidationError):
 
 SEMANTIC_MANIFEST_KEYWORD = "x-scaffold-semantics"
 SCORE_SEMANTIC_KEYWORD = "x-scaffold-semantic"
+LEARNER_ACTIVITIES_METADATA_KEYWORD = "x-scaffold-learner-activities"
 SCORE_SEMANTIC_VERSION = "score-v1"
 SPATIAL_PLACEMENT_SEMANTIC_VERSION = "spatial-placement-v1"
 SUPPORTED_SEMANTICS = {
@@ -41,6 +42,9 @@ SUPPORTED_SCHEMA_KEYWORDS = {
     "exclusiveMinimum",
     "format",
     "items",
+    "maxItems",
+    "maxLength",
+    "maxProperties",
     "maximum",
     "minItems",
     "minLength",
@@ -55,6 +59,7 @@ SUPPORTED_SCHEMA_KEYWORDS = {
     "uniqueItems",
     SEMANTIC_MANIFEST_KEYWORD,
     SCORE_SEMANTIC_KEYWORD,
+    LEARNER_ACTIVITIES_METADATA_KEYWORD,
 }
 
 
@@ -87,6 +92,7 @@ def validate_schema_definition(
 ):
     declared_semantics = _semantic_manifest(bundle)
     observed_semantics = set()
+    _audit_learner_activities_metadata(bundle)
     _assert_supported_schema(
         bundle,
         declared_semantics=declared_semantics,
@@ -129,6 +135,10 @@ def _assert_supported_schema(
             raise UnsupportedJsonSchemaKeywordError(
                 "JSON schema semantic manifest must be declared at the bundle root"
             )
+        if keyword == LEARNER_ACTIVITIES_METADATA_KEYWORD and schema_path:
+            raise UnsupportedJsonSchemaKeywordError(
+                "JSON schema learner activity metadata must be declared at the bundle root"
+            )
         if keyword == SCORE_SEMANTIC_KEYWORD:
             if not schema_path:
                 raise UnsupportedJsonSchemaKeywordError(
@@ -144,13 +154,13 @@ def _assert_supported_schema(
                     "Undeclared JSON schema semantic at %s" % schema_path,
                 )
             observed_semantics.add(semantic)
-        if keyword == "minLength" and (
+        if keyword in ("minLength", "maxLength", "minItems", "maxItems", "maxProperties") and (
             not isinstance(schema[keyword], int)
             or isinstance(schema[keyword], bool)
             or schema[keyword] < 0
         ):
             raise JsonSchemaValidationError(
-                "%s.minLength must be a non-negative integer" % schema_path
+                "%s.%s must be a non-negative integer" % (schema_path, keyword)
             )
 
     for collection_keyword in ("definitions", "properties"):
@@ -257,6 +267,11 @@ def _validate(value, schema, root_schema, path):
         raise JsonSchemaValidationError("%s is not supported" % path)
 
     if isinstance(value, dict):
+        if "maxProperties" in schema and len(value) > schema["maxProperties"]:
+            raise JsonSchemaValidationError(
+                "%s must contain at most %d properties"
+                % (path, schema["maxProperties"]),
+            )
         properties = schema.get("properties", {})
         for property_name in schema.get("required", []):
             if property_name not in value:
@@ -293,6 +308,10 @@ def _validate(value, schema, root_schema, path):
     if isinstance(value, list):
         if len(value) < schema.get("minItems", 0):
             raise JsonSchemaValidationError("%s must not be empty" % path)
+        if "maxItems" in schema and len(value) > schema["maxItems"]:
+            raise JsonSchemaValidationError(
+                "%s must contain at most %d items" % (path, schema["maxItems"]),
+            )
         if schema.get("uniqueItems") and not _items_are_unique(value):
             duplicate_index = _first_duplicate_index(value)
             raise JsonSchemaValidationError(
@@ -330,6 +349,13 @@ def _validate(value, schema, root_schema, path):
             unit = "character" if minimum_length == 1 else "characters"
             raise JsonSchemaValidationError(
                 "%s must contain at least %d %s" % (path, minimum_length, unit)
+            )
+    if isinstance(value, str) and "maxLength" in schema:
+        maximum_length = schema["maxLength"]
+        if len(value) > maximum_length:
+            unit = "character" if maximum_length == 1 else "characters"
+            raise JsonSchemaValidationError(
+                "%s must contain at most %d %s" % (path, maximum_length, unit)
             )
     if isinstance(value, str) and "pattern" in schema:
         if re.search(schema["pattern"], value) is None:
@@ -421,6 +447,60 @@ def _validate_spatial_placement_contract(value, path):
         return
 
     raise JsonSchemaValidationError("%s must be a spatial-placement contract" % path)
+
+
+def _audit_learner_activities_metadata(bundle):
+    if LEARNER_ACTIVITIES_METADATA_KEYWORD not in bundle:
+        return {}
+    metadata = bundle[LEARNER_ACTIVITIES_METADATA_KEYWORD]
+    if not isinstance(metadata, dict) or not metadata:
+        raise JsonSchemaValidationError(
+            "JSON schema learner activity metadata must be a non-empty object"
+        )
+    definitions = bundle.get("definitions", {})
+    kind_schema = definitions.get("LearnerActivityKind", {})
+    enum_kinds = kind_schema.get("enum")
+    if isinstance(enum_kinds, list) and set(enum_kinds) != set(metadata):
+        raise JsonSchemaValidationError(
+            "JSON schema learner activity metadata does not match LearnerActivityKind"
+        )
+    audited = {}
+    seen_node_types = set()
+    for kind, entry in metadata.items():
+        if not isinstance(kind, str) or not kind.strip():
+            raise JsonSchemaValidationError(
+                "JSON schema learner activity kind must be a non-blank string"
+            )
+        if not isinstance(entry, dict) or set(entry) != {
+            "nodeType",
+            "dataDefinition",
+            "recordDefinition",
+        }:
+            raise JsonSchemaValidationError(
+                "JSON schema learner activity metadata entry is invalid: %s" % kind
+            )
+        node_type = entry["nodeType"]
+        data_def = entry["dataDefinition"]
+        record_def = entry["recordDefinition"]
+        if (
+            not isinstance(node_type, str)
+            or not node_type.strip()
+            or node_type in seen_node_types
+            or not isinstance(data_def, str)
+            or data_def not in definitions
+            or not isinstance(record_def, str)
+            or record_def not in definitions
+        ):
+            raise JsonSchemaValidationError(
+                "JSON schema learner activity metadata entry is invalid: %s" % kind
+            )
+        seen_node_types.add(node_type)
+        audited[kind] = {
+            "nodeType": node_type,
+            "dataDefinition": data_def,
+            "recordDefinition": record_def,
+        }
+    return audited
 
 
 def _semantic_manifest(bundle):

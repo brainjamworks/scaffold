@@ -1,5 +1,4 @@
 import { ScaffoldLearnerApp, createCoreScaffoldRuntimeComposition } from "@scaffold/core/runtime";
-import type { ScaffoldProductAccess } from "@scaffold/core/runtime";
 import type { ScaffoldLearnerPublication } from "@scaffold/core/ports";
 import type { AssessmentLearnerSnapshot, LearnerActivitySnapshot } from "@scaffold/contracts";
 import { useMemo } from "react";
@@ -15,9 +14,9 @@ export interface MoodleLearnerAppProps {
     readonly mode: "page" | "slideshow" | "branching";
   };
   readonly publication: ScaffoldLearnerPublication;
-  readonly productAccess: ScaffoldProductAccess;
   readonly assessmentSnapshot?: AssessmentLearnerSnapshot;
   readonly learnerActivitySnapshot?: LearnerActivitySnapshot;
+  readonly uiLocale?: string | undefined;
   readonly cmid: number;
   readonly wwwroot: string;
 }
@@ -25,9 +24,9 @@ export interface MoodleLearnerAppProps {
 export function MoodleLearnerApp({
   artifact,
   publication,
-  productAccess,
   assessmentSnapshot,
   learnerActivitySnapshot,
+  uiLocale,
   cmid,
   wwwroot,
 }: MoodleLearnerAppProps) {
@@ -35,8 +34,8 @@ export function MoodleLearnerApp({
   return (
     <div className="sc-moodle-root sc-moodle-student-shell">
       <ScaffoldLearnerApp
+        uiLocale={uiLocale ?? "en"}
         composition={runtimeComposition}
-        productAccess={productAccess}
         bootstrap={{
           artifactId: artifact.id,
           title: artifact.title,

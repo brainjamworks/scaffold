@@ -1,6 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
 
-import type { ScaffoldProductAccess } from "@/host/contracts/product-access";
 import {
   getCourseDocumentAuthoringEnvironmentState,
   type CourseDocumentAuthoringEnvironment,
@@ -20,8 +19,6 @@ export interface CourseDocumentAuthoringMount {
 
 export interface CourseDocumentAuthoringMountState {
   readonly environment: CourseDocumentAuthoringEnvironment;
-  readonly expectedRequiresScaffoldPlus: boolean;
-  readonly productAccess: ScaffoldProductAccess;
   readonly unavailableContent: readonly UnavailableContentRef[];
   readonly workingDocument: JSONContent;
 }
@@ -31,7 +28,9 @@ const mountStates = new WeakMap<CourseDocumentAuthoringMount, CourseDocumentAuth
 function createCourseDocumentAuthoringMount(
   state: CourseDocumentAuthoringMountState,
 ): CourseDocumentAuthoringMount {
-  const mount = Object.freeze({}) as CourseDocumentAuthoringMount;
+  const mount: CourseDocumentAuthoringMount = Object.freeze<CourseDocumentAuthoringMount>({
+    [courseDocumentAuthoringMountBrand]: true,
+  });
   mountStates.set(mount, Object.freeze({ ...state }));
   return mount;
 }
@@ -45,37 +44,26 @@ export type PreparedCourseDocumentAuthoringMount =
     }
   | Extract<
       AuthoringDocumentEstablishmentResult,
-      { readonly status: "invalid" | "requires-scaffold-plus" | "unsupported-core-format" }
+      { readonly status: "invalid" | "unsupported-core-format" }
     >;
 
 export function prepareCourseDocumentAuthoringMount(
   canonicalDocument: unknown,
   environment: CourseDocumentAuthoringEnvironment,
-  productAccess: ScaffoldProductAccess,
 ): PreparedCourseDocumentAuthoringMount {
   const environmentState = getCourseDocumentAuthoringEnvironmentState(environment);
-  const capturedProductAccess = Object.freeze({
-    scaffoldPlusAuthorized: productAccess.scaffoldPlusAuthorized,
-  });
   const establishment = establishAuthoringDocument({
     canonicalDocument,
     capabilities: environmentState.capabilities,
     authoringSchema: environmentState.schema,
-    productAccess: capturedProductAccess,
   });
-  if (
-    establishment.status === "invalid" ||
-    establishment.status === "requires-scaffold-plus" ||
-    establishment.status === "unsupported-core-format"
-  ) {
+  if (establishment.status === "invalid" || establishment.status === "unsupported-core-format") {
     return establishment;
   }
   return {
     status: establishment.status,
     mount: createCourseDocumentAuthoringMount({
       environment,
-      expectedRequiresScaffoldPlus: establishment.requiresScaffoldPlus,
-      productAccess: capturedProductAccess,
       unavailableContent: establishment.unavailableContent,
       workingDocument: establishment.workingDocument,
     }),

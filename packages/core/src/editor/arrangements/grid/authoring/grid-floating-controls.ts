@@ -58,8 +58,9 @@ export function createGridFloatingAuthoringControls(blockDefinitions: BlockDefin
     open: ({ commands, editor, state }) => {
       if (state.disabled) return false;
       if (state.target.kind !== InteractionTargetKind.Grid) return false;
-      if (!Number.isInteger(state.target.pos)) return false;
-      if (!addGridCellAtEnd(editor, state.target.pos as number)) return false;
+      const { pos } = state.target;
+      if (typeof pos !== "number" || !Number.isInteger(pos)) return false;
+      if (!addGridCellAtEnd(editor, pos)) return false;
 
       return commands.openMenu(state.target);
     },

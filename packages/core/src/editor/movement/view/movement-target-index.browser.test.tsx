@@ -1,3 +1,4 @@
+import { requirePresent } from "../require-present.test-helper";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { page } from "vite-plus/test/browser/context";
 
@@ -14,7 +15,7 @@ import { readMovementScrollOffset } from "./movement-target-index";
 const mounted: ArtificialLargeMovementFixture[] = [];
 
 afterEach(() => {
-  while (mounted.length > 0) mounted.pop()!.dispose();
+  while (mounted.length > 0) requirePresent(mounted.pop()).dispose();
 });
 
 describe("movement target index artificial worst case", () => {
@@ -55,12 +56,12 @@ describe("movement target index artificial worst case", () => {
     fixture.startIndex();
     const snapshot = fixture.controller.getSnapshot();
     expect(snapshot).not.toBeNull();
-    expect(snapshot!.entries.length).toBeGreaterThanOrEqual(1_000);
+    expect(requirePresent(snapshot).entries.length).toBeGreaterThanOrEqual(1_000);
     expect(fixture.controller.getCandidate()).not.toBeNull();
 
     const counterControlBaseline = operationCounts(fixture);
     fixture.editor.state.doc.descendants(() => false);
-    snapshot!.entries[0]!.descriptor.element.getBoundingClientRect();
+    requirePresent(requirePresent(snapshot).entries[0]).descriptor.element.getBoundingClientRect();
     expect(fixture.counts.traversals).toBe(counterControlBaseline.traversals + 1);
     expect(fixture.counts.rectReads).toBe(counterControlBaseline.rectReads + 1);
 
@@ -95,7 +96,8 @@ describe("movement target index artificial worst case", () => {
     expectNoDiscoveryOrLayoutReads(fixture, beforeScrollCounts);
 
     const documentNode = fixture.editor.state.doc;
-    const descriptorElement = snapshot!.entries[0]!.descriptor.element;
+    const descriptorElement = requirePresent(requirePresent(snapshot).entries[0]).descriptor
+      .element;
     const beforeDisposeCounts = operationCounts(fixture);
     expect(mounted.pop()).toBe(fixture);
     fixture.dispose();

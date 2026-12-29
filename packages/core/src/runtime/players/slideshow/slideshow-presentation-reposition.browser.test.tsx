@@ -2,6 +2,7 @@ import type { EmbeddedNodeId } from "@scaffold/contracts";
 import type { Editor as TiptapEditor, JSONContent } from "@tiptap/core";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { userEvent } from "vite-plus/test/browser/context";
 
 import { createCoreScaffoldRuntimeComposition } from "@/composition/runtime/scaffold-runtime-composition";
 import { projectCourseStructure, type SurfaceId } from "@/document/model/course-structure";
@@ -18,6 +19,7 @@ import { createDefaultPersistedCourseTheme } from "@/theme/course/default-course
 
 import { SlideshowPlayer } from "./SlideshowPlayer";
 import type { SlideshowSurfaceRuntimeComposition } from "./slideshow-surface-runtime-composition";
+import { requirePresent, requirePresentationSeek } from "./slideshow-test-fixtures";
 
 const compositionProbe = vi.hoisted(() => ({
   current: null as SlideshowSurfaceRuntimeComposition | null,
@@ -38,7 +40,6 @@ vi.mock("./slideshow-surface-runtime-composition", async (importOriginal) => {
 });
 
 const runtimeComposition = createCoreScaffoldRuntimeComposition();
-const coreProductAccess = { scaffoldPlusAuthorized: false } as const;
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -96,13 +97,26 @@ describe("Slideshow Presentation feature reconstruction", () => {
     expect(target.isConnected).toBe(false);
   });
 
-  it("resolves the authored time-zero side on entry, Restart and Surface return", async () => {
+  it("keeps time-zero actions before Play across entry, Restart and Surface return", async () => {
     const fixture = await mountTracer({ selectDetailsAtZero: true });
     const target = await mountedTarget(fixture.revealTargetId);
     const overview = requiredTab("Overview");
     const details = requiredTab("Details");
     const firstComposition = requiredPresentationComposition();
 
+    expect(firstComposition.presentationControls.getSnapshot()).toMatchObject({
+      phase: "awaiting-start",
+      position: { timeMs: 0, side: "before-actions" },
+    });
+    await expectScene({
+      selected: overview,
+      unselected: details,
+      target,
+      availability: "withheld",
+      opacity: "0",
+    });
+
+    buttonByName("Play presentation").click();
     await expectScene({
       selected: details,
       unselected: overview,
@@ -110,9 +124,8 @@ describe("Slideshow Presentation feature reconstruction", () => {
       availability: "withheld",
       opacity: "0",
     });
+    firstComposition.presentationControls.pause();
 
-    overview.click();
-    await expectTabSelection(overview, details);
     const restart = await firstComposition.presentationControls.restart();
     if (restart.isErr()) {
       throw new Error(`Expected Restart to succeed, received ${restart.error.reason}.`);
@@ -130,8 +143,13 @@ describe("Slideshow Presentation feature reconstruction", () => {
     });
 
     await expectAppliedSeek(firstComposition, 2_000);
-    overview.click();
-    await expectTabSelection(overview, details);
+    await expectScene({
+      selected: details,
+      unselected: overview,
+      target,
+      availability: "available",
+      opacity: "1",
+    });
     await waitForCondition(() => buttonByName("Next slide").disabled === false);
     buttonByName("Next slide").click();
     await waitForCondition(() => host?.textContent?.includes("2 of 2"));
@@ -143,10 +161,25 @@ describe("Slideshow Presentation feature reconstruction", () => {
         host?.textContent?.includes("1 of 2") &&
         compositionProbe.current !== firstComposition &&
         compositionProbe.current?.presentationControls &&
-        requiredTabOrNull("Details"),
+        requiredTabOrNull("Details") &&
+        host?.querySelector('button[aria-label="Play presentation"]'),
     );
 
+    const returnedComposition = requiredPresentationComposition();
+    expect(returnedComposition.presentationControls.getSnapshot()).toMatchObject({
+      phase: "awaiting-start",
+      position: { timeMs: 0, side: "before-actions" },
+    });
     const returnedTarget = await mountedTarget(fixture.revealTargetId);
+    await expectScene({
+      selected: requiredTab("Overview"),
+      unselected: requiredTab("Details"),
+      target: returnedTarget,
+      availability: "withheld",
+      opacity: "0",
+    });
+
+    buttonByName("Play presentation").click();
     await expectScene({
       selected: requiredTab("Details"),
       unselected: requiredTab("Overview"),
@@ -163,7 +196,8 @@ describe("Slideshow Presentation feature reconstruction", () => {
     await expectAppliedSeek(composition, 1_000);
     await expectTabSelection(requiredTab("Details"), requiredTab("Overview"));
     const returnButton = await buttonByText("Return to required interaction");
-    returnButton.click();
+    returnButton.focus();
+    await userEvent.keyboard("{Enter}");
 
     await waitForCondition(
       () =>
@@ -176,6 +210,8 @@ describe("Slideshow Presentation feature reconstruction", () => {
       position: { timeMs: 400, side: "before-actions" },
     });
     await expectTabSelection(requiredTab("Overview"), requiredTab("Details"));
+    expect(returnButton.isConnected).toBe(false);
+    expect(host?.querySelector('[data-testid="slideshow-controls"]')).toHaveFocus();
 
     requiredTab("Details").click();
     await expectTabSelection(requiredTab("Details"), requiredTab("Overview"));
@@ -221,7 +257,7 @@ async function mountTracer({
   if (!structure || structure.mode !== "slideshow") {
     throw new Error("Expected a projected Slideshow reposition tracer document.");
   }
-  const readiness = checkRuntimeDocumentReadiness(content, runtimeComposition, coreProductAccess);
+  const readiness = checkRuntimeDocumentReadiness(content, runtimeComposition);
   if (readiness.status !== "supported") {
     throw new Error(`Expected a supported reposition tracer, received ${readiness.status}.`);
   }
@@ -342,7 +378,7 @@ function callout(id: EmbeddedNodeId): JSONContent {
 function assignMissingIds(rootNode: JSONContent): void {
   const stack = [rootNode];
   while (stack.length > 0) {
-    const node = stack.pop()!;
+    const node = requirePresent(stack.pop());
     if (node.type !== "text") {
       node.attrs = { ...node.attrs, id: node.attrs?.["id"] ?? createEmbeddedNodeId() };
     }
@@ -444,10 +480,7 @@ type MountedPresentationComposition = SlideshowSurfaceRuntimeComposition &
 
 function requiredPresentationComposition(): MountedPresentationComposition {
   const composition = compositionProbe.current;
-  if (!composition?.presentationControls || !composition.seek) {
-    throw new Error("Expected the production Presentation composition.");
-  }
-  return composition as MountedPresentationComposition;
+  return requirePresentationSeek(composition, "Expected the production Presentation composition.");
 }
 
 async function expectAppliedSeek(
@@ -532,7 +565,7 @@ async function buttonByText(text: string): Promise<HTMLButtonElement> {
     );
     return button;
   });
-  return button!;
+  return requirePresent(button);
 }
 
 async function mountedTarget(targetId: EmbeddedNodeId): Promise<HTMLElement> {
@@ -542,7 +575,7 @@ async function mountedTarget(targetId: EmbeddedNodeId): Promise<HTMLElement> {
       host?.querySelector<HTMLElement>(`[data-presentation-target-id="${targetId}"]`) ?? null;
     return target;
   });
-  return target!;
+  return requirePresent(target);
 }
 
 async function waitForCondition(condition: () => unknown): Promise<void> {

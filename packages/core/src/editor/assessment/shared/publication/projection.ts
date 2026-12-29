@@ -153,14 +153,17 @@ export function stableShuffleDifferent<T>(items: readonly T[], seed: string): T[
     return h / 0x100000000;
   };
 
-  const shuffled = items.slice();
-  for (let i = shuffled.length - 1; i > 0; i -= 1) {
+  const shuffledEntries = items.map((value) => ({ value }));
+  for (let i = shuffledEntries.length - 1; i > 0; i -= 1) {
     const j = Math.floor(nextRandom() * (i + 1));
-    const tmp = shuffled[i] as T;
-    shuffled[i] = shuffled[j] as T;
-    shuffled[j] = tmp;
+    const current = shuffledEntries[i];
+    const swapped = shuffledEntries[j];
+    if (current === undefined || swapped === undefined) throw new Error("Invalid shuffle index.");
+    shuffledEntries[i] = swapped;
+    shuffledEntries[j] = current;
   }
 
+  const shuffled = shuffledEntries.map(({ value }) => value);
   if (shuffled.every((item, index) => item === items[index])) {
     const first = shuffled.shift();
     if (first !== undefined) shuffled.push(first);
@@ -184,14 +187,14 @@ export function omitAttrs(
 export function cloneAttrs(node: JSONContent): Record<string, unknown> | undefined {
   const attrs = readAttrs(node);
   if (Object.keys(attrs).length === 0) return undefined;
-  return cloneJson(attrs) as Record<string, unknown>;
+  return cloneJsonRecord(attrs);
 }
 
 export function cloneJsonNodeWithoutContent(node: JSONContent): JSONContent {
   const out: JSONContent = {};
   for (const [key, value] of Object.entries(node)) {
     if (key === "content") continue;
-    out[key as keyof JSONContent] = cloneJson(value) as never;
+    out[key] = cloneJson(value);
   }
   return out;
 }
@@ -199,6 +202,10 @@ export function cloneJsonNodeWithoutContent(node: JSONContent): JSONContent {
 export function cloneJson(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(cloneJson);
   if (!isRecord(value)) return value;
+  return cloneJsonRecord(value);
+}
+
+export function cloneJsonRecord(value: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, childValue] of Object.entries(value)) {
     out[key] = cloneJson(childValue);

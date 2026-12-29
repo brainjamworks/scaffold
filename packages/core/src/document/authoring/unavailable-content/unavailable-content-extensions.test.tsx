@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { requirePresent } from "../testing/require-present";
 import { Editor, getSchema, type JSONContent } from "@tiptap/core";
 import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { EditorContent } from "@tiptap/react";
@@ -118,7 +119,7 @@ describe("unavailable content authoring extensions", () => {
         "[data-unavailable-content-kind='block']",
       );
       expect(element).not.toBeNull();
-      return element!;
+      return requirePresent(element);
     });
     expect(placeholder).not.toHaveAttribute("data-selected");
     fireEvent.mouseDown(placeholder, { button: 0 });

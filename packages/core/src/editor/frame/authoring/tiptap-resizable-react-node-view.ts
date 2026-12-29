@@ -6,7 +6,7 @@ import {
   type ResizableNodeDimensions,
   type ResizableNodeViewDirection,
 } from "@tiptap/core";
-import type { Node as PMNode } from "@tiptap/pm/model";
+import { DOMSerializer, type Node as PMNode } from "@tiptap/pm/model";
 import type { Decoration, DecorationSource, NodeView, ViewMutationRecord } from "@tiptap/pm/view";
 import {
   ReactNodeView,
@@ -70,7 +70,9 @@ export function createTiptapResizableReactNodeView<T = HTMLElement>(
   // contentDOM and should not be routed through this resizable React wrapper.
   return (props) => {
     if (!hasReactContentComponent(props.editor)) {
-      return {} as NodeView;
+      const toDOM = props.node.type.spec.toDOM;
+      if (!toDOM) throw new Error(`Missing DOM renderer for ${props.node.type.name}.`);
+      return DOMSerializer.renderSpec(props.view.dom.ownerDocument, toDOM(props.node));
     }
 
     return new ScaffoldResizableReactNodeView(Component, props, options);
@@ -134,6 +136,10 @@ class ScaffoldResizableReactNodeView<T = HTMLElement> implements NodeView {
         directions: options.directions ?? DEFAULT_RESIZE_HANDLE_DIRECTIONS,
         min: options.min ?? { height: 48, width: 120 },
         preserveAspectRatio: Boolean(this.frameDefinition?.preserveAspectRatio),
+        className: {
+          container: "sc-block-resize-container",
+          wrapper: "sc-block-resize-wrapper",
+        },
         createCustomHandle: createResizeHandle,
       },
     });

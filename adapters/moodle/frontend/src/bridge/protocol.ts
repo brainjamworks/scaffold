@@ -1,4 +1,4 @@
-import type { MoodleApplicationConfig } from "../types";
+import type { MoodleInnerInitConfig } from "../types";
 
 export const SCAFFOLD_MOODLE_BRIDGE_CHANNEL = "scaffold.moodle.bridge";
 export const SCAFFOLD_MOODLE_BRIDGE_PROTOCOL_VERSION = 3;
@@ -53,7 +53,7 @@ export type MoodleBridgeLifecycleMessage =
     })
   | (MoodleBridgeBaseEnvelope<"lifecycle"> & {
       messageType: "outer.init";
-      payload: { config: MoodleApplicationConfig };
+      payload: { config: MoodleInnerInitConfig };
     })
   | (MoodleBridgeBaseEnvelope<"lifecycle"> & {
       messageType: "inner.heightChanged";
@@ -149,14 +149,17 @@ export function createMoodleAjaxRequest({
   });
 }
 
+type MoodleLifecycleInput = {
+  [Type in MoodleBridgeLifecycleType]: Omit<
+    Extract<MoodleBridgeLifecycleMessage, { messageType: Type }>,
+    "channel" | "protocolVersion" | "kind"
+  >;
+}[MoodleBridgeLifecycleType];
+
 export function createMoodleBridgeLifecycleMessage(
-  message: Omit<MoodleBridgeLifecycleMessage, "channel" | "protocolVersion" | "kind">,
+  message: MoodleLifecycleInput,
 ): MoodleBridgeLifecycleMessage {
-  return envelope(message.sessionId, {
-    kind: "lifecycle",
-    messageType: message.messageType,
-    payload: message.payload,
-  }) as MoodleBridgeLifecycleMessage;
+  return envelope(message.sessionId, { ...message, kind: "lifecycle" });
 }
 
 export function createMoodleBridgeSuccessResponse({
@@ -226,13 +229,16 @@ export function validateMoodleBridgeMessage(
     return failure("session_mismatch", "Moodle bridge message belongs to another session.");
   }
 
-  if (value.kind === "request") return validateRequest(value);
-  if (value.kind === "response") return validateResponse(value);
-  if (value.kind === "lifecycle") return validateLifecycle(value);
+  if (value.kind === "request") return validateRequest(value, value.sessionId);
+  if (value.kind === "response") return validateResponse(value, value.sessionId);
+  if (value.kind === "lifecycle") return validateLifecycle(value, value.sessionId);
   return failure("invalid_kind", "Moodle bridge message kind is not supported.");
 }
 
-function validateRequest(value: Record<string, unknown>): MoodleBridgeValidationResult {
+function validateRequest(
+  value: Record<string, unknown>,
+  sessionId: string,
+): MoodleBridgeValidationResult {
   if (value.messageType !== "moodle.ajax") {
     return failure("invalid_type", "Moodle bridge request type is not supported.");
   }
@@ -242,18 +248,43 @@ function validateRequest(value: Record<string, unknown>): MoodleBridgeValidation
   if (!isMoodleAjaxMethod(value.payload.methodName) || !isRecord(value.payload.args)) {
     return failure("invalid_request", "Moodle bridge AJAX request payload is malformed.");
   }
-  return { ok: true, message: value as unknown as MoodleAjaxRequest };
+  return {
+    ok: true,
+    message: createMoodleAjaxRequest({
+      sessionId,
+      requestId: value.requestId,
+      methodName: value.payload.methodName,
+      args: value.payload.args,
+    }),
+  };
 }
 
-function validateResponse(value: Record<string, unknown>): MoodleBridgeValidationResult {
+function validateResponse(
+  value: Record<string, unknown>,
+  sessionId: string,
+): MoodleBridgeValidationResult {
   if (!isNonEmptyString(value.requestId)) {
     return failure("invalid_response", "Moodle bridge response is missing requestId.");
   }
   if (value.ok === true && Object.prototype.hasOwnProperty.call(value, "result")) {
-    return { ok: true, message: value as unknown as MoodleBridgeResponse };
+    return {
+      ok: true,
+      message: createMoodleBridgeSuccessResponse({
+        sessionId,
+        requestId: value.requestId,
+        result: value.result,
+      }),
+    };
   }
   if (value.ok === false && isMoodleBridgeFailure(value.error)) {
-    return { ok: true, message: value as unknown as MoodleBridgeResponse };
+    return {
+      ok: true,
+      message: createMoodleBridgeFailureResponse({
+        sessionId,
+        requestId: value.requestId,
+        error: value.error,
+      }),
+    };
   }
   return failure("invalid_response", "Moodle bridge response is malformed.");
 }
@@ -269,7 +300,10 @@ function isMoodleBridgeFailure(value: unknown): value is MoodleBridgeFailure {
   );
 }
 
-function validateLifecycle(value: Record<string, unknown>): MoodleBridgeValidationResult {
+function validateLifecycle(
+  value: Record<string, unknown>,
+  sessionId: string,
+): MoodleBridgeValidationResult {
   if (!lifecycleTypeSet.has(String(value.messageType))) {
     return failure("invalid_type", "Moodle bridge lifecycle type is not supported.");
   }
@@ -278,14 +312,28 @@ function validateLifecycle(value: Record<string, unknown>): MoodleBridgeValidati
   }
 
   if (value.messageType === "inner.ready" && Object.keys(value.payload).length === 0) {
-    return { ok: true, message: value as unknown as MoodleBridgeLifecycleMessage };
+    return {
+      ok: true,
+      message: createMoodleBridgeLifecycleMessage({
+        sessionId,
+        messageType: value.messageType,
+        payload: {},
+      }),
+    };
   }
   if (
     value.messageType === "outer.init" &&
     Object.keys(value.payload).length === 1 &&
     isMoodleApplicationConfig(value.payload.config)
   ) {
-    return { ok: true, message: value as unknown as MoodleBridgeLifecycleMessage };
+    return {
+      ok: true,
+      message: createMoodleBridgeLifecycleMessage({
+        sessionId,
+        messageType: value.messageType,
+        payload: { config: value.payload.config },
+      }),
+    };
   }
   if (
     value.messageType === "inner.heightChanged" &&
@@ -294,19 +342,33 @@ function validateLifecycle(value: Record<string, unknown>): MoodleBridgeValidati
     Number.isFinite(value.payload.height) &&
     value.payload.height >= 0
   ) {
-    return { ok: true, message: value as unknown as MoodleBridgeLifecycleMessage };
+    return {
+      ok: true,
+      message: createMoodleBridgeLifecycleMessage({
+        sessionId,
+        messageType: value.messageType,
+        payload: { height: value.payload.height },
+      }),
+    };
   }
   if (
     value.messageType === "inner.fatalError" &&
     Object.keys(value.payload).length === 1 &&
     isNonEmptyString(value.payload.message)
   ) {
-    return { ok: true, message: value as unknown as MoodleBridgeLifecycleMessage };
+    return {
+      ok: true,
+      message: createMoodleBridgeLifecycleMessage({
+        sessionId,
+        messageType: value.messageType,
+        payload: { message: value.payload.message },
+      }),
+    };
   }
   return failure("invalid_message", "Moodle bridge lifecycle payload is malformed.");
 }
 
-function isMoodleApplicationConfig(value: unknown): value is MoodleApplicationConfig {
+function isMoodleApplicationConfig(value: unknown): value is MoodleInnerInitConfig {
   if (!isRecord(value)) return false;
   if (
     !Number.isInteger(value.cmid) ||
@@ -342,7 +404,7 @@ function failure(code: MoodleBridgeErrorCode, message: string): MoodleBridgeVali
   return { ok: false, error: { code, message } };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 

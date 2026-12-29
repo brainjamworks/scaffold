@@ -5,22 +5,24 @@ import { createEmbeddedDataId, createEmbeddedNodeId } from "./stable-ids";
 
 type JsonRecord = Record<string, unknown>;
 
-function cloneJsonValue<T>(value: T): T {
-  if (Array.isArray(value)) {
-    return value.map((item) => cloneJsonValue(item)) as T;
-  }
-
-  if (value && typeof value === "object") {
-    return Object.fromEntries(
-      Object.entries(value).map(([key, child]) => [key, cloneJsonValue(child)]),
-    ) as T;
-  }
-
-  return value;
+function isRecord(value: unknown): value is JsonRecord {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 function asRecord(value: unknown): JsonRecord | null {
-  return value && typeof value === "object" && !Array.isArray(value) ? (value as JsonRecord) : null;
+  return isRecord(value) ? value : null;
+}
+
+function cloneJsonValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(cloneJsonValue);
+  if (isRecord(value)) return cloneJsonRecord(value);
+  return value;
+}
+
+function cloneJsonRecord(value: JsonRecord): JsonRecord {
+  return Object.fromEntries(
+    Object.entries(value).map(([key, child]) => [key, cloneJsonValue(child)]),
+  );
 }
 
 function readStableId(value: unknown): string | null {
@@ -40,11 +42,11 @@ function regenerateAttrId(attrs: JsonRecord | undefined, createId: () => string)
 function regenerateIdsInNode(
   node: JSONContent,
   createId: () => string,
-  nodeIdChanges: Map<EmbeddedNodeId, EmbeddedNodeId>,
+  nodeIdChanges: Map<string, string>,
 ): void {
   const replacement = regenerateAttrId(asRecord(node.attrs) ?? undefined, createId);
   if (replacement) {
-    nodeIdChanges.set(replacement.previous as EmbeddedNodeId, replacement.next as EmbeddedNodeId);
+    nodeIdChanges.set(replacement.previous, replacement.next);
   }
 
   node.content?.forEach((child) => regenerateIdsInNode(child, createId, nodeIdChanges));
@@ -79,14 +81,47 @@ export interface ContentIdentityRewriteRegistration {
 export interface CloneJsonWithNewStableIdsOptions {
   readonly identityRewrites: ContentIdentityRewriteLookup;
   createDataId?: DuplicatedContentIdentityGenerators["createDataId"];
+  /** Custom IDs pass through unchanged. Duplicate generated IDs are rejected. */
   createId?: () => string;
 }
 
-export function cloneJsonWithNewStableIds<T extends JSONContent | JSONContent[]>(
-  content: T,
+export function cloneJsonWithNewStableIds(
+  content: JSONContent[],
   options: CloneJsonWithNewStableIdsOptions,
-): T {
-  const clone = cloneJsonValue(content);
+): JSONContent[];
+export function cloneJsonWithNewStableIds(
+  content: JSONContent,
+  options: CloneJsonWithNewStableIdsOptions,
+): JSONContent;
+export function cloneJsonWithNewStableIds(
+  content: JSONContent | JSONContent[],
+  options: CloneJsonWithNewStableIdsOptions,
+): JSONContent | JSONContent[] {
+  return cloneJsonWithIdentityMap(content, options).content;
+}
+
+interface ClonedContent<T> {
+  readonly content: T;
+  readonly nodeIdChanges: ReadonlyMap<EmbeddedNodeId, EmbeddedNodeId>;
+}
+
+export function cloneJsonWithIdentityMap(
+  content: JSONContent[],
+  options: CloneJsonWithNewStableIdsOptions,
+): ClonedContent<JSONContent[]>;
+export function cloneJsonWithIdentityMap(
+  content: JSONContent,
+  options: CloneJsonWithNewStableIdsOptions,
+): ClonedContent<JSONContent>;
+export function cloneJsonWithIdentityMap(
+  content: JSONContent | JSONContent[],
+  options: CloneJsonWithNewStableIdsOptions,
+): ClonedContent<JSONContent | JSONContent[]>;
+export function cloneJsonWithIdentityMap(
+  content: JSONContent | JSONContent[],
+  options: CloneJsonWithNewStableIdsOptions,
+): ClonedContent<JSONContent | JSONContent[]> {
+  const clone = Array.isArray(content) ? content.map(cloneJsonRecord) : cloneJsonRecord(content);
   const createId = options.createId ?? createEmbeddedNodeId;
   const generatedNodeIds = new Set<string>();
   const createUniqueId = () => {
@@ -97,7 +132,7 @@ export function cloneJsonWithNewStableIds<T extends JSONContent | JSONContent[]>
     generatedNodeIds.add(id);
     return id;
   };
-  const nodeIdChanges = new Map<EmbeddedNodeId, EmbeddedNodeId>();
+  const nodeIdChanges = new Map<string, string>();
   const { identityRewrites } = options;
 
   if (Array.isArray(clone)) {
@@ -106,23 +141,24 @@ export function cloneJsonWithNewStableIds<T extends JSONContent | JSONContent[]>
     regenerateIdsInNode(clone, createUniqueId, nodeIdChanges);
   }
 
-  const immutableNodeIdChanges = immutableReadonlyMap(nodeIdChanges);
+  // RIZ-692 · Document identity owns this compatibility assertion. The public
+  // rewrite callback brands both IDs, while raw aliases and custom allocator
+  // strings must survive unchanged in the shared snapshot. Remove the assertion
+  // when the callback and clone result accept string keys and values together.
+  const immutableNodeIdChanges = immutableReadonlyMap(nodeIdChanges) as ReadonlyMap<
+    EmbeddedNodeId,
+    EmbeddedNodeId
+  >;
   const generators = Object.freeze({
     createDataId: options.createDataId ?? createEmbeddedDataId,
   });
 
-  if (Array.isArray(clone)) {
-    return clone.map((node) =>
-      applyIdentityRewritesInsideOut(node, identityRewrites, immutableNodeIdChanges, generators),
-    ) as T;
-  }
-
-  return applyIdentityRewritesInsideOut(
-    clone,
-    identityRewrites,
-    immutableNodeIdChanges,
-    generators,
-  ) as T;
+  const rewrite = (node: JSONContent) =>
+    applyIdentityRewritesInsideOut(node, identityRewrites, immutableNodeIdChanges, generators);
+  return {
+    content: Array.isArray(clone) ? clone.map(rewrite) : rewrite(clone),
+    nodeIdChanges: immutableNodeIdChanges,
+  };
 }
 
 function applyIdentityRewritesInsideOut(
@@ -140,7 +176,7 @@ function applyIdentityRewritesInsideOut(
   const rewrite = node.type ? identityRewrites.getByNodeType(node.type) : undefined;
   if (!rewrite) return node;
 
-  const beforeOperation = cloneJsonValue(node);
+  const beforeOperation = cloneJsonRecord(node);
   const repaired = rewrite({ content: node, nodeIdChanges, generators });
   assertContentIdentityRewriteBoundary(beforeOperation, repaired, identityRewrites, node.type);
   return repaired;
@@ -183,8 +219,9 @@ function findContentIdentityRewriteBoundaryViolation(
   }
 
   for (let index = 0; index < beforeContent.nodes.length; index += 1) {
-    const beforeChild = beforeContent.nodes[index]!;
-    const afterChild = afterContent.nodes[index]!;
+    const beforeChild = beforeContent.nodes[index];
+    const afterChild = afterContent.nodes[index];
+    if (!beforeChild || !afterChild) return "returned invalid structural content";
     if (
       beforeChild.type &&
       identityRewrites.hasNodeType(beforeChild.type) &&

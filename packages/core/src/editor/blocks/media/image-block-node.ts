@@ -43,13 +43,7 @@ export function createImageBlockNode(options: ImageBlockNodeOptions = {}) {
       return ["div", mergeAttributes(HTMLAttributes, { "data-node": "image_block" })];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }
 

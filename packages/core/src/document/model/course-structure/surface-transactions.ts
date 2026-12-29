@@ -1,3 +1,4 @@
+import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 
 import { cloneJsonWithNewStableIds } from "@/document/model/identity/clone-with-new-ids";
@@ -62,7 +63,9 @@ function duplicateSurface(
 ): CandidateMutation | null {
   const sourceIndex = childIndexById(children, "surface", surfaceId);
   if (sourceIndex < 0) return null;
-  const json = cloneJsonWithNewStableIds(children[sourceIndex]!.toJSON(), {
+  const source = children[sourceIndex];
+  if (!source) throw new Error("The Surface duplication source is missing.");
+  const json = cloneJsonWithNewStableIds(source.toJSON(), {
     identityRewrites,
     createId,
   });
@@ -78,11 +81,10 @@ function deleteSurface(
 ): CandidateMutation | null {
   const sourceIndex = courseSurfaceIndexById(children, surfaceId);
   if (sourceIndex < 0) return null;
-  const surfaceIds = children.flatMap((node) =>
-    isCourseSurfaceRoot(node) && typeof node.attrs["id"] === "string"
-      ? [node.attrs["id"] as SurfaceId]
-      : [],
-  );
+  const surfaceIds = children.flatMap((node) => {
+    if (!isCourseSurfaceRoot(node)) return [];
+    return [EmbeddedNodeIdSchema.parse(node.attrs["id"])];
+  });
   const surfaceIndex = surfaceIds.indexOf(surfaceId);
   const selectionSurfaceId = surfaceIds[surfaceIndex + 1] ?? surfaceIds[surfaceIndex - 1];
   const next = [...children];
@@ -111,6 +113,6 @@ function moveSurface(
   next.splice(sourceIndex, 1);
   const destinationIndex = resolveSurfaceDestination(next, destination);
   if (destinationIndex < 0) return null;
-  next.splice(destinationIndex, 0, source!);
+  next.splice(destinationIndex, 0, source);
   return { children: next };
 }

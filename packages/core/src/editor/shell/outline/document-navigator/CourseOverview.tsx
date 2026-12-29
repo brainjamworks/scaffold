@@ -23,6 +23,7 @@ export function CourseOverview({
   onDeleteSurface,
   onDuplicateSection,
   onDuplicateSurface,
+  onMoveSurface,
   onRenameSection,
   onRenameSurface,
   onSurfaceSettings,
@@ -47,6 +48,7 @@ export function CourseOverview({
   readonly onDeleteSection: (item: DocumentTreeItem) => void;
   readonly onDeleteSurface?: (item: DocumentTreeItem) => void;
   readonly onDuplicateSection: (item: DocumentTreeItem) => void;
+  readonly onMoveSurface?: (item: DocumentTreeItem, opener: HTMLButtonElement) => void;
   readonly onDuplicateSurface?: (item: DocumentTreeItem) => void;
   readonly onRenameSection: (item: DocumentTreeItem) => void;
   readonly onRenameSurface?: (item: DocumentTreeItem, value: string) => boolean;
@@ -86,6 +88,7 @@ export function CourseOverview({
             {...(onDeleteSurface ? { onDeleteSurface } : {})}
             onDuplicateSection={onDuplicateSection}
             {...(onDuplicateSurface ? { onDuplicateSurface } : {})}
+            {...(onMoveSurface ? { onMoveSurface } : {})}
             onRenameSection={onRenameSection}
             {...(onRenameSurface ? { onRenameSurface } : {})}
             {...(onSurfaceSettings ? { onSurfaceSettings } : {})}

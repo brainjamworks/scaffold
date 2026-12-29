@@ -1,5 +1,6 @@
 import { render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vite-plus/test";
+import { requirePresent } from "@/ui/testing/require-present";
 
 import "@/styles/globals.css";
 
@@ -33,7 +34,7 @@ describe("Wordmark", () => {
     const type = container.querySelector<HTMLElement>("[data-scaffold-wordmark] > span:last-child");
 
     expect(type).not.toBeNull();
-    expect(getComputedStyle(type!).fontFamily).toContain("Poppins");
+    expect(getComputedStyle(requirePresent(type)).fontFamily).toContain("Poppins");
     expect(getComputedStyle(document.body).fontFamily).toContain("Satoshi");
   });
 });

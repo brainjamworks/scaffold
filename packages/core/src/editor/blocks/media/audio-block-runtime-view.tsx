@@ -13,7 +13,7 @@ import { createAudioRuntimeController } from "./audio-runtime-controller";
 export function AudioBlockRuntimeView(props: NodeViewProps) {
   const mediaPort = useMediaPort();
   const data = parseAudioBlockData(props.node.attrs["data"]);
-  const { errorMessage, resolvedUrl } = useResolvedAudioBlockSource(data, mediaPort);
+  const { failure, resolvedUrl, retry } = useResolvedAudioBlockSource(data, mediaPort);
   const learningEventReporter = useLearningEventReporter();
   const resourceId = props.node.attrs["id"];
   const [controller] = useState(() => createAudioRuntimeController());
@@ -24,7 +24,7 @@ export function AudioBlockRuntimeView(props: NodeViewProps) {
   useAudioControlBinding({
     controller,
     editor: props.editor,
-    enabled: authorityMounted && resolvedUrl !== null && errorMessage === null,
+    enabled: authorityMounted && resolvedUrl !== null,
     getPos: props.getPos,
     node: props.node,
     ownerId: resourceId,
@@ -41,9 +41,11 @@ export function AudioBlockRuntimeView(props: NodeViewProps) {
 
   return (
     <AudioBlockSurface
+      recoverNativeFailure
       data={data}
       controller={controller}
-      errorMessage={errorMessage}
+      failure={failure}
+      retry={retry}
       onAuthorityMountedChange={handleAuthorityMountedChange}
       resolvedUrl={resolvedUrl}
     />

@@ -21,6 +21,10 @@
       opacity 150ms var(--ease-out-soft);
   }
 
+  .sc-icon-button[aria-pressed="true"] {
+    box-shadow: inset 0 0 0 2px currentColor;
+  }
+
   .sc-icon-button:focus-visible {
     outline: 2px solid var(--color-focus-ring);
     outline-offset: 2px;
@@ -51,7 +55,7 @@
     color: var(--color-text-secondary);
   }
 
-  .sc-icon-button[data-variant="ghost"]:hover:not(:disabled) {
+  .sc-icon-button[data-variant="ghost"]:hover:where(:not(:disabled)) {
     background: var(--color-muted);
     color: var(--color-ink);
   }
@@ -61,8 +65,8 @@
     opacity: 0.6;
   }
 
-  .sc-icon-button[data-variant="inline"]:hover:not(:disabled) {
-    background: rgb(0 0 0 / 0.1);
+  .sc-icon-button[data-variant="inline"]:hover:where(:not(:disabled)) {
+    background: var(--black-a2);
     opacity: 1;
   }
 
@@ -71,7 +75,7 @@
     color: var(--color-primary-foreground);
   }
 
-  .sc-icon-button[data-variant="primary"]:hover:not(:disabled) {
+  .sc-icon-button[data-variant="primary"]:hover:where(:not(:disabled)) {
     opacity: 0.9;
   }
 
@@ -80,7 +84,7 @@
     opacity: 0.6;
   }
 
-  .sc-icon-button[data-variant="danger"]:hover:not(:disabled) {
+  .sc-icon-button[data-variant="danger"]:hover:where(:not(:disabled)) {
     background: var(--sc-app-color-error-background);
     color: var(--sc-app-color-error);
     opacity: 1;

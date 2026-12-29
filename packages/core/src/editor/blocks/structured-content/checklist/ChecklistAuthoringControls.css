@@ -25,11 +25,6 @@
     position: relative;
   }
 
-  .sc-course-checklist__item[data-authoring-movement-silhouette] .sc-app-checklist-item-shell {
-    background: transparent !important;
-    box-shadow: none;
-  }
-
   .sc-course-checklist__item[data-authoring-movement-silhouette]
     .sc-course-checklist__control-slot::before {
     content: "";
@@ -153,11 +148,11 @@
     padding-top: 0.0625rem;
   }
 
-  .sc-app-block-add.sc-app-checklist-add:hover:not(:disabled) {
+  .sc-app-block-add.sc-app-checklist-add:hover:where(:not(:disabled)) {
     color: var(--sc-app-color-primary);
   }
 
-  .sc-app-checklist-add:hover:not(:disabled) .sc-app-checklist-add__checkbox {
+  .sc-app-checklist-add:hover:where(:not(:disabled)) .sc-app-checklist-add__checkbox {
     border-color: var(--sc-app-color-primary);
   }
 
@@ -168,4 +163,11 @@
       transition: none;
     }
   }
+}
+
+.sc-course-checklist__item[data-authoring-movement-silhouette] .sc-app-checklist-item-shell {
+  /* A placeholder must replace the focused row immediately, even mid-hover. */
+  transition: none;
+  background: transparent;
+  box-shadow: none;
 }

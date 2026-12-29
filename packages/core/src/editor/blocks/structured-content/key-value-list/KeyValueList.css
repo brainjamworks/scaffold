@@ -25,7 +25,7 @@
   .sc-course-key-value-list__row > [data-node-view-content] > [data-node-view-content-react],
   .sc-course-key-value-list__row
     > [data-node-view-content]
-    > [data-node-view-content-react]
+    > :where([data-node-view-content-react])
     > .react-renderer {
     display: contents;
   }
@@ -65,7 +65,7 @@
     flex: 1 1 auto;
   }
 
-  .sc-course-key-value-list__list[data-layout="inline"]:not([data-key-width="auto"])
+  .sc-course-key-value-list__list[data-layout="inline"]:where(:not([data-key-width="auto"]))
     .sc-course-key-value-list__key {
     min-width: var(--sc-course-key-value-list-key-width);
     flex: 0 0 var(--sc-course-key-value-list-key-width);
@@ -88,8 +88,8 @@
       2.75rem;
   }
 
-  .sc-course-key-value-list__list:is([data-layout="stacked"], [data-layout="inline"])
-    .sc-course-key-value-list__row:has(.sc-app-key-value-list-delete)
+  :where(.sc-course-key-value-list__list):is([data-layout="stacked"], [data-layout="inline"])
+    .sc-course-key-value-list__row:where(:has(.sc-app-key-value-list-delete))
     :is(.sc-course-key-value-list__key, .sc-course-key-value-list__value) {
     padding-inline-end: 3rem;
   }
@@ -113,8 +113,8 @@
       flex: initial;
     }
 
-    .sc-course-key-value-list__list[data-layout="grid"]
-      .sc-course-key-value-list__row:has(.sc-app-key-value-list-delete)
+    :where(.sc-course-key-value-list__list)[data-layout="grid"]
+      .sc-course-key-value-list__row:where(:has(.sc-app-key-value-list-delete))
       :is(.sc-course-key-value-list__key, .sc-course-key-value-list__value) {
       padding-inline-end: 3rem;
     }

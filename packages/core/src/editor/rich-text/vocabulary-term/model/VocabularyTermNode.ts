@@ -8,7 +8,11 @@ export interface VocabularyTermAttrs {
 }
 
 export function normalizeVocabularyText(value: unknown): string {
-  return String(value ?? "").trim();
+  if (typeof value === "string") return value.trim();
+  if (typeof value === "number" || typeof value === "boolean" || typeof value === "bigint") {
+    return String(value);
+  }
+  return "";
 }
 
 export function createVocabularyTermNode() {

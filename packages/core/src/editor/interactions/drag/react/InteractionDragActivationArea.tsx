@@ -1,13 +1,12 @@
 import {
   forwardRef,
   useEffect,
-  useLayoutEffect,
-  useState,
+  useCallback,
+  useSyncExternalStore,
   type ButtonHTMLAttributes,
   type CSSProperties,
 } from "react";
 
-import type { CoordinateSpaceSnapshot } from "../model/coordinate-space";
 import {
   STANDARD_PRESENTATION_SCALE_FLOOR,
   resolveInteractionTargetSize,
@@ -33,19 +32,16 @@ export const InteractionDragActivationArea = forwardRef<
 ) {
   const resolution = useInteractionDragEnvironmentResolution();
   const environment = resolution.status === "ready" ? resolution.environment : null;
-  const [snapshot, setSnapshot] = useState<CoordinateSpaceSnapshot | null>(
-    () => environment?.coordinateSpace.measure() ?? null,
+  const subscribe = useCallback(
+    (notify: () => void) => environment?.coordinateSpace.subscribe(notify) ?? (() => {}),
+    [environment],
   );
-
-  useLayoutEffect(() => {
-    if (!environment) {
-      setSnapshot(null);
-      return;
-    }
-    const update = () => setSnapshot(environment.coordinateSpace.measure());
-    update();
-    return environment.coordinateSpace.subscribe(update);
+  const readScale = useCallback(() => {
+    const snapshot = environment?.coordinateSpace.measure();
+    return snapshot ? `${snapshot.scaleX}:${snapshot.scaleY}` : null;
   }, [environment]);
+  const scale = useSyncExternalStore(subscribe, readScale, () => null);
+  const snapshot = scale === null ? null : environment?.coordinateSpace.measure();
 
   const targetSize = snapshot
     ? resolveInteractionTargetSize({

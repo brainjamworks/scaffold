@@ -519,6 +519,84 @@ describe("assessment problem facade", () => {
     expect(first.result.current.localResponse).toEqual({ choice: "option_00001" });
     expect(second.result.current.localResponse).toEqual({ choice: "option_00002" });
   });
+
+  it("keeps localResponse referentially stable across non-response rerenders and updates while invalidating on real edits including same-batch A -> B -> A", async () => {
+    let rejectCheck: (error: Error) => void = () => {};
+    const check = vi.fn(
+      () =>
+        new Promise<{ problem: AssessmentProblemSnapshot }>((_resolve, reject) => {
+          rejectCheck = reject;
+        }),
+    );
+    const wrapper = createRuntimeWrapper({
+      assessmentPort: {
+        type: "runtime",
+        check,
+        submit: vi.fn(),
+      },
+    });
+    const firstRegistration = problemRegistration();
+    const updatedConfigRegistration = problemRegistration({
+      config: { ...firstRegistration.config, hintsTotal: 4 },
+    });
+
+    const hook = renderHook(
+      ({ registration }: { registration: AssessmentRegistrationInput }) =>
+        useAssessmentProblemFacade(registration),
+      { initialProps: { registration: firstRegistration }, wrapper },
+    );
+    await waitFor(() => expect(hook.result.current.status).toBe("registered"));
+
+    act(() => {
+      expect(hook.result.current.actions.setLocalResponse({ choice: "option_00001" })).toBe(true);
+    });
+
+    const initialLocalResponse = hook.result.current.localResponse;
+    const initialDurableResponse = hook.result.current.problem?.response;
+    expect(initialLocalResponse).toEqual({ choice: "option_00001" });
+    expect(initialDurableResponse).toEqual({
+      kind: "single-select",
+      optionId: "option_00001",
+    });
+
+    // Unrelated parent rerender must not allocate a fresh localResponse object.
+    hook.rerender({ registration: firstRegistration });
+    expect(hook.result.current.localResponse).toBe(initialLocalResponse);
+
+    // Pending and error request transitions must preserve localResponse identity.
+    let pendingCheck!: Promise<AssessmentResult | null>;
+    act(() => {
+      pendingCheck = hook.result.current.actions.check();
+    });
+    expect(hook.result.current.request?.status).toBe("pending");
+    expect(hook.result.current.localResponse).toBe(initialLocalResponse);
+
+    rejectCheck(new Error("temporary check failure"));
+    await act(() => pendingCheck);
+    expect(hook.result.current.request?.status).toBe("error");
+    expect(hook.result.current.localResponse).toBe(initialLocalResponse);
+
+    // Non-response durable problem updates (hintsShown without port) preserve localResponse identity.
+    await act(() => hook.result.current.actions.revealHint());
+    expect(hook.result.current.problem?.hintsShown).toBe(1);
+    expect(hook.result.current.problem?.response).toBe(initialDurableResponse);
+    expect(hook.result.current.localResponse).toBe(initialLocalResponse);
+
+    // Non-response config updates with the same response capability preserve localResponse identity.
+    hook.rerender({ registration: updatedConfigRegistration });
+    await waitFor(() => expect(hook.result.current.config?.hintsTotal).toBe(4));
+    expect(hook.result.current.problem?.response).toBe(initialDurableResponse);
+    expect(hook.result.current.localResponse).toBe(initialLocalResponse);
+
+    // Same-batch A -> B -> A edit produces a new durable problem.response reference and localResponse.
+    act(() => {
+      expect(hook.result.current.actions.setLocalResponse({ choice: "option_00002" })).toBe(true);
+      expect(hook.result.current.actions.setLocalResponse({ choice: "option_00001" })).toBe(true);
+    });
+    expect(hook.result.current.localResponse).toEqual({ choice: "option_00001" });
+    expect(hook.result.current.problem?.response).not.toBe(initialDurableResponse);
+    expect(hook.result.current.localResponse).not.toBe(initialLocalResponse);
+  });
 });
 
 describe("assessment Quiz facade", () => {
@@ -595,6 +673,7 @@ describe("assessment Quiz facade", () => {
     expect(Object.keys(result.current.actions).sort()).toEqual([
       "expire",
       "finish",
+      "readAttempt",
       "revealAnswers",
       "start",
       "submitQuestion",

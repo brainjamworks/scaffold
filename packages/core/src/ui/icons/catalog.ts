@@ -274,11 +274,3 @@ export function getEmojiGroups(): EmojiGroup[] {
 export function getEmojisByGroup(index: number): EmojiItem[] {
   return getCatalogEmojiData()?.groups[index]?.emojis ?? [];
 }
-
-export function setIconCatalogForTests(next: IconCatalog | null): void {
-  catalog = next;
-  loadPromise = null;
-  state = next
-    ? { loaded: true, loading: false, error: null }
-    : { loaded: false, loading: false, error: null };
-}

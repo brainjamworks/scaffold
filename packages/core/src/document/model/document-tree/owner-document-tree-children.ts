@@ -92,7 +92,7 @@ export function buildOwnerDocumentTreeChildren(
     return [];
   }
 
-  const seenIds = new Set<EmbeddedNodeId>();
+  const seenPositions = new Set<number>();
   const resolved: ResolvedExposedDocumentChild[] = [];
   for (const candidate of candidates) {
     const record = resolveCandidateRecord(candidate, ownerRecord, nodeIndex);
@@ -100,11 +100,11 @@ export function buildOwnerDocumentTreeChildren(
       addDiagnostic(builder, "invalid-published-candidate", owner, record ?? null);
       continue;
     }
-    if (seenIds.has(record.id)) {
+    if (seenPositions.has(record.from)) {
       addDiagnostic(builder, "duplicate-published-candidate", owner, record);
       continue;
     }
-    seenIds.add(record.id);
+    seenPositions.add(record.from);
 
     if (nodeIndex.crossesMountedBlockBoundary(ownerRecord, record)) {
       addDiagnostic(builder, "invalid-published-candidate", owner, record);
@@ -178,6 +178,13 @@ function resolveCandidateRecord(
   return record && nodeIndex.isDescendant(owner, record) ? record : null;
 }
 
+interface ActivationHopState {
+  readonly owner: DocumentTreeBuildNodeRecord;
+  readonly child: DocumentTreeBuildNodeRecord;
+}
+
+const EMPTY_ACTIVATION_PATH: readonly DocumentItemActivation[] = Object.freeze([]);
+
 function validateActivationPath(
   path: readonly DocumentItemActivation[],
   candidate: DocumentTreeBuildNodeRecord,
@@ -186,46 +193,143 @@ function validateActivationPath(
   definitions: DocumentTreeDefinitionLookup,
 ): readonly DocumentItemActivation[] | null {
   if (!Array.isArray(path)) return null;
-  let previousOwner: DocumentTreeBuildNodeRecord | null = null;
-  let previousChild: DocumentTreeBuildNodeRecord | null = null;
+  if (path.length === 0) return EMPTY_ACTIVATION_PATH;
 
-  const findOwnedNode = (id: EmbeddedNodeId): DocumentTreeBuildNodeRecord | undefined => {
-    const record = nodeIndex.getById(id);
-    return record && (record === semanticOwner || nodeIndex.isDescendant(semanticOwner, record))
-      ? record
-      : undefined;
-  };
+  let reachableStates: ActivationHopState[] | null = null;
+  let singlePrevious: ActivationHopState | null = null;
 
   for (const relationship of path) {
     if (!isActivationRelationship(relationship)) return null;
-    const owner = findOwnedNode(relationship.ownerId);
-    const child = findOwnedNode(relationship.childId);
-    if (
-      !owner ||
-      !child ||
-      owner.id === child.id ||
-      !contains(owner, child) ||
-      !ownerMatchesKind(owner.node, relationship.ownerKind, definitions) ||
-      (previousChild !== null &&
-        previousChild.id !== owner.id &&
-        !contains(previousChild, owner) &&
-        !(previousOwner?.id === owner.id && contains(previousChild, child)))
-    ) {
-      return null;
-    }
-    previousOwner = owner;
-    previousChild = child;
-  }
 
-  if (
-    previousChild !== null &&
-    previousChild.id !== candidate.id &&
-    !contains(previousChild, candidate)
-  ) {
-    return null;
+    const ownerRecords = nodeIndex.getAllById(relationship.ownerId);
+    const childRecords = nodeIndex.getAllById(relationship.childId);
+    if (ownerRecords.length === 0 || childRecords.length === 0) return null;
+
+    if (reachableStates === null && ownerRecords.length === 1 && childRecords.length === 1) {
+      const [owner] = ownerRecords;
+      const [child] = childRecords;
+      if (!owner || !child) throw new Error("The indexed activation owner or child is missing.");
+      if (
+        !isOwnedOwnerForCandidate(
+          owner,
+          semanticOwner,
+          candidate,
+          relationship.ownerKind,
+          definitions,
+        ) ||
+        !isOwnedChildForCandidate(child, semanticOwner, candidate) ||
+        !contains(owner, child) ||
+        (singlePrevious !== null &&
+          !isValidActivationTransition(singlePrevious.owner, singlePrevious.child, owner, child))
+      ) {
+        return null;
+      }
+      singlePrevious = { owner, child };
+      continue;
+    }
+
+    const previousStates: readonly ActivationHopState[] | null =
+      reachableStates ?? (singlePrevious ? [singlePrevious] : null);
+
+    const candidateChildren = childRecords.filter((record) =>
+      isOwnedChildForCandidate(record, semanticOwner, candidate),
+    );
+    if (candidateChildren.length === 0) return null;
+
+    const nextStates: ActivationHopState[] = [];
+    for (const owner of ownerRecords) {
+      if (
+        !isOwnedOwnerForCandidate(
+          owner,
+          semanticOwner,
+          candidate,
+          relationship.ownerKind,
+          definitions,
+        )
+      ) {
+        continue;
+      }
+      const minChildFrom = resolveMinChildFrom(owner, previousStates);
+      if (minChildFrom === null) continue;
+
+      // Records in nodeIndex.getAllById are ordered by strictly increasing `from`.
+      // For a fixed owner, the outermost valid child strictly dominates deeper matches
+      // for every subsequent transition.
+      const matchedChild = candidateChildren.find(
+        (child) => child.from > minChildFrom && contains(owner, child),
+      );
+      if (matchedChild) {
+        nextStates.push({ owner, child: matchedChild });
+      }
+    }
+
+    if (nextStates.length === 0) return null;
+    if (nextStates.length === 1) {
+      reachableStates = null;
+      const [nextState] = nextStates;
+      if (!nextState) throw new Error("The resolved activation hop is missing.");
+      singlePrevious = nextState;
+    } else {
+      reachableStates = nextStates;
+      singlePrevious = null;
+    }
   }
 
   return Object.freeze(path.map((relationship) => Object.freeze({ ...relationship })));
+}
+
+function isOwnedOwnerForCandidate(
+  record: DocumentTreeBuildNodeRecord,
+  semanticOwner: DocumentTreeBuildNodeRecord,
+  candidate: DocumentTreeBuildNodeRecord,
+  ownerKind: DocumentItemActivation["ownerKind"],
+  definitions: DocumentTreeDefinitionLookup,
+): boolean {
+  return (
+    (record === semanticOwner || contains(semanticOwner, record)) &&
+    contains(record, candidate) &&
+    ownerMatchesKind(record.node, ownerKind, definitions)
+  );
+}
+
+function isOwnedChildForCandidate(
+  record: DocumentTreeBuildNodeRecord,
+  semanticOwner: DocumentTreeBuildNodeRecord,
+  candidate: DocumentTreeBuildNodeRecord,
+): boolean {
+  return contains(semanticOwner, record) && (record === candidate || contains(record, candidate));
+}
+
+function isValidActivationTransition(
+  previousOwner: DocumentTreeBuildNodeRecord,
+  previousChild: DocumentTreeBuildNodeRecord,
+  owner: DocumentTreeBuildNodeRecord,
+  child: DocumentTreeBuildNodeRecord,
+): boolean {
+  return (
+    previousChild === owner ||
+    contains(previousChild, owner) ||
+    (previousOwner === owner && contains(previousChild, child))
+  );
+}
+
+function resolveMinChildFrom(
+  owner: DocumentTreeBuildNodeRecord,
+  previousStates: readonly ActivationHopState[] | null,
+): number | null {
+  if (previousStates === null) return owner.from;
+  let minChildFrom: number | null = null;
+  for (const previous of previousStates) {
+    if (previous.child === owner || contains(previous.child, owner)) {
+      return owner.from;
+    }
+    if (previous.owner === owner) {
+      if (minChildFrom === null || previous.child.from < minChildFrom) {
+        minChildFrom = previous.child.from;
+      }
+    }
+  }
+  return minChildFrom;
 }
 
 function isActivationRelationship(value: unknown): value is DocumentItemActivation {

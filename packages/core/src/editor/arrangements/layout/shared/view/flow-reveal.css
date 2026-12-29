@@ -1,0 +1,164 @@
+@layer sc-reset, sc-base, sc-components, sc-overlays, sc-adapters;
+
+@layer sc-components {
+  /*
+   * Progressive scroll-reveal motion for Flow layouts.
+   * Content stays visible by default before observer startup, when appearance="none",
+   * when IntersectionObserver is unavailable, or when reduced motion is enabled.
+   * Never hides elements via display: none or visibility: hidden so keyboard tab stops
+   * and screen-reader reading order remain intact at all times.
+   */
+
+  :where(
+    .sc-course-editorial-lead,
+    .sc-course-illustrated-explanation,
+    .sc-course-sticky-illustration
+  ) {
+    &[data-flow-appearance="stagger"]
+      :where([data-node-view-content-react])
+      > :nth-child(1)
+      [data-flow-reveal-item] {
+      --sc-flow-reveal-index: 0;
+    }
+
+    &[data-flow-appearance="stagger"]
+      :where([data-node-view-content-react])
+      > :nth-child(2)
+      [data-flow-reveal-item] {
+      --sc-flow-reveal-index: 1;
+    }
+
+    &[data-flow-appearance="stagger"]
+      :where([data-node-view-content-react])
+      > :nth-child(3)
+      [data-flow-reveal-item] {
+      --sc-flow-reveal-index: 2;
+    }
+
+    &[data-flow-appearance="stagger"]
+      :where([data-node-view-content-react])
+      > :nth-child(4)
+      [data-flow-reveal-item] {
+      --sc-flow-reveal-index: 3;
+    }
+
+    &[data-flow-appearance="stagger"]
+      :where([data-node-view-content-react])
+      > :nth-child(5)
+      [data-flow-reveal-item] {
+      --sc-flow-reveal-index: 4;
+    }
+
+    &[data-flow-appearance="stagger"]
+      :where([data-node-view-content-react])
+      > :nth-child(n + 6)
+      [data-flow-reveal-item] {
+      --sc-flow-reveal-index: 5;
+    }
+
+    &[data-flow-appearance="fade"][data-flow-reveal-state="pending"],
+    &[data-flow-appearance="fade"][data-flow-reveal-preview="arming"] {
+      opacity: 0;
+      transform: translateY(var(--sc-flow-reveal-offset, 0.75rem));
+      transition: none;
+    }
+
+    &[data-flow-appearance="fade"][data-flow-reveal-state="revealed"],
+    &[data-flow-appearance="fade"][data-flow-reveal-preview="playing"] {
+      opacity: 1;
+      transform: none;
+      transition:
+        opacity var(--sc-flow-reveal-duration, 360ms)
+          var(--sc-flow-reveal-easing, cubic-bezier(0.22, 1, 0.36, 1)),
+        transform var(--sc-flow-reveal-duration, 360ms)
+          var(--sc-flow-reveal-easing, cubic-bezier(0.22, 1, 0.36, 1));
+    }
+
+    &[data-flow-appearance="stagger"][data-flow-reveal-state="pending"] [data-flow-reveal-item],
+    &[data-flow-appearance="stagger"][data-flow-reveal-preview="arming"] [data-flow-reveal-item] {
+      opacity: 0;
+      transform: translateY(var(--sc-flow-reveal-offset, 0.75rem));
+      transition: none;
+    }
+
+    &[data-flow-appearance="stagger"][data-flow-reveal-state="revealed"] [data-flow-reveal-item],
+    &[data-flow-appearance="stagger"][data-flow-reveal-preview="playing"] [data-flow-reveal-item] {
+      opacity: 1;
+      transform: none;
+      transition-property: opacity, transform;
+      transition-duration: var(--sc-flow-reveal-duration, 360ms);
+      transition-timing-function: var(--sc-flow-reveal-easing, cubic-bezier(0.22, 1, 0.36, 1));
+      transition-delay: calc(
+        var(--sc-flow-reveal-index, 0) * var(--sc-flow-reveal-stagger-step, 75ms)
+      );
+    }
+  }
+
+  .sc-app-flow-appearance-preview {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: var(--spacing-touch-target, 2rem);
+    padding: 0.375rem 0.625rem;
+    border: 1px solid var(--sc-app-color-border, currentColor);
+    border-radius: var(--sc-app-radius-control, 0.375rem);
+    background: var(--sc-app-color-surface, transparent);
+    color: var(--sc-app-color-text-secondary, inherit);
+    font-family: var(--sc-app-font-family, inherit);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.25;
+    cursor: pointer;
+    transition:
+      background-color 150ms var(--ease-out-soft, ease),
+      border-color 150ms var(--ease-out-soft, ease),
+      color 150ms var(--ease-out-soft, ease);
+  }
+
+  .sc-app-flow-appearance-preview:hover {
+    background: var(--sc-app-color-muted, transparent);
+    color: var(--sc-app-color-text-primary, inherit);
+  }
+
+  .sc-app-flow-appearance-preview:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--sc-app-color-focus-outline, currentColor);
+  }
+
+  .sc-app-flow-appearance-preview-notice {
+    display: inline-block;
+    min-width: 0;
+    max-width: 100%;
+    color: var(--sc-app-color-text-secondary, inherit);
+    font-family: var(--sc-app-font-family, inherit);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :where(
+      .sc-course-editorial-lead,
+      .sc-course-illustrated-explanation,
+      .sc-course-sticky-illustration
+    ) {
+      &[data-flow-appearance][data-flow-reveal-state="pending"],
+      &[data-flow-appearance][data-flow-reveal-state="revealed"],
+      &[data-flow-appearance][data-flow-reveal-preview="arming"],
+      &[data-flow-appearance][data-flow-reveal-preview="playing"],
+      &[data-flow-appearance][data-flow-reveal-state="pending"] [data-flow-reveal-item],
+      &[data-flow-appearance][data-flow-reveal-state="revealed"] [data-flow-reveal-item],
+      &[data-flow-appearance][data-flow-reveal-preview="arming"] [data-flow-reveal-item],
+      &[data-flow-appearance][data-flow-reveal-preview="playing"] [data-flow-reveal-item] {
+        opacity: 1;
+        transform: none;
+        transition: none;
+        transition-delay: 0ms;
+      }
+    }
+
+    .sc-app-flow-appearance-preview {
+      transition: none;
+    }
+  }
+}

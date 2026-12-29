@@ -1,7 +1,7 @@
 import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import type { Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 import { SECTION_NODE_TYPE } from "@/document/model/nodes/structural-node-types";
 import {
@@ -32,7 +32,9 @@ export function useLayoutSemanticActivationBinding({
 }: UseLayoutSemanticActivationBindingInput): void {
   const registry = layoutSemanticActivationRegistryForEditor(editor);
   const behaviorRef = useRef({ isVisible, revealChild, visibilityElementId });
-  behaviorRef.current = { isVisible, revealChild, visibilityElementId };
+  useLayoutEffect(() => {
+    behaviorRef.current = { isVisible, revealChild, visibilityElementId };
+  }, [isVisible, revealChild, visibilityElementId]);
 
   useEffect(() => {
     const semanticLayoutId = EmbeddedNodeIdSchema.safeParse(layoutId);
@@ -43,7 +45,17 @@ export function useLayoutSemanticActivationBinding({
     const ownerId = semanticLayoutId.data;
     const unregister = registry.register({
       ownerId,
-      activate: async ({ requestedId, relationship, origin, signal }) => {
+      activate: async ({ requestedId, relationship, origin, signal, reachabilityOnly }) => {
+        if (relationship.ownerId !== ownerId) {
+          throw new Error(
+            `Layout semantic activation binding for "${ownerId}" received owner "${relationship.ownerId}".`,
+          );
+        }
+        if (relationship.ownerKind !== "layout") {
+          throw new Error(
+            `Layout semantic activation binding for "${ownerId}" received owner kind "${relationship.ownerKind}".`,
+          );
+        }
         const childId = relationship.childId;
         if (pendingReveal) {
           pendingReveal.finish(outcome("interrupted", ownerId, pendingReveal.childId));
@@ -52,6 +64,11 @@ export function useLayoutSemanticActivationBinding({
         if (!isCurrentLayoutChild(editor, getPos, ownerId, childId)) {
           return unavailable(ownerId, childId, "child-missing");
         }
+        if (reachabilityOnly) {
+          return behaviorRef.current.isVisible(childId)
+            ? outcome("already-visible", ownerId, childId)
+            : refused(ownerId, childId, "authority-boundary");
+        }
         if (isCommittedVisible(editor, behaviorRef.current, childId)) {
           return outcome("already-visible", ownerId, childId);
         }
@@ -59,7 +76,7 @@ export function useLayoutSemanticActivationBinding({
           return refused(ownerId, childId, "authority-boundary");
         }
 
-        return new Promise<SemanticActivationOutcome>((resolve) => {
+        return new Promise<SemanticActivationOutcome>((resolve, reject) => {
           const MutationObserverConstructor =
             editor.view.dom.ownerDocument.defaultView?.MutationObserver;
           if (!MutationObserverConstructor) {
@@ -76,13 +93,16 @@ export function useLayoutSemanticActivationBinding({
 
           let settled = false;
           const observer = new MutationObserverConstructor(() => check());
-          const finish: PendingReveal["finish"] = (result) => {
+          const dispose = () => {
             if (settled) return;
             settled = true;
             observer.disconnect();
             editor.off("transaction", check);
             signal.removeEventListener("abort", handleAbort);
             if (pendingReveal?.finish === finish) pendingReveal = null;
+          };
+          const finish: PendingReveal["finish"] = (result) => {
+            dispose();
             resolve(result);
           };
           const handleAbort = () => finish(outcome("interrupted", ownerId, childId));
@@ -101,22 +121,34 @@ export function useLayoutSemanticActivationBinding({
           };
 
           pendingReveal = { childId, finish };
-          observer.observe(editor.view.dom, {
-            attributeFilter: ["aria-hidden", "class", "data-state", "hidden", "style"],
-            attributes: true,
-            childList: true,
-            subtree: true,
-          });
-          editor.on("transaction", check);
-          signal.addEventListener("abort", handleAbort, { once: true });
-          if (signal.aborted) {
-            finish(outcome("interrupted", ownerId, childId));
-            return;
+          try {
+            observer.observe(editor.view.dom, {
+              attributeFilter: [
+                "aria-hidden",
+                "class",
+                "data-presentation-availability",
+                "data-state",
+                "hidden",
+                "style",
+              ],
+              attributes: true,
+              childList: true,
+              subtree: true,
+            });
+            editor.on("transaction", check);
+            signal.addEventListener("abort", handleAbort, { once: true });
+            if (signal.aborted) {
+              finish(outcome("interrupted", ownerId, childId));
+              return;
+            }
+            if (!behaviorRef.current.isVisible(childId)) {
+              behaviorRef.current.revealChild(childId);
+            }
+            check();
+          } catch (error) {
+            dispose();
+            reject(error);
           }
-          if (!behaviorRef.current.isVisible(childId)) {
-            behaviorRef.current.revealChild(childId);
-          }
-          check();
         });
       },
     });
@@ -194,7 +226,16 @@ function isCommittedVisible(
 
   let current: HTMLElement | null = element;
   while (current) {
-    if (current.hidden || current.getAttribute("aria-hidden") === "true") return false;
+    // Presentation visual withholding sets aria-hidden="true" while reserving layout geometry;
+    // it does not indicate that the Layout's feature view failed to commit the Section visible.
+    const isPresentationWithheld =
+      current.getAttribute("data-presentation-availability") === "withheld";
+    if (
+      current.hidden ||
+      (!isPresentationWithheld && current.getAttribute("aria-hidden") === "true")
+    ) {
+      return false;
+    }
     const style = ownerWindow.getComputedStyle(current);
     if (
       style.display === "none" ||

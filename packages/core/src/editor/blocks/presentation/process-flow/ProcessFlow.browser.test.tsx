@@ -1,3 +1,4 @@
+import { requirePresent } from "../require-present.test-helper";
 import { createRoot, type Root } from "react-dom/client";
 import { useLayoutEffect, useRef } from "react";
 import { afterEach, describe, expect, it } from "vite-plus/test";
@@ -55,34 +56,48 @@ describe("Process Flow responsive Course ownership", () => {
     expect(getComputedStyle(horizontalList).flexWrap).toBe("nowrap");
     expect(horizontalLane.scrollWidth).toBeGreaterThan(horizontalLane.clientWidth);
     expect(horizontalLane.getAttribute("data-process-flow-scrollable")).toBe("horizontal");
-    expect(horizontalItems[5]!.getBoundingClientRect().left).toBeGreaterThan(
-      horizontalItems[4]!.getBoundingClientRect().left,
+    expect(
+      requirePresent(horizontalItems[5], "horizontalItems[5]").getBoundingClientRect().left,
+    ).toBeGreaterThan(
+      requirePresent(horizontalItems[4], "horizontalItems[4]").getBoundingClientRect().left,
     );
-    expect(horizontalItems[6]!.getBoundingClientRect().top).toBeCloseTo(
-      horizontalItems[0]!.getBoundingClientRect().top,
+    expect(
+      requirePresent(horizontalItems[6], "horizontalItems[6]").getBoundingClientRect().top,
+    ).toBeCloseTo(
+      requirePresent(horizontalItems[0], "horizontalItems[0]").getBoundingClientRect().top,
       1,
     );
-    expectConnectorVisualCenter(horizontalItems[0]!, horizontalItems[1]!, "horizontal");
+    expectConnectorVisualCenter(
+      requirePresent(horizontalItems[0], "horizontalItems[0]"),
+      requirePresent(horizontalItems[1], "horizontalItems[1]"),
+      "horizontal",
+    );
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
 
     const vertical = requiredElement<HTMLElement>(host, '[data-specimen="vertical"]');
     const verticalList = requiredElement<HTMLElement>(vertical, ".sc-course-process-flow__steps");
-    const verticalItems = vertical.querySelectorAll<HTMLElement>(
-      ".sc-course-process-flow__step",
-    );
+    const verticalItems = vertical.querySelectorAll<HTMLElement>(".sc-course-process-flow__step");
     expect(getComputedStyle(verticalList).flexDirection).toBe("column");
-    expect(verticalItems[1]!.getBoundingClientRect().top).toBeGreaterThan(
-      verticalItems[0]!.getBoundingClientRect().top,
+    expect(
+      requirePresent(verticalItems[1], "verticalItems[1]").getBoundingClientRect().top,
+    ).toBeGreaterThan(
+      requirePresent(verticalItems[0], "verticalItems[0]").getBoundingClientRect().top,
     );
-    expectConnectorVisualCenter(verticalItems[0]!, verticalItems[1]!, "vertical");
+    expectConnectorVisualCenter(
+      requirePresent(verticalItems[0], "verticalItems[0]"),
+      requirePresent(verticalItems[1], "verticalItems[1]"),
+      "vertical",
+    );
     const verticalConnectorTransform = new DOMMatrix(
-      getComputedStyle(verticalItems[0]!, "::after").transform,
+      getComputedStyle(requirePresent(verticalItems[0], "verticalItems[0]"), "::after").transform,
     );
     expect(verticalConnectorTransform.a).toBeCloseTo(Math.SQRT1_2, 5);
     expect(verticalConnectorTransform.b).toBeCloseTo(Math.SQRT1_2, 5);
     expect(verticalConnectorTransform.c).toBeCloseTo(-Math.SQRT1_2, 5);
     expect(verticalConnectorTransform.d).toBeCloseTo(Math.SQRT1_2, 5);
-    expect(getComputedStyle(verticalItems[2]!, "::after").content).toBe("none");
+    expect(
+      getComputedStyle(requirePresent(verticalItems[2], "verticalItems[2]"), "::after").content,
+    ).toBe("none");
   });
 
   it("uses Course light/dark surfaces and lets author roundness reach the cards", async () => {
@@ -102,7 +117,9 @@ describe("Process Flow responsive Course ownership", () => {
       </main>,
     );
 
-    await waitForCondition(() => host.querySelectorAll(".sc-course-process-flow__card").length === 6);
+    await waitForCondition(
+      () => host.querySelectorAll(".sc-course-process-flow__card").length === 6,
+    );
     const light = requiredElement<HTMLElement>(host, '[data-specimen="square-light"]');
     const dark = requiredElement<HTMLElement>(host, '[data-specimen="rounded-dark"]');
     const lightCard = requiredElement<HTMLElement>(light, ".sc-course-process-flow__card");
@@ -156,7 +173,7 @@ describe("Process Flow responsive Course ownership", () => {
       );
       const marker = requiredElement<HTMLElement>(specimen, ".sc-course-process-flow__number");
       const specimenStyle = getComputedStyle(specimen);
-      const cardWidth = cards[0]!.getBoundingClientRect().width;
+      const cardWidth = requirePresent(cards[0], "cards[0]").getBoundingClientRect().width;
 
       expect(specimenStyle.getPropertyValue("--sc-course-process-flow-card-size").trim()).not.toBe(
         "",
@@ -164,9 +181,9 @@ describe("Process Flow responsive Course ownership", () => {
       expect(
         specimenStyle.getPropertyValue("--sc-course-process-flow-connector-size").trim(),
       ).not.toBe("");
-      expect(cards.every((card) => Math.abs(card.getBoundingClientRect().width - cardWidth) < 1)).toBe(
-        true,
-      );
+      expect(
+        cards.every((card) => Math.abs(card.getBoundingClientRect().width - cardWidth) < 1),
+      ).toBe(true);
       expect(add.getBoundingClientRect().width).toBeCloseTo(cardWidth, 0);
       expect(getComputedStyle(rail).backgroundColor).toBe("rgba(0, 0, 0, 0)");
       expect(Number.parseFloat(getComputedStyle(title).fontSize)).toBeGreaterThan(
@@ -277,17 +294,22 @@ function contrastRatio(foreground: string, background: string): number {
 }
 
 function relativeLuminance(color: string): number {
-  const channels = color.match(/[\d.]+/g)?.slice(0, 3).map(Number);
+  const channels = color
+    .match(/[\d.]+/g)
+    ?.slice(0, 3)
+    .map(Number);
   if (!channels || channels.length !== 3) {
     throw new Error(`Expected an rgb colour, received ${color}`);
   }
   const [red, green, blue] = channels.map((channel) => {
     const normalized = channel / 255;
-    return normalized <= 0.04045
-      ? normalized / 12.92
-      : ((normalized + 0.055) / 1.055) ** 2.4;
+    return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
   });
-  return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!;
+  return (
+    0.2126 * requirePresent(red, "red") +
+    0.7152 * requirePresent(green, "green") +
+    0.0722 * requirePresent(blue, "blue")
+  );
 }
 
 function expectConnectorVisualCenter(
@@ -297,9 +319,7 @@ function expectConnectorVisualCenter(
 ): void {
   const pseudo = getComputedStyle(current, "::after");
   const matrix = new DOMMatrix(pseudo.transform);
-  const size = Number.parseFloat(
-    orientation === "horizontal" ? pseudo.width : pseudo.height,
-  );
+  const size = Number.parseFloat(orientation === "horizontal" ? pseudo.width : pseudo.height);
   const currentRect = current.getBoundingClientRect();
   const nextRect = next.getBoundingClientRect();
   const visualBias = size / (2 * Math.SQRT2);

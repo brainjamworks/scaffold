@@ -1,7 +1,6 @@
-import * as Dialog from "@radix-ui/react-dialog";
-import { FocusScope } from "@radix-ui/react-focus-scope";
+import * as Dialog from "@/ui/components/Dialog/Dialog";
+import { FocusScope } from "@/ui/components/FocusScope/FocusScope";
 import { XIcon as X } from "@phosphor-icons/react";
-import { inertOthers } from "aria-hidden";
 import { RemoveScroll } from "react-remove-scroll";
 import {
   forwardRef,
@@ -16,6 +15,7 @@ import {
   type Ref,
 } from "react";
 
+import { inertOthers } from "@/ui/overlays/inert-others";
 import { CourseThemePortalBoundary } from "@/theme/course/CourseThemeProvider";
 import { cn } from "@/lib/cn";
 import { zIndex } from "@/ui/overlays/z-index";
@@ -30,11 +30,6 @@ export function ImageHotspotCourseWorkspaceRoot(props: ImageHotspotCourseWorkspa
   return <Dialog.Root {...props} modal={false} />;
 }
 export const ImageHotspotCourseWorkspaceTrigger = Dialog.Trigger;
-
-function setRefValue<T>(ref: Ref<T> | undefined, value: T | null) {
-  if (typeof ref === "function") ref(value);
-  else if (ref) ref.current = value;
-}
 
 export interface ImageHotspotCourseWorkspaceContentProps extends Omit<
   ComponentPropsWithoutRef<typeof Dialog.Content>,
@@ -53,27 +48,37 @@ export const ImageHotspotCourseWorkspaceContent = forwardRef<
   ImageHotspotCourseWorkspaceContentProps
 >(function ImageHotspotCourseWorkspaceContent(
   { children, className, description, onOpenAutoFocus, open, title, toolbar, ...contentProps },
-  forwardedRef,
+  forwardedRef: Ref<ElementRef<typeof Dialog.Content>>,
 ) {
   const titleRef = useRef<HTMLHeadingElement>(null);
   const contentRef = useRef<ElementRef<typeof Dialog.Content>>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
-  const [present, setPresent] = useState(false);
+  const [opened, setOpened] = useState(false);
+  if (!open && opened) setOpened(false);
+  const present = open && opened;
   const setContentRef = useCallback(
     (value: ElementRef<typeof Dialog.Content> | null) => {
       contentRef.current = value;
-      setRefValue(forwardedRef, value);
+      if (typeof forwardedRef === "function") {
+        const cleanup = forwardedRef(value);
+        if (typeof cleanup === "function") {
+          return () => {
+            contentRef.current = null;
+            cleanup();
+          };
+        }
+      } else if (forwardedRef) {
+        forwardedRef.current = value;
+      }
+      return undefined;
     },
     [forwardedRef],
   );
 
   useEffect(() => {
-    if (!open) {
-      setPresent(false);
-      return undefined;
-    }
-    const timer = setTimeout(() => setPresent(true), 0);
+    if (!open) return undefined;
+    const timer = setTimeout(() => setOpened(true), 0);
     return () => clearTimeout(timer);
   }, [open]);
 
@@ -108,7 +113,7 @@ export const ImageHotspotCourseWorkspaceContent = forwardRef<
               <FocusScope asChild loop trapped>
                 <Dialog.Content
                   {...contentProps}
-                  ref={setContentRef}
+                  asChild
                   className={cn("sc-course-image-hotspot-workspace", className)}
                   contentEditable={false}
                   onCloseAutoFocus={(event) => {
@@ -132,32 +137,35 @@ export const ImageHotspotCourseWorkspaceContent = forwardRef<
                     titleRef.current?.focus();
                   }}
                 >
-                  <header className="sc-course-image-hotspot-workspace__header">
-                    <div className="sc-course-image-hotspot-workspace__heading">
-                      <Dialog.Title
-                        ref={titleRef}
-                        tabIndex={-1}
-                        className="sc-course-image-hotspot-workspace__title"
-                      >
-                        {title}
-                      </Dialog.Title>
-                      <Dialog.Description className="sc-course-image-hotspot-workspace__description">
-                        {description}
-                      </Dialog.Description>
-                    </div>
-                    <Dialog.Close asChild>
-                      <button
-                        type="button"
-                        aria-label="Close expanded hotspot workspace"
-                        className="sc-course-image-hotspot__icon-action"
-                        data-intent="close"
-                      >
-                        <X size={iconMd} aria-hidden />
-                      </button>
-                    </Dialog.Close>
-                  </header>
-                  {toolbar}
-                  {children}
+                  {/* Attach to the host so Presence cannot mask changes to the forwarded ref. */}
+                  <div ref={setContentRef}>
+                    <header className="sc-course-image-hotspot-workspace__header">
+                      <div className="sc-course-image-hotspot-workspace__heading">
+                        <Dialog.Title
+                          ref={titleRef}
+                          tabIndex={-1}
+                          className="sc-course-image-hotspot-workspace__title"
+                        >
+                          {title}
+                        </Dialog.Title>
+                        <Dialog.Description className="sc-course-image-hotspot-workspace__description">
+                          {description}
+                        </Dialog.Description>
+                      </div>
+                      <Dialog.Close asChild>
+                        <button
+                          type="button"
+                          aria-label="Close expanded hotspot workspace"
+                          className="sc-course-image-hotspot__icon-action"
+                          data-intent="close"
+                        >
+                          <X size={iconMd} aria-hidden />
+                        </button>
+                      </Dialog.Close>
+                    </header>
+                    {toolbar}
+                    {children}
+                  </div>
                 </Dialog.Content>
               </FocusScope>
             </RemoveScroll>

@@ -47,12 +47,15 @@ export function createBlockRegistry(input: readonly BlockDefinition[]): BlockReg
 }
 
 function normalizeBlockDefinitionTitle(definition: BlockDefinition): BlockDefinition {
-  const title = typeof definition.title === "string" ? definition.title.trim() : "";
+  const title = requireBlockRegistryTitle(definition.nodeType, definition.title);
+  return title === definition.title ? definition : Object.freeze({ ...definition, title });
+}
+
+function requireBlockRegistryTitle(nodeType: string, value: unknown): string {
+  const title = typeof value === "string" ? value.trim() : "";
   if (!title) {
-    throw new Error(
-      `Block definition "${definition.nodeType}" must have a non-empty author-facing title.`,
-    );
+    throw new Error(`Block definition "${nodeType}" must have a non-empty author-facing title.`);
   }
 
-  return title === definition.title ? definition : Object.freeze({ ...definition, title });
+  return title;
 }

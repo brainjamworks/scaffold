@@ -5,8 +5,6 @@ import type { CheckedMutationResult } from "@/document/model/commands/checked-tr
 import { updateNodeSettingsChecked } from "@/document/model/commands/settings";
 import type { ResolvedStableNode } from "@/document/model/identity/resolve-stable-node";
 
-import type { SettingsSheetApply } from "./settings-sheet";
-
 export type ConfigurationAccessAttr = "data" | "settings" | "options";
 
 export interface ConfigurationReadInput {
@@ -18,6 +16,21 @@ export interface ConfigurationReadInput {
 
 export type ConfigurationRead = (input: ConfigurationReadInput) => unknown;
 
+export interface ConfigurationApplyInput {
+  tr: Transaction;
+  target: ResolvedStableNode;
+  attr: ConfigurationAccessAttr;
+  /** Persisted schema for the configured node attr. */
+  schema: ZodTypeAny;
+  /** Optional form draft schema when it differs from the persisted attr. */
+  editSchema?: ZodTypeAny;
+  value: unknown;
+}
+
+export type ConfigurationApply = (
+  input: ConfigurationApplyInput,
+) => CheckedMutationResult<Transaction>;
+
 export interface ConfigurationAccessDefinition {
   attr: ConfigurationAccessAttr;
   schema: ZodTypeAny;
@@ -25,7 +38,7 @@ export interface ConfigurationAccessDefinition {
   createInitialDraft?: () => unknown;
   toDraft?: (raw: unknown) => unknown;
   read?: ConfigurationRead;
-  apply?: SettingsSheetApply;
+  apply?: ConfigurationApply;
 }
 
 export function readConfigurationDraft({

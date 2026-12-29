@@ -1,13 +1,11 @@
 // @vitest-environment happy-dom
 
+import { requireArrangementFixture } from "../../testing/require-arrangement-fixture";
 import { Editor, Node, type JSONContent } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { describe, expect, it } from "vite-plus/test";
 
-import {
-  LayoutAuthoringNode,
-  SectionAuthoringNode,
-} from "@/editor/arrangements/layout/authoring/layout-nodes";
+import { createBuiltInLayoutAuthoringTestNodes } from "@/editor/arrangements/layout/tests/authoring-fixtures";
 import { ExtendedParagraph } from "@/editor/rich-text/model/paragraph";
 import { CourseDocumentNode, createCourseSectionNode, DocumentNode } from "@/document/model/nodes";
 import { createLayerWithContent } from "@/document/model/layers/layer-construction";
@@ -26,6 +24,9 @@ import {
 } from "./grid-drop-rules";
 import { RegionNode } from "@/editor/surfaces/model/nodes/region-node";
 import { SurfaceNode } from "@/editor/surfaces/model/nodes/surface-node";
+
+const { layoutNode: LayoutAuthoringNode, sectionNode: SectionAuthoringNode } =
+  createBuiltInLayoutAuthoringTestNodes();
 
 const TestBlockNode = Node.create({
   name: "test_block",
@@ -216,8 +217,8 @@ describe("grid drop rules", () => {
     const editor = makeEditor([block("a"), block("b"), block("c")]);
     const sourcePos = nodePos(editor, "test_block", "a");
     const targetPos = nodePos(editor, "test_block", "b");
-    const sourceNode = editor.state.doc.nodeAt(sourcePos)!;
-    const targetNode = editor.state.doc.nodeAt(targetPos)!;
+    const sourceNode = requireArrangementFixture(editor.state.doc.nodeAt(sourcePos));
+    const targetNode = requireArrangementFixture(editor.state.doc.nodeAt(targetPos));
 
     const tr = buildGridBesideDropTransaction({
       editor,
@@ -241,8 +242,8 @@ describe("grid drop rules", () => {
     const editor = makeEditor([block("a"), grid([cell([block("b")]), cell([block("c")])])]);
     const sourcePos = nodePos(editor, "test_block", "a");
     const targetPos = nodePos(editor, "cell");
-    const sourceNode = editor.state.doc.nodeAt(sourcePos)!;
-    const targetNode = editor.state.doc.nodeAt(targetPos)!;
+    const sourceNode = requireArrangementFixture(editor.state.doc.nodeAt(sourcePos));
+    const targetNode = requireArrangementFixture(editor.state.doc.nodeAt(targetPos));
 
     const tr = buildGridBesideDropTransaction({
       editor,
@@ -271,8 +272,8 @@ describe("grid drop rules", () => {
     ]);
     const sourcePos = nodePos(editor, "test_block", "a");
     const targetPos = nodePos(editor, "cell");
-    const sourceNode = editor.state.doc.nodeAt(sourcePos)!;
-    const targetNode = editor.state.doc.nodeAt(targetPos)!;
+    const sourceNode = requireArrangementFixture(editor.state.doc.nodeAt(sourcePos));
+    const targetNode = requireArrangementFixture(editor.state.doc.nodeAt(targetPos));
 
     const tr = buildGridBesideDropTransaction({
       editor,
@@ -301,8 +302,8 @@ describe("grid drop rules", () => {
     ]);
     const sourcePos = nodePos(editor, "section");
     const targetPos = nodePos(editor, "cell");
-    const sourceNode = editor.state.doc.nodeAt(sourcePos)!;
-    const targetNode = editor.state.doc.nodeAt(targetPos)!;
+    const sourceNode = requireArrangementFixture(editor.state.doc.nodeAt(sourcePos));
+    const targetNode = requireArrangementFixture(editor.state.doc.nodeAt(targetPos));
 
     const tr = buildGridBesideDropTransaction({
       editor,

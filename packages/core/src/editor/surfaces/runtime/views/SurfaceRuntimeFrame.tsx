@@ -10,6 +10,8 @@ import {
 } from "@/editor/surfaces/model/surface-settings";
 import type { RegisteredSurfaceVariantDefinition } from "@/editor/surfaces/model/surface-variant-definition";
 import { presentationVisualTargetAttributes } from "@/runtime/presentation/visual/presentation-visual-target-attributes";
+import { isRuntimeSurfaceVisualPresentationEligible } from "@/runtime/presentation/visual/runtime-visual-target-eligibility";
+import { useRuntimeVisualTargetEligibility } from "@/runtime/presentation/visual/use-runtime-visual-target-eligibility";
 
 import {
   surfaceBackgroundDataAttrs,
@@ -31,12 +33,23 @@ export function SurfaceRuntimeFrame({
   attributes,
   children,
   className,
+  definition,
+  editor,
+  getPos,
   node,
   surfaceRef,
 }: SurfaceRuntimeFrameProps) {
   const fallbackSurfaceRef = useRef<HTMLDivElement | null>(null);
   const resolvedSurfaceRef = surfaceRef ?? fallbackSurfaceRef;
   useBoundedScrollAffordance(resolvedSurfaceRef);
+  const markPresentationTarget = useRuntimeVisualTargetEligibility(editor, (currentEditor) =>
+    isRuntimeSurfaceVisualPresentationEligible({
+      definition,
+      editor: currentEditor,
+      getPos,
+      node,
+    }),
+  );
 
   return (
     <NodeViewWrapper
@@ -44,7 +57,7 @@ export function SurfaceRuntimeFrame({
       className={["sc-surface-runtime-node__content", className].filter(Boolean).join(" ")}
       style={surfaceBackgroundStyle(readSurfaceBackground(node.attrs["settings"]))}
       {...attributes}
-      {...presentationVisualTargetAttributes(node.attrs["id"])}
+      {...(markPresentationTarget ? presentationVisualTargetAttributes(node.attrs["id"]) : {})}
     >
       {children}
       <NodeViewContent data-surface-content="" />
@@ -86,10 +99,11 @@ export function surfaceRuntimeRendererAttrs({
 }
 
 function stringAttrs(attrs: Record<string, unknown>): Record<string, string> {
-  const result: Record<string, string> = {};
-  for (const [key, value] of Object.entries(attrs)) {
-    if (value === null || value === undefined) continue;
-    result[key] = String(value);
-  }
-  return result;
+  // Tiptap forwards host global attributes to the outer DOM element. Preserve
+  // their string conversion, including arrays and host-defined toString methods.
+  return Object.fromEntries(
+    Object.entries(attrs)
+      .filter(([key, value]) => key !== "__proto__" && value !== null && value !== undefined)
+      .map(([key, value]) => [key, String(value)]),
+  );
 }

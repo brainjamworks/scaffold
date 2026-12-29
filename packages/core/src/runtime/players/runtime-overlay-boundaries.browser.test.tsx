@@ -15,7 +15,6 @@ import { checkRuntimeDocumentReadiness } from "@/runtime/renderer/CourseDocument
 import "@/styles/globals.css";
 
 const runtimeComposition = createCoreScaffoldRuntimeComposition();
-const coreProductAccess = { scaffoldPlusAuthorized: false } as const;
 
 const PAGE_CASES = [
   { name: "wide", width: 1120, height: 760 },
@@ -52,7 +51,7 @@ const SLIDESHOW_CASES = [
 interface ForeignOwner {
   document: Document;
   frame: HTMLIFrameElement;
-  window: Window;
+  window: Window & typeof globalThis;
 }
 
 interface MountedRuntime {
@@ -329,7 +328,7 @@ async function createForeignOwner(width: number, height: number): Promise<Foreig
   frame.style.cssText = `border: 0; display: block; height: ${height}px; width: ${width}px;`;
   document.body.append(frame);
   const ownerDocument = frame.contentDocument;
-  const ownerWindow = frame.contentWindow;
+  const ownerWindow = ownerDocument?.defaultView;
   if (!ownerDocument || !ownerWindow) throw new Error("Expected iframe owner document and window.");
 
   ownerDocument.documentElement.style.margin = "0";
@@ -348,7 +347,6 @@ async function mountPage(owner: ForeignOwner): Promise<MountedRuntime> {
   const readiness = checkRuntimeDocumentReadiness(
     runtimeHintDocument("page", "runtime-page"),
     runtimeComposition,
-    coreProductAccess,
   );
   if (readiness.status !== "supported") {
     throw new Error(`Expected a prepared Page fixture, received ${readiness.status}.`);
@@ -392,11 +390,7 @@ async function mountSlideshow(owner: ForeignOwner): Promise<MountedRuntime> {
   if (!structure || structure.mode !== "slideshow") {
     throw new Error("Expected a projected Slideshow fixture.");
   }
-  const readiness = checkRuntimeDocumentReadiness(
-    initialContent,
-    runtimeComposition,
-    coreProductAccess,
-  );
+  const readiness = checkRuntimeDocumentReadiness(initialContent, runtimeComposition);
   if (readiness.status !== "supported") {
     throw new Error(`Expected a prepared Slideshow fixture, received ${readiness.status}.`);
   }
@@ -660,9 +654,12 @@ function runtimeHintTriggerOrNull(root: ParentNode): HTMLButtonElement | null {
   );
 }
 
-function installFullscreenHarness(ownerDocument: Document, ownerWindow: Window): () => void {
-  const OwnerHTMLElement = (ownerWindow as Window & typeof globalThis).HTMLElement;
-  const OwnerEvent = (ownerWindow as Window & typeof globalThis).Event;
+function installFullscreenHarness(
+  ownerDocument: Document,
+  ownerWindow: Window & typeof globalThis,
+): () => void {
+  const OwnerHTMLElement = ownerWindow.HTMLElement;
+  const OwnerEvent = ownerWindow.Event;
   const fullscreenEnabledDescriptor = Object.getOwnPropertyDescriptor(
     ownerDocument,
     "fullscreenEnabled",
@@ -735,8 +732,9 @@ function buttonByNameOrNull(root: ParentNode, name: string): HTMLButtonElement |
 }
 
 function dispatchEscape(target: Element): KeyboardEvent {
-  const OwnerKeyboardEvent = (target.ownerDocument.defaultView as Window & typeof globalThis)
-    .KeyboardEvent;
+  const ownerWindow = target.ownerDocument.defaultView;
+  if (!ownerWindow) throw new Error("Escape target requires an owner window.");
+  const OwnerKeyboardEvent = ownerWindow.KeyboardEvent;
   const event = new OwnerKeyboardEvent("keydown", {
     bubbles: true,
     cancelable: true,

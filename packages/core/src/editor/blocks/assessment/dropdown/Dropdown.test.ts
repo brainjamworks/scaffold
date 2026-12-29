@@ -1,3 +1,5 @@
+import { requireAssessmentElement } from "@/editor/blocks/assessment/shared/testing/assessment-fixtures";
+import { requirePresent } from "@/document/authoring/testing/require-present";
 // @vitest-environment happy-dom
 
 import { Editor, Node as TiptapNode } from "@tiptap/core";
@@ -334,7 +336,7 @@ describe("composite dropdown node", () => {
         '[data-node="dropdown-choice"][data-id="choice_00001"]',
       );
       expect(element).toBeInstanceOf(HTMLElement);
-      return element as HTMLElement;
+      return requireAssessmentElement(element, HTMLElement);
     });
     await user.click(within(choice).getByRole("button", { name: "Add feedback" }));
     const feedbackEditor = await screen.findByLabelText("Feedback editor");
@@ -834,12 +836,14 @@ describe("composite dropdown node", () => {
     expect(dropdownChoiceLabel?.spec.content).toBe("text_content+");
     expect(paragraph).toBeDefined();
     expect(text).toBeDefined();
-    const afterOneParagraph = dropdownChoiceLabel?.contentMatch.matchType(paragraph!);
+    const afterOneParagraph = dropdownChoiceLabel?.contentMatch.matchType(
+      requirePresent(paragraph),
+    );
     // The label wraps inline content in real <p> nodes, matching the
     // selectable_choice paradigm so placeholders and Enter behavior stay local.
     expect(afterOneParagraph).not.toBeNull();
-    expect(afterOneParagraph?.matchType(paragraph!)).not.toBeNull();
-    expect(dropdownChoiceLabel?.contentMatch.matchType(text!)).toBeNull();
+    expect(afterOneParagraph?.matchType(requirePresent(paragraph))).not.toBeNull();
+    expect(dropdownChoiceLabel?.contentMatch.matchType(requirePresent(text))).toBeNull();
     editor.destroy();
   });
 

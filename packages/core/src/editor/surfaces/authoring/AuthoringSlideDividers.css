@@ -19,7 +19,7 @@
     border-top: 1px dashed var(--sc-app-color-border);
   }
 
-  .scaffold-authoring-surface-view
+  :where(.scaffold-authoring-surface-view)
     .sc-authoring-slide-divider[data-active="true"]
     .sc-authoring-slide-divider__rule {
     border-top-color: var(--sc-app-color-focus-outline);
@@ -59,7 +59,7 @@
     color: var(--sc-app-color-ink);
   }
 
-  .scaffold-authoring-surface-view
+  :where(.scaffold-authoring-surface-view)
     .sc-authoring-slide-divider[data-active="true"]
     .sc-authoring-slide-divider__button {
     border-color: var(--sc-app-color-focus-outline);

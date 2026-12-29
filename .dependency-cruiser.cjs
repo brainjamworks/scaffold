@@ -1,3 +1,26 @@
+const workspacePath = "^(?:packages|apps|adapters)/";
+const excludedTestPath = [
+  "(^|/)(?:__tests__|tests?|fixtures?)(?:/|$)",
+  "\\.(?:test|spec)\\.[^/]+$",
+];
+const testSupportPath = [
+  ...excludedTestPath,
+  "(^|/)(?:testing|test-support|__fixtures__)(?:/|$)",
+  "\\.test-harness\\.[^/]+$",
+];
+const contractsEntryPath = "^packages/contracts/src/index\\.ts$";
+const gradingPackagePath = [
+  "^packages/grading/",
+  "^@scaffold/grading(?:/|$)",
+  "node_modules/@scaffold/grading/",
+];
+const assessmentRuntimeNodePath =
+  "^packages/core/src/editor/blocks/assessment/shared/nodes/[^/]+-runtime\\.tsx$";
+// Assessment owners keep private implementations under private/ or authoring/,
+// or use a private-/answer-key filename in an existing mixed owner directory.
+const privateAssessmentPath =
+  "^packages/core/src/editor/(?:blocks/)?assessment(?=/).*/(?:(?:private|authoring)/|private[-.]|answer-key(?:s?[-.]|$))";
+
 const reactDependencyPath = ["node_modules/react/", "node_modules/react-dom/"];
 const reactViewDependencyPath = ["node_modules/@tiptap/react/", ...reactDependencyPath];
 const frameworkAndBrowserDependencyPath = [
@@ -17,6 +40,12 @@ const privateAgentProductDependencyPath = [
   "^@scaffold/agent(?:/|$)",
   "node_modules/@scaffold/agent/",
 ];
+const privateBackendAndProductDependencyPath = [
+  "^@scaffold/(?:plus|cloud|billing|entitlements|server|backend|auth|hosted)(?:/|$)",
+  "node_modules/@scaffold/(?:plus|cloud|billing|entitlements|server|backend|auth|hosted)/",
+  "^(?:@openfga/|openfga(?:/|$)|effect(?:/|$)|stripe(?:/|$))",
+  "node_modules/(?:@openfga/|openfga/|effect/|stripe/)",
+];
 const runtimeOwnerPath = [
   "^packages/core/src/entrypoints/runtime\\.ts$",
   "^packages/core/src/composition/runtime/",
@@ -24,6 +53,8 @@ const runtimeOwnerPath = [
   "^packages/core/src/editor/blocks/runtime-block-extensions\\.[^/]+$",
   "^packages/core/src/editor/arrangements/(?:grid|layout)/runtime/",
   "^packages/core/src/editor/blocks/assessment/shared/runtime/",
+  "^packages/core/src/editor/assessment/shared/runtime/",
+  "^packages/core/src/editor/assessment/shared/chrome/[^/]*Runtime[^/]*\\.tsx$",
   "^packages/core/src/editor/blocks/[^/]+/[^/]+/[^/]*(?:runtime|Runtime)[^/]*\\.[^/]+$",
   "^packages/core/src/editor/frame/runtime/",
   "^packages/core/src/editor/rich-text/(?:runtime/|[^/]+/runtime/)",
@@ -57,16 +88,21 @@ const authoringOwnerPath = [
   "^packages/core/src/editor/blocks/[^/]+/[^/]+/[^/]*(?:authoring|Authoring)[^/]*\\.[^/]+$",
   "^packages/core/src/editor/rich-text/(?:authoring/|[^/]+/authoring/)",
   "^packages/core/src/editor/surfaces/authoring/",
-  "^packages/core/src/editor/(?:presentation|learner-interaction)/",
+  "^packages/core/src/editor/(?:presentation|learner-interaction|scene)/",
   "^packages/core/src/editor/selection/(?:native-drag-guard|selection-commands)\\.ts$",
 ];
 const authoringCompatibilityImplementationPath = [
   "^packages/core/src/document/authoring/unavailable-content/",
   "^packages/core/src/composition/authoring/",
 ];
-const adapterLearnerEntrypointPath = [
-  "^adapters/moodle/frontend/src/inner/moodle-learner-inner-entry\\.[^/]+$",
-  "^adapters/xblock/frontend/src/(?:inner/student-inner-entry|student-entry)\\.[^/]+$",
+const { adapterLearnerEntries } = require("./scripts/architecture-adapter-entries.cjs");
+const adapterLearnerEntrypointPath = adapterLearnerEntries.flatMap(({ outer, inner }) =>
+  [outer, inner].map((entry) => `^${entry.replaceAll(".", "\\.")}$`),
+);
+const adapterAuthoringImplementationPath = [
+  "^adapters/moodle/frontend/src/(?:MoodleApp\\.tsx|mount\\.tsx|inner/moodle-inner-entry\\.tsx)$",
+  "^adapters/xblock/frontend/src/(?:studio-entry\\.ts|inner/(?:studio-inner-entry\\.tsx|mount-studio\\.tsx|XBlockStudioApp\\.tsx))$",
+  "^adapters/(?:moodle|xblock)/frontend/src/(?:inner/)?(?:authoring-ports|artifact-persistence-port)\\.ts$",
 ];
 const coreNonAuthoringCompatibilityConsumerPath = [
   ...runtimeOwnerPath,
@@ -97,11 +133,13 @@ const auditedNeutralSelectionPath =
   "^packages/core/src/editor/selection/(?:block-context|course-selection-projection|selection-facts|selection-transactions)\\.ts$";
 const presentationModelPath = "^packages/core/src/presentation/model/";
 const learnerInteractionModelPath = "^packages/core/src/learner-interaction/model/";
+const sceneModelPath = "^packages/core/src/scene/model/";
 const classifiedNeutralOwnerPath = [
   "^packages/core/src/document/model/",
   "^packages/core/src/composition/model/",
   presentationModelPath,
   learnerInteractionModelPath,
+  sceneModelPath,
   blockConstructionOwnerPath,
   "^packages/core/src/editor/arrangements/grid/model/",
   "^packages/core/src/editor/arrangements/layout/model/",
@@ -121,7 +159,7 @@ const higherCoreOwnerPath = [
   "^packages/core/src/editor/arrangements/(?:grid|layout)/(?:authoring|runtime)/",
   "^packages/core/src/editor/surfaces/(?:authoring|runtime|view)/",
   "^packages/core/src/editor/frame/(?:authoring|runtime|view)/",
-  "^packages/core/src/editor/(?:presentation|learner-interaction)/",
+  "^packages/core/src/editor/(?:presentation|learner-interaction|scene)/",
   "^packages/core/src/editor/movement/view/",
   "^packages/core/src/editor/blocks/(?:authoring-block-extensions|runtime-block-extensions)\\.[^/]+$",
   "^packages/core/src/editor/blocks/[^/]+/[^/]*(?:authoring|Authoring|runtime|Runtime|view|View)[^/]*\\.[^/]+$",
@@ -159,6 +197,27 @@ const lowLevelFloatingInfrastructurePath = [
 
 module.exports = {
   forbidden: [
+    {
+      // Keep test targets visible as terminal nodes so production imports cannot
+      // disappear at the filter boundary.
+      name: "production-does-not-import-tests",
+      severity: "error",
+      from: { path: workspacePath, pathNot: testSupportPath },
+      to: { path: testSupportPath, pathNot: "(^|/)node_modules/" },
+    },
+    {
+      name: "core-does-not-reach-grading-or-host-implementations",
+      severity: "error",
+      from: { path: "^packages/core/src/" },
+      to: { path: [...gradingPackagePath, "^apps/", "^adapters/"], reachable: true },
+    },
+    {
+      name: "core-and-grading-use-contracts-public-entrypoint",
+      severity: "error",
+      from: { path: "^packages/(?:core|grading)/src/" },
+      to: { path: "^packages/contracts/", pathNot: contractsEntryPath },
+    },
+
     {
       // Owner: "One production dependency graph" in the tracked architecture.
       // Use a relative path, @/*, or a declared workspace public source seam.
@@ -216,7 +275,7 @@ module.exports = {
       name: "grading-depends-only-on-contracts",
       severity: "error",
       from: {
-        path: "^packages/grading/src/",
+        path: gradingPackagePath,
       },
       to: {
         path: "^(?:packages/core/src/|apps/|adapters/)",
@@ -228,7 +287,7 @@ module.exports = {
       name: "grading-has-no-framework-or-browser-dependencies",
       severity: "error",
       from: {
-        path: "^packages/grading/src/",
+        path: gradingPackagePath,
       },
       to: {
         path: frameworkAndBrowserDependencyPath,
@@ -255,8 +314,8 @@ module.exports = {
         path: "^(?:apps|adapters)/",
       },
       to: {
-        path: "^packages/contracts/src/",
-        pathNot: "^packages/contracts/src/index\\.ts$",
+        path: "^packages/contracts/",
+        pathNot: contractsEntryPath,
       },
     },
     {
@@ -268,7 +327,7 @@ module.exports = {
         path: "^(?:adapters/|apps/(?!playground/))",
       },
       to: {
-        path: "^packages/grading/src/",
+        path: gradingPackagePath,
       },
     },
     {
@@ -280,7 +339,7 @@ module.exports = {
         path: "^apps/playground/",
       },
       to: {
-        path: "^packages/grading/src/",
+        path: gradingPackagePath,
         pathNot: "^packages/grading/src/index\\.ts$",
       },
     },
@@ -293,7 +352,7 @@ module.exports = {
         path: "^(?:apps|adapters)/",
       },
       to: {
-        path: "^packages/core/src/",
+        path: "^packages/core/",
         pathNot:
           "^packages/core/src/(?:entrypoints/(?:agent-host|authoring|extensions|format|media-policy|ports|runtime)\\.ts|styles/globals\\.css)$",
       },
@@ -332,6 +391,22 @@ module.exports = {
       },
       to: {
         path: privateAgentProductDependencyPath,
+      },
+    },
+    {
+      // Owner: open-source engine boundary in ARCHITECTURE.md (RIZ-651 / RIZ-675).
+      // Public packages, apps, and adapters never depend on private hosted product,
+      // backend, entitlement, or billing packages or the deleted product-access seam.
+      name: "public-code-does-not-import-private-product-or-backend",
+      severity: "error",
+      from: {
+        path: "^(?:packages/(?:contracts|grading|core)/src/|apps/|adapters/)",
+      },
+      to: {
+        path: [
+          ...privateBackendAndProductDependencyPath,
+          "^packages/core/src/host/contracts/product-access\\.[^/]+$",
+        ],
       },
     },
     {
@@ -394,7 +469,7 @@ module.exports = {
       },
     },
     {
-      // Learner adapter entrypoints consume only runtime/publication seams.
+      // Learner adapter entrypoints consume runtime/publication seams and learner host ports.
       // Their sibling authoring entrypoints retain the approved public authoring seam.
       name: "adapter-learner-entrypoints-do-not-reach-core-authoring",
       severity: "error",
@@ -402,9 +477,30 @@ module.exports = {
         path: adapterLearnerEntrypointPath,
       },
       to: {
-        path: "^packages/core/src/entrypoints/authoring\\.ts$",
+        path: authoringOwnerPath,
         reachable: true,
       },
+    },
+    {
+      name: "adapter-learner-entrypoints-do-not-reach-private-content",
+      severity: "error",
+      from: { path: adapterLearnerEntrypointPath },
+      to: {
+        path: [...adapterAuthoringImplementationPath, privateAssessmentPath],
+        reachable: true,
+      },
+    },
+    {
+      name: "format-entrypoint-does-not-reach-authoring",
+      severity: "error",
+      from: { path: "^packages/core/src/entrypoints/format\\.ts$" },
+      to: { path: authoringOwnerPath, reachable: true },
+    },
+    {
+      name: "runtime-does-not-reach-private-assessment-attributes",
+      severity: "error",
+      from: { path: [...runtimeOwnerPath, assessmentRuntimeNodePath] },
+      to: { path: privateAssessmentPath, reachable: true },
     },
     {
       // Owner: runtime/authoring separation in the tracked architecture.
@@ -413,7 +509,7 @@ module.exports = {
       name: "runtime-does-not-reach-authoring",
       severity: "error",
       from: {
-        path: runtimeOwnerPath,
+        path: [...runtimeOwnerPath, assessmentRuntimeNodePath],
       },
       to: {
         path: authoringOwnerPath,
@@ -427,7 +523,7 @@ module.exports = {
       severity: "error",
       from: {
         path: authoringOwnerPath,
-        pathNot: "^packages/core/src/editor/shell/authoring/ScaffoldAuthoringApp\\.tsx$",
+        pathNot: "^packages/core/src/editor/shell/authoring/AuthorPreviewStage\\.tsx$",
       },
       to: {
         path: runtimeOwnerPath,
@@ -440,10 +536,10 @@ module.exports = {
       name: "preview-does-not-import-other-runtime-modules",
       severity: "error",
       from: {
-        path: "^packages/core/src/editor/shell/authoring/ScaffoldAuthoringApp\\.tsx$",
+        path: "^packages/core/src/editor/shell/authoring/AuthorPreviewStage\\.tsx$",
       },
       to: {
-        path: "^packages/core/src/runtime/",
+        path: runtimeOwnerPath,
         pathNot: "^packages/core/src/runtime/app/ScaffoldAuthorPreviewApp\\.tsx$",
       },
     },
@@ -453,7 +549,7 @@ module.exports = {
       name: "preview-author-app-import-must-be-dynamic",
       severity: "error",
       from: {
-        path: "^packages/core/src/editor/shell/authoring/ScaffoldAuthoringApp\\.tsx$",
+        path: "^packages/core/src/editor/shell/authoring/AuthorPreviewStage\\.tsx$",
       },
       to: {
         path: "^packages/core/src/runtime/app/ScaffoldAuthorPreviewApp\\.tsx$",
@@ -516,7 +612,7 @@ module.exports = {
       name: "runtime-leaves-do-not-import-public-entrypoints-or-composition-roots",
       severity: "error",
       from: {
-        path: "^packages/core/src/runtime/(?:assessment|foundation|guards|learner-activity|learner-interaction|players|presentation)/",
+        path: "^packages/core/src/runtime/(?:assessment|foundation|guards|learner-activity|learner-interaction|players|presentation|scene)/",
       },
       to: {
         path: [
@@ -800,6 +896,20 @@ module.exports = {
       severity: "error",
       from: {
         path: learnerInteractionModelPath,
+      },
+      to: {
+        path: higherCoreOwnerPath,
+        reachable: true,
+      },
+    },
+    {
+      // Owner: the neutral Portable Scene compiler, deterministic time sampler,
+      // durable learner-interaction state engine, and copy identity rewriter.
+      // Authoring and runtime consume it; the model cannot reach either lane.
+      name: "scene-model-does-not-reach-higher-owners",
+      severity: "error",
+      from: {
+        path: sceneModelPath,
       },
       to: {
         path: higherCoreOwnerPath,
@@ -1304,21 +1414,20 @@ module.exports = {
   ],
   options: {
     doNotFollow: {
-      path: "(^|/)node_modules/",
+      path: ["(^|/)node_modules/", ...excludedTestPath],
     },
     exclude: {
       path: [
-        "(^|/)(?:__tests__|tests?|fixtures?|screenshots?)(?:/|$)",
+        "(^|/)screenshots?(?:/|$)",
         "(^|/)(?:coverage|generated|vendor|vendored|\\.tmp|tmp)(?:/|$)",
         "^adapters/(?:moodle/scaffold/public|xblock/scaffold_xblock/public)(?:/|$)",
-        "\\.(?:browser\\.)?(?:test|spec)\\.[^/]+$",
       ],
     },
     moduleSystems: ["es6", "cjs", "tsd"],
     tsConfig: {
       fileName: "tsconfig.architecture.json",
     },
-    tsPreCompilationDeps: true,
+    tsPreCompilationDeps: "specify",
     enhancedResolveOptions: {
       exportsFields: ["exports"],
       conditionNames: ["import", "require", "node", "default", "types"],

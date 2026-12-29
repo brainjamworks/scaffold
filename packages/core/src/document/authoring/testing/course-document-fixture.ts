@@ -10,8 +10,8 @@ import { createDefaultPersistedCourseTheme } from "@/theme/course/default-course
  * Two rules are easy to get wrong by hand, and both silently produced
  * unrunnable suites before RIZ-337:
  *
- * 1. `CourseDocumentAttrsSchema` requires `requiresScaffoldPlus` (564e01df) and
- *    pins `surfaceSize` to the mode — "16x9" for slideshow, "fluid" otherwise.
+ * 1. `CourseDocumentAttrsSchema` pins `surfaceSize` to the mode — "16x9" for
+ *    slideshow, "fluid" otherwise — and rejects unrecognized attributes.
  * 2. `CourseDocumentNode.content` is `surface | (courseSection surface*)+`, so a
  *    slideshow with anything other than exactly one Surface needs a leading
  *    `courseSection` boundary.
@@ -32,7 +32,6 @@ export function fixtureCourseDocumentAttrs(
   return {
     id: createEmbeddedNodeId(),
     schemaVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION,
-    requiresScaffoldPlus: false,
     mode,
     surfaceSize: mode === "slideshow" ? "16x9" : "fluid",
     overflowMode: mode === "slideshow" ? "clip" : "grow",

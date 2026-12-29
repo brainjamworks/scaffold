@@ -1,3 +1,4 @@
+import { isRecord } from "../bridge/protocol";
 import { AnswerRevealSchema } from "@scaffold/contracts";
 import { AssessmentProblemCommandOutcomeSchema } from "@scaffold/core/ports";
 import type {
@@ -7,11 +8,9 @@ import type {
   ScaffoldResolvedMediaMap,
 } from "@scaffold/core/ports";
 
-import {
-  createXBlockArtifactPersistence,
-  createXBlockRuntimePorts,
-  unwrapXBlockHandlerResponse,
-} from "./ports";
+import { createXBlockArtifactPersistence } from "./artifact-persistence-port";
+import { unwrapXBlockHandlerResponse } from "./handler-response";
+import { createXBlockRuntimePorts } from "./ports";
 import { createXBlockLearnerPublicationPort } from "./learner-publication-port";
 import type { XBlockInnerBridge } from "./xblock-inner-bridge";
 
@@ -37,9 +36,8 @@ export function createXBlockAuthoringHostServices(
     learnerPublication: createXBlockLearnerPublicationPort(bridge, options.publicationStatus),
     artifactCreation: {
       createArtifactMetadata: async (input) => {
-        const response = await bridge.request<{ artifact?: unknown }>(
-          "persistence.createArtifact",
-          input,
+        const response = unwrapXBlockHandlerResponse(
+          await bridge.request("persistence.createArtifact", input),
         );
         return readCreatedArtifactMetadata(response.artifact);
       },
@@ -51,22 +49,19 @@ export function createXBlockAuthoringHostServices(
 function readCreatedArtifactMetadata(value: unknown): {
   id: string;
   title?: string | undefined;
-  requiresScaffoldPlus: false;
 } {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
+  if (!isRecord(value)) {
     throw new Error("XBlock artifact creation returned invalid metadata.");
   }
 
-  const artifact = value as Record<string, unknown>;
+  const artifact = value;
   const id = artifact["id"];
   if (typeof id !== "string" || id.length === 0) {
     throw new Error("XBlock artifact creation returned invalid artifact id.");
   }
 
   const title = artifact["title"];
-  return typeof title === "string" && title.length > 0
-    ? { id, title, requiresScaffoldPlus: false }
-    : { id, requiresScaffoldPlus: false };
+  return typeof title === "string" && title.length > 0 ? { id, title } : { id };
 }
 
 export function createXBlockPreviewLearnerServices(

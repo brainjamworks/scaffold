@@ -36,7 +36,7 @@ const floatingPositionHookMock = vi.hoisted(() => ({
     input.floatingElement.style.top = "48px";
     input.floatingElement.style.visibility = "visible";
   },
-  useEditorFloatingPosition: vi.fn(),
+  useEditorFloatingPosition: vi.fn<(input: FloatingPositionHookInput) => void>(),
 }));
 
 vi.mock("@/editor/interactions/floating/useEditorFloatingPosition", () => floatingPositionHookMock);
@@ -246,6 +246,7 @@ describe("FloatingAuthoringChrome", () => {
 });
 
 interface FloatingPositionHookInput {
+  floatingElement: HTMLElement | null;
   anchor: {
     getBoundingClientRect?: () => DOMRectReadOnly | null;
     kind?: string;
@@ -255,9 +256,7 @@ interface FloatingPositionHookInput {
 }
 
 function latestFloatingPositionInput(): FloatingPositionHookInput {
-  const calls = floatingPositionHookMock.useEditorFloatingPosition.mock.calls as unknown as Array<
-    [FloatingPositionHookInput]
-  >;
+  const calls = floatingPositionHookMock.useEditorFloatingPosition.mock.calls;
   const input = calls.at(-1)?.[0];
   if (!input) throw new Error("Expected floating position hook to have been called.");
   return input;

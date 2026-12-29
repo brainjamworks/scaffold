@@ -1,4 +1,5 @@
-import { z } from "zod";
+import type { JSONContent } from "@tiptap/core";
+import { createTestCapabilities, requireFixture } from "./test-fixtures";
 import { Schema } from "@tiptap/pm/model";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -8,9 +9,7 @@ import type { DocumentCapabilityLookups } from "./document-capability-lookups";
 import { establishAuthoringDocument } from "./establish-authoring-document";
 
 const schema = createSchema();
-const capabilities = createCapabilities();
-const coreProductAccess = { scaffoldPlusAuthorized: false } as const;
-const plusProductAccess = { scaffoldPlusAuthorized: true } as const;
+const capabilities = createTestCapabilities();
 
 describe("establishAuthoringDocument", () => {
   it.each([
@@ -25,7 +24,6 @@ describe("establishAuthoringDocument", () => {
         canonicalDocument: canonical,
         capabilities,
         authoringSchema: schema,
-        productAccess: coreProductAccess,
       });
 
       expect(result.status).toBe("unavailable");
@@ -34,14 +32,14 @@ describe("establishAuthoringDocument", () => {
         expect.objectContaining({
           kind,
           capabilityId: capabilityId(root),
-          stableId: root.attrs!.id,
+          stableId: requireFixture(root.attrs).id,
         }),
       ]);
-      const wrapper = findNode(result.workingDocument, type)!;
+      const wrapper = requireFixture(findNode(result.workingDocument, type));
       expect(wrapper.attrs?.["original"]).toEqual(root);
       expect(wrapper.attrs?.["original"]).not.toBe(root);
 
-      root.attrs!.private = "mutated after establishment";
+      requireFixture(root.attrs).private = "mutated after establishment";
       expect(wrapper.attrs?.["original"]).not.toEqual(root);
     },
   );
@@ -54,7 +52,6 @@ describe("establishAuthoringDocument", () => {
       canonicalDocument: documentWith(root),
       capabilities,
       authoringSchema: schema,
-      productAccess: coreProductAccess,
     });
 
     expect(result.status).toBe("unavailable");
@@ -66,18 +63,16 @@ describe("establishAuthoringDocument", () => {
         canonicalDocument: documentWith(knownBlock()),
         capabilities,
         authoringSchema: schema,
-        productAccess: coreProductAccess,
       }).status,
     ).toBe("supported");
 
     const malformed = knownBlock();
-    malformed.attrs!.data = { count: "wrong" };
+    requireFixture(malformed.attrs).data = { count: "wrong" };
     expect(
       establishAuthoringDocument({
         canonicalDocument: documentWith(malformed),
         capabilities,
         authoringSchema: schema,
-        productAccess: coreProductAccess,
       }),
     ).toEqual({
       status: "invalid",
@@ -85,9 +80,7 @@ describe("establishAuthoringDocument", () => {
     });
   });
 
-  it("refuses a Plus-required document before capability projection when access is absent", () => {
-    const canonical = documentWith(knownBlock());
-    canonical.content![0]!.attrs!.requiresScaffoldPlus = true;
+  it("rejects historical v5 and legacy-flagged v6 documents before capability projection", () => {
     const projectionMustNotRun: DocumentCapabilityLookups = {
       blocks: {
         getByNodeType: () => {
@@ -109,53 +102,53 @@ describe("establishAuthoringDocument", () => {
       },
     };
 
-    expect(
-      establishAuthoringDocument({
-        canonicalDocument: canonical,
-        capabilities: projectionMustNotRun,
-        authoringSchema: schema,
-        productAccess: coreProductAccess,
-      }),
-    ).toEqual({ status: "requires-scaffold-plus" });
+    for (const legacyFlag of [false, true]) {
+      const legacyV5 = documentWith(knownBlock());
+      requireFixture(requireFixture(requireFixture(legacyV5.content)[0]).attrs).schemaVersion = 5;
+      requireFixture(
+        requireFixture(requireFixture(legacyV5.content)[0]).attrs,
+      ).requiresScaffoldPlus = legacyFlag;
+      expect(
+        establishAuthoringDocument({
+          canonicalDocument: legacyV5,
+          capabilities: projectionMustNotRun,
+          authoringSchema: schema,
+        }),
+      ).toMatchObject({
+        status: "unsupported-core-format",
+        documentVersion: 5,
+        supportedVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION,
+      });
+
+      const legacyV6 = documentWith(knownBlock());
+      requireFixture(
+        requireFixture(requireFixture(legacyV6.content)[0]).attrs,
+      ).requiresScaffoldPlus = legacyFlag;
+      expect(
+        establishAuthoringDocument({
+          canonicalDocument: legacyV6,
+          capabilities: projectionMustNotRun,
+          authoringSchema: schema,
+        }),
+      ).toEqual({
+        status: "invalid",
+        issues: [expect.objectContaining({ code: "invalid_course_document_attrs" })],
+      });
+    }
   });
 
-  it("continues to supported or unavailable after Plus access succeeds", () => {
-    const supported = documentWith(knownBlock());
-    supported.content![0]!.attrs!.requiresScaffoldPlus = true;
-    const unavailable = documentWith(plusBlock());
-    unavailable.content![0]!.attrs!.requiresScaffoldPlus = true;
-
-    expect(
-      establishAuthoringDocument({
-        canonicalDocument: supported,
-        capabilities,
-        authoringSchema: schema,
-        productAccess: plusProductAccess,
-      }).status,
-    ).toBe("supported");
-    expect(
-      establishAuthoringDocument({
-        canonicalDocument: unavailable,
-        capabilities,
-        authoringSchema: schema,
-        productAccess: plusProductAccess,
-      }).status,
-    ).toBe("unavailable");
-  });
-
-  it("preserves future and malformed-current results before the Plus access gate", () => {
+  it("preserves future-format and malformed-current results", () => {
     const future = documentWith(knownBlock());
-    future.content![0]!.attrs!.schemaVersion = SCAFFOLD_DOCUMENT_FORMAT_VERSION + 1;
-    future.content![0]!.attrs!.requiresScaffoldPlus = true;
+    requireFixture(requireFixture(requireFixture(future.content)[0]).attrs).schemaVersion =
+      SCAFFOLD_DOCUMENT_FORMAT_VERSION + 1;
     const malformed = documentWith(knownBlock());
-    malformed.content![0]!.attrs!.requiresScaffoldPlus = "yes";
+    requireFixture(requireFixture(requireFixture(malformed.content)[0]).attrs).mode = "unsupported";
 
     expect(
       establishAuthoringDocument({
         canonicalDocument: future,
         capabilities,
         authoringSchema: schema,
-        productAccess: coreProductAccess,
       }),
     ).toMatchObject({ status: "unsupported-core-format" });
     expect(
@@ -163,7 +156,6 @@ describe("establishAuthoringDocument", () => {
         canonicalDocument: malformed,
         capabilities,
         authoringSchema: schema,
-        productAccess: coreProductAccess,
       }),
     ).toEqual({
       status: "invalid",
@@ -173,13 +165,12 @@ describe("establishAuthoringDocument", () => {
 
   it("rejects malformed unknown roots and canonical compatibility nodes", () => {
     const malformed = plusBlock();
-    malformed.attrs!.id = "short";
+    requireFixture(malformed.attrs).id = "short";
     expect(
       establishAuthoringDocument({
         canonicalDocument: documentWith(malformed),
         capabilities,
         authoringSchema: schema,
-        productAccess: coreProductAccess,
       }),
     ).toEqual({
       status: "invalid",
@@ -194,7 +185,6 @@ describe("establishAuthoringDocument", () => {
         }),
         capabilities,
         authoringSchema: schema,
-        productAccess: coreProductAccess,
       }),
     ).toEqual({
       status: "invalid",
@@ -204,14 +194,17 @@ describe("establishAuthoringDocument", () => {
 
   it("rejects duplicate understood root IDs while ignoring opaque descendant IDs", () => {
     const duplicate = documentWith(knownBlock());
-    duplicate.content![0]!.content![0]!.content!.push(knownBlock());
+    requireFixture(
+      requireFixture(
+        requireFixture(requireFixture(requireFixture(duplicate.content)[0]).content)[0],
+      ).content,
+    ).push(knownBlock());
 
     expect(
       establishAuthoringDocument({
         canonicalDocument: duplicate,
         capabilities,
         authoringSchema: schema,
-        productAccess: coreProductAccess,
       }),
     ).toEqual({
       status: "invalid",
@@ -230,7 +223,6 @@ describe("establishAuthoringDocument", () => {
         canonicalDocument: documentWithRootSurface(nestedSurface),
         capabilities,
         authoringSchema: schema,
-        productAccess: coreProductAccess,
       }),
     ).toEqual({
       status: "invalid",
@@ -246,7 +238,6 @@ describe("establishAuthoringDocument", () => {
         canonicalDocument: invalidAttrs,
         capabilities,
         authoringSchema: schema,
-        productAccess: coreProductAccess,
       }),
     ).toEqual({
       status: "invalid",
@@ -254,13 +245,14 @@ describe("establishAuthoringDocument", () => {
     });
 
     const invalidStructure = documentWith(knownBlock());
-    invalidStructure.content![0]!.content!.push(knownSurface());
+    requireFixture(requireFixture(requireFixture(invalidStructure.content)[0]).content).push(
+      knownSurface(),
+    );
     expect(
       establishAuthoringDocument({
         canonicalDocument: invalidStructure,
         capabilities,
         authoringSchema: schema,
-        productAccess: coreProductAccess,
       }),
     ).toEqual({
       status: "invalid",
@@ -277,8 +269,7 @@ function createSchema(): Schema {
       courseDocument: {
         attrs: {
           id,
-          schemaVersion: { default: 5 },
-          requiresScaffoldPlus: { default: false },
+          schemaVersion: { default: SCAFFOLD_DOCUMENT_FORMAT_VERSION },
           mode: { default: "page" },
           surfaceSize: { default: "fluid" },
           overflowMode: { default: "grow" },
@@ -307,29 +298,6 @@ function createSchema(): Schema {
   });
 }
 
-function createCapabilities(): DocumentCapabilityLookups {
-  return {
-    blocks: {
-      getByNodeType: (type) =>
-        type === "known_block"
-          ? ({
-              nodeType: type,
-              title: "Known",
-              attrSchemas: { data: z.object({ count: z.number() }) },
-            } as never)
-          : undefined,
-    },
-    layouts: {
-      getById: (id) => (id === "known-layout" ? ({ id } as never) : undefined),
-      getForNode: () => undefined,
-    },
-    surfaces: {
-      get: (id) =>
-        id === "known-surface" ? ({ id, settingsSchema: z.object({}) } as never) : undefined,
-    },
-  };
-}
-
 function documentWith(root: TestNode): TestNode {
   return root.type === "surface"
     ? documentWithRootSurface(root)
@@ -344,8 +312,7 @@ function documentWithRootSurface(surface: TestNode): TestNode {
         type: "courseDocument",
         attrs: {
           id: "course000001",
-          schemaVersion: 5,
-          requiresScaffoldPlus: false,
+          schemaVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION,
           mode: "page",
           surfaceSize: "fluid",
           overflowMode: "grow",
@@ -391,24 +358,21 @@ function plusSurface(): TestNode {
 
 function capabilityId(node: TestNode): string {
   return node.type === "layout" || node.type === "surface"
-    ? String(node.attrs!.variant)
+    ? String(requireFixture(node.attrs).variant)
     : node.type;
 }
 
-function findNode(root: unknown, type: string): Record<string, any> | undefined {
+function findNode(root: JSONContent, type: string): JSONContent | undefined {
   const stack = [root];
-  while (stack.length) {
-    const value = stack.pop();
-    if (!value || typeof value !== "object") continue;
-    const node = value as Record<string, any>;
+  for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
     if (node.type === type) return node;
-    if (Array.isArray(node.content)) stack.push(...node.content);
+    if (node.content) stack.push(...node.content);
   }
   return undefined;
 }
 
 interface TestNode {
   type: string;
-  attrs?: Record<string, any>;
+  attrs?: Record<string, unknown>;
   content?: TestNode[];
 }

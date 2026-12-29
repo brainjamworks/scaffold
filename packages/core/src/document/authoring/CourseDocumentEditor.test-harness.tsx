@@ -15,10 +15,8 @@ import {
 
 type PreparationFailure = Extract<
   AuthoringDocumentEstablishmentResult,
-  { readonly status: "invalid" | "requires-scaffold-plus" | "unsupported-core-format" }
+  { readonly status: "invalid" | "unsupported-core-format" }
 >;
-
-const coreProductAccess = Object.freeze({ scaffoldPlusAuthorized: false });
 
 export interface CourseDocumentEditorTestHarnessProps extends Omit<
   PreparedCourseDocumentEditorProps,
@@ -54,26 +52,17 @@ export function CourseDocumentEditor({
     [composition, editable],
   );
   const prepared = useMemo(
-    () => prepareCourseDocumentAuthoringMount(source.content, environment, coreProductAccess),
+    () => prepareCourseDocumentAuthoringMount(source.content, environment),
     [environment, source.content],
   );
 
   useEffect(() => {
-    if (
-      prepared.status === "invalid" ||
-      prepared.status === "requires-scaffold-plus" ||
-      prepared.status === "unsupported-core-format"
-    ) {
+    if (prepared.status === "invalid" || prepared.status === "unsupported-core-format") {
       onDocumentError?.(prepared);
     }
   }, [onDocumentError, prepared]);
 
-  if (
-    prepared.status === "invalid" ||
-    prepared.status === "requires-scaffold-plus" ||
-    prepared.status === "unsupported-core-format"
-  )
-    return null;
+  if (prepared.status === "invalid" || prepared.status === "unsupported-core-format") return null;
 
   return (
     <PreparedCourseDocumentEditor

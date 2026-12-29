@@ -1,5 +1,4 @@
 import {
-  CHART_TYPES,
   type ChartBlockData,
   type ChartCellValue,
   type ChartDataSource,
@@ -147,16 +146,21 @@ function createChartSampleData(template: ChartSampleDataTemplate): ChartDataSour
   const columnIds = new Map(
     template.columns.map((column) => [column.id, createEmbeddedDataId()] as const),
   );
+  const requireColumnId = (name: string) => {
+    const id = columnIds.get(name);
+    if (id === undefined) throw new Error(`Missing chart sample column ${name}`);
+    return id;
+  };
   return {
     kind: "inlineTable",
     columns: template.columns.map((column) => ({
       ...column,
-      id: columnIds.get(column.id)!,
+      id: requireColumnId(column.id),
     })),
     rows: template.rows.map((row) => ({
       id: createEmbeddedDataId(),
       cells: Object.fromEntries(
-        Object.entries(row.cells).map(([columnId, value]) => [columnIds.get(columnId)!, value]),
+        Object.entries(row.cells).map(([columnId, value]) => [requireColumnId(columnId), value]),
       ),
     })),
   };
@@ -177,6 +181,14 @@ export function createChartSample(chartType: ChartType): ChartBlockData {
   };
 }
 
-export const chartSamples = Object.fromEntries(
-  CHART_TYPES.map((chartType) => [chartType, createChartSample(chartType)]),
-) as Record<ChartType, ChartBlockData>;
+export const chartSamples: Record<ChartType, ChartBlockData> = {
+  bar: createChartSample("bar"),
+  combo: createChartSample("combo"),
+  line: createChartSample("line"),
+  area: createChartSample("area"),
+  pie: createChartSample("pie"),
+  donut: createChartSample("donut"),
+  scatter: createChartSample("scatter"),
+  heatmap: createChartSample("heatmap"),
+  histogram: createChartSample("histogram"),
+};

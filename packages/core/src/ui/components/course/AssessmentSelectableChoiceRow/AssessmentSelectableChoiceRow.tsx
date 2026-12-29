@@ -17,6 +17,7 @@ interface AssessmentSelectableChoiceRowProps {
   id: string;
   inputLabel?: string;
   inputType: "radio" | "checkbox";
+  media?: ReactNode;
   name?: string;
   onSelect: () => void;
   state: ChoiceState;
@@ -33,6 +34,7 @@ export function AssessmentSelectableChoiceRow({
   id,
   inputLabel,
   inputType,
+  media,
   name,
   onSelect,
   state,
@@ -76,8 +78,10 @@ export function AssessmentSelectableChoiceRow({
         data-result-state={state ?? undefined}
         data-selected={checked || undefined}
         data-disabled={disabled || undefined}
+        data-has-media={media ? "true" : undefined}
       >
         <label className="sc-course-assessment-choice__label">
+          {media ? <span className="sc-course-assessment-choice__media-slot">{media}</span> : null}
           <span className="sc-course-assessment-choice__native-control">
             <input
               type={inputType}

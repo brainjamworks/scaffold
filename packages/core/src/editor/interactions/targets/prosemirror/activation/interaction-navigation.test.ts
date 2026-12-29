@@ -1,4 +1,4 @@
-import type { EmbeddedNodeId } from "@scaffold/contracts";
+import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import { Schema, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { EditorState, NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { describe, expect, it } from "vite-plus/test";
@@ -39,13 +39,13 @@ describe("authoring interaction navigation", () => {
   it("projects semantic descendants to their canonical authoring owners", () => {
     const state = stateFromFixture();
 
-    expect(resolve(state, "page-prose")).toMatchObject({
+    expect(resolve(state, "page-prose__")).toMatchObject({
       activation: "structural",
       target: { id: "layout-owner", kind: "layout" },
     });
-    expect(resolve(state, "cell-prose")).toMatchObject({
+    expect(resolve(state, "cell-prose__")).toMatchObject({
       activation: "structural",
-      target: { id: "grid-owner", kind: "grid" },
+      target: { id: "grid-owner__", kind: "grid" },
     });
     expect(resolve(state, "layout-owner")).toMatchObject({
       activation: "structural",
@@ -59,7 +59,7 @@ describe("authoring interaction navigation", () => {
 
   it("uses non-destructive structural activation and canonical Block object selection", () => {
     const state = stateFromFixture();
-    const layoutTarget = resolve(state, "page-prose");
+    const layoutTarget = resolve(state, "page-prose__");
     const figureTarget = resolve(state, "figure-owner");
     if (!layoutTarget || !figureTarget) throw new Error("expected navigation targets");
 
@@ -86,7 +86,7 @@ function resolve(state: EditorState, value: string) {
   return resolveAuthoringInteractionNavigationTarget(
     state,
     {
-      id: value as EmbeddedNodeId,
+      id: EmbeddedNodeIdSchema.parse(value),
       nodeType: found.node.type.name,
       pos: found.pos,
     },
@@ -99,13 +99,13 @@ function stateFromFixture(): EditorState {
     doc: schema.node("doc", null, [
       schema.node("surface", { id: "surface-owner" }, [
         schema.node("layout", { id: "layout-owner" }, [
-          schema.node("section", { id: "page-owner" }, [
-            schema.node("paragraph", { id: "page-prose" }, schema.text("Page prose")),
+          schema.node("section", { id: "page-owner__" }, [
+            schema.node("paragraph", { id: "page-prose__" }, schema.text("Page prose")),
           ]),
         ]),
-        schema.node("grid", { id: "grid-owner" }, [
-          schema.node("cell", { id: "cell-owner" }, [
-            schema.node("paragraph", { id: "cell-prose" }, schema.text("Cell prose")),
+        schema.node("grid", { id: "grid-owner__" }, [
+          schema.node("cell", { id: "cell-owner__" }, [
+            schema.node("paragraph", { id: "cell-prose__" }, schema.text("Cell prose")),
           ]),
         ]),
         schema.node("figure_block", { id: "figure-owner" }, [

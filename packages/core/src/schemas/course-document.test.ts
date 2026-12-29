@@ -18,7 +18,6 @@ describe("course document schemas", () => {
       CourseDocumentAttrsSchema.parse({
         id: COURSE_DOCUMENT_ID,
         schemaVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION,
-        requiresScaffoldPlus: false,
         mode: "page",
         theme: currentThemeReference(),
       }),
@@ -36,7 +35,6 @@ describe("course document schemas", () => {
       CourseDocumentAttrsSchema.parse({
         id: COURSE_DOCUMENT_ID,
         schemaVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION,
-        requiresScaffoldPlus: false,
         mode: "page",
         theme: currentThemeReference(),
         branching: null,
@@ -66,7 +64,6 @@ describe("course document schemas", () => {
       CourseDocumentAttrsSchema.safeParse({
         id: COURSE_DOCUMENT_ID,
         schemaVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION,
-        requiresScaffoldPlus: false,
         mode: "page",
         theme: "scaffold-default",
       }).success,
@@ -75,7 +72,6 @@ describe("course document schemas", () => {
       CourseDocumentAttrsSchema.safeParse({
         id: COURSE_DOCUMENT_ID,
         schemaVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION,
-        requiresScaffoldPlus: false,
         mode: "page",
         theme: null,
       }).success,
@@ -184,17 +180,34 @@ describe("course document schemas", () => {
     ).toThrow();
   });
 
-  it("does not expose active slideshow or playback attrs in page schemas", () => {
+  it("rejects removed or unknown courseDocument attrs including slideshow and legacy flags", () => {
     expect(
-      CourseDocumentAttrsSchema.parse({
+      CourseDocumentAttrsSchema.safeParse({
         id: COURSE_DOCUMENT_ID,
         schemaVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION,
-        requiresScaffoldPlus: false,
         mode: "page",
         theme: currentThemeReference(),
         slideshow: { playbackMode: "auto" },
-      }),
-    ).not.toHaveProperty("slideshow");
+      }).success,
+    ).toBe(false);
+    expect(
+      CourseDocumentAttrsSchema.safeParse({
+        id: COURSE_DOCUMENT_ID,
+        schemaVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION,
+        mode: "page",
+        theme: currentThemeReference(),
+        requiresScaffoldPlus: false,
+      }).success,
+    ).toBe(false);
+    expect(
+      CourseDocumentAttrsSchema.safeParse({
+        id: COURSE_DOCUMENT_ID,
+        schemaVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION,
+        mode: "page",
+        theme: currentThemeReference(),
+        requiresScaffoldPlus: true,
+      }).success,
+    ).toBe(false);
 
     expect(
       SurfaceAttrsSchema.parse({

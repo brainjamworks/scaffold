@@ -40,6 +40,7 @@ export function createResizeHandle(direction: ResizableNodeViewDirection): HTMLE
   const handle = document.createElement("button");
   const descriptionId = ensureResizeHandleDescriptionElement(document);
 
+  handle.className = "sc-block-resize-handle";
   handle.type = "button";
   handle.contentEditable = "false";
   handle.setAttribute(AUTHORING_RESIZE_HANDLE_ATTR, direction);
@@ -47,19 +48,16 @@ export function createResizeHandle(direction: ResizableNodeViewDirection): HTMLE
   handle.setAttribute("aria-label", resizeHandleAccessibleLabel(direction));
   handle.setAttribute("aria-describedby", descriptionId);
   handle.style.position = "absolute";
-  handle.style.zIndex = "1";
   handle.style.width = "24px";
   handle.style.height = "24px";
   handle.style.border = "0";
   handle.style.borderRadius = "9999px";
   handle.style.background = "transparent";
-  handle.style.boxShadow = "none";
   handle.style.padding = "0";
 
   if (direction === "top-left") {
     handle.style.left = "0";
     handle.style.top = "0";
-    handle.style.transform = "translate(-50%, -50%)";
     handle.style.cursor = "nwse-resize";
     return handle;
   }
@@ -67,7 +65,6 @@ export function createResizeHandle(direction: ResizableNodeViewDirection): HTMLE
   if (direction === "top-right") {
     handle.style.right = "0";
     handle.style.top = "0";
-    handle.style.transform = "translate(50%, -50%)";
     handle.style.cursor = "nesw-resize";
     return handle;
   }
@@ -75,7 +72,6 @@ export function createResizeHandle(direction: ResizableNodeViewDirection): HTMLE
   if (direction === "bottom-left") {
     handle.style.left = "0";
     handle.style.bottom = "0";
-    handle.style.transform = "translate(-50%, 50%)";
     handle.style.cursor = "nesw-resize";
     return handle;
   }
@@ -83,7 +79,6 @@ export function createResizeHandle(direction: ResizableNodeViewDirection): HTMLE
   if (direction === "left") {
     handle.style.left = "0";
     handle.style.top = "50%";
-    handle.style.transform = "translate(-50%, -50%)";
     handle.style.cursor = "ew-resize";
     return handle;
   }
@@ -91,7 +86,6 @@ export function createResizeHandle(direction: ResizableNodeViewDirection): HTMLE
   if (direction === "right") {
     handle.style.right = "0";
     handle.style.top = "50%";
-    handle.style.transform = "translate(50%, -50%)";
     handle.style.cursor = "ew-resize";
     return handle;
   }
@@ -99,7 +93,6 @@ export function createResizeHandle(direction: ResizableNodeViewDirection): HTMLE
   if (direction === "bottom-right") {
     handle.style.right = "0";
     handle.style.bottom = "0";
-    handle.style.transform = "translate(50%, 50%)";
     handle.style.cursor = "nwse-resize";
     return handle;
   }

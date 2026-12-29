@@ -1,3 +1,4 @@
+import { pageActivitySurfaceConfiguration } from "../variants/page-activity/binding";
 import { pageDefaultSurfaceConfiguration } from "../variants/page-default/binding";
 import { slideCategoriseQuestionSurfaceConfiguration } from "../variants/slide-categorise-question/binding";
 import { slideCoverSurfaceConfiguration } from "../variants/slide-cover/binding";
@@ -21,6 +22,7 @@ import {
   type SurfaceAuthoringViewBinding,
 } from "./surface-authoring-view-registry";
 import { defineSlideCompositionSettingsConfiguration } from "./shared/surface-settings-configuration";
+import { PageActivitySurfaceAuthoringView } from "../variants/page-activity/authoring";
 import { PageDefaultSurfaceAuthoringView } from "../variants/page-default/authoring";
 import { SlideCategoriseQuestionSurfaceAuthoringView } from "../variants/slide-categorise-question/authoring";
 import { SlideCoverSurfaceAuthoringView } from "../variants/slide-cover/authoring";
@@ -43,6 +45,11 @@ const SPECIALISED_SURFACE_AUTHORING_VIEWS = [
     variantId: "page-default",
     component: PageDefaultSurfaceAuthoringView,
     configuration: pageDefaultSurfaceConfiguration,
+  },
+  {
+    variantId: "page-activity",
+    component: PageActivitySurfaceAuthoringView,
+    configuration: pageActivitySurfaceConfiguration,
   },
   {
     variantId: "slide-categorise-question",

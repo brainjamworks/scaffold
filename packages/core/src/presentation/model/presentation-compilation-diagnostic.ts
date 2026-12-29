@@ -1,6 +1,7 @@
 import type {
   EmbeddedDataId,
   EmbeddedNodeId,
+  MediaSource,
   PresentationVisualCapabilityId,
 } from "@scaffold/contracts";
 
@@ -164,6 +165,12 @@ export type PresentationCompilationDiagnostic =
       readonly switchId: EmbeddedDataId;
       readonly atMs: number;
       readonly durationMs: number;
+    }
+  | {
+      readonly reason: "narration-transcript-stale";
+      readonly surfaceId: EmbeddedNodeId;
+      readonly narrationSource: MediaSource;
+      readonly transcriptSource: MediaSource;
     };
 
 export type PresentationCompilationDiagnosticReason = PresentationCompilationDiagnostic["reason"];
@@ -201,10 +208,27 @@ export function blocksPresentationSurface(diagnostic: PresentationCompilationDia
   switch (diagnostic.reason) {
     case "visual-capability-unavailable":
     case "same-target-timed-overlap":
+    case "narration-transcript-stale":
       return false;
     case "referenced-target-missing":
     case "target-moved-surface":
       return diagnostic.source.kind !== "visual-effect";
+    case "conflicting-switches":
+    case "initial-layer-not-owned":
+    case "layer-switch-outside-surface":
+    case "navigation-destination-not-current":
+    case "owner-track-duplicated":
+    case "owner-track-missing":
+    case "redundant-layer-switch":
+    case "required-event-layer-unavailable":
+    case "required-state-value-invalid":
+    case "switch-layer-not-owned":
+    case "track-owner-moved-surface":
+    case "track-owner-not-current":
+    case "track-owner-not-layer-owner":
+    case "trigger-command-input-invalid":
+    case "trigger-command-unavailable":
+    case "unavailable-required-capability":
     default:
       return true;
   }
@@ -243,6 +267,7 @@ export function omittedActionIds(
     case "conflicting-switches":
     case "redundant-layer-switch":
     case "layer-switch-outside-surface":
+    case "narration-transcript-stale":
       return Object.freeze([]);
   }
 }

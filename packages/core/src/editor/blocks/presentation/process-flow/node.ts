@@ -3,17 +3,14 @@ import { Node, mergeAttributes, type NodeViewRenderer } from "@tiptap/core";
 
 import { COURSE_BLOCK_CONTENT } from "@/document/model/content-model/content-groups";
 
-import {
-  PROCESS_FLOW_NODE,
-  PROCESS_FLOW_STEP_NODE,
-  emptyProcessFlowData,
-} from "./content";
+import { PROCESS_FLOW_NODE, PROCESS_FLOW_STEP_NODE, emptyProcessFlowData } from "./content";
 
 export interface ProcessFlowNodeOptions {
   addNodeView?: () => NodeViewRenderer;
 }
 
 export function createProcessFlowNode(options: ProcessFlowNodeOptions = {}) {
+  const { addNodeView } = options;
   return Node.create({
     name: PROCESS_FLOW_NODE,
     group: `block ${COURSE_BLOCK_CONTENT}`,
@@ -64,10 +61,10 @@ export function createProcessFlowNode(options: ProcessFlowNodeOptions = {}) {
       ];
     },
 
-    ...(options.addNodeView
+    ...(addNodeView
       ? {
           addNodeView() {
-            return options.addNodeView!();
+            return addNodeView();
           },
         }
       : {}),

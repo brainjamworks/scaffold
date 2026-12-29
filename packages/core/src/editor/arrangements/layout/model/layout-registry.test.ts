@@ -1,13 +1,15 @@
 import { CircleIcon } from "@phosphor-icons/react";
 import { Editor } from "@tiptap/core";
+import StarterKit from "@tiptap/starter-kit";
 import { Schema } from "@tiptap/pm/model";
 import { describe, expect, expectTypeOf, it } from "vite-plus/test";
 import { z } from "zod";
 
+import { createCoreScaffoldRuntimeComposition } from "@/composition/runtime/scaffold-runtime-composition";
 import { createCoreScaffoldAuthoringComposition } from "@/composition/authoring/scaffold-authoring-composition";
 import { defineConfiguration } from "@/editor/configuration/definition";
-import { builtInLayoutAuthoringViewRegistry } from "../authoring/built-in-layout-views";
-import { builtInLayoutRuntimeViewRegistry } from "../runtime/built-in-layout-views";
+import { createBuiltInLayoutAuthoringTestRegistry } from "@/editor/arrangements/layout/tests/authoring-fixtures";
+import { createBuiltInLayoutRuntimeTestRegistry } from "@/editor/arrangements/layout/tests/runtime-fixtures";
 import { accordionLayoutDefinition } from "../accordion/accordion-definition";
 import { builtInLayoutRegistry } from "./built-in-layout-definitions";
 import {
@@ -48,7 +50,11 @@ function createPlaceholderContext(): LayoutPlaceholderContext {
   const ancestor = nodeSchema.node("doc", undefined, [node]);
 
   return {
-    editor: Object.create(Editor.prototype),
+    editor: new Editor({
+      element: null,
+      extensions: [StarterKit],
+      content: { type: "doc", content: [{ type: "paragraph" }] },
+    }),
     node,
     pos: 0,
     ancestor,
@@ -94,6 +100,7 @@ describe("createLayoutRegistry", () => {
     );
     expect(registry.resolvePlaceholder("with-placeholders", "missing", context)).toBeUndefined();
     expect(registry.resolvePlaceholder("unknown", "title", context)).toBeUndefined();
+    context.editor.destroy();
   });
 
   it("rejects invalid and duplicate definition IDs", () => {
@@ -158,10 +165,10 @@ describe("createLayoutRegistry", () => {
     section.label = "Changed by caller";
 
     expect(registered?.keywords).toEqual(["fixture"]);
-    expect(registry.resolvePlaceholder(definition.id, "title", createPlaceholderContext())).toBe(
-      "Fixture title",
-    );
+    const context = createPlaceholderContext();
+    expect(registry.resolvePlaceholder(definition.id, "title", context)).toBe("Fixture title");
     expect(registered?.section?.label).toBe("Fixture section");
+    context.editor.destroy();
   });
 
   it("derives the existing layout and section configuration surfaces", () => {
@@ -243,6 +250,13 @@ describe("createLayoutRegistry", () => {
   });
 
   it("exposes the approved readonly layout contracts", () => {
+    expectTypeOf<Pick<LayoutDefinition, "id">>().toEqualTypeOf<{ readonly id: string }>();
+    expectTypeOf<Pick<RegisteredLayoutDefinition, "nodeType">>().toEqualTypeOf<{
+      readonly nodeType: "layout";
+    }>();
+    expectTypeOf<Pick<RegisteredLayoutSectionDefinition, "label">>().toEqualTypeOf<{
+      readonly label: string;
+    }>();
     expectTypeOf<BuiltInLayoutDefinitions>().toEqualTypeOf<readonly LayoutDefinition[]>();
     expectTypeOf<RegisteredLayoutDefinition["section"]>().toEqualTypeOf<
       RegisteredLayoutSectionDefinition | undefined
@@ -263,7 +277,14 @@ describe("createLayoutRegistry", () => {
   it("constructs the exact built-in registry without setup", async () => {
     const { builtInLayoutDefinitions, builtInLayoutRegistry } =
       await import("./built-in-layout-definitions");
-    const expectedIds = ["accordion", "paginated", "tabs"];
+    const expectedIds = [
+      "accordion",
+      "editorial-lead",
+      "illustrated-explanation",
+      "paginated",
+      "sticky-illustration",
+      "tabs",
+    ];
 
     expect(builtInLayoutDefinitions.map((definition) => definition.id)).toEqual(expectedIds);
     expect(builtInLayoutRegistry.definitions.map((definition) => definition.id)).toEqual(
@@ -277,6 +298,12 @@ describe("createLayoutRegistry", () => {
     const builtInIds = builtInLayoutRegistry.definitions.map(({ id }) => id);
     const insertIds = coreInsertCatalog.actions.map(({ id }) => id);
 
+    const authoringViews = createCoreScaffoldAuthoringComposition().layouts.views;
+    const runtimeViews = createCoreScaffoldRuntimeComposition().layouts.views;
+    const authoringTabs = authoringViews.getById("tabs");
+    const runtimeTabs = runtimeViews.getById("tabs");
+    expect(authoringTabs).toBeDefined();
+    expect(runtimeTabs).toBeDefined();
     const first = defineLayout(definition);
     const second = defineLayout(definition);
 
@@ -285,28 +312,13 @@ describe("createLayoutRegistry", () => {
     expect(first).toMatchObject({ id: definition.id, nodeType: "layout" });
     expect(builtInLayoutRegistry.definitions.map(({ id }) => id)).toEqual(builtInIds);
     expect(builtInLayoutRegistry.getById(definition.id)).toBeUndefined();
-    expect(builtInLayoutAuthoringViewRegistry.getById(definition.id)).toBeUndefined();
-    expect(builtInLayoutRuntimeViewRegistry.getById(definition.id)).toBeUndefined();
+    expect(authoringViews.getById(definition.id)).toBeUndefined();
+    expect(runtimeViews.getById(definition.id)).toBeUndefined();
+    expect(authoringViews.getById("tabs")).toBe(authoringTabs);
+    expect(runtimeViews.getById("tabs")).toBe(runtimeTabs);
+    expect(createBuiltInLayoutAuthoringTestRegistry().getById(definition.id)).toBeUndefined();
+    expect(createBuiltInLayoutRuntimeTestRegistry().getById(definition.id)).toBeUndefined();
     expect(coreInsertCatalog.actions.map(({ id }) => id)).toEqual(insertIds);
     expect(coreInsertCatalog.getById(definition.id)).toBeUndefined();
   });
 });
-
-// oxlint-disable-next-line no-constant-condition -- compile-time contract assertions must not run.
-if (false) {
-  const definition = {} as LayoutDefinition;
-  // @ts-expect-error layout definition identity is readonly after declaration.
-  definition.id = "changed";
-
-  const registered = {} as RegisteredLayoutDefinition;
-  // @ts-expect-error normalized layout identity remains readonly.
-  registered.nodeType = "layout";
-
-  const section = {} as RegisteredLayoutSectionDefinition;
-  // @ts-expect-error normalized section metadata remains readonly.
-  section.label = "Changed";
-
-  const builtIns = [] as unknown as BuiltInLayoutDefinitions;
-  // @ts-expect-error the canonical built-in seam exposes readonly definitions.
-  builtIns[0]!.id = "changed";
-}

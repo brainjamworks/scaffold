@@ -2,7 +2,7 @@
 
 import { Editor, type JSONContent } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -10,6 +10,8 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { createCourseDocumentRuntimeExtensions } from "@/composition/runtime/create-runtime-composition";
 import { createCoreScaffoldRuntimeComposition } from "@/composition/runtime/scaffold-runtime-composition";
 import { getControlBindingRegistryForEditor } from "@/document/control-binding";
+import { ImageHotspotCourseInteraction } from "@/editor/assessment/image-hotspot/course-interaction";
+import { defaultImageHotspotCanvasData } from "@/editor/assessment/image-hotspot/image-hotspot-canvas-shared";
 import { projectImageHotspotLearnerNode } from "@/editor/assessment/image-hotspot/assessment";
 import { builtInSurfaceVariantRegistry } from "@/editor/surfaces/model/built-in-surface-variant-definitions";
 import type { AssessmentPort, MediaPort } from "@/host/ports";
@@ -21,6 +23,20 @@ import {
   setAssessmentResponseField,
 } from "@/runtime/assessment/test-utils";
 import type { AssessmentStoreApi } from "@/runtime/assessment/types";
+
+function deferredMedia() {
+  let resolve: (url: string) => void = () => {
+    throw new Error("Media promise was not initialized.");
+  };
+  let reject: (error: Error) => void = () => {
+    throw new Error("Media promise was not initialized.");
+  };
+  const promise = new Promise<string>((fulfill, fail) => {
+    resolve = fulfill;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
 
 const assessmentTargetId = "target000001";
 const problemId = `artifact:artifact-1/block:${assessmentTargetId}`;
@@ -141,6 +157,49 @@ describe("SlideImageHotspotQuestionSurfaceRuntimeView", () => {
     } finally {
       editor.destroy();
     }
+  });
+
+  it("waits for the current request when the source changes from A to B and back to A", async () => {
+    const oldA = deferredMedia();
+    const oldB = deferredMedia();
+    const currentA = deferredMedia();
+    const currentSrc =
+      "data:image/gif;base64,R0lGODlhAgABAPAAAP///wAAACH5BAAAAAAALAAAAAACAAEAAAICBAoAOw==";
+    const resolve = vi
+      .fn<MediaPort["resolve"]>()
+      .mockReturnValueOnce(oldA.promise)
+      .mockReturnValueOnce(oldB.promise)
+      .mockReturnValueOnce(currentA.promise);
+    const media = { ...testMediaPort(), resolve };
+    const tree = (mediaId: string) =>
+      createAssessmentRuntimeTestRoot({
+        media,
+        children: (
+          <ImageHotspotCourseInteraction
+            assessmentTargetId={null}
+            data={{
+              ...defaultImageHotspotCanvasData(),
+              image: { mode: "managed", mediaId, alt: "Regional map" },
+            }}
+          />
+        ),
+      });
+
+    const { rerender } = render(tree("image-a"));
+    rerender(tree("image-b"));
+    rerender(tree("image-a"));
+    expect(resolve.mock.calls).toEqual([["image-a"], ["image-b"], ["image-a"]]);
+    await act(async () => {
+      oldA.resolve("data:image/gif;base64,stale");
+      oldB.reject(new Error("Superseded image"));
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("Loading hotspot image");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("group", { name: "Image hotspot response area" })).toBeNull();
+
+    await act(async () => currentA.resolve(currentSrc));
+    expect(screen.getByRole("img", { name: "Regional map" })).toHaveAttribute("src", currentSrc);
+    expect(screen.getByRole("group", { name: "Image hotspot response area" })).toBeInTheDocument();
   });
 
   it("keeps media failure visible and non-interactive", async () => {

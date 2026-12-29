@@ -1,7 +1,7 @@
 import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import type { Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 import type { SemanticActivationOutcome } from "@/document/semantic-target-interaction";
 
@@ -35,7 +35,9 @@ export function useStatefulBlockSemanticActivationBinding({
   const registry = semanticActivationRegistryForEditor(editor);
   const behaviorRef = useRef({ isVisible, revealChild });
   const pendingRef = useRef<PendingActivation | null>(null);
-  behaviorRef.current = { isVisible, revealChild };
+  useLayoutEffect(() => {
+    behaviorRef.current = { isVisible, revealChild };
+  });
 
   useEffect(() => {
     const pending = pendingRef.current;
@@ -71,7 +73,7 @@ export function useStatefulBlockSemanticActivationBinding({
 
     const unregister = registry.register({
       ownerId: mountedOwnerId,
-      activate: async ({ relationship, signal }) => {
+      activate: async ({ relationship, signal, reachabilityOnly }) => {
         const childId = relationship.childId;
         const pending = pendingRef.current;
         if (pending) {
@@ -96,6 +98,14 @@ export function useStatefulBlockSemanticActivationBinding({
         }
         if (behaviorRef.current.isVisible(childId)) {
           return outcome("already-visible", mountedOwnerId, childId);
+        }
+        if (reachabilityOnly) {
+          return Object.freeze({
+            kind: "refused" as const,
+            ownerId: mountedOwnerId,
+            childId,
+            reason: "authority-boundary" as const,
+          });
         }
 
         return new Promise<SemanticActivationOutcome>((resolve) => {

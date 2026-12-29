@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { requireArrangementFixture } from "../../testing/require-arrangement-fixture";
 import { Editor, type AnyExtension, type JSONContent } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
@@ -27,14 +28,8 @@ import {
   AccordionSectionPanelNode,
   AccordionSectionTitleNode,
 } from "@/editor/arrangements/layout/accordion/accordion-section-nodes";
-import {
-  LayoutAuthoringNode,
-  SectionAuthoringNode,
-} from "@/editor/arrangements/layout/authoring/layout-nodes";
-import {
-  LayoutRuntimeNode,
-  SectionRuntimeNode,
-} from "@/editor/arrangements/layout/runtime/layout-nodes";
+import { createBuiltInLayoutAuthoringTestNodes } from "@/editor/arrangements/layout/tests/authoring-fixtures";
+import { createBuiltInLayoutRuntimeTestNodes } from "@/editor/arrangements/layout/tests/runtime-fixtures";
 import { builtInLayoutRegistry } from "@/editor/arrangements/layout/model/built-in-layout-definitions";
 import { createEmptyInsertionRowExtension } from "@/editor/suggestions/empty-row/EmptyInsertionRowExtension";
 import { createAlignmentTargetPort } from "@/editor/interactions/alignment/alignment-target";
@@ -49,6 +44,12 @@ import { RegionNode } from "@/editor/surfaces/model/nodes/region-node";
 import { SurfaceNode } from "@/editor/surfaces/model/nodes/surface-node";
 import { surfaceAssessmentQuestionSchemaExtensions } from "@/editor/testing/surface-assessment-schema-extensions";
 import { createTestNodeIdentityExtension } from "@/editor/testing";
+
+const { layoutNode: LayoutRuntimeNode, sectionNode: SectionRuntimeNode } =
+  createBuiltInLayoutRuntimeTestNodes();
+
+const { layoutNode: LayoutAuthoringNode, sectionNode: SectionAuthoringNode } =
+  createBuiltInLayoutAuthoringTestNodes();
 
 const editors: Editor[] = [];
 const coreCapabilities = resolveScaffoldCapabilities({
@@ -165,7 +166,7 @@ describe("bounded tabs authoring", () => {
       "sc-course-tabs__action",
     );
 
-    await user.click(tabs[1]!);
+    await user.click(requireArrangementFixture(tabs[1]));
 
     await waitFor(() => {
       expect(tabs[0]?.getAttribute("aria-selected")).toBe("false");
@@ -197,7 +198,7 @@ describe("bounded tabs authoring", () => {
       expect(panels[0]?.querySelector("[data-empty-insertion-row]")).not.toBeNull();
     });
 
-    await user.click(tabs[1]!);
+    await user.click(requireArrangementFixture(tabs[1]));
 
     await waitFor(() => {
       expect(tabs[1]?.getAttribute("aria-selected")).toBe("true");
@@ -205,7 +206,7 @@ describe("bounded tabs authoring", () => {
       expect(panels[1]?.querySelector("[data-empty-insertion-row]")).not.toBeNull();
     });
 
-    await user.click(tabs[2]!);
+    await user.click(requireArrangementFixture(tabs[2]));
 
     await waitFor(() => {
       expect(tabs[2]?.getAttribute("aria-selected")).toBe("true");
@@ -246,7 +247,7 @@ describe("bounded tabs authoring", () => {
         transitions.push(mutation.oldValue === null ? "activated" : "deactivated");
       }
     });
-    observer.observe(layout!, {
+    observer.observe(requireArrangementFixture(layout), {
       attributeFilter: ["data-authoring-chrome-active"],
       attributeOldValue: true,
     });
@@ -302,7 +303,7 @@ describe("bounded tabs runtime", () => {
     expect(panels[0]).toHaveAttribute("tabindex", "0");
     expect(panels[1]).toHaveAttribute("tabindex", "-1");
 
-    await user.click(tabs[1]!);
+    await user.click(requireArrangementFixture(tabs[1]));
 
     await waitFor(() => {
       expect(tabs[0]?.getAttribute("aria-selected")).toBe("false");

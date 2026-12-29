@@ -6,77 +6,30 @@ import type { LearnerPublicationStatus, ScaffoldAuthoringArtifact } from "@scaff
 import type { ScaffoldArtifact } from "@scaffold/core/format";
 
 import { createMoodleAuthoringHostServices } from "./authoring-ports";
-import { MoodleLearnerApp } from "./MoodleLearnerApp";
-import { useMoodlePayload } from "./moodle-payload";
+import { MoodleLearnerRoot } from "./MoodleLearnerRoot";
+import { MoodleLoadHost } from "./MoodleLoadHost";
 import type { MoodleApplicationConfig, MoodleArtifactAccess, MoodlePayload } from "./types";
 
 const scaffoldApplication = createScaffoldApplication();
-const freeProductAccess = Object.freeze({ scaffoldPlusAuthorized: false });
+const moodleCreationCapabilities = Object.freeze({ activityCreation: true });
 
 interface MoodleAppProps {
   config: MoodleApplicationConfig;
 }
 
 export function MoodleApp({ config }: MoodleAppProps) {
-  const { payload, loadError } = useMoodlePayload(config);
-
-  if (loadError) {
-    return (
-      <div className="sc-moodle-root sc-moodle-error" role="alert">
-        <strong>Scaffold content could not be loaded.</strong>
-        <span>{loadError}</span>
-      </div>
-    );
-  }
-
-  if (!payload) {
-    return (
-      <div className="sc-moodle-root sc-moodle-loading" aria-live="polite">
-        Loading Scaffold...
-      </div>
-    );
-  }
-
-  return <LoadedMoodleApp config={config} payload={payload} />;
-}
-
-interface LoadedMoodleAppProps {
-  config: MoodleApplicationConfig;
-  payload: MoodlePayload;
-}
-
-function LoadedMoodleApp({ config, payload }: LoadedMoodleAppProps) {
-  if (config.surface === "learner") {
-    if (!payload.learnerPublication) {
-      return (
-        <div className="sc-moodle-root sc-moodle-error" role="alert">
-          <strong>Scaffold document could not be loaded.</strong>
-          <span>Learner publication is unavailable.</span>
-        </div>
-      );
-    }
-    return (
-      <MoodleLearnerApp
-        artifact={payload.artifactAccess.artifact}
-        cmid={config.cmid}
-        productAccess={freeProductAccess}
-        publication={payload.learnerPublication}
-        wwwroot={config.wwwroot}
-        {...(payload.assessmentSnapshot === undefined
-          ? {}
-          : { assessmentSnapshot: payload.assessmentSnapshot })}
-        {...(payload.learnerActivitySnapshot === undefined
-          ? {}
-          : { learnerActivitySnapshot: payload.learnerActivitySnapshot })}
-      />
-    );
-  }
-
-  if (payload.artifactAccess.status !== "supported") {
-    return <MoodleArtifactUnavailable status={payload.artifactAccess.status} />;
-  }
-
-  return <LoadedMoodleAuthoringApp config={config} payload={payload} />;
+  if (config.surface === "learner") return <MoodleLearnerRoot config={config} />;
+  return (
+    <MoodleLoadHost config={config}>
+      {(payload) =>
+        payload.artifactAccess.status === "supported" ? (
+          <LoadedMoodleAuthoringApp config={config} payload={payload} />
+        ) : (
+          <MoodleArtifactUnavailable access={payload.artifactAccess} />
+        )
+      }
+    </MoodleLoadHost>
+  );
 }
 
 function LoadedMoodleAuthoringApp({
@@ -86,17 +39,25 @@ function LoadedMoodleAuthoringApp({
   config: Extract<MoodleApplicationConfig, { surface: "authoring" }>;
   payload: MoodlePayload;
 }) {
-  if (!payload.artifact || !payload.publicationStatus) {
+  const { artifact, publicationStatus } = payload;
+  if (!artifact || !publicationStatus) {
     throw new Error("Supported authoring payload must include an artifact and publication status.");
   }
 
+  const authoringArtifact = useMemo(() => toAuthoringArtifact(artifact), [artifact]);
+  const metadata = useMemo(
+    () => ({ id: artifact.id, title: artifact.title }),
+    [artifact.id, artifact.title],
+  );
+
   return (
     <MoodleAuthoringApp
-      artifact={toAuthoringArtifact(payload.artifact)}
+      artifact={authoringArtifact}
       cmid={config.cmid}
-      metadata={{ id: payload.artifact.id, title: payload.artifact.title }}
-      publicationStatus={payload.publicationStatus}
+      metadata={metadata}
+      publicationStatus={publicationStatus}
       returnUrl={config.returnUrl}
+      uiLocale={config.uiLocale ?? "en"}
     />
   );
 }
@@ -107,6 +68,7 @@ interface MoodleAuthoringAppProps {
   metadata: { id: string; title: string };
   publicationStatus: LearnerPublicationStatus;
   returnUrl: string;
+  uiLocale: string;
 }
 
 function toAuthoringArtifact(artifact: ScaffoldArtifact): ScaffoldAuthoringArtifact | null {
@@ -119,17 +81,26 @@ function MoodleAuthoringApp({
   metadata,
   publicationStatus,
   returnUrl,
+  uiLocale,
 }: MoodleAuthoringAppProps) {
+  const artifactId = metadata.id;
+  const artifactTitle = metadata.title;
   const services = useMemo(
-    () => createMoodleAuthoringHostServices(cmid, metadata, publicationStatus),
-    [cmid, metadata, publicationStatus],
+    () =>
+      createMoodleAuthoringHostServices(
+        cmid,
+        { id: artifactId, title: artifactTitle },
+        publicationStatus,
+      ),
+    [artifactId, artifactTitle, cmid, publicationStatus],
   );
 
   const entry = (
     <ScaffoldAuthoringEntry
+      uiLocale={uiLocale}
       application={scaffoldApplication}
       artifact={artifact}
-      productAccess={freeProductAccess}
+      creationCapabilities={moodleCreationCapabilities}
       services={services}
       className="sc-moodle-root sc-moodle-author-shell"
       mainClassName="sc-moodle-editor-scroll"
@@ -155,16 +126,16 @@ function MoodleAuthoringApp({
 }
 
 function MoodleArtifactUnavailable({
-  status,
+  access,
 }: {
-  status: Exclude<MoodleArtifactAccess["status"], "supported">;
+  access: Exclude<MoodleArtifactAccess, { readonly status: "supported" }>;
 }) {
   const message =
-    status === "requires-scaffold-plus"
-      ? "This course requires Scaffold Plus."
-      : status === "unsupported-core-format"
-        ? "This course was created by a newer version of Scaffold."
-        : "The Scaffold document is invalid.";
+    access.status === "unsupported-core-format"
+      ? access.documentVersion < access.supportedVersion
+        ? "This course uses an older version of Scaffold that this runtime does not support."
+        : "This course was created by a newer version of Scaffold."
+      : "The Scaffold document is invalid.";
 
   return (
     <div className="sc-moodle-root sc-moodle-error" role="alert">

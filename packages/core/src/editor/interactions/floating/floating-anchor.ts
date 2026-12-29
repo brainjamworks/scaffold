@@ -202,7 +202,9 @@ function resolveVisibleVirtualRect(
     : domRectFromRectLike(visibleRect, ownerWindow);
 }
 
-function ownerWindowForVirtualAnchor(anchor: VirtualFloatingAnchor): Window | null {
+function ownerWindowForVirtualAnchor(
+  anchor: VirtualFloatingAnchor,
+): (Window & typeof globalThis) | null {
   return (
     anchor.contextElement?.ownerDocument.defaultView ??
     anchor.visibilityElement?.ownerDocument.defaultView ??
@@ -257,10 +259,12 @@ function isEmptyRect(rect: DOMRectReadOnly): boolean {
   return rect.width === 0 && rect.height === 0;
 }
 
-function domRectFromRectLike(rect: RectLike, ownerWindow: Window | null): DOMRectReadOnly {
+function domRectFromRectLike(
+  rect: RectLike,
+  ownerWindow: (Window & typeof globalThis) | null,
+): DOMRectReadOnly {
   const width = rect.right - rect.left;
   const height = rect.bottom - rect.top;
-  const DOMRectConstructor =
-    (ownerWindow as { DOMRect?: typeof DOMRect } | null)?.DOMRect ?? DOMRect;
+  const DOMRectConstructor = ownerWindow?.DOMRect ?? DOMRect;
   return new DOMRectConstructor(rect.left, rect.top, width, height);
 }

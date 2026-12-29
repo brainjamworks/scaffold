@@ -44,6 +44,7 @@ import {
   resolveBlockChromeTargetFromSnapshot,
   type BlockChromeTargetDescriptor,
 } from "@/editor/interactions/targets/prosemirror/projection/block-chrome-target-projection";
+import { CopyBlock } from "@/editor/shell/bubbles/block/actions/CopyBlock";
 import { DeleteBlock } from "@/editor/shell/bubbles/block/actions/DeleteBlock";
 import { DuplicateBlock } from "@/editor/shell/bubbles/block/actions/DuplicateBlock";
 import { zIndex } from "@/ui/overlays/z-index";
@@ -274,6 +275,7 @@ export function BlockInteractionBubbleMenuContent({
 
   return (
     <>
+      <CopyBlock editor={editor} pos={pos} targetId={blockId} nodeType={nodeType} />
       <DuplicateBlock
         identityRewrites={getScaffoldCapabilitiesForEditor(editor).contentIdentity.rewrites}
         editor={editor}

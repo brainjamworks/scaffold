@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { requirePresent } from "../require-present.test-helper";
 import { Editor, Extension, Node, type JSONContent } from "@tiptap/core";
 import { Plugin } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
@@ -10,10 +11,7 @@ import {
   CellAuthoringNode,
   GridAuthoringNode,
 } from "@/editor/arrangements/grid/authoring/grid-nodes";
-import {
-  LayoutAuthoringNode,
-  SectionAuthoringNode,
-} from "@/editor/arrangements/layout/authoring/layout-nodes";
+import { createBuiltInLayoutAuthoringTestNodes } from "@/editor/arrangements/layout/tests/authoring-fixtures";
 import {
   AccordionSectionPanelNode,
   AccordionSectionTitleNode,
@@ -35,11 +33,20 @@ import { createDocumentTreeDefinitionLookup } from "@/composition/model/document
 import { createDocumentAuthoringExtension } from "@/document/authoring/document-authoring-extension";
 import { createLayerEditingBoundaryExtension } from "@/document/authoring/layers/layer-editing-boundaries";
 import { LayerNode } from "@/document/model/layers/layer-node";
-import { builtInLayoutRegistry } from "@/editor/arrangements/layout/model/built-in-layout-definitions";
-import type { LayoutRegistry } from "@/editor/arrangements/layout/model/layout-registry";
+import {
+  builtInLayoutDefinitions,
+  builtInLayoutRegistry,
+} from "@/editor/arrangements/layout/model/built-in-layout-definitions";
+import {
+  createLayoutRegistry,
+  type LayoutRegistry,
+} from "@/editor/arrangements/layout/model/layout-registry";
+import type { LayoutDefinition } from "@/editor/arrangements/layout/model/layout-definition";
 
 import {
+  applyContainedMovementIntent,
   applyMovementIntent as applyMovementIntentWithLookup,
+  canApplyContainedMovementIntent,
   canApplyMovementIntent as canApplyMovementIntentWithLookup,
 } from "./commands";
 import {
@@ -50,16 +57,25 @@ import {
   InsertAfterTarget,
   InsertBeforeTarget,
   InsertInsideTarget,
+  MoveContainedAfterTarget,
+  MoveContainedBeforeTarget,
 } from "../model/movement-intents";
-import { resolveMovementNodeContext } from "../model/movement-policy";
+import {
+  resolveContainedMovementSourceContext,
+  resolveMovementNodeContext,
+} from "../model/movement-policy";
 import {
   BlockMovementTarget,
   CellMovementTarget,
+  ContainedMovementTarget,
   GridMovementTarget,
   createMovementTarget,
   type AnyMovementTarget,
   type MovementTargetRect,
 } from "../model/movement-target";
+
+const { layoutNode: LayoutAuthoringNode, sectionNode: SectionAuthoringNode } =
+  createBuiltInLayoutAuthoringTestNodes();
 
 const FILL_TEST_BLOCK = "drag_commands_fill_test_block";
 
@@ -316,6 +332,11 @@ function makeEditor(
   const capabilities = options.layoutRegistry
     ? Object.freeze({
         ...testCapabilities,
+        documentTree: createDocumentTreeDefinitionLookup({
+          blocks: testBlockRegistry,
+          layouts: options.layoutRegistry,
+          surfaces: testSurfaceVariants,
+        }),
         layouts: Object.freeze({ registry: options.layoutRegistry }),
       })
     : testCapabilities;
@@ -434,7 +455,8 @@ function layeredRegion(id: string, layers: JSONContent[]): JSONContent {
 function layerChildren(editor: Editor, layerId: string): JSONContent[] {
   const layer = editor.state.doc.nodeAt(nodePos(editor, "layer", layerId));
   if (!layer) throw new Error(`Missing Layer "${layerId}".`);
-  return (layer.toJSON().content ?? []) as JSONContent[];
+  const content: JSONContent = layer.toJSON();
+  return content.content ?? [];
 }
 
 function nodePos(editor: Editor, type: string, id?: string): number {
@@ -587,7 +609,7 @@ function fixtureEmbeddedId(id: string): string {
 function establishFixtureIds(root: JSONContent): void {
   const stack = [root];
   while (stack.length > 0) {
-    const node = stack.pop()!;
+    const node = requirePresent(stack.pop());
     if (node.type !== "doc" && node.type !== "text") {
       const id = node.attrs?.["id"];
       node.attrs = {
@@ -752,7 +774,7 @@ describe("drag movement commands", () => {
       ),
     ).toBe(true);
 
-    expect(cellBlockIds(gridCells(editor)[0]!)).toEqual(["b", "a"]);
+    expect(cellBlockIds(requirePresent(gridCells(editor)[0]))).toEqual(["b", "a"]);
     expect(idsInDocument(editor)).toEqual(["b", "a", "c"]);
     editor.destroy();
   });
@@ -767,7 +789,7 @@ describe("drag movement commands", () => {
     expect(applyMovementIntent(editor, sourcePos, intent)).toBe(false);
 
     expect(editor.getJSON()).toEqual(before);
-    expect(fillBlockIds(gridCells(editor)[0]!)).toEqual(["b"]);
+    expect(fillBlockIds(requirePresent(gridCells(editor)[0]))).toEqual(["b"]);
     editor.destroy();
   });
 
@@ -845,7 +867,7 @@ describe("drag movement commands", () => {
     expect(compositionChildren(gridCells(editor)[0]).map((child) => child.type)).toEqual([
       "test_block",
     ]);
-    expect(cellBlockIds(gridCells(editor)[0]!)).toEqual(["a"]);
+    expect(cellBlockIds(requirePresent(gridCells(editor)[0]))).toEqual(["a"]);
     expect(idsInDocument(editor)).toEqual(["a", "b"]);
     editor.destroy();
   });
@@ -1390,5 +1412,306 @@ describe("drag movement commands", () => {
     });
     expect(idsInDocument(editor)).toEqual(["b", "a"]);
     editor.destroy();
+  });
+});
+
+function containedTargetAtPos(editor: Editor, pos: number): ContainedMovementTarget {
+  const context = resolveContainedMovementSourceContext(editor.state.doc, pos);
+  if (!context) throw new Error(`Could not resolve contained movement context at ${pos}`);
+  return new ContainedMovementTarget(context, TEST_TARGET_RECT, "vertical");
+}
+
+function stickyLayout(sections: JSONContent[]): JSONContent {
+  return {
+    type: "layout",
+    attrs: { id: "stickylayout", variant: "sticky-illustration" },
+    content: sections,
+  };
+}
+
+function stickySection(id: string, role: "media" | "explanation", blockId: string): JSONContent {
+  return {
+    type: "section",
+    attrs: { id, role },
+    content: [layer([block(blockId)])],
+  };
+}
+
+function layoutSectionIds(editor: Editor): string[] {
+  const layoutNode = surfaceChildren(editor).find((child) => child.type === "layout");
+  return (layoutNode?.content ?? [])
+    .map((child) => child.attrs?.["id"])
+    .filter((id): id is string => typeof id === "string")
+    .map((id) => fixtureIdAliases.get(id) ?? id);
+}
+
+describe("contained movement commands", () => {
+  it("enforces LayoutSectionPolicy on sticky-illustration canonical order for dry-run and dispatch", () => {
+    const editor = makeEditor([
+      stickyLayout([
+        stickySection("media", "media", "blk-media001"),
+        stickySection("exp1", "explanation", "blk-exp00001"),
+        stickySection("exp2", "explanation", "blk-exp00002"),
+      ]),
+    ]);
+    const mediaPos = nodePos(editor, "section", "media");
+    const exp1Pos = nodePos(editor, "section", "exp1");
+    const exp2Pos = nodePos(editor, "section", "exp2");
+    const before = editor.getJSON();
+    let transactions = 0;
+    editor.on("transaction", () => {
+      transactions += 1;
+    });
+
+    // Moving media after exp1 must refuse both dry-run and dispatch without mutation.
+    const moveMediaAfterExp1 = new MoveContainedAfterTarget(containedTargetAtPos(editor, exp1Pos));
+    expect(canApplyContainedMovementIntent(editor, mediaPos, moveMediaAfterExp1)).toBe(false);
+    expect(applyContainedMovementIntent(editor, mediaPos, moveMediaAfterExp1)).toBe(false);
+
+    // Moving exp1 before media must refuse both dry-run and dispatch without mutation.
+    const moveExp1BeforeMedia = new MoveContainedBeforeTarget(
+      containedTargetAtPos(editor, mediaPos),
+    );
+    expect(canApplyContainedMovementIntent(editor, exp1Pos, moveExp1BeforeMedia)).toBe(false);
+    expect(applyContainedMovementIntent(editor, exp1Pos, moveExp1BeforeMedia)).toBe(false);
+
+    // Moving exp2 before media must also refuse without mutation.
+    expect(canApplyContainedMovementIntent(editor, exp2Pos, moveExp1BeforeMedia)).toBe(false);
+    expect(applyContainedMovementIntent(editor, exp2Pos, moveExp1BeforeMedia)).toBe(false);
+
+    // No-op moves return false without mutation.
+    expect(
+      canApplyContainedMovementIntent(
+        editor,
+        exp1Pos,
+        new MoveContainedAfterTarget(containedTargetAtPos(editor, mediaPos)),
+      ),
+    ).toBe(false);
+    expect(
+      canApplyContainedMovementIntent(
+        editor,
+        exp1Pos,
+        new MoveContainedBeforeTarget(containedTargetAtPos(editor, exp2Pos)),
+      ),
+    ).toBe(false);
+
+    expect(transactions).toBe(0);
+    expect(editor.getJSON()).toEqual(before);
+
+    // Valid move: exp1 after exp2 -> [media, exp2, exp1].
+    const moveExp1AfterExp2 = new MoveContainedAfterTarget(containedTargetAtPos(editor, exp2Pos));
+    expect(canApplyContainedMovementIntent(editor, exp1Pos, moveExp1AfterExp2)).toBe(true);
+    expect(applyContainedMovementIntent(editor, exp1Pos, moveExp1AfterExp2)).toBe(true);
+    expect(layoutSectionIds(editor)).toEqual(["media", "exp2", "exp1"]);
+
+    // Valid move: exp1 (now index 2) after media (index 0) -> [media, exp1, exp2].
+    const movedExp1Pos = nodePos(editor, "section", "exp1");
+    const currentMediaPos = nodePos(editor, "section", "media");
+    const moveExp1AfterMedia = new MoveContainedAfterTarget(
+      containedTargetAtPos(editor, currentMediaPos),
+    );
+    expect(canApplyContainedMovementIntent(editor, movedExp1Pos, moveExp1AfterMedia)).toBe(true);
+    expect(applyContainedMovementIntent(editor, movedExp1Pos, moveExp1AfterMedia)).toBe(true);
+    expect(layoutSectionIds(editor)).toEqual(["media", "exp1", "exp2"]);
+
+    editor.destroy();
+  });
+
+  it("supports sticky-illustration historical correction and refuses disallowed moves", () => {
+    const editor = makeEditor([
+      stickyLayout([
+        stickySection("expA", "explanation", "blk-exp0000A"),
+        stickySection("media", "media", "blk-media002"),
+        stickySection("expB", "explanation", "blk-exp0000B"),
+      ]),
+    ]);
+    const expAPos = nodePos(editor, "section", "expA");
+    const mediaPos = nodePos(editor, "section", "media");
+    const expBPos = nodePos(editor, "section", "expB");
+    const before = editor.getJSON();
+    let transactions = 0;
+    editor.on("transaction", () => {
+      transactions += 1;
+    });
+
+    // Media remains immovable; trailing explanation cannot move before media or expA.
+    expect(
+      canApplyContainedMovementIntent(
+        editor,
+        mediaPos,
+        new MoveContainedBeforeTarget(containedTargetAtPos(editor, expAPos)),
+      ),
+    ).toBe(false);
+    expect(
+      applyContainedMovementIntent(
+        editor,
+        mediaPos,
+        new MoveContainedAfterTarget(containedTargetAtPos(editor, expBPos)),
+      ),
+    ).toBe(false);
+    expect(
+      canApplyContainedMovementIntent(
+        editor,
+        expBPos,
+        new MoveContainedBeforeTarget(containedTargetAtPos(editor, mediaPos)),
+      ),
+    ).toBe(false);
+    expect(
+      applyContainedMovementIntent(
+        editor,
+        expBPos,
+        new MoveContainedBeforeTarget(containedTargetAtPos(editor, expAPos)),
+      ),
+    ).toBe(false);
+    expect(transactions).toBe(0);
+    expect(editor.getJSON()).toEqual(before);
+
+    // Historical correction: misplaced leading explanation can move after media.
+    const moveExpAAfterMedia = new MoveContainedAfterTarget(containedTargetAtPos(editor, mediaPos));
+    expect(canApplyContainedMovementIntent(editor, expAPos, moveExpAAfterMedia)).toBe(true);
+    expect(applyContainedMovementIntent(editor, expAPos, moveExpAAfterMedia)).toBe(true);
+    expect(layoutSectionIds(editor)).toEqual(["media", "expA", "expB"]);
+
+    // After correction, moving expA back before media is refused.
+    const correctedExpAPos = nodePos(editor, "section", "expA");
+    const correctedMediaPos = nodePos(editor, "section", "media");
+    expect(
+      canApplyContainedMovementIntent(
+        editor,
+        correctedExpAPos,
+        new MoveContainedBeforeTarget(containedTargetAtPos(editor, correctedMediaPos)),
+      ),
+    ).toBe(false);
+    expect(
+      applyContainedMovementIntent(
+        editor,
+        correctedExpAPos,
+        new MoveContainedBeforeTarget(containedTargetAtPos(editor, correctedMediaPos)),
+      ),
+    ).toBe(false);
+    expect(layoutSectionIds(editor)).toEqual(["media", "expA", "expB"]);
+
+    editor.destroy();
+  });
+
+  it("enforces host-pack LayoutSectionPolicy generically and preserves ordinary non-section moves", () => {
+    const pinnedHostLayout = {
+      id: "host-pinned-layout",
+      title: "Host pinned layout",
+      description: "Host pack layout pinning its anchor section",
+      icon: requirePresent(builtInLayoutDefinitions[0]).icon,
+      createContent: () => ({
+        type: "layout",
+        attrs: { id: "host-layout", variant: "host-pinned-layout" },
+        content: [
+          {
+            type: "section",
+            attrs: { id: "anch", role: "anchor" },
+            content: [layer([block("ba")])],
+          },
+          {
+            type: "section",
+            attrs: { id: "itm1", role: "item" },
+            content: [layer([block("b1")])],
+          },
+          {
+            type: "section",
+            attrs: { id: "itm2", role: "item" },
+            content: [layer([block("b2")])],
+          },
+        ],
+      }),
+      section: {
+        label: "Item",
+        addLabel: "Add item",
+        policy: {
+          canMove: ({ section: candidate }) => candidate.attrs["role"] !== "anchor",
+          canReorder: ({ targetIndex }) => targetIndex > 0,
+        },
+        create: () => ({
+          type: "section",
+          attrs: { role: "item" },
+          content: [layer([paragraph()])],
+        }),
+      },
+    } satisfies LayoutDefinition;
+
+    const hostRegistry = createLayoutRegistry([...builtInLayoutDefinitions, pinnedHostLayout]);
+    const hostEditor = makeEditor([pinnedHostLayout.createContent()], "page-default", {
+      layoutRegistry: hostRegistry,
+    });
+    const anchorPos = nodePos(hostEditor, "section", "anch");
+    const item1Pos = nodePos(hostEditor, "section", "itm1");
+    const item2Pos = nodePos(hostEditor, "section", "itm2");
+
+    expect(
+      canApplyContainedMovementIntent(
+        hostEditor,
+        anchorPos,
+        new MoveContainedAfterTarget(containedTargetAtPos(hostEditor, item1Pos)),
+      ),
+    ).toBe(false);
+    expect(
+      applyContainedMovementIntent(
+        hostEditor,
+        item1Pos,
+        new MoveContainedBeforeTarget(containedTargetAtPos(hostEditor, anchorPos)),
+      ),
+    ).toBe(false);
+    expect(
+      applyContainedMovementIntent(
+        hostEditor,
+        item2Pos,
+        new MoveContainedBeforeTarget(containedTargetAtPos(hostEditor, item1Pos)),
+      ),
+    ).toBe(true);
+    expect(layoutSectionIds(hostEditor)).toEqual(["anch", "itm2", "itm1"]);
+    hostEditor.destroy();
+
+    // Ordinary tabs layout without section policy reorders sections freely.
+    const tabsEditor = makeEditor([
+      {
+        type: "layout",
+        attrs: { id: "tabs", variant: "tabs" },
+        content: [
+          { type: "section", attrs: { id: "tab1" }, content: [layer([block("t1")])] },
+          { type: "section", attrs: { id: "tab2" }, content: [layer([block("t2")])] },
+        ],
+      },
+    ]);
+    const tab1Pos = nodePos(tabsEditor, "section", "tab1");
+    const tab2Pos = nodePos(tabsEditor, "section", "tab2");
+    expect(
+      canApplyContainedMovementIntent(
+        tabsEditor,
+        tab1Pos,
+        new MoveContainedAfterTarget(containedTargetAtPos(tabsEditor, tab2Pos)),
+      ),
+    ).toBe(true);
+    expect(
+      applyContainedMovementIntent(
+        tabsEditor,
+        tab1Pos,
+        new MoveContainedAfterTarget(containedTargetAtPos(tabsEditor, tab2Pos)),
+      ),
+    ).toBe(true);
+    expect(layoutSectionIds(tabsEditor)).toEqual(["tab2", "tab1"]);
+    tabsEditor.destroy();
+
+    // Ordinary non-section contained moves continue to work without capabilities storage.
+    const blockEditor = makeEditor([block("a"), block("b"), block("c")], "page-default", {
+      includeCapabilities: false,
+    });
+    const aPos = nodePos(blockEditor, "test_block", "a");
+    const cPos = nodePos(blockEditor, "test_block", "c");
+    const cContext = resolveMovementNodeContext(blockEditor.state.doc, cPos);
+    if (!cContext) throw new Error("Expected movement context for block c");
+    const moveAAfterC = new MoveContainedAfterTarget(
+      new ContainedMovementTarget(cContext, TEST_TARGET_RECT, "vertical"),
+    );
+    expect(canApplyContainedMovementIntent(blockEditor, aPos, moveAAfterC)).toBe(true);
+    expect(applyContainedMovementIntent(blockEditor, aPos, moveAAfterC)).toBe(true);
+    expect(idsInDocument(blockEditor)).toEqual(["b", "c", "a"]);
+    blockEditor.destroy();
   });
 });

@@ -182,13 +182,13 @@ function createRegisteredEventSource(
   return Object.freeze({
     subscribe(listener: ControlEventListener) {
       assertActive(registration);
+      let subscribed = true;
       const underlyingUnsubscribe = eventSource.subscribe((event) => {
-        assertActive(registration);
+        if (!subscribed || !registration.active) return;
         assertDeclaredEvent(registration.ownerId, event, requireOwnedTargetCapabilities);
-        listener(event);
+        return listener(event);
       });
 
-      let subscribed = true;
       const unsubscribe = () => {
         if (!subscribed) return;
         subscribed = false;

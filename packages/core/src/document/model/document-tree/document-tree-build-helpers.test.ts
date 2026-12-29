@@ -1,7 +1,7 @@
 import { Schema, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import type { EmbeddedNodeId } from "@scaffold/contracts";
+import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 
 import type { DocumentTreeChildrenBuilder } from "./definition";
 import type { DocumentTreeDefinitionLookup } from "./definition-lookup";
@@ -31,12 +31,12 @@ describe("semantic projection helpers", () => {
         nodeType: "member",
         describe: ({ ordinal }) => ({ label: `Member ${ordinal + 1}` }),
       });
-    const owner = schema.node("owner", null, [member("member00001")]);
+    const owner = schema.node("owner", null, [member("member000001")]);
 
     expect(
       projectChildren({
         owner,
-        ownerId: "owner0000001" as EmbeddedNodeId,
+        ownerId: EmbeddedNodeIdSchema.parse("owner0000001"),
         definitionId: "owner",
         helpers: createDocumentTreeBuildHelpers(owner, definitions),
       }),
@@ -51,21 +51,21 @@ describe("semantic projection helpers", () => {
 
   it("projects matching direct members in document order with descriptions and matching ordinals", () => {
     const before = paragraph("Before");
-    const first = member("member00001", [paragraph("First child")]);
+    const first = member("member000001", [paragraph("First child")]);
     const wrapper = schema.node("wrapper", null, [member("nested00001")]);
-    const second = member("member00002");
+    const second = member("member000002");
     const owner = schema.node("owner", null, [before, first, wrapper, second]);
     const activation = Object.freeze([
       Object.freeze({
-        ownerId: "owner0000001" as EmbeddedNodeId,
-        childId: "member00001" as EmbeddedNodeId,
+        ownerId: EmbeddedNodeIdSchema.parse("owner0000001"),
+        childId: EmbeddedNodeIdSchema.parse("member000001"),
         ownerKind: "block" as const,
       }),
     ]);
     const describe = vi.fn(({ node, ordinal }: { node: ProseMirrorNode; ordinal: number }) => ({
       label: `Member ${ordinal + 1}`,
-      summary: node.attrs["id"] as string,
-      authoringAnchorId: "owner0000001" as EmbeddedNodeId,
+      summary: EmbeddedNodeIdSchema.parse(node.attrs["id"]),
+      authoringAnchorId: EmbeddedNodeIdSchema.parse("owner0000001"),
       activation,
       presentation: { actionIds: ["must-not-leak"] as const },
       relativePos: 999,
@@ -81,7 +81,7 @@ describe("semantic projection helpers", () => {
         relativePos: before.nodeSize,
         treeRole: "exposed-child",
         label: "Member 1",
-        summary: "member00001",
+        summary: "member000001",
         authoringAnchorId: "owner0000001",
         activation,
       },
@@ -89,7 +89,7 @@ describe("semantic projection helpers", () => {
         relativePos: before.nodeSize + first.nodeSize + wrapper.nodeSize,
         treeRole: "exposed-child",
         label: "Member 2",
-        summary: "member00002",
+        summary: "member000002",
         authoringAnchorId: "owner0000001",
         activation,
       },

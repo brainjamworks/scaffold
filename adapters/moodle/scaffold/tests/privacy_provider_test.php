@@ -23,7 +23,6 @@ use core_privacy\local\request\userlist;
 use core_privacy\local\request\writer;
 use core_privacy\tests\request\approved_contextlist;
 
-
 /**
  * Verifies the Scaffold privacy inventory and request handling.
  *
@@ -145,7 +144,7 @@ final class privacy_provider_test extends \core_privacy\tests\provider_testcase 
         $otheractivity = $this->create_activity('Unapproved activity');
         $user = $this->getDataGenerator()->create_user();
         $otheruser = $this->getDataGenerator()->create_user();
-        $assessmentsnapshot = self::assessment_snapshot($activity->cmid, 'learner-answer');
+        $assessmentsnapshot = self::assessment_snapshot($activity->cmid, 'learner-ans0');
         $otherassessmentsnapshot = self::assessment_snapshot($activity->cmid, 'other-answer');
         $learnersnapshot = self::learner_activity_snapshot($activity->cmid, 'orphan-block');
 
@@ -156,7 +155,7 @@ final class privacy_provider_test extends \core_privacy\tests\provider_testcase 
         $this->insert_assessment_state(
             $otheractivity->id,
             $user->id,
-            self::assessment_snapshot($otheractivity->cmid, 'unapproved-answer'),
+            self::assessment_snapshot($otheractivity->cmid, 'unapproved01'),
         );
 
         provider::export_user_data(new approved_contextlist(
@@ -505,7 +504,7 @@ final class privacy_provider_test extends \core_privacy\tests\provider_testcase 
             'snapshotVersion' => 2,
             'artifactId' => 'moodle-cm-' . $cmid,
             'problems' => (object) [
-                'problem-1' => (object) [
+                'problem-0001' => (object) [
                     'response' => (object) [
                         'kind' => 'single-select',
                         'optionId' => $response,
@@ -535,7 +534,7 @@ final class privacy_provider_test extends \core_privacy\tests\provider_testcase 
             'activities' => (object) [
                 $blockid => (object) [
                     'activityKind' => 'checklist',
-                    'data' => (object) ['position' => 1],
+                    'data' => (object) ['checked' => (object) ['item-1' => true], 'total' => 1],
                     'completed' => true,
                     'updatedAt' => '2026-07-18T12:00:00.000000Z',
                 ],

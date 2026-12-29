@@ -22,13 +22,13 @@ import { ImageBlockAttrsSchema, type ImageBlockAttrs } from "@scaffold/contracts
 import { SettingsFieldError, SettingsFieldHelp, useSettingsFieldMeta } from "./shared";
 import type { SettingsFieldDescriptorByKind, SettingsFieldProps } from "./types";
 
+import { isSettingsRecord } from "../is-settings-record";
+
 import "./settings-field.css";
 
-interface UrlImageFieldValue {
-  imageUrl?: string;
+interface UrlImagePick {
+  imageUrl: string;
   imageAlt?: string;
-  imagePosition?: ImagePosition;
-  [key: string]: unknown;
 }
 
 type ImageFieldDescriptor = SettingsFieldDescriptorByKind<"image">;
@@ -81,14 +81,17 @@ export function ControlledImageField({
     error,
   });
   const canonicalValue = readCanonicalImageFieldValue(rawValue);
-  const urlValue = readUrlImageFieldValue(rawValue);
+  const urlValue = isSettingsRecord(rawValue) ? rawValue : {};
+  const { imageUrl: storedUrl, imageAlt: storedAlt, imagePosition: storedPosition } = urlValue;
   const managedPreview = useResolvedManagedImage(canonicalValue);
   const imageUrl =
     descriptor.mediaStorage === "canonical"
       ? canonicalValue?.mode === "external"
         ? canonicalValue.src
         : managedPreview?.url
-      : (urlValue.imageUrl ?? null);
+      : typeof storedUrl === "string"
+        ? storedUrl
+        : null;
   const previewError =
     descriptor.mediaStorage === "canonical" && canonicalValue?.mode === "managed"
       ? (managedPreview?.error ?? null)
@@ -98,8 +101,10 @@ export function ControlledImageField({
   const imageAlt =
     descriptor.mediaStorage === "canonical"
       ? (canonicalValue?.alt ?? "")
-      : (urlValue.imageAlt ?? "");
-  const imagePosition = readImagePosition(urlValue.imagePosition);
+      : typeof storedAlt === "string"
+        ? storedAlt
+        : "";
+  const imagePosition = readImagePosition(storedPosition);
   const imagePositionLabel =
     IMAGE_POSITION_OPTIONS.find((option) => option.value === imagePosition)?.label ?? "Centre";
   const chooseLabel = descriptor.chooseLabel ?? "Choose image";
@@ -276,22 +281,21 @@ interface ManagedImagePreview {
 function useResolvedManagedImage(value: ImageBlockAttrs | null): ManagedImagePreview | null {
   const mediaPort = useMediaPort();
   const mediaId = value?.mode === "managed" ? value.mediaId : null;
-  const [resolved, setResolved] = useState<ManagedImagePreview | null>(null);
+  const [resolved, setResolved] = useState<
+    (ManagedImagePreview & { port: typeof mediaPort }) | null
+  >(null);
 
   useEffect(() => {
-    if (!mediaId) return;
-    if (!mediaPort) {
-      setResolved({ mediaId, url: null, error: mediaUnavailableMessage("image") });
-      return;
-    }
+    if (!mediaId || !mediaPort) return;
     let active = true;
     void mediaPort.resolve(mediaId).then(
       (url) => {
-        if (active) setResolved({ mediaId, url, error: null });
+        if (active) setResolved({ mediaId, url, error: null, port: mediaPort });
       },
       (error: unknown) => {
         if (!active) return;
         setResolved({
+          port: mediaPort,
           mediaId,
           url: null,
           error:
@@ -306,7 +310,9 @@ function useResolvedManagedImage(value: ImageBlockAttrs | null): ManagedImagePre
     };
   }, [mediaId, mediaPort]);
 
-  return mediaId && resolved?.mediaId === mediaId ? resolved : null;
+  if (!mediaId) return null;
+  if (!mediaPort) return { mediaId, url: null, error: mediaUnavailableMessage("image") };
+  return resolved?.mediaId === mediaId && resolved.port === mediaPort ? resolved : null;
 }
 
 function readCanonicalImageFieldValue(value: unknown): ImageBlockAttrs | null {
@@ -314,13 +320,7 @@ function readCanonicalImageFieldValue(value: unknown): ImageBlockAttrs | null {
   return parsed.success ? parsed.data : null;
 }
 
-function readUrlImageFieldValue(value: unknown): UrlImageFieldValue {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as UrlImageFieldValue)
-    : {};
-}
-
-function removeUrlImageValue(value: UrlImageFieldValue): UrlImageFieldValue | undefined {
+function removeUrlImageValue(value: Record<string, unknown>): Record<string, unknown> | undefined {
   const {
     imageUrl: _imageUrl,
     imageAlt: _imageAlt,
@@ -331,17 +331,17 @@ function removeUrlImageValue(value: UrlImageFieldValue): UrlImageFieldValue | un
 }
 
 function replaceUrlImageValue(
-  value: UrlImageFieldValue,
-  next: Pick<UrlImageFieldValue, "imageUrl" | "imageAlt">,
-): UrlImageFieldValue {
+  value: Record<string, unknown>,
+  next: UrlImagePick,
+): Record<string, unknown> {
   const { imagePosition: _imagePosition, ...rest } = value;
   return { ...rest, ...next };
 }
 
 function setUrlImagePosition(
-  value: UrlImageFieldValue,
+  value: Record<string, unknown>,
   imagePosition: ImagePosition,
-): UrlImageFieldValue {
+): Record<string, unknown> {
   const { imagePosition: _currentPosition, ...rest } = value;
   return imagePosition === DEFAULT_IMAGE_POSITION ? rest : { ...rest, imagePosition };
 }
@@ -377,9 +377,7 @@ function resolveCanonicalImagePick(result: FilePickerResult): ImageBlockAttrs | 
   return null;
 }
 
-function resolveUrlImagePick(
-  result: FilePickerResult,
-): Pick<UrlImageFieldValue, "imageUrl" | "imageAlt"> | null {
+function resolveUrlImagePick(result: FilePickerResult): UrlImagePick | null {
   const imageUrl =
     result.source === "upload"
       ? result.upload?.url

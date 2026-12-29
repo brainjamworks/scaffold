@@ -70,14 +70,12 @@ const testBlockRegistry = createBlockRegistry([
   }),
 ]);
 
-function findRegisteredEventListener(
-  calls: readonly (readonly unknown[])[],
-  eventName: string,
-): EventListener {
+function findRegisteredEventListener(calls: readonly (readonly unknown[])[], eventName: string) {
   const listener = calls.find(([calledEventName]) => calledEventName === eventName)?.[1];
-  expect(typeof listener).toBe("function");
-
-  return listener as EventListener;
+  if (typeof listener !== "function") {
+    throw new Error(`No listener registered for "${eventName}".`);
+  }
+  return listener;
 }
 
 const TestCellArrangementNode = Node.create({

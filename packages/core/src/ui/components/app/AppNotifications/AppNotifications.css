@@ -1,30 +1,43 @@
 @layer sc-reset, sc-base, sc-components, sc-overlays, sc-adapters;
 
 @layer sc-overlays {
+  .sc-app-notification-owner {
+    display: contents;
+  }
+
+  .sc-app-notification-viewports {
+    position: fixed;
+    inset: 0;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    background: transparent;
+    pointer-events: none;
+  }
+
   .sc-app-notification-viewport {
-    z-index: var(--z-notification) !important;
+    --sc-notification-spacing: 1rem;
+    --sc-notification-width: min(
+      22rem,
+      calc(
+        (100vw - var(--sc-notification-spacing)) / var(--sc-notification-owner-count, 1) -
+          var(--sc-notification-spacing)
+      )
+    );
+
+    --sc-notification-right: calc(
+      var(--sc-notification-spacing) + var(--sc-notification-owner-index, 0) *
+        (var(--sc-notification-width) + var(--sc-notification-spacing))
+    );
     font-family: var(--sc-app-font-family);
+    container-type: inline-size;
   }
 
   .sc-app-notification-viewport [data-sonner-toast] {
-    width: min(22rem, calc(100vw - 2rem)) !important;
-    transition:
-      transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
-      opacity 160ms ease-out,
-      height 200ms cubic-bezier(0.16, 1, 0.3, 1),
-      box-shadow 160ms ease-out !important;
-  }
-
-  .sc-app-notification-viewport [data-sonner-toast][data-y-position="top"][data-mounted="false"] {
-    --y: translateY(-0.5rem) !important;
-  }
-
-  .sc-app-notification-viewport [data-sonner-toast] > * {
-    transition: opacity 160ms ease-out !important;
-  }
-
-  .sc-app-notification-viewport [data-sonner-toast][data-swiping="true"] {
-    transition: none !important;
+    pointer-events: auto;
   }
 
   .sc-app-notification {
@@ -48,6 +61,17 @@
     align-items: center;
     justify-content: center;
     color: var(--sc-app-color-primary);
+  }
+
+  @container (width < 15rem) {
+    .sc-app-notification {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0.375rem;
+    }
+
+    .sc-app-notification__icon {
+      display: none;
+    }
   }
 
   .sc-app-notification[data-intent="success"] .sc-app-notification__icon {
@@ -155,11 +179,6 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .sc-app-notification-viewport [data-sonner-toast] {
-      transform: none !important;
-      transition-property: opacity !important;
-    }
-
     .sc-app-notification__dismiss {
       transition: none;
     }
@@ -172,4 +191,30 @@
       animation: none;
     }
   }
+}
+
+/* Sonner injects unlayered layout and motion rules for this owned viewport. */
+.sc-app-notification-viewport[data-sonner-toaster] {
+  z-index: var(--z-notification);
+}
+
+.sc-app-notification-viewport [data-sonner-toast] {
+  transition:
+    transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 160ms ease-out,
+    height 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 160ms ease-out;
+}
+
+.sc-app-notification-viewport
+  [data-sonner-toast][data-y-position="top"]:where([data-mounted="false"]) {
+  --y: translateY(-0.5rem);
+}
+
+.sc-app-notification-viewport [data-sonner-toast] > * {
+  transition: opacity 160ms ease-out;
+}
+
+.sc-app-notification-viewport [data-sonner-toast][data-swiping="true"] {
+  transition: none;
 }

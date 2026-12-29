@@ -50,7 +50,9 @@ export function createGalleryNode(options: GalleryNodeOptions = {}) {
     ...(options.addNodeView
       ? {
           addNodeView() {
-            return options.addNodeView!();
+            const factory = options.addNodeView;
+            if (!factory) throw new Error("Missing Figure Composition node view factory");
+            return factory.call(options);
           },
         }
       : {}),

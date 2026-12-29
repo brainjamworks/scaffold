@@ -12,7 +12,7 @@
   }
 
   .sc-layer[data-layer-state="inactive"] {
-    display: none !important;
+    display: none;
   }
 
   .sc-layer[data-layer-state="active"][data-layer-composition="fill"] {
@@ -23,29 +23,33 @@
     grid-template-rows: minmax(0, 1fr);
   }
 
-  .react-renderer:has(> .sc-layer[data-layer-state="active"][data-layer-composition="fill"]) {
-    height: 100%;
-    min-height: 0;
-    max-height: 100%;
-  }
-
-  .sc-layer[data-layer-state="active"][data-layer-composition="fill"] > [data-node-view-content],
-  .sc-layer[data-layer-state="active"][data-layer-composition="fill"]
-    > [data-node-view-content]
-    > [data-node-view-content-react],
-  .sc-layer[data-layer-state="active"][data-layer-composition="fill"]
-    > [data-node-view-content]
-    > [data-node-view-content-react]
-    > .react-renderer {
+  :where(.sc-course, .sc-region)
+    :where(.react-renderer):has(
+      > .sc-layer[data-layer-state="active"][data-layer-composition="fill"]
+    ) {
     height: 100%;
     min-height: 0;
     max-height: 100%;
   }
 
   .sc-layer[data-layer-state="active"][data-layer-composition="fill"]
-    > [data-node-view-content]
-    > [data-node-view-content-react]
-    > .react-renderer
+    > :where([data-node-view-content]),
+  .sc-layer[data-layer-state="active"][data-layer-composition="fill"]
+    > :where([data-node-view-content])
+    > :where([data-node-view-content-react]),
+  .sc-layer[data-layer-state="active"][data-layer-composition="fill"]
+    > :where([data-node-view-content])
+    > :where([data-node-view-content-react])
+    > :where(.react-renderer) {
+    height: 100%;
+    min-height: 0;
+    max-height: 100%;
+  }
+
+  .sc-layer:where([data-layer-state="active"])[data-layer-composition="fill"]
+    > :where([data-node-view-content])
+    > :where([data-node-view-content-react])
+    > :where(.react-renderer)
     > [data-bounded-placement="fill"] {
     align-self: stretch;
     height: 100%;

@@ -1,4 +1,4 @@
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-timeline {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-timeline {
   --sc-course-timeline-axis-lane: var(--space-6);
   --sc-course-timeline-carousel-card-size: min(20rem, calc(100cqi - var(--space-8)));
   --sc-course-timeline-carousel-gap: var(--space-4);
@@ -11,27 +11,27 @@
   font-family: var(--default-font-family);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-timeline__shell {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-timeline__shell {
   border-radius: var(--radius-3);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .sc-course-timeline__shell:not([data-presentation="carousel"])
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  :where(.sc-course-timeline__shell):not([data-presentation="carousel"])
   .sc-course-timeline__track {
   scrollbar-color: var(--gray-a7) transparent;
   scrollbar-width: thin;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .sc-course-timeline__shell:not([data-presentation="carousel"])
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  :where(.sc-course-timeline__shell):not([data-presentation="carousel"])
   .sc-course-timeline__events {
   gap: var(--sc-course-timeline-event-gap);
   padding-block: var(--space-2);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .sc-course-timeline__shell:not([data-presentation="carousel"])
-  .sc-course-timeline__track[data-timeline-scrollable]
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  :where(.sc-course-timeline__shell):where(:not([data-presentation="carousel"]))
+  :where(.sc-course-timeline__track)[data-timeline-scrollable]
   .sc-course-timeline__event {
   transform-origin: center;
   animation: sc-course-timeline-vertical-emphasis linear both;
@@ -60,8 +60,8 @@
 }
 
 @supports not (animation-timeline: view()) {
-  .sc-course.sc-course-theme-scaffold-flow-v1
-    .sc-course-timeline__shell:not([data-presentation="carousel"])
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
+    :where(.sc-course-timeline__shell):not([data-presentation="carousel"])
     .sc-course-timeline__event {
     animation: none;
     opacity: 1;
@@ -69,28 +69,28 @@
   }
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-timeline__card {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-timeline__card {
   border: 1px solid var(--gray-a6);
   border-radius: var(--radius-3);
   background: var(--gray-1);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-timeline__content {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-timeline__content {
   padding: var(--space-4) var(--space-5) var(--space-5);
   color: var(--gray-12);
   font-size: var(--font-size-3);
   line-height: var(--line-height-3);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
   .sc-course-timeline__content
   [data-node-view-content-react]
   > p {
   color: var(--gray-11);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .sc-course-timeline__content
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  :where(.sc-course-timeline__content)
   [data-node-view-content-react]
   > p:first-child {
   margin-bottom: var(--space-2);
@@ -103,8 +103,8 @@
   text-transform: uppercase;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .sc-course-timeline__content
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  :where(.sc-course-timeline__content)
   [data-node-view-content-react]
   > p:nth-child(2) {
   margin-bottom: var(--space-2);
@@ -117,8 +117,8 @@
   text-wrap: balance;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .sc-course-timeline__content
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  :where(.sc-course-timeline__content)
   [data-node-view-content-react]
   > p:nth-child(n + 3) {
   margin-top: var(--space-1);
@@ -128,7 +128,7 @@
   line-height: var(--line-height-3);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-timeline__content a {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-timeline__content a {
   color: var(--accent-11);
   text-decoration: underline;
   text-underline-offset: 0.15em;
@@ -136,8 +136,10 @@
 
 /* Vertical chronology */
 
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .sc-course-timeline__shell:not([data-presentation="carousel"])[data-show-axis="true"]
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  :where(.sc-course-timeline__shell):where(
+    :not([data-presentation="carousel"])
+  )[data-show-axis="true"]
   .sc-course-timeline__rail::before {
   content: "";
   position: absolute;
@@ -151,23 +153,27 @@
   pointer-events: none;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="left"]
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  :where(.sc-course-timeline__shell):where(
+    :not([data-presentation="carousel"])
+  )[data-alignment="left"]
   .sc-course-timeline__rail::before {
   right: calc(var(--sc-course-timeline-axis-lane) / 2);
   left: auto;
   transform: none;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="right"]
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  :where(.sc-course-timeline__shell):where(
+    :not([data-presentation="carousel"])
+  )[data-alignment="right"]
   .sc-course-timeline__rail::before {
   left: calc(var(--sc-course-timeline-axis-lane) / 2);
   transform: translateX(-50%);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .sc-course-timeline__shell:not([data-presentation="carousel"])
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  :where(.sc-course-timeline__shell):not([data-presentation="carousel"])
   .sc-course-timeline__dot {
   position: relative;
   z-index: 2;
@@ -181,11 +187,11 @@
     0 0 0 4px var(--accent-a7);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .sc-course-timeline__shell:not([data-presentation="carousel"])
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  :where(.sc-course-timeline__shell):not([data-presentation="carousel"])
   .sc-course-timeline__dot::before,
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .sc-course-timeline__shell:not([data-presentation="carousel"])
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  :where(.sc-course-timeline__shell):not([data-presentation="carousel"])
   .sc-course-timeline__dot::after {
   content: "";
   position: absolute;
@@ -197,51 +203,55 @@
   pointer-events: none;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .sc-course-timeline__shell:not([data-presentation="carousel"])
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  :where(.sc-course-timeline__shell):not([data-presentation="carousel"])
   .sc-course-timeline__dot::before {
   right: 100%;
   margin-right: 0.25rem;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .sc-course-timeline__shell:not([data-presentation="carousel"])
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  :where(.sc-course-timeline__shell):not([data-presentation="carousel"])
   .sc-course-timeline__dot::after {
   left: 100%;
   margin-left: 0.25rem;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .sc-course-timeline__shell:not([data-presentation="carousel"])
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  :where(.sc-course-timeline__shell):where(:not([data-presentation="carousel"]))
   .sc-course-timeline__event--left
   .sc-course-timeline__dot::after,
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .sc-course-timeline__shell:not([data-presentation="carousel"])
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  :where(.sc-course-timeline__shell):where(:not([data-presentation="carousel"]))
   .sc-course-timeline__event--right
   .sc-course-timeline__dot::before {
   display: none;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="left"]
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  :where(.sc-course-timeline__shell):where(
+    :not([data-presentation="carousel"])
+  )[data-alignment="left"]
   .sc-course-timeline__dot::after,
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="right"]
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  :where(.sc-course-timeline__shell):where(
+    :not([data-presentation="carousel"])
+  )[data-alignment="right"]
   .sc-course-timeline__dot::before {
   display: none;
 }
 
 /* Horizontal chronology */
 
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .sc-course-timeline__shell[data-presentation="carousel"]
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  :where(.sc-course-timeline__shell)[data-presentation="carousel"]
   .sc-course-timeline__track {
   scrollbar-color: var(--gray-a7) transparent;
   scrollbar-width: thin;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .sc-course-timeline__shell[data-presentation="carousel"]
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  :where(.sc-course-timeline__shell)[data-presentation="carousel"]
   .sc-course-timeline__rail {
   gap: var(--sc-course-timeline-carousel-gap);
   padding-block: var(--space-3) var(--space-6);
@@ -251,14 +261,14 @@
   );
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .sc-course-timeline__shell[data-presentation="carousel"]
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  :where(.sc-course-timeline__shell)[data-presentation="carousel"]
   .sc-course-timeline__events {
   gap: var(--sc-course-timeline-carousel-gap);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .sc-course-timeline__shell[data-presentation="carousel"][data-show-axis="true"]
+:where(.sc-course.sc-course-theme-scaffold-flow-v1)
+  :where(.sc-course-timeline__shell)[data-presentation="carousel"][data-show-axis="true"]
   .sc-course-timeline__rail::before {
   content: "";
   position: absolute;
@@ -271,9 +281,9 @@
   pointer-events: none;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .sc-course-timeline__shell[data-presentation="carousel"]
-  .sc-course-timeline__track[data-timeline-scrollable]
+:where(.sc-course.sc-course-theme-scaffold-flow-v1)
+  :where(.sc-course-timeline__shell)[data-presentation="carousel"]
+  :where(.sc-course-timeline__track)[data-timeline-scrollable]
   .sc-course-timeline__event {
   transform-origin: center bottom;
   animation: sc-course-timeline-carousel-emphasis linear both;
@@ -302,11 +312,11 @@
 }
 
 @supports not (animation-timeline: view()) {
-  .sc-course.sc-course-theme-scaffold-flow-v1
-    .sc-course-timeline__shell:not([data-presentation="carousel"])
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
+    :where(.sc-course-timeline__shell):not([data-presentation="carousel"])
     .sc-course-timeline__event,
-  .sc-course.sc-course-theme-scaffold-flow-v1
-    .sc-course-timeline__shell[data-presentation="carousel"]
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
+    :where(.sc-course-timeline__shell)[data-presentation="carousel"]
     .sc-course-timeline__event {
     animation: none;
     opacity: 1;
@@ -314,8 +324,8 @@
   }
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .sc-course-timeline__shell[data-presentation="carousel"]
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  :where(.sc-course-timeline__shell)[data-presentation="carousel"]
   .sc-course-timeline__card::after {
   content: "";
   position: absolute;
@@ -328,8 +338,8 @@
   pointer-events: none;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .sc-course-timeline__shell[data-presentation="carousel"]
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  :where(.sc-course-timeline__shell)[data-presentation="carousel"]
   .sc-course-timeline__dot {
   position: absolute;
   z-index: 2;
@@ -346,7 +356,7 @@
   pointer-events: none;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-timeline__navigation {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-timeline__navigation {
   position: absolute;
   z-index: 3;
   top: 0;
@@ -355,7 +365,7 @@
   gap: var(--space-2);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-timeline__navigation-button {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-timeline__navigation-button {
   display: inline-flex;
   width: 2.75rem;
   height: 2.75rem;
@@ -374,7 +384,7 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .sc-course.sc-course-theme-scaffold-flow-v1
+  :where(.sc-course.sc-course-theme-scaffold-flow-v1)
     .sc-course-timeline__navigation-button:hover:not(:disabled) {
     border-color: var(--accent-a8);
     background: var(--accent-a3);
@@ -382,78 +392,92 @@
   }
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course.sc-course-theme-scaffold-flow-v1)
   .sc-course-timeline__navigation-button:active:not(:disabled) {
   transform: scale(0.97);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-timeline__navigation-button:focus-visible {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  .sc-course-timeline__navigation-button:focus-visible {
   outline: 2px solid var(--accent-9);
   outline-offset: 2px;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-timeline__navigation-button:disabled {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  .sc-course-timeline__navigation-button:disabled {
   color: var(--gray-8);
   cursor: not-allowed;
   opacity: 0.55;
 }
 
 @container sc-course-timeline (max-width: 34rem) {
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-timeline__shell {
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-timeline__shell {
     --sc-course-timeline-axis-lane: var(--space-5);
     --sc-course-timeline-event-gap: var(--space-5);
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1
-    .sc-course-timeline__shell:not([data-presentation="carousel"])
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
+    :where(.sc-course-timeline__shell):not([data-presentation="carousel"])
     .sc-course-timeline__events {
     gap: var(--sc-course-timeline-event-gap);
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1
-    .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="alternate"]
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
+    :where(.sc-course-timeline__shell):where(
+      :not([data-presentation="carousel"])
+    )[data-alignment="alternate"]
     .sc-course-timeline__event {
     grid-template-columns: var(--sc-course-timeline-axis-lane) minmax(0, 1fr);
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1
-    .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="alternate"]
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
+    :where(.sc-course-timeline__shell):where(
+      :not([data-presentation="carousel"])
+    )[data-alignment="alternate"]
     .sc-course-timeline__dot {
     grid-column: 1;
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1
-    .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="alternate"]
-    :is(.sc-course-timeline__event--left, .sc-course-timeline__event--right)
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
+    :where(.sc-course-timeline__shell):where(
+      :not([data-presentation="carousel"])
+    )[data-alignment="alternate"]
+    :where(:is(.sc-course-timeline__event--left, .sc-course-timeline__event--right))
     .sc-course-timeline__card {
     grid-column: 2;
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1
-    .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="alternate"]
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
+    :where(.sc-course-timeline__shell):where(
+      :not([data-presentation="carousel"])
+    )[data-alignment="alternate"]
     .sc-course-timeline__rail::before {
     left: calc(var(--sc-course-timeline-axis-lane) / 2);
     transform: translateX(-50%);
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1
-    .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="alternate"]
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
+    :where(.sc-course-timeline__shell):where(
+      :not([data-presentation="carousel"])
+    )[data-alignment="alternate"]
     .sc-course-timeline__dot::before {
     display: none;
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1
-    .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="alternate"]
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
+    :where(.sc-course-timeline__shell):where(
+      :not([data-presentation="carousel"])
+    )[data-alignment="alternate"]
     .sc-course-timeline__dot::after {
     display: block;
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-timeline__content {
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-timeline__content {
     padding: var(--space-3) var(--space-4) var(--space-4);
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1
-    .sc-course-timeline__content
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
+    :where(.sc-course-timeline__content)
     [data-node-view-content-react]
     > p:nth-child(2) {
     font-size: var(--font-size-3);
@@ -463,26 +487,26 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-timeline__track {
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-timeline__track {
     scroll-behavior: auto;
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1
-    .sc-course-timeline__shell:not([data-presentation="carousel"])
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
+    :where(.sc-course-timeline__shell):not([data-presentation="carousel"])
     .sc-course-timeline__event,
-  .sc-course.sc-course-theme-scaffold-flow-v1
-    .sc-course-timeline__shell[data-presentation="carousel"]
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
+    :where(.sc-course-timeline__shell)[data-presentation="carousel"]
     .sc-course-timeline__event {
     animation: none;
     opacity: 1;
     transform: none;
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-timeline__navigation-button {
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-timeline__navigation-button {
     transition: none;
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1
+  :where(.sc-course.sc-course-theme-scaffold-flow-v1)
     .sc-course-timeline__navigation-button:active:not(:disabled) {
     transform: none;
   }

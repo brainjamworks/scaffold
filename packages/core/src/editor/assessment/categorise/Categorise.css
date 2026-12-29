@@ -162,6 +162,14 @@
     align-items: center;
   }
 
+  .sc-course-categorise__item-correctness {
+    flex: none;
+  }
+
+  .sc-course-categorise__placed-item-row > .sc-course-categorise__item-correctness {
+    margin-inline-end: 0.5rem;
+  }
+
   .sc-course-categorise__bin-content,
   .sc-course-categorise__item-content,
   .sc-course-categorise__item-body,
@@ -447,7 +455,7 @@
     visibility: hidden;
   }
 
-  .sc-assessment-node-view[data-bounded-placement="fill"]
+  :where(.sc-assessment-node-view)[data-bounded-placement="fill"]
     > .sc-course-assessment-categorise
     [data-slot="categorise-content"] {
     grid-column: 1 / -1;
@@ -456,19 +464,19 @@
     justify-self: stretch;
   }
 
-  .sc-assessment-node-view[data-bounded-placement="fill"]
+  :where(.sc-assessment-node-view[data-bounded-placement="fill"])
     > .sc-course-assessment-categorise
     .sc-course-categorise__scroll[data-categorise-presentation="inline"] {
     justify-content: safe center;
   }
 
-  .sc-assessment-node-view[data-bounded-placement="fill"]
-    > .sc-course-assessment-categorise
+  :where(.sc-assessment-node-view[data-bounded-placement="fill"])
+    > :where(.sc-course-assessment-categorise)
     .sc-course-categorise__scroll[data-categorise-presentation="inline"][data-bounded-scroll-overflow] {
     justify-content: flex-start;
   }
 
-  [data-categorise-presentation="inline"] {
+  .sc-course-categorise__scroll[data-categorise-presentation="inline"] {
     display: grid;
     min-block-size: 0;
     grid-template-rows: auto minmax(0, 1fr);
@@ -531,20 +539,20 @@
     box-shadow: none;
     pointer-events: none;
   }
+}
 
-  .sc-course-categorise__bin[data-authoring-movement-silhouette] {
-    border-color: var(--gray-a7) !important;
-    border-style: dashed !important;
-    background: transparent !important;
-    box-shadow: none !important;
-    transition: none !important;
-  }
+.sc-course .sc-course-categorise__bin[data-authoring-movement-silhouette] {
+  border-color: var(--gray-a7);
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
+  transition: none;
+}
 
-  .sc-course-categorise__item[data-authoring-movement-silhouette] {
-    border-color: var(--gray-a7) !important;
-    border-style: dashed !important;
-    background: transparent !important;
-    box-shadow: none !important;
-    transition: none !important;
-  }
+.sc-course .sc-course-categorise__item[data-authoring-movement-silhouette] {
+  border-color: var(--gray-a7);
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
+  transition: none;
 }

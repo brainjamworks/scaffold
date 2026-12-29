@@ -2,6 +2,7 @@ import { builtInSurfaceVariantRegistry } from "../model/built-in-surface-variant
 import { isRegisteredSlideCompositionSurfaceDefinition } from "../model/slide-composition-definition";
 import { createSurfaceRuntimeViewMap } from "./surface-runtime-view-registry";
 import { type SurfaceRuntimeViewBinding } from "../shared/surface-view-props";
+import { PageActivitySurfaceRuntimeView } from "../variants/page-activity/runtime";
 import { PageDefaultSurfaceRuntimeView } from "../variants/page-default/runtime";
 import { SlideCategoriseQuestionSurfaceRuntimeView } from "../variants/slide-categorise-question/runtime";
 import { SlideCoverSurfaceRuntimeView } from "../variants/slide-cover/runtime";
@@ -23,6 +24,10 @@ const SPECIALISED_SURFACE_RUNTIME_VIEWS = [
   {
     variantId: "page-default",
     component: PageDefaultSurfaceRuntimeView,
+  },
+  {
+    variantId: "page-activity",
+    component: PageActivitySurfaceRuntimeView,
   },
   {
     variantId: "slide-categorise-question",

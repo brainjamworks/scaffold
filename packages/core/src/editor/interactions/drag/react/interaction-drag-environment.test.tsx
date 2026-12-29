@@ -1,12 +1,15 @@
 // @vitest-environment happy-dom
 
 import { render, screen } from "@testing-library/react";
+import { StrictMode, useLayoutEffect } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
   createScaledCanvasCoordinateSpace,
   createViewportCoordinateSpace,
 } from "../dom/dom-coordinate-space";
+import type { InteractionCoordinateSpace } from "../model/coordinate-space";
+import { createCoordinateSpaceSnapshot } from "../model/coordinate-space";
 import { TestInteractionDragEnvironment } from "../testing/TestInteractionDragEnvironment";
 import {
   InteractionDragEnvironmentProvider,
@@ -19,6 +22,58 @@ import {
 } from "@/ui/overlays/portal-host-context";
 
 describe("InteractionDragEnvironmentProvider", () => {
+  it("rechecks readiness and scale when geometry changes before subscription", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const root = connectedElement("root", { left: 0, top: 0, width: 200, height: 100 });
+    const host = connectedElement("host", { left: 0, top: 0, width: 800, height: 600 });
+    let width = 0;
+    const listeners = new Set<() => void>();
+    const coordinateSpace: InteractionCoordinateSpace = {
+      kind: "scaled-canvas",
+      measure: () =>
+        createCoordinateSpaceSnapshot({
+          kind: "scaled-canvas",
+          revision: width,
+          clientRect: { left: 0, top: 0, width, height: 100 },
+          localSize: { width: 400, height: 200 },
+        }),
+      subscribe: (listener) => {
+        const notify = () => listener("resize");
+        listeners.add(notify);
+        return () => {
+          listeners.delete(notify);
+        };
+      },
+    };
+    function CommitGeometry() {
+      useLayoutEffect(() => {
+        width = 200;
+      }, []);
+      const ready = useReadyInteractionDragEnvironment();
+      return <output data-testid="scale">{ready?.coordinateSpace.measure()?.scaleX}</output>;
+    }
+
+    const { unmount } = render(
+      <StrictMode>
+        <OverlayBoundaryResolutionProvider
+          resolution={readyBoundary({ host, collisionBoundary: host })}
+        >
+          <InteractionDragEnvironmentProvider
+            coordinateRoot={root}
+            coordinateSpace={coordinateSpace}
+          >
+            <CommitGeometry />
+          </InteractionDragEnvironmentProvider>
+        </OverlayBoundaryResolutionProvider>
+      </StrictMode>,
+    );
+
+    expect(listeners.size).toBe(1);
+    expect(screen.getByTestId("scale")).toHaveTextContent("0.5");
+    unmount();
+    expect(listeners.size).toBe(0);
+  });
+
   it("distinguishes unscoped, pending root, and pending overlay integration", () => {
     const root = connectedElement("root", { left: 0, top: 0, width: 200, height: 100 });
     const coordinateSpace = createViewportCoordinateSpace({
@@ -245,7 +300,7 @@ function environmentTree({ collisionBoundary, coordinateSpace, host, root }: Env
 
 interface EnvironmentInput {
   collisionBoundary: HTMLElement;
-  coordinateSpace: ReturnType<typeof createViewportCoordinateSpace>;
+  coordinateSpace: InteractionCoordinateSpace;
   host: HTMLElement;
   root: HTMLElement;
 }
@@ -267,7 +322,7 @@ function readyBoundary(input?: {
       host,
       kind: input?.kind ?? "viewport",
       ownerDocument: host.ownerDocument,
-      ownerWindow: host.ownerDocument.defaultView!,
+      ownerWindow: host.ownerDocument.defaultView ?? window,
       strategy: input?.kind === "contained" ? "absolute" : "fixed",
     },
   };

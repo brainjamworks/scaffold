@@ -304,7 +304,7 @@ function createCountingView(
   view: EditorView,
   counts: ArtificialMovementOperationCounts,
   traversalInstrumentation: ReturnType<typeof createTraversalInstrumentation>,
-): EditorView {
+): Pick<EditorView, "dom" | "state" | "nodeDOM" | "posAtCoords"> {
   return {
     get dom() {
       return view.dom;
@@ -322,7 +322,7 @@ function createCountingView(
       counts.posAtCoords += 1;
       return view.posAtCoords(coords);
     },
-  } as EditorView;
+  };
 }
 
 function createTraversalInstrumentation(counts: ArtificialMovementOperationCounts) {

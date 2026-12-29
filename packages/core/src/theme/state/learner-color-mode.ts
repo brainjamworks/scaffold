@@ -4,14 +4,23 @@ import type { ScaffoldColorMode } from "@/theme/state/color-mode";
 
 const DARK_MODE_QUERY = "(prefers-color-scheme: dark)";
 
-export function useLearnerColorMode(hostColorMode?: ScaffoldColorMode): ScaffoldColorMode {
-  const browserColorMode = useSyncExternalStore(
-    subscribeToBrowserColorMode,
-    readBrowserColorMode,
-    (): ScaffoldColorMode => "light",
-  );
+const readLightColorMode = (): ScaffoldColorMode => "light";
+const readDarkColorMode = (): ScaffoldColorMode => "dark";
+const subscribeToFixedColorMode = () => () => {};
 
-  return hostColorMode === "light" || hostColorMode === "dark" ? hostColorMode : browserColorMode;
+export function useLearnerColorMode(hostColorMode?: ScaffoldColorMode): ScaffoldColorMode {
+  const fixedSnapshot =
+    hostColorMode === "light"
+      ? readLightColorMode
+      : hostColorMode === "dark"
+        ? readDarkColorMode
+        : undefined;
+
+  return useSyncExternalStore(
+    fixedSnapshot ? subscribeToFixedColorMode : subscribeToBrowserColorMode,
+    fixedSnapshot ?? readBrowserColorMode,
+    fixedSnapshot ?? readLightColorMode,
+  );
 }
 
 function subscribeToBrowserColorMode(onStoreChange: () => void): () => void {

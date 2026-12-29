@@ -394,7 +394,7 @@ function createConformanceLearnerActivityStore(
   });
   store.setState({
     activities: {
-      [LEARNER_ACTIVITY_BLOCK_ID]: learnerActivityRecord({ checked: [] }),
+      [LEARNER_ACTIVITY_BLOCK_ID]: learnerActivityRecord({ checked: {}, total: 1 }),
     },
     hydration: { status: "ready", error: null },
   });
@@ -406,8 +406,8 @@ async function recordLearnerActivityProgress(
 ): Promise<void> {
   expect(
     store.getState().setData(LEARNER_ACTIVITY_BLOCK_ID, {
-      checked: ["first"],
-      privateLearnerData: "PRIVATE_LEARNER_DATA",
+      checked: { PRIVATE_LEARNER_DATA: true },
+      total: 1,
     }),
   ).toBe(true);
   await vi.waitFor(() =>
@@ -583,19 +583,24 @@ function collectTemplateDetails(
   }
   if (typeof value !== "object" || value === null) return;
 
-  const record = value as Record<string, unknown>;
-  if (record.objectType === "Activity" && typeof record.id === "string") {
-    activityIds.push(record.id);
-    const definition = record.definition;
+  if (
+    "objectType" in value &&
+    value.objectType === "Activity" &&
+    "id" in value &&
+    typeof value.id === "string"
+  ) {
+    activityIds.push(value.id);
+    const definition = "definition" in value ? value.definition : undefined;
     if (typeof definition === "object" && definition !== null) {
-      const activityType = (definition as Record<string, unknown>).type;
+      const activityType = "type" in definition ? definition.type : undefined;
       if (typeof activityType === "string") {
         activityTypes.push(activityType);
       }
     }
   }
 
-  for (const [key, child] of Object.entries(record)) {
+  const entries: ReadonlyArray<readonly [string, unknown]> = Object.entries(value);
+  for (const [key, child] of entries) {
     keys.add(key);
     if (key === "extensions" && typeof child === "object" && child !== null) {
       extensionIds.push(...Object.keys(child));

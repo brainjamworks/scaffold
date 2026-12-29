@@ -2,11 +2,13 @@
 
 import {
   EmbeddedNodeIdSchema,
+  PresentationConfigurationV1Schema,
   type EmbeddedNodeId,
   type PresentationConfigurationV1,
 } from "@scaffold/contracts";
+import { requirePresent } from "@/document/authoring/testing/require-present";
 import { Editor, type JSONContent } from "@tiptap/core";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Result } from "better-result";
 import { useEffect, useReducer } from "react";
@@ -74,7 +76,7 @@ describe("PresentationActionEditor", () => {
 
     await user.click(screen.getByRole("button", { name: "Play preview" }));
     await waitFor(() => expect(previewPort.playCalls).toBe(1));
-    const loadedPresentation = readPresentation(editor)!;
+    const loadedPresentation = requirePresent(readPresentation(editor));
     expect(loadedPresentation.surfaces[0]).toMatchObject({ durationMs: 5_000 });
     expect(loadedPresentation.surfaces[0]?.actions).toHaveLength(1);
 
@@ -109,6 +111,33 @@ describe("PresentationActionEditor", () => {
     ]);
     controller.destroy();
   });
+
+  it.each(["Effect", "Recipe", "Direction", "Easing"])(
+    "reports a malformed %s without creating an action",
+    async (field) => {
+      const user = userEvent.setup();
+      const editor = createEditor();
+      const controller = createController(TARGET_ID);
+      render(
+        <PresentationActionEditor
+          editor={editor}
+          controller={controller}
+          projection={projection([field === "Effect" ? "emphasize" : "reveal"])}
+        />,
+      );
+      if (field === "Direction")
+        await user.selectOptions(screen.getByRole("combobox", { name: "Recipe" }), "slide");
+      const select = screen.getByRole("combobox", { name: field });
+      if (!(select instanceof HTMLSelectElement)) throw new Error("Missing visual selector");
+      select.add(new Option("Invalid", "malformed", true, true));
+      select.value = "malformed";
+      const before = editor.state.doc;
+      fireEvent.click(screen.getByRole("button", { name: "Add action" }));
+      expect(screen.getByRole("alert").textContent).toMatch(/invalid/i);
+      expect(editor.state.doc).toBe(before);
+      controller.destroy();
+    },
+  );
 
   it("preserves a read-only document when a configuration command is submitted", async () => {
     const user = userEvent.setup();
@@ -297,6 +326,15 @@ describe("PresentationActionEditor", () => {
     expect(screen.getByRole("combobox", { name: "Direction" })).toBeInTheDocument();
     await user.selectOptions(screen.getByRole("combobox", { name: "Direction" }), "left");
     await user.selectOptions(screen.getByRole("combobox", { name: "Easing" }), "ease-in");
+    const easing = screen.getByRole("combobox", { name: "Easing" });
+    if (!(easing instanceof HTMLSelectElement)) throw new Error("Missing easing selector");
+    easing.add(new Option("Invalid", "malformed", true, true));
+    easing.value = "malformed";
+    const before = editor.state.doc;
+    fireEvent.click(screen.getByRole("button", { name: "Save action" }));
+    expect(screen.getByRole("alert").textContent).toMatch(/invalid/i);
+    expect(editor.state.doc).toBe(before);
+    await user.selectOptions(easing, "ease-in");
     await user.click(screen.getByRole("button", { name: "Save action" }));
 
     expect(actions(editor)).toEqual([
@@ -331,7 +369,7 @@ describe("PresentationActionEditor", () => {
         projection={projection(["reveal"], TARGET_ID, actions(editor))}
       />,
     );
-    const current = actions(editor)[0]!;
+    const current = requirePresent(actions(editor)[0]);
     if (
       current.kind !== "animate" ||
       current.visual.kind !== "reveal" ||
@@ -453,9 +491,9 @@ describe("PresentationActionEditor", () => {
     if (predecessor.isErr()) throw new Error("Expected predecessor action.");
     const controller = createController(TARGET_ID);
     const sourceActions = actions(editor);
-    const selectedAction = sourceActions.find(({ id }) => id === created)!;
+    const selectedAction = requirePresent(sourceActions.find(({ id }) => id === created));
     const currentProjection = {
-      ...projection(["reveal"], TARGET_ID, [selectedAction], [sourceActions[0]!]),
+      ...projection(["reveal"], TARGET_ID, [selectedAction], [requirePresent(sourceActions[0])]),
       orderedActionIds: sourceActions.map(({ id }) => id),
     };
     controller.reconcileContent(currentProjection);
@@ -599,7 +637,7 @@ describe("PresentationActionEditor", () => {
       throw new Error("Expected ordered action setup.");
     }
     const sourceActions = actions(editor);
-    const selectedAction = sourceActions.find(({ id }) => id === selected.value)!;
+    const selectedAction = requirePresent(sourceActions.find(({ id }) => id === selected.value));
     const otherActions = sourceActions.filter(({ id }) => id !== selected.value);
     const currentProjection = {
       ...projection(["reveal"], TARGET_ID, [selectedAction], otherActions),
@@ -659,9 +697,8 @@ describe("PresentationActionEditor", () => {
     const controller = createController(TARGET_ID);
     let presentationWrites = 0;
     editor.on("transaction", ({ transaction }) => {
-      const presentation = transaction.doc.firstChild?.attrs["presentation"] as
-        | PresentationConfigurationV1
-        | undefined;
+      const value: unknown = transaction.doc.firstChild?.attrs["presentation"];
+      const presentation = value == null ? null : PresentationConfigurationV1Schema.parse(value);
       if ((presentation?.surfaces[0]?.actions.length ?? 0) > 0) presentationWrites += 1;
     });
 
@@ -673,15 +710,28 @@ describe("PresentationActionEditor", () => {
       />,
     );
     presentationWrites = 0;
+    const recipe = screen.getByRole("combobox", { name: "Recipe" });
+    if (!(recipe instanceof HTMLSelectElement)) throw new Error("Missing recipe selector");
+    recipe.add(new Option("Invalid", "malformed", true, true));
+    recipe.value = "malformed";
+    const before = editor.state.doc;
+    fireEvent.click(screen.getByRole("button", { name: "Replace with Other paragraph" }));
+    expect(screen.getByRole("alert").textContent).toMatch(/invalid/i);
+    expect(editor.state.doc).toBe(before);
+    expect(actions(editor)).toHaveLength(0);
+    expect(presentationWrites).toBe(0);
+
+    await user.selectOptions(recipe, "fade");
     await user.click(screen.getByRole("button", { name: "Replace with Other paragraph" }));
 
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(actions(editor)).toHaveLength(2);
     expect(presentationWrites).toBe(1);
     expect(actions(editor)).toMatchObject([
       { kind: "animate", targetId: TARGET_ID, atMs: 0, visual: { kind: "hide" } },
       { kind: "animate", targetId: OTHER_TARGET_ID, atMs: 500, visual: { kind: "reveal" } },
     ]);
-    expect(actions(editor).some((action) => action.kind === ("replace" as never))).toBe(false);
+    expect(actions(editor).map(({ kind }) => kind)).not.toContain("replace");
     controller.destroy();
   });
 });
@@ -719,7 +769,11 @@ function createReadOnlyEditor(): Editor {
 
 function createUnconfiguredEditor(): Editor {
   const content = courseDocument("paragraph");
-  content.content![0]!.attrs = { ...content.content![0]!.attrs, presentation: null };
+  const course = requirePresent(content.content?.[0]);
+  course.attrs = {
+    ...course.attrs,
+    presentation: null,
+  };
   const composition = createCoreScaffoldAuthoringComposition();
   const editor = new Editor({
     editable: true,
@@ -759,7 +813,11 @@ function courseDocument(content: "paragraph" | "tabs"): JSONContent {
   if (!region) throw new Error("Expected the slide content main Region.");
   if (content === "tabs") {
     const tabs = createTabsContent({ tabs: 2 });
-    tabs.content![0]!.attrs = { ...tabs.content![0]!.attrs, id: CONTROL_TARGET_ID };
+    const section = requirePresent(tabs.content?.[0]);
+    section.attrs = {
+      ...section.attrs,
+      id: CONTROL_TARGET_ID,
+    };
     region.content = [{ type: "layer", attrs: { id: createEmbeddedNodeId() }, content: [tabs] }];
   } else {
     region.content = [
@@ -865,7 +923,7 @@ function projection(
 function assignMissingNodeIds(root: JSONContent): void {
   const stack = [root];
   while (stack.length > 0) {
-    const node = stack.pop()!;
+    const node = requirePresent(stack.pop());
     if (node.type !== "doc" && node.type !== "text") {
       node.attrs = { ...node.attrs, id: node.attrs?.["id"] ?? createEmbeddedNodeId() };
     }
@@ -879,7 +937,7 @@ function actions(editor: Editor) {
 
 function readPresentation(editor: Editor): PresentationConfigurationV1 | null {
   const presentation = editor.getJSON().content?.[0]?.attrs?.["presentation"];
-  return (presentation ?? null) as PresentationConfigurationV1 | null;
+  return presentation == null ? null : PresentationConfigurationV1Schema.parse(presentation);
 }
 
 function LivePresentationTimeline({

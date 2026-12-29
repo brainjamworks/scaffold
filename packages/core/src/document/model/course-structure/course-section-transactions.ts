@@ -62,7 +62,8 @@ function renameCourseSection(
   if (title === null) return null;
   const index = childIndexById(children, "courseSection", command.courseSectionId);
   if (index < 0) return null;
-  const source = children[index]!;
+  const source = children[index];
+  if (!source) throw new Error("The Course Section source is missing.");
   if (source.attrs["title"] === title) return null;
   const next = [...children];
   next[index] = source.type.createChecked({ ...source.attrs, title });

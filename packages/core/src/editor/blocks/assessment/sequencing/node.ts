@@ -79,13 +79,7 @@ export function createSequencingNode(options: SequencingNodeOptions = {}) {
       return ["div", mergeAttributes(HTMLAttributes, { "data-node": "sequencing" }), 0];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView } : {}),
   });
 }
 

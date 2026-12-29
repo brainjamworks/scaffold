@@ -19,7 +19,6 @@ namespace mod_scaffold;
 use mod_scaffold\local\json_schema_validator;
 use mod_scaffold\local\learner_activity_validator;
 
-
 /**
  * Tests learner-activity schema boundaries.
  *
@@ -35,13 +34,145 @@ final class learner_activity_contract_test extends \advanced_testcase {
         learner_activity_validator::validate_definition(
             'LearnerActivityRecord',
             $this->record(),
-            '$.activities.flashcards',
+            '$.activities.flshblk00001',
         );
         learner_activity_validator::validate_definition(
             'LearnerActivitySnapshot',
             $this->snapshot(),
         );
         $this->addToAssertionCount(2);
+    }
+
+    public function test_installed_activities_metadata_and_bounded_kind_schemas(): void {
+        $installed = learner_activity_validator::installed_activities();
+        $this->assertSame(['checklist', 'flashcard', 'reveal_reflect'], array_keys($installed));
+        $this->assertSame([
+            'checklist' => 'checklist',
+            'flashcard' => 'flashcard',
+            'reveal_reflect' => 'reveal_reflect',
+        ], learner_activity_validator::installed_node_types());
+        $this->assertTrue(learner_activity_validator::is_installed_kind('reveal_reflect'));
+        $this->assertFalse(learner_activity_validator::is_installed_kind('custom_quiz'));
+        $this->assertSame(
+            'ChecklistLearnerActivityRecord',
+            learner_activity_validator::record_definition_for_kind('checklist'),
+        );
+        $this->assertSame(
+            'FlashcardLearnerActivityRecord',
+            learner_activity_validator::record_definition_for_kind('flashcard'),
+        );
+        $this->assertSame(
+            'RevealReflectLearnerActivityRecord',
+            learner_activity_validator::record_definition_for_kind('reveal_reflect'),
+        );
+
+        // Accept maximum bounded reveal_reflect reflection (4000 code points, BMP and astral) and reject 4001.
+        foreach (
+            [
+            str_repeat('x', 4000),
+            str_repeat('é', 4000),
+            str_repeat('a', 3999) . '😀',
+            str_repeat('😀', 4000),
+            ] as $validreflection
+        ) {
+            $maxreflect = $this->decode(json_encode([
+                'activityKind' => 'reveal_reflect',
+                'data' => ['reflection' => $validreflection, 'revealed' => true],
+                'completed' => true,
+                'updatedAt' => null,
+            ], JSON_THROW_ON_ERROR));
+            learner_activity_validator::validate_definition('LearnerActivityRecord', $maxreflect);
+            learner_activity_validator::validate_record_for_kind($maxreflect, 'learnerActivityRecord');
+            $this->addToAssertionCount(2);
+        }
+
+        foreach (
+            [
+            str_repeat('x', 4001),
+            str_repeat('é', 4001),
+            str_repeat('a', 4000) . '😀',
+            str_repeat('😀', 4001),
+            ] as $overreflection
+        ) {
+            $overreflect = $this->decode(json_encode([
+                'activityKind' => 'reveal_reflect',
+                'data' => ['reflection' => $overreflection, 'revealed' => true],
+                'completed' => true,
+                'updatedAt' => null,
+            ], JSON_THROW_ON_ERROR));
+            $this->assert_learner_activity_rejected('LearnerActivityRecord', $overreflect);
+            $this->assert_record_for_kind_rejected($overreflect, 'exceeds maxLength');
+        }
+
+        // Reject score injection on record root and inside activity data with precise per-kind diagnostics.
+        $scoredata = $this->decode(json_encode([
+            'activityKind' => 'reveal_reflect',
+            'data' => ['reflection' => 'ok', 'revealed' => true, 'score' => 1],
+            'completed' => true,
+            'updatedAt' => null,
+        ], JSON_THROW_ON_ERROR));
+        $this->assert_learner_activity_rejected('LearnerActivityRecord', $scoredata);
+        $this->assert_record_for_kind_rejected($scoredata, 'is not allowed');
+
+        // Reject cross-kind data and >200 map entries.
+        $crosskind = $this->decode(json_encode([
+            'activityKind' => 'flashcard',
+            'data' => ['checked' => ['item00000001' => true]],
+            'completed' => false,
+            'updatedAt' => null,
+        ], JSON_THROW_ON_ERROR));
+        $this->assert_learner_activity_rejected('LearnerActivityRecord', $crosskind);
+        $this->assert_record_for_kind_rejected($crosskind, 'is not allowed');
+
+        $toomany = [];
+        for ($i = 0; $i < 201; $i++) {
+            $toomany[sprintf('item%08d', $i)] = true;
+        }
+        $overflowchecklist = $this->decode(json_encode([
+            'activityKind' => 'checklist',
+            'data' => ['checked' => $toomany],
+            'completed' => false,
+            'updatedAt' => null,
+        ], JSON_THROW_ON_ERROR));
+        $this->assert_learner_activity_rejected('LearnerActivityRecord', $overflowchecklist);
+        $this->assert_record_for_kind_rejected($overflowchecklist, 'has too many properties');
+    }
+
+    public function test_shared_learner_activity_conformance_corpus_matches_installed_metadata_and_cases(): void {
+        $raw = file_get_contents(__DIR__ . '/fixtures/learner-activity-conformance.json');
+        $this->assertIsString($raw);
+        $fixture = $this->decode($raw);
+
+        $expectedinstalled = json_decode(
+            json_encode($fixture->expectedInstalledActivities, JSON_THROW_ON_ERROR),
+            true,
+            512,
+            JSON_THROW_ON_ERROR,
+        );
+        $this->assertSame($expectedinstalled, learner_activity_validator::installed_activities());
+
+        $this->assertNotEmpty($fixture->valid);
+        foreach ($fixture->valid as $case) {
+            learner_activity_validator::validate_definition($case->definition, $case->value, 'conformance');
+            $this->addToAssertionCount(1);
+            if ($case->definition === 'LearnerActivityRecord') {
+                learner_activity_validator::validate_record_for_kind($case->value, 'conformance');
+                $this->addToAssertionCount(1);
+            }
+        }
+
+        $this->assertNotEmpty($fixture->invalid);
+        foreach ($fixture->invalid as $case) {
+            $this->assert_learner_activity_rejected($case->definition, $case->value);
+            if (
+                $case->definition === 'LearnerActivityRecord'
+                && $case->value instanceof \stdClass
+                && property_exists($case->value, 'activityKind')
+                && learner_activity_validator::is_installed_kind($case->value->activityKind)
+            ) {
+                $this->assert_record_for_kind_rejected($case->value);
+            }
+        }
     }
 
     /**
@@ -108,7 +239,7 @@ final class learner_activity_contract_test extends \advanced_testcase {
         $this->assert_learner_activity_rejected('LearnerActivityRecord', $listdata);
 
         $nonfinite = $this->record();
-        $nonfinite->data->confidence->{'card-1'} = INF;
+        $nonfinite->data->total = INF;
         $this->assert_learner_activity_rejected('LearnerActivityRecord', $nonfinite);
     }
 
@@ -139,7 +270,7 @@ final class learner_activity_contract_test extends \advanced_testcase {
 
     public function test_schema_loader_rejects_unsupported_keywords(): void {
         $path = make_request_directory() . '/learner-activity.schema.json';
-        file_put_contents($path, '{"definitions":{"Invalid":{"oneOf":[]}}}');
+        file_put_contents($path, '{"definitions":{"Invalid":{"minProperties":1}}}');
 
         $this->expectException(\invalid_parameter_exception::class);
         new json_schema_validator($path);
@@ -186,6 +317,32 @@ final class learner_activity_contract_test extends \advanced_testcase {
     }
 
     /**
+     * Asserts a learner activity record fails per-kind validation without union error masking.
+     *
+     * @param mixed $value Candidate record.
+     * @param string|null $expectedsubstring Optional expected diagnostic substring.
+     */
+    private function assert_record_for_kind_rejected(
+        mixed $value,
+        ?string $expectedsubstring = null,
+    ): void {
+        try {
+            learner_activity_validator::validate_record_for_kind($value, 'learnerActivityRecord');
+            $this->fail('Per-kind learner activity contract unexpectedly accepted invalid input');
+        } catch (\invalid_parameter_exception $exception) {
+            $diagnostic = $exception->debuginfo;
+            $this->assertIsString($diagnostic);
+            $this->assertNotSame(
+                'learnerActivityRecord does not match any allowed schema',
+                $diagnostic,
+            );
+            if ($expectedsubstring !== null) {
+                $this->assertStringContainsString($expectedsubstring, $diagnostic);
+            }
+        }
+    }
+
+    /**
      * Asserts assessment rejected.
      *
      * @param string $definition Definition.
@@ -211,10 +368,10 @@ final class learner_activity_contract_test extends \advanced_testcase {
   "activityKind": "flashcard",
   "data": {
     "currentCardId": "card-2",
-    "knownCardIds": ["card-1"],
-    "confidence": {"card-1": 0.75},
-    "reviewRequired": false,
-    "nextCardId": null
+    "flipped": {"card-1": true},
+    "mastery": {"card-1": "gotIt"},
+    "order": ["card-1", "card-2"],
+    "total": 2
   },
   "completed": false,
   "updatedAt": "2026-07-17T13:45:12.345+01:00"
@@ -233,23 +390,29 @@ JSON);
   "snapshotVersion": 1,
   "artifactId": "scaffold-42",
   "activities": {
-    "flashcards": {
+    "flshblk00001": {
       "activityKind": "flashcard",
       "data": {
         "currentCardId": "card-2",
-        "knownCardIds": ["card-1"],
-        "confidence": {"card-1": 0.75},
-        "reviewRequired": false,
-        "nextCardId": null
+        "flipped": {"card-1": true},
+        "mastery": {"card-1": "gotIt"},
+        "order": ["card-1", "card-2"],
+        "total": 2
       },
       "completed": false,
       "updatedAt": "2026-07-17T12:45:12Z"
     },
-    "checklist": {
+    "chklblk00001": {
       "activityKind": "checklist",
-      "data": {"checkedItemIds": []},
+      "data": {"checked": {}, "total": 0},
       "completed": true,
       "updatedAt": null
+    },
+    "rvrfblk00001": {
+      "activityKind": "reveal_reflect",
+      "data": {"reflection": "Active recall improves retention.", "revealed": true},
+      "completed": true,
+      "updatedAt": "2026-07-17T12:46:00Z"
     }
   }
 }

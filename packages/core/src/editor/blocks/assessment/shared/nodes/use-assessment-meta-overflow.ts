@@ -34,7 +34,10 @@ export function measureAssessmentMetaOverflow(wrapper: HTMLElement): {
 }
 
 function measureUnclippedTextWidth(wrapper: HTMLElement): number {
-  const probe = wrapper.cloneNode(true) as HTMLElement;
+  const probe = wrapper.cloneNode(true);
+  if (!(probe instanceof HTMLElement)) {
+    throw new TypeError("Expected an HTML clone of the assessment metadata");
+  }
   probe.inert = true;
   probe.setAttribute("aria-hidden", "true");
   probe.removeAttribute("aria-label");

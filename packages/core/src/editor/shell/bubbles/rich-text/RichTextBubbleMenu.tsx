@@ -19,6 +19,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
 } from "react";
@@ -89,6 +90,8 @@ export interface RichTextBubbleMenuProps {
 }
 
 export function RichTextBubbleMenu({ appendTo, editor, pluginKey }: RichTextBubbleMenuProps) {
+  const keyboardEntryPending = useRef(false);
+  const dismissedSelection = useRef<Editor["state"]["selection"] | null>(null);
   const bubbleMenuElementRef = useRef<HTMLDivElement | null>(null);
   const resolveDirectHost = useCallback(() => {
     const editorDom = safeEditorDom(editor);
@@ -97,6 +100,8 @@ export function RichTextBubbleMenu({ appendTo, editor, pluginKey }: RichTextBubb
   const overlayEnvironment = useAuthoringOverlayEnvironment(resolveDirectHost);
   const shouldShow = useCallback((input: BubbleShouldShowInput) => {
     if (!safeEditorDom(input.editor)) return false;
+    if (dismissedSelection.current?.eq(input.state.selection)) return false;
+    dismissedSelection.current = null;
     const visible = shouldShowRichTextBubbleMenu(input);
     const element = bubbleMenuElementRef.current;
     if (visible && element) setBubblePlacementReady(element, false);
@@ -110,6 +115,83 @@ export function RichTextBubbleMenu({ appendTo, editor, pluginKey }: RichTextBubb
     if (!element) return;
     syncBubbleFloatingRootAtZIndex(element, zIndex.editorTextBubble);
   });
+
+  useEffect(() => {
+    const editorDom = safeEditorDom(editor);
+    const bubble = bubbleMenuElementRef.current;
+    if (!editorDom || !bubble) return;
+
+    const ownerWindow = editorDom.ownerDocument.defaultView;
+    const previousShortcuts = editorDom.getAttribute("aria-keyshortcuts");
+    const shortcuts = [previousShortcuts, "Alt+F10"].filter(Boolean).join(" ");
+    editorDom.setAttribute("aria-keyshortcuts", shortcuts);
+
+    const enterToolbar = (event: globalThis.KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.key !== "F10" ||
+        !event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.isComposing ||
+        event.target !== editorDom ||
+        editorDom.ownerDocument.activeElement !== editorDom ||
+        !shouldShowRichTextBubbleMenu({ editor, state: editor.state })
+      )
+        return;
+
+      event.preventDefault();
+      event.stopPropagation();
+      dismissedSelection.current = null;
+      keyboardEntryPending.current = true;
+      const view = editor.view;
+      view.dispatch(view.state.tr.setMeta(pluginKey, "show"));
+      view.dispatch(view.state.tr.setMeta(pluginKey, "updatePosition"));
+    };
+
+    const dismissToolbar = (event: globalThis.KeyboardEvent) => {
+      const activeElement = editorDom.ownerDocument.activeElement;
+      if (
+        event.key !== "Escape" ||
+        event.defaultPrevented ||
+        !bubble.contains(activeElement) ||
+        activeElement?.getAttribute("aria-expanded") === "true"
+      )
+        return;
+      event.preventDefault();
+      event.stopPropagation();
+      dismissedSelection.current = editor.state.selection;
+      editor.view.focus();
+      editor.view.dispatch(editor.state.tr.setMeta(pluginKey, "hide"));
+    };
+
+    const cancelEntry = (event?: FocusEvent) => {
+      keyboardEntryPending.current = false;
+      const target = event?.relatedTarget;
+      if (target instanceof HTMLElement) {
+        const nextEditorDom = target.closest(".ProseMirror");
+        if (nextEditorDom && nextEditorDom !== editorDom) {
+          editor.view.dispatch(editor.state.tr.setMeta(pluginKey, "hide"));
+        }
+      }
+    };
+    editorDom.addEventListener("keydown", enterToolbar, true);
+    editorDom.addEventListener("blur", cancelEntry);
+    bubble.addEventListener("blur", cancelEntry, true);
+    // Handle Escape before a tooltip's document listener can consume it.
+    ownerWindow?.addEventListener("keydown", dismissToolbar, true);
+    return () => {
+      cancelEntry();
+      editorDom.removeEventListener("keydown", enterToolbar, true);
+      editorDom.removeEventListener("blur", cancelEntry);
+      bubble.removeEventListener("blur", cancelEntry, true);
+      ownerWindow?.removeEventListener("keydown", dismissToolbar, true);
+      if (editorDom.getAttribute("aria-keyshortcuts") !== shortcuts) return;
+      if (previousShortcuts === null) editorDom.removeAttribute("aria-keyshortcuts");
+      else editorDom.setAttribute("aria-keyshortcuts", previousShortcuts);
+    };
+  }, [editor, overlayEnvironment, pluginKey]);
 
   if (overlayEnvironment === null) return null;
 
@@ -135,7 +217,13 @@ export function RichTextBubbleMenu({ appendTo, editor, pluginKey }: RichTextBubb
         },
         onUpdate: () => {
           const element = bubbleMenuElementRef.current;
-          if (element) setBubblePlacementReady(element, true);
+          if (!element) return;
+          setBubblePlacementReady(element, true);
+          if (!keyboardEntryPending.current) return;
+          keyboardEntryPending.current = false;
+          const toolbar = element.querySelector<HTMLElement>("[data-rich-text-bubble]");
+          const firstButton = toolbar?.querySelector<HTMLButtonElement>("button:not(:disabled)");
+          if (firstButton) firstButton.focus({ preventScroll: true });
         },
         onHide: () => {
           const element = bubbleMenuElementRef.current;
@@ -249,13 +337,23 @@ export function RichTextBubbleSurface({ editor }: { editor: Editor }) {
         role="toolbar"
         aria-label="Text formatting"
         aria-orientation="horizontal"
+        aria-keyshortcuts="Alt+F10"
         onKeyDown={handleRichTextToolbarKeyDown}
+        onFocus={(event) => {
+          if (
+            event.target instanceof HTMLButtonElement &&
+            event.currentTarget.contains(event.target)
+          ) {
+            revealControlWithinHorizontalToolbar(event.currentTarget, event.target);
+          }
+        }}
         onMouseDown={preserveRichTextSelectionWithinCurrentTarget}
         {...authoringChromeAttributes(AuthoringChromeKind.Bubble)}
         data-rich-text-bubble
         className="sc-rich-text-bubble"
         style={{ zIndex: zIndex.editorTextBubble }}
       >
+        <kbd className="sc-rich-text-shortcut">Alt+F10</kbd>
         <RichTextCommandButton
           active={controlState.bold.active}
           command="bold"
@@ -391,8 +489,11 @@ function handleRichTextToolbarKeyDown(event: KeyboardEvent<HTMLDivElement>): voi
 
   const nextButton = buttons[nextIndex];
   if (!nextButton) return;
-  nextButton.focus({ preventScroll: true });
-  revealControlWithinHorizontalToolbar(event.currentTarget, nextButton);
+  if (nextButton === event.target) {
+    revealControlWithinHorizontalToolbar(event.currentTarget, nextButton);
+  } else {
+    nextButton.focus({ preventScroll: true });
+  }
 }
 
 function richTextCommandState(editor: Editor, command: RichTextInlineCommandId) {
@@ -521,20 +622,44 @@ function RichTextLinkButton({
 }) {
   const [open, setOpen] = useState(false);
   const [href, setHref] = useState("");
+  const inputId = useId();
+  const hintId = useId();
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const applied = useRef(false);
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (nextOpen && disabled) return;
     if (nextOpen) {
+      applied.current = false;
       const attrs = editor.getAttributes("link");
       setHref(typeof attrs["href"] === "string" ? attrs["href"] : "");
     }
     setOpen(nextOpen);
   };
 
+  const focusObserver = useRef<MutationObserver | null>(null);
+  useEffect(() => () => focusObserver.current?.disconnect(), []);
+
+  const focusUrl = () => {
+    const input = inputRef.current;
+    const wrapper = input?.closest("[data-radix-popper-content-wrapper]");
+    if (!input || !wrapper) return;
+
+    // The overlay stylesheet hides the input until Radix has positioned it.
+    focusObserver.current?.disconnect();
+    const focusWhenPositioned = () => {
+      input.focus({ preventScroll: true });
+      if (input.ownerDocument.activeElement === input) observer.disconnect();
+    };
+    const observer = new MutationObserver(focusWhenPositioned);
+    focusObserver.current = observer;
+    observer.observe(wrapper, { attributes: true, attributeFilter: ["style"] });
+    focusWhenPositioned();
+  };
+
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
+    applied.current = true;
     const normalised = normaliseLinkHref(href);
 
     if (!normalised) {
@@ -548,6 +673,7 @@ function RichTextLinkButton({
   };
 
   const handleRemove = () => {
+    applied.current = true;
     editor.chain().focus().extendMarkRange("link").unsetLink().run();
     setOpen(false);
   };
@@ -558,7 +684,6 @@ function RichTextLinkButton({
         <Tooltip.Trigger asChild>
           <EditorFloating.Trigger asChild>
             <IconButton
-              ref={triggerRef}
               variant="ghost"
               size="md"
               onMouseDown={preserveRichTextSelection}
@@ -591,18 +716,33 @@ function RichTextLinkButton({
           aria-label="Link settings"
           onOpenAutoFocus={(event) => {
             event.preventDefault();
-            inputRef.current?.focus();
+            focusUrl();
           }}
           onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            triggerRef.current?.focus();
+            focusObserver.current?.disconnect();
+            if (applied.current) event.preventDefault();
           }}
           authoringChrome
           className="sc-rich-text-popover sc-rich-text-popover--link"
         >
-          <form className="sc-rich-text-form" onSubmit={handleSubmit}>
+          <form
+            className="sc-rich-text-form"
+            noValidate
+            onSubmit={handleSubmit}
+            onKeyDown={(event) => {
+              if (event.key !== "Tab") return;
+              const controls = Array.from(
+                event.currentTarget.querySelectorAll("input, button:not(:disabled)"),
+              );
+              const boundary = event.shiftKey ? controls[0] : controls.at(-1);
+              if (event.target !== boundary) return;
+
+              event.preventDefault();
+              setOpen(false);
+            }}
+          >
             <div className="sc-rich-text-header-row">
-              <Label htmlFor="scaffold-rich-text-link-input" className="sc-rich-text-label">
+              <Label htmlFor={inputId} className="sc-rich-text-label">
                 Link
               </Label>
               <button
@@ -619,7 +759,7 @@ function RichTextLinkButton({
             </div>
             <Input
               ref={inputRef}
-              id="scaffold-rich-text-link-input"
+              id={inputId}
               type="url"
               autoComplete="off"
               spellCheck={false}
@@ -627,10 +767,10 @@ function RichTextLinkButton({
               onChange={(event) => setHref(event.target.value)}
               placeholder="example.com"
               aria-label="URL"
-              aria-describedby="scaffold-rich-text-link-input-hint"
+              aria-describedby={hintId}
             />
             <div className="sc-rich-text-footer-row">
-              <span id="scaffold-rich-text-link-input-hint" className="sc-rich-text-help">
+              <span id={hintId} className="sc-rich-text-help">
                 Press Enter to apply
               </span>
               <Button type="submit" size="sm" onMouseDown={preserveRichTextSelection}>

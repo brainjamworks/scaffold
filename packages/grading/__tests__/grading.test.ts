@@ -5,11 +5,11 @@ import {
   EmbeddedNodeIdSchema,
   AssessmentResultSchema,
   type AssessmentFeedbackContent,
-  type AssessmentResponseValue,
   type AssessmentTargetContract,
 } from "@scaffold/contracts";
 
 import { gradeAssessment } from "../src/index";
+import { registerMalformedGradingCases } from "./malformed-grading-cases.mjs";
 
 function richText(text: string): AssessmentFeedbackContent {
   return {
@@ -82,6 +82,12 @@ function spatialTarget(): SpatialTarget {
       feedbackByMarkerId: {},
     },
   };
+}
+
+function firstPlacement(target: SpatialTarget) {
+  const placement = target.assessment.correctPlacements[0];
+  if (!placement) throw new Error("Expected the first spatial answer placement.");
+  return placement;
 }
 
 describe("@scaffold/grading primitive targets", () => {
@@ -746,16 +752,14 @@ describe("@scaffold/grading primitive targets", () => {
     ).toThrow(`duplicate spatial-placement interaction marker id: ${markerA}`);
 
     const duplicateAnswers = spatialTarget();
-    duplicateAnswers.assessment.correctPlacements = [
-      duplicateAnswers.assessment.correctPlacements[0]!,
-      duplicateAnswers.assessment.correctPlacements[0]!,
-    ];
+    const duplicatePlacement = firstPlacement(duplicateAnswers);
+    duplicateAnswers.assessment.correctPlacements = [duplicatePlacement, duplicatePlacement];
     expect(() =>
       gradeAssessment(duplicateAnswers, { kind: "spatial-placement", placements: [] }),
     ).toThrow(`duplicate spatial-placement correct-placement marker id: ${markerA}`);
 
     const missingAnswer = spatialTarget();
-    missingAnswer.assessment.correctPlacements = [missingAnswer.assessment.correctPlacements[0]!];
+    missingAnswer.assessment.correctPlacements = [firstPlacement(missingAnswer)];
     expect(() =>
       gradeAssessment(missingAnswer, { kind: "spatial-placement", placements: [] }),
     ).toThrow(`spatial-placement answer is missing marker: ${markerB}`);
@@ -807,26 +811,12 @@ describe("@scaffold/grading primitive targets", () => {
     ).toThrow(`spatial-placement response marker ${markerA} x must be finite and within 0..100`);
   });
 
-  it("throws for a malformed spatial answer circle kind", () => {
-    const target = spatialTarget();
-    target.assessment.correctPlacements[0]!.geometry = {
-      kind: "square",
-      centerX: 20,
-      centerY: 20,
-      radius: 5,
-    } as unknown as (typeof target.assessment.correctPlacements)[number]["geometry"];
-
-    expect(() => gradeAssessment(target, { kind: "spatial-placement", placements: [] })).toThrow(
-      `spatial-placement answer geometry must be a circle: ${markerA}`,
-    );
-  });
-
   it.each([
     { field: "centerX" as const, value: Number.NaN },
     { field: "centerY" as const, value: 101 },
   ])("throws for an invalid spatial answer $field coordinate", ({ field, value }) => {
     const target = spatialTarget();
-    target.assessment.correctPlacements[0]!.geometry[field] = value;
+    firstPlacement(target).geometry[field] = value;
 
     expect(() => gradeAssessment(target, { kind: "spatial-placement", placements: [] })).toThrow(
       `spatial-placement answer ${field} for marker ${markerA} must be finite and within 0..100`,
@@ -837,83 +827,13 @@ describe("@scaffold/grading primitive targets", () => {
     "throws for an invalid spatial answer radius %s",
     (radius) => {
       const target = spatialTarget();
-      target.assessment.correctPlacements[0]!.geometry.radius = radius;
+      firstPlacement(target).geometry.radius = radius;
 
       expect(() => gradeAssessment(target, { kind: "spatial-placement", placements: [] })).toThrow(
         `spatial-placement answer radius must be finite and positive: ${markerA}`,
       );
     },
   );
-
-  it("throws when spatial target and response kinds do not match", () => {
-    expect(() =>
-      gradeAssessment(spatialTarget(), { kind: "single-select", optionId: optionA }),
-    ).toThrow(
-      "gradeAssessment response kind mismatch: target is spatial-placement, response is single-select",
-    );
-
-    const mismatchedTarget = {
-      ...spatialTarget(),
-      interaction: {
-        kind: "spatial-hotspot",
-        hotspots: [],
-        maxSelections: null,
-      },
-    } as unknown as AssessmentTargetContract;
-    expect(() =>
-      gradeAssessment(mismatchedTarget, { kind: "spatial-placement", placements: [] }),
-    ).toThrow(
-      "gradeAssessment target kind mismatch: assessment is spatial-placement, interaction is spatial-hotspot",
-    );
-  });
-
-  it.each([null, undefined])("throws when the target is missing", (target) => {
-    expect(() =>
-      gradeAssessment(target as unknown as AssessmentTargetContract, {
-        kind: "single-select",
-        optionId: optionB,
-      }),
-    ).toThrow("gradeAssessment target is required");
-  });
-
-  it.each([null, undefined])("throws when the response is missing", (response) => {
-    const target: AssessmentTargetContract = {
-      ...baseTarget,
-      interaction: {
-        kind: "single-select",
-        options: [{ id: optionA }, { id: optionB }],
-      },
-      assessment: {
-        kind: "single-select",
-        correctOptionId: optionB,
-        feedbackByOptionId: {},
-      },
-    };
-
-    expect(() => gradeAssessment(target, response as unknown as AssessmentResponseValue)).toThrow(
-      "gradeAssessment response is required",
-    );
-  });
-
-  it("throws when the target interaction and assessment kinds are incompatible", () => {
-    const target = {
-      ...baseTarget,
-      interaction: {
-        kind: "multi-select",
-        options: [{ id: optionA }, { id: optionB }],
-        maxSelections: null,
-      },
-      assessment: {
-        kind: "single-select",
-        correctOptionId: optionB,
-        feedbackByOptionId: {},
-      },
-    } as unknown as AssessmentTargetContract;
-
-    expect(() => gradeAssessment(target, { kind: "single-select", optionId: optionB })).toThrow(
-      "gradeAssessment target kind mismatch: assessment is single-select, interaction is multi-select",
-    );
-  });
 
   it("throws when the response kind is incompatible with the target", () => {
     const target: AssessmentTargetContract = {
@@ -934,14 +854,12 @@ describe("@scaffold/grading primitive targets", () => {
     );
   });
 
-  it("throws with the offending unknown assessment discriminator", () => {
-    const target = {
-      ...spatialTarget(),
-      assessment: { kind: "unsupported-spatial-kind" },
-    } as unknown as AssessmentTargetContract;
-
-    expect(() => gradeAssessment(target, { kind: "spatial-placement", placements: [] })).toThrow(
-      "gradeAssessment unsupported assessment kind: unsupported-spatial-kind",
-    );
+  registerMalformedGradingCases({
+    baseTarget,
+    optionA,
+    optionB,
+    markerA,
+    spatialTarget,
+    firstPlacement,
   });
 });

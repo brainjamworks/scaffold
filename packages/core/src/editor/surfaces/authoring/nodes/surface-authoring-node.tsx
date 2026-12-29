@@ -1,6 +1,7 @@
 import { ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 
+import { ExtensionViewErrorBoundary } from "@/editor/frame/shared/ExtensionViewErrorBoundary";
 import { isFieldContentEmpty } from "@/document/model/content-model/is-field-content-empty";
 import type { SurfaceAuthoringViewMap } from "@/editor/surfaces/authoring/surface-authoring-view-registry";
 import { getSurfaceVariantFromAttrs } from "@/editor/surfaces/authoring/surface-authoring-view-registry";
@@ -8,6 +9,8 @@ import type { SurfaceVariantRegistry } from "@/editor/surfaces/model/surface-var
 import { createSurfaceNode } from "@/editor/surfaces/model/nodes/surface-node";
 import type { RegisteredSurfaceVariantDefinition } from "@/editor/surfaces/model/surface-variant-definition";
 import type { RegisteredSurfaceAuthoringView } from "../../shared/surface-view-props";
+
+import { SurfaceAuthoringFrame } from "../views/SurfaceAuthoringFrame";
 
 import "../../view/region.css";
 
@@ -54,14 +57,23 @@ export function createSurfaceAuthoringNode({
     });
 
     const Component = authoringView.component;
+    const viewProps = {
+      ...props,
+      authoringView,
+      definition,
+      isEmpty: isFieldContentEmpty(props.node),
+      variant,
+    };
     return (
-      <Component
-        {...props}
-        authoringView={authoringView}
-        definition={definition}
-        isEmpty={isFieldContentEmpty(props.node)}
-        variant={variant}
-      />
+      <ExtensionViewErrorBoundary
+        key={variant}
+        kind="surface"
+        renderFallback={(message) => (
+          <SurfaceAuthoringFrame {...viewProps}>{message}</SurfaceAuthoringFrame>
+        )}
+      >
+        <Component {...viewProps} />
+      </ExtensionViewErrorBoundary>
     );
   }
 

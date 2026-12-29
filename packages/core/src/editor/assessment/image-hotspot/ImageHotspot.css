@@ -533,7 +533,7 @@
     }
   }
 
-  .sc-assessment-node-view[data-bounded-placement="fill"]
+  :where(.sc-assessment-node-view)[data-bounded-placement="fill"]
     > .sc-course-image-hotspot
     [data-node="image-hotspot-canvas"] {
     display: grid;
@@ -547,7 +547,7 @@
     overflow: hidden;
   }
 
-  .sc-assessment-node-view[data-bounded-placement="fill"]
+  :where(.sc-assessment-node-view[data-bounded-placement="fill"])
     > .sc-course-image-hotspot
     [data-node="image-hotspot-canvas"]
     > .sc-course-image-hotspot-shell {
@@ -560,7 +560,7 @@
     justify-items: stretch;
   }
 
-  .sc-assessment-node-view[data-bounded-placement="fill"]
+  :where(.sc-assessment-node-view)[data-bounded-placement="fill"]
     > .sc-course-image-hotspot
     .sc-course-image-hotspot-fit-stage {
     justify-items: center;

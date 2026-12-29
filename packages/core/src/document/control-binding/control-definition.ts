@@ -301,28 +301,30 @@ function normalizeValueType(valueType: unknown, path: string): ControlValueTypeD
     }
 
     const seen = new Set<string>();
-    return Object.freeze({
-      kind: "enum",
-      options: Object.freeze(
-        valueType["options"].map((option) => {
-          if (
-            !isRecord(option) ||
-            !hasOnlyKeys(option, ["value", "label"]) ||
-            typeof option["value"] !== "string" ||
-            typeof option["label"] !== "string"
-          ) {
-            throw new Error(`Control value type "${path}" has an invalid enum option.`);
-          }
-          if (seen.has(option["value"])) {
-            throw new Error(
-              `Control value type "${path}" enum contains duplicate option value "${option["value"]}".`,
-            );
-          }
-          seen.add(option["value"]);
-          return Object.freeze({ value: option["value"], label: option["label"] });
-        }),
-      ) as [ControlValueOption, ControlValueOption, ...ControlValueOption[]],
-    });
+    const normalizeOption = (option: unknown): ControlValueOption => {
+      if (
+        !isRecord(option) ||
+        !hasOnlyKeys(option, ["value", "label"]) ||
+        typeof option["value"] !== "string" ||
+        typeof option["label"] !== "string"
+      ) {
+        throw new Error(`Control value type "${path}" has an invalid enum option.`);
+      }
+      if (seen.has(option["value"])) {
+        throw new Error(
+          `Control value type "${path}" enum contains duplicate option value "${option["value"]}".`,
+        );
+      }
+      seen.add(option["value"]);
+      return Object.freeze({ value: option["value"], label: option["label"] });
+    };
+    const [first, second, ...rest]: unknown[] = valueType["options"];
+    const options: [ControlValueOption, ControlValueOption, ...ControlValueOption[]] = [
+      normalizeOption(first),
+      normalizeOption(second),
+      ...rest.map(normalizeOption),
+    ];
+    return Object.freeze({ kind: "enum", options: Object.freeze(options) });
   }
 
   if (valueType["kind"] === "number") {
@@ -369,7 +371,9 @@ function freezeNonEmptyArray<Input, Output>(
   values: readonly [Input, ...Input[]],
   project: (value: Input) => Output,
 ): readonly [Output, ...Output[]] {
-  return Object.freeze(values.map(project)) as [Output, ...Output[]];
+  const [first, ...rest] = values;
+  const projected: [Output, ...Output[]] = [project(first), ...rest.map(project)];
+  return Object.freeze(projected);
 }
 
 function assertNonEmptyArray(

@@ -1,4 +1,4 @@
-import { createElement, useEffect, useState } from "react";
+import { createElement, useEffect, useMemo, useState } from "react";
 
 import {
   getIconDisplayName,
@@ -112,8 +112,10 @@ export function IconRenderer({
   const effectiveValue = value ?? fallbackValue ?? null;
   const trimmedValue = readIconText(effectiveValue).trim();
   const mediaId = effectiveValue?.kind === "media" ? effectiveValue.mediaId : null;
+  // Each transition starts a fresh request, even when returning to a previous ID and port.
+  const mediaRequest = useMemo(() => ({ mediaId, mediaPort }), [mediaId, mediaPort]);
   const [resolvedMedia, setResolvedMedia] = useState<{
-    mediaId: string;
+    request: typeof mediaRequest;
     url: string;
   } | null>(null);
   const nodes =
@@ -124,42 +126,36 @@ export function IconRenderer({
       return;
     }
     let active = true;
-    void loadIconCatalog()
-      .catch(() => undefined)
-      .then(() => {
-        if (active) setRevision((current) => current + 1);
-      });
+    const refreshCatalog = () => {
+      if (active) setRevision((current) => current + 1);
+    };
+    void loadIconCatalog().then(refreshCatalog, (error: unknown) => {
+      console.error("Failed to load the icon catalog", error);
+      refreshCatalog();
+    });
     return () => {
       active = false;
     };
   }, [effectiveValue?.kind, loadFullCatalog, nodes, trimmedValue]);
 
   useEffect(() => {
-    if (!mediaId) {
-      setResolvedMedia(null);
-      return;
-    }
-
-    if (!mediaPort) {
-      setResolvedMedia(null);
-      return;
-    }
+    const { mediaId, mediaPort } = mediaRequest;
+    if (!mediaId || !mediaPort) return;
 
     let active = true;
-    setResolvedMedia(null);
-    void mediaPort
-      .resolve(mediaId)
-      .then((url) => {
-        if (active) setResolvedMedia({ mediaId, url });
-      })
-      .catch(() => {
+    void mediaPort.resolve(mediaId).then(
+      (url) => {
+        if (active) setResolvedMedia({ request: mediaRequest, url });
+      },
+      () => {
         if (active) setResolvedMedia(null);
-      });
+      },
+    );
 
     return () => {
       active = false;
     };
-  }, [mediaId, mediaPort]);
+  }, [mediaRequest]);
 
   if (!effectiveValue || !trimmedValue) return null;
 
@@ -177,7 +173,7 @@ export function IconRenderer({
   }
 
   if (effectiveValue.kind === "media") {
-    if (resolvedMedia?.mediaId === effectiveValue.mediaId) {
+    if (resolvedMedia?.request === mediaRequest) {
       return (
         <img
           src={resolvedMedia.url}

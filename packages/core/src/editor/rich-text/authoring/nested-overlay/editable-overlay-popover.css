@@ -220,7 +220,7 @@
       color: var(--color-ink);
     }
 
-    .sc-app-editable-overlay-popover__text-action[data-tone="danger"]:hover:not(:disabled) {
+    .sc-app-editable-overlay-popover__text-action[data-tone="danger"]:hover:where(:not(:disabled)) {
       background: var(--sc-app-color-error-background);
       color: var(--sc-app-color-error-text);
     }

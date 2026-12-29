@@ -1,3 +1,7 @@
+import {
+  buildMalformedLearnerActivityDraft,
+  buildMalformedQuizSuccessDraft,
+} from "./malformed-draft-inputs.mjs";
 import { describe, expect, it } from "vite-plus/test";
 
 import type {
@@ -1415,6 +1419,37 @@ describe("Learning Event Event catalogue builders", () => {
     });
   });
 
+  it("describes a reveal-and-reflect insight reveal without leaking learner reflection prose", () => {
+    const draft = buildLearnerActivityInteractedLearningEventDraft({
+      rootActivityId: ROOT_ACTIVITY_ID,
+      blockId: "reflect-one",
+      activityKind: "reveal_reflect",
+      event: {
+        kind: "reveal-reflect-revealed",
+        hasReflection: true,
+      },
+    });
+
+    expect(draft).toMatchObject({
+      verb: LEARNING_EVENT_VERBS.interacted,
+      object: {
+        definition: {
+          extensions: {
+            [LEARNING_EVENT_EXTENSIONS.learnerActivityKind]: "reveal_reflect",
+          },
+        },
+      },
+      result: {
+        extensions: {
+          "https://scaffold.ac/xapi/extensions/learner-activity-event": {
+            action: "insight-revealed",
+            hasReflection: true,
+          },
+        },
+      },
+    });
+  });
+
   it("builds a Quiz attempted draft from authoritative Quiz and attempt identity", () => {
     expect(
       buildQuizAttemptedLearningEventDraft({
@@ -1590,16 +1625,17 @@ describe("Learning Event catalogue invariants", () => {
     ).toThrow();
   });
 
-  it("admits only the two approved learner-activity kinds", () => {
+  it("admits only the three installed learner-activity kinds", () => {
     expect(isLearningEventLearnerActivityKind("flashcard")).toBe(true);
     expect(isLearningEventLearnerActivityKind("checklist")).toBe(true);
+    expect(isLearningEventLearnerActivityKind("reveal_reflect")).toBe(true);
     expect(isLearningEventLearnerActivityKind("video")).toBe(false);
 
     expect(() =>
-      buildLearnerActivityInteractedLearningEventDraft({
+      buildMalformedLearnerActivityDraft({
         rootActivityId: ROOT_ACTIVITY_ID,
         blockId: "video-one",
-        activityKind: "video" as "flashcard",
+        activityKind: "video",
       }),
     ).toThrow();
   });
@@ -1615,23 +1651,23 @@ describe("Learning Event catalogue invariants", () => {
     { scaled: 0.5, raw: 1, min: 2, max: 2 },
   ])("rejects an invalid canonical score: %o", (score) => {
     expect(() =>
-      buildQuizSuccessLearningEventDraft({
+      buildMalformedQuizSuccessDraft({
         rootActivityId: ROOT_ACTIVITY_ID,
         quizId: "quiz-one",
         attemptId: "attempt-one",
         successStatus: "passed",
-        score: score as never,
+        score,
       }),
     ).toThrow();
   });
 
   it("cannot infer pass or fail when authoritative success status is absent", () => {
     expect(() =>
-      buildQuizSuccessLearningEventDraft({
+      buildMalformedQuizSuccessDraft({
         rootActivityId: ROOT_ACTIVITY_ID,
         quizId: "quiz-one",
         attemptId: "attempt-one",
-        successStatus: undefined as never,
+        successStatus: undefined,
         score: { scaled: 0.75, raw: 3, min: 0, max: 4 },
       }),
     ).toThrow();

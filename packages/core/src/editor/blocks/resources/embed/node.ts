@@ -45,13 +45,7 @@ export function createEmbedNode(options: EmbedNodeOptions = {}) {
       return ["div", mergeAttributes(HTMLAttributes, { "data-node": "embed" })];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }
 

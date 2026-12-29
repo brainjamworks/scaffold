@@ -32,6 +32,10 @@ def copied_artifact_workspace():
             contract_schema,
         )
         shutil.copy2(
+            REPOSITORY_ROOT / "packages/contracts/generated/learner-activity.schema.json",
+            contract_schema,
+        )
+        shutil.copy2(
             REPOSITORY_ROOT
             / "packages/contracts/fixtures/score-transport-conformance.json",
             contract_fixtures,

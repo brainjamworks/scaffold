@@ -71,7 +71,7 @@ export function moveMatchingPair(
   synchronizeMatchingAssessmentsInTransaction(tr);
   setSelectionNear(
     tr,
-    direction === "up" ? target.from + 2 : target.to - target.nodes[1]!.nodeSize + 2,
+    direction === "up" ? target.from + 2 : target.to - target.nodes[1].nodeSize + 2,
   );
   editor.view.dispatch(tr.scrollIntoView());
   editor.view.focus();
@@ -83,6 +83,7 @@ export function setMatchingPairFeedback(
   pairPos: number,
   itemId: string,
   feedback: AssessmentFeedbackContent | null,
+  dispatch: (transaction: Transaction) => void = (transaction) => editor.view.dispatch(transaction),
 ): boolean {
   if (!itemId.trim()) return false;
   const owner = findMatchingOwner(editor.state.doc, pairPos);
@@ -95,7 +96,7 @@ export function setMatchingPairFeedback(
     ...owner.node.attrs,
     assessment: { ...assessment, feedbackByItemId },
   });
-  editor.view.dispatch(tr);
+  dispatch(tr);
   return true;
 }
 
@@ -158,11 +159,15 @@ function matchingMoveTarget(editor: Editor, pos: number, direction: MatchingMove
     if (direction === "up") {
       if (index <= 0) return null;
       const previous = parent.child(index - 1);
-      return { from: pos - previous.nodeSize, to: pos + node.nodeSize, nodes: [node, previous] };
+      return {
+        from: pos - previous.nodeSize,
+        to: pos + node.nodeSize,
+        nodes: [node, previous] as const,
+      };
     }
     if (index >= parent.childCount - 1) return null;
     const next = parent.child(index + 1);
-    return { from: pos, to: pos + node.nodeSize + next.nodeSize, nodes: [next, node] };
+    return { from: pos, to: pos + node.nodeSize + next.nodeSize, nodes: [next, node] as const };
   } catch {
     return null;
   }

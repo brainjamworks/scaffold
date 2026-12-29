@@ -35,6 +35,7 @@ import { calloutBlockDefinition } from "./presentation/callout/callout-definitio
 import { chapterEpigraphBlockDefinition } from "./presentation/chapter-epigraph/chapter-epigraph-definition";
 import { comparisonBlockDefinition } from "./structured-content/comparison/comparison-definition";
 import { flashcardBlockDefinition } from "./presentation/flashcard/flashcard-definition";
+import { revealReflectBlockDefinition } from "./presentation/reveal-reflect/reveal-reflect-definition";
 import { marginaliaBlockDefinition } from "./presentation/marginalia/marginalia-definition";
 import { pullQuoteBlockDefinition } from "./presentation/pull-quote/pull-quote-definition";
 import { processFlowBlockDefinition } from "./presentation/process-flow/process-flow-definition";
@@ -75,6 +76,7 @@ export const builtInBlockCapabilityRegistrations: readonly BuiltInBlockCapabilit
       { definition: calloutBlockDefinition },
       { definition: comparisonBlockDefinition },
       { definition: flashcardBlockDefinition },
+      { definition: revealReflectBlockDefinition },
       withIdentityRewrite(categoriseBlockDefinition, rewriteCategoriseCopiedContent),
       withIdentityRewrite(dropdownBlockDefinition, rewriteDropdownCopiedContent),
       withIdentityRewrite(dragDropBlockDefinition, rewriteDragDropCopiedContent),

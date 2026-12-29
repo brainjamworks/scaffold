@@ -30,7 +30,30 @@
   }
 
   .sc-course-resource-link--interactive {
+    isolation: isolate;
+  }
+
+  .sc-course-resource-link__launch {
+    grid-area: 1 / 3;
+    display: flex;
     text-decoration: none;
+  }
+
+  .sc-course-resource-link__launch::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+
+  .sc-course-resource-link--interactive:has(.sc-course-resource-link__launch:focus-visible) {
+    outline: 2px solid var(--accent-8, currentColor);
+    outline-offset: 3px;
+  }
+
+  /* Authored links in either slot take precedence over the card's stretched launch link. */
+  .sc-course-resource-link--interactive .sc-course-resource-link__body a[href] {
+    position: relative;
+    z-index: 1;
   }
 
   .sc-course-resource-link__kind-icon,
@@ -72,15 +95,5 @@
   .sc-course-resource-link[data-show-description="false"] .sc-course-resource-link__description,
   .sc-course-resource-link__slot--hidden {
     display: none;
-  }
-
-  .sc-course-resource-link__external-hint {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-    pointer-events: none;
   }
 }

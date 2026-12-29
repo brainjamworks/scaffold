@@ -1,22 +1,31 @@
 globalThis.ScaffoldStudioView = function ScaffoldStudioView(runtime, element, data) {
-  (async function mountScaffoldStudioView() {
-    var target = unwrapXBlockElement(element);
+  var target;
+  var launch = {};
+  // Both native views share ownership of each unwrapped host element.
+  var launches = (globalThis.scaffoldXBlockViewLaunches ??= new WeakMap());
 
-    try {
-      runtime.element = element;
-      if (!data || typeof data.outerUrl !== "string" || !data.outerUrl) {
-        throw new Error("Scaffold Studio payload is missing outerUrl.");
-      }
-      var module = await import(data.outerUrl);
-      module.renderBlock(target, data, runtime, element);
-    } catch (error) {
-      console.error("Failed to load Scaffold Studio view:", error);
-      renderScaffoldLoadError(
-        target,
-        "Failed to load the Scaffold editor. Please refresh the page. If the problem persists, contact support.",
-      );
+  function isObsolete() {
+    return target instanceof Element && (!target.isConnected || launches.get(target) !== launch);
+  }
+
+  (async function mountScaffoldView() {
+    target = unwrapXBlockElement(element);
+    if (target instanceof Element) launches.set(target, launch);
+    runtime.element = element;
+    if (!data || typeof data.outerUrl !== "string" || !data.outerUrl) {
+      throw new Error("Scaffold Studio payload is missing outerUrl.");
     }
-  })();
+    var module = await import(data.outerUrl);
+    if (isObsolete()) return;
+    module.renderBlock(target, data, runtime, element);
+  })().catch(function (error) {
+    if (isObsolete()) return;
+    console.error("Failed to load Scaffold Studio view:", error);
+    renderScaffoldLoadError(
+      target,
+      "Failed to load the Scaffold editor. Please refresh the page. If the problem persists, contact support.",
+    );
+  });
 };
 
 function unwrapXBlockElement(element) {
@@ -27,7 +36,7 @@ function unwrapXBlockElement(element) {
 }
 
 function renderScaffoldLoadError(target, message) {
-  if (!target) return;
+  if (!(target instanceof Element)) return;
 
   target.innerHTML =
     '<div class="alert alert-danger" role="alert">' +

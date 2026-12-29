@@ -2,13 +2,13 @@ import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import type { Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Result } from "better-result";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
+import type { ControlEventListener, ControlValue } from "@/document/control-binding";
 import {
-  tryGetControlBindingRegistryForEditor,
-  type ControlEventListener,
-  type ControlValue,
-} from "@/document/control-binding";
+  isControlOwnerPublicInEditor,
+  usePublicControlBindingRegistry,
+} from "@/document/control-binding/use-public-control-binding-registry";
 import { useScopedLearnerActivityApi } from "@/runtime/learner-activity/LearnerActivityRuntimeProvider";
 
 import type { FlashcardDeckController } from "./FlashcardComponents";
@@ -99,16 +99,16 @@ function useFlashcardControlBinding(
   },
 ): void {
   const { blockId, editor } = input;
-  const registry = tryGetControlBindingRegistryForEditor(editor);
+  const { ownerId, registry } = usePublicControlBindingRegistry(editor, blockId);
   const listenersRef = useRef(new Set<ControlEventListener>());
   const behaviorRef = useRef(input);
-  behaviorRef.current = input;
+  useLayoutEffect(() => {
+    behaviorRef.current = input;
+  }, [input]);
 
   useEffect(() => {
-    if (!registry) return;
-    const parsedOwnerId = EmbeddedNodeIdSchema.safeParse(blockId);
-    if (!parsedOwnerId.success) return;
-    const ownerId = parsedOwnerId.data;
+    if (!registry || !ownerId) return;
+    if (!isControlOwnerPublicInEditor(editor, ownerId)) return;
     const listeners = listenersRef.current;
     const unsubscribeCommits = subscribeToFlashcardLearnerCommits(editor, blockId, (commit) => {
       const current = behaviorRef.current;
@@ -157,7 +157,7 @@ function useFlashcardControlBinding(
         listeners.clear();
       }
     };
-  }, [blockId, editor, registry]);
+  }, [blockId, editor, ownerId, registry]);
 }
 
 function requireCurrentFlashcardTarget(

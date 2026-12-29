@@ -1,5 +1,5 @@
 import { Editor, Node, type JSONContent } from "@tiptap/core";
-import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { Schema, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import { countAssessmentHints, findAncestorAssessmentBlockId } from "./assessment-prosemirror";
@@ -125,15 +125,15 @@ describe("findAncestorAssessmentBlockId", () => {
 
 describe("countAssessmentHints", () => {
   it("counts hints nested under the structural action group", () => {
-    const block = fakeNode("mcq", [
-      fakeNode("assessment_prompt"),
-      fakeNode("assessment_choices_group"),
-      fakeNode("assessment_actions_group", [
-        fakeNode("assessment_hints_group", [
-          fakeNode("assessment_hint"),
-          fakeNode("assessment_hint"),
+    const block = fixtureNode("mcq", [
+      fixtureNode("assessment_prompt"),
+      fixtureNode("assessment_choices_group"),
+      fixtureNode("assessment_actions_group", [
+        fixtureNode("assessment_hints_group", [
+          fixtureNode("assessment_hint"),
+          fixtureNode("assessment_hint"),
         ]),
-        fakeNode("assessment_summary_feedback"),
+        fixtureNode("assessment_summary_feedback"),
       ]),
     ]);
 
@@ -141,12 +141,20 @@ describe("countAssessmentHints", () => {
   });
 });
 
-function fakeNode(typeName: string, children: ProseMirrorNode[] = []): ProseMirrorNode {
-  return {
-    childCount: children.length,
-    type: { name: typeName },
-    forEach: (callback: (node: ProseMirrorNode, offset: number, index: number) => void) => {
-      children.forEach((child, index) => callback(child, index, index));
-    },
-  } as unknown as ProseMirrorNode;
+const hintCountSchema = new Schema({
+  nodes: {
+    doc: { content: "block+" },
+    text: {},
+    mcq: { group: "block", content: "block*" },
+    assessment_prompt: { group: "block" },
+    assessment_choices_group: { group: "block" },
+    assessment_actions_group: { group: "block", content: "block*" },
+    assessment_hints_group: { group: "block", content: "block*" },
+    assessment_hint: { group: "block" },
+    assessment_summary_feedback: { group: "block" },
+  },
+});
+
+function fixtureNode(typeName: string, children: ProseMirrorNode[] = []): ProseMirrorNode {
+  return hintCountSchema.node(typeName, null, children);
 }

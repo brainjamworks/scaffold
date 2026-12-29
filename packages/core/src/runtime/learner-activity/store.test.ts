@@ -1,3 +1,4 @@
+import { ensureMalformedActivity, setMalformedActivityData } from "./malformed-activity-inputs.mjs";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { LearnerActivityRecord } from "@scaffold/contracts";
@@ -65,7 +66,7 @@ function createSessionDouble(
 function learnerActivityInput(input: {
   readonly rootActivityId: string;
   readonly blockId: string;
-  readonly activityKind: "checklist" | "flashcard";
+  readonly activityKind: "checklist" | "flashcard" | "reveal_reflect";
   readonly event?: LearnerActivityLearningEvent;
 }): CoreLearningEventInput {
   const { rootActivityId: _rootActivityId, ...event } = input;
@@ -119,7 +120,7 @@ describe("createLearnerActivityStore", () => {
       first.getState().ensureActivity({
         blockId: "block0000001",
         activityKind: "checklist",
-        initial: { data: { checked: [] }, completed: false },
+        initial: { data: { checked: {} }, completed: false },
       }),
     ).toBe(true);
 
@@ -127,7 +128,7 @@ describe("createLearnerActivityStore", () => {
     expect(first.getState().activities).not.toBe(second.getState().activities);
   });
 
-  it("ensures idempotently, rejects kind changes, and validates local JSON", () => {
+  it("ensures idempotently, rejects kind changes, unknown kinds, and invalid bounded data", () => {
     const store = createLearnerActivityStore({
       artifactId: "course-1",
       learnerActivityPort: null,
@@ -138,19 +139,19 @@ describe("createLearnerActivityStore", () => {
       actions.ensureActivity({
         blockId: "block0000001",
         activityKind: "checklist",
-        initial: { data: { checked: [] }, completed: false },
+        initial: { data: { checked: {} }, completed: false },
       }),
     ).toBe(true);
     expect(
       actions.ensureActivity({
         blockId: "block0000001",
         activityKind: "checklist",
-        initial: { data: { ignored: true }, completed: true },
+        initial: { data: { checked: { "item-ignored": true } }, completed: true },
       }),
     ).toBe(true);
     expect(store.getState().activities["block0000001"]).toEqual({
       activityKind: "checklist",
-      data: { checked: [] },
+      data: { checked: {} },
       completed: false,
       updatedAt: null,
     });
@@ -162,12 +163,27 @@ describe("createLearnerActivityStore", () => {
     expect(() =>
       actions.ensureActivity({
         blockId: "block0000001",
-        activityKind: "flashcards",
+        activityKind: "flashcard",
         initial: { data: {}, completed: false },
       }),
     ).toThrow("activityKind cannot change");
-    expect(() => actions.setData("block0000001", { invalid: undefined } as never)).toThrow();
-    expect(store.getState().activities["block0000001"]?.data).toEqual({ checked: [] });
+    expect(() =>
+      ensureMalformedActivity(actions, {
+        blockId: "block0000099",
+        activityKind: "flashcards",
+        initial: { data: {}, completed: false },
+      }),
+    ).toThrow();
+    expect(() =>
+      setMalformedActivityData(actions, "block0000001", {
+        checked: {},
+        score: 100,
+      }),
+    ).toThrow();
+    expect(() =>
+      setMalformedActivityData(actions, "block0000001", { invalid: undefined }),
+    ).toThrow();
+    expect(store.getState().activities["block0000001"]?.data).toEqual({ checked: {} });
   });
 
   it("patches shallowly and retains the authoritative timestamp until save succeeds", async () => {
@@ -180,20 +196,22 @@ describe("createLearnerActivityStore", () => {
 
     store.setState({
       activities: {
-        block0000001: hostRecord({ checked: ["a"], nested: { keep: true } }),
+        block0000001: hostRecord({ checked: { "item-a": true }, total: 1 }),
       },
       hydration: { status: "ready", error: null },
     });
     expect(
-      store.getState().patchData("block0000001", { nested: { replaced: true }, page: 2 }),
+      store
+        .getState()
+        .patchData("block0000001", { checked: { "item-a": true, "item-b": false }, total: 2 }),
     ).toBe(true);
     expect(store.getState().activities["block0000001"]).toEqual(
-      hostRecord({ checked: ["a"], nested: { replaced: true }, page: 2 }),
+      hostRecord({ checked: { "item-a": true, "item-b": false }, total: 2 }),
     );
 
     save.resolve(
       hostRecord(
-        { checked: ["a"], nested: { replaced: true }, page: 2 },
+        { checked: { "item-a": true, "item-b": false }, total: 2 },
         { updatedAt: "2026-07-17T11:00:00Z" },
       ),
     );
@@ -222,29 +240,29 @@ describe("createLearnerActivityStore", () => {
     store.getState().ensureActivity({
       blockId: "block0000001",
       activityKind: "checklist",
-      initial: { data: { step: 1 }, completed: false },
+      initial: { data: { total: 1 }, completed: false },
     });
-    store.getState().setData("block0000001", { step: 2 });
+    store.getState().setData("block0000001", { total: 2 });
     await flushPromises();
 
     expect(save).toHaveBeenCalledTimes(1);
     expect(save).toHaveBeenNthCalledWith(1, {
       artifactId: "course-1",
       blockId: "block0000001",
-      record: { activityKind: "checklist", data: { step: 1 }, completed: false },
+      record: { activityKind: "checklist", data: { total: 1 }, completed: false },
     });
 
-    first.resolve(hostRecord({ step: 1 }, { updatedAt: "2026-07-17T10:00:00Z" }));
+    first.resolve(hostRecord({ total: 1 }, { updatedAt: "2026-07-17T10:00:00Z" }));
     await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
 
-    expect(store.getState().activities["block0000001"]?.data).toEqual({ step: 2 });
+    expect(store.getState().activities["block0000001"]?.data).toEqual({ total: 2 });
     expect(store.getState().activities["block0000001"]?.updatedAt).toBeNull();
 
-    second.resolve(hostRecord({ step: 2 }, { updatedAt: "2026-07-17T11:00:00Z" }));
+    second.resolve(hostRecord({ total: 2 }, { updatedAt: "2026-07-17T11:00:00Z" }));
     await flushPromises();
 
     expect(store.getState().activities["block0000001"]).toEqual(
-      hostRecord({ step: 2 }, { updatedAt: "2026-07-17T11:00:00Z" }),
+      hostRecord({ total: 2 }, { updatedAt: "2026-07-17T11:00:00Z" }),
     );
     expect(store.getState().saves["block0000001"]).toEqual({
       status: "idle",
@@ -257,13 +275,13 @@ describe("createLearnerActivityStore", () => {
     const portInputs: number[] = [];
     const persistedRecords: LearnerActivityRecord[] = [];
     const save = vi.fn<LearnerActivityPort["save"]>(async ({ record }) => {
-      const step = record.data["step"];
-      if (typeof step !== "number") throw new Error("expected numeric step");
-      portInputs.push(step);
+      const total = record.data["total"];
+      if (typeof total !== "number") throw new Error("expected numeric total");
+      portInputs.push(total);
       const authoritative = hostRecord(record.data, {
         activityKind: record.activityKind,
         completed: record.completed,
-        updatedAt: `2026-07-17T1${step}:00:00Z`,
+        updatedAt: `2026-07-17T1${total}:00:00Z`,
       });
       persistedRecords.push(authoritative);
       return authoritative;
@@ -274,16 +292,16 @@ describe("createLearnerActivityStore", () => {
     });
     let reentered = false;
     const unsubscribe = store.subscribe((state) => {
-      if (!reentered && state.activities["block0000001"]?.data["step"] === 1) {
+      if (!reentered && state.activities["block0000001"]?.data["total"] === 1) {
         reentered = true;
-        state.setData("block0000001", { step: 2 });
+        state.setData("block0000001", { total: 2 });
       }
     });
 
     store.getState().ensureActivity({
       blockId: "block0000001",
       activityKind: "checklist",
-      initial: { data: { step: 1 }, completed: false },
+      initial: { data: { total: 1 }, completed: false },
     });
 
     await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
@@ -291,9 +309,9 @@ describe("createLearnerActivityStore", () => {
     unsubscribe();
 
     expect(portInputs).toEqual([1, 2]);
-    expect(persistedRecords[persistedRecords.length - 1]?.data).toEqual({ step: 2 });
+    expect(persistedRecords[persistedRecords.length - 1]?.data).toEqual({ total: 2 });
     expect(store.getState().activities["block0000001"]).toEqual(
-      hostRecord({ step: 2 }, { updatedAt: "2026-07-17T12:00:00Z" }),
+      hostRecord({ total: 2 }, { updatedAt: "2026-07-17T12:00:00Z" }),
     );
   });
 
@@ -311,22 +329,24 @@ describe("createLearnerActivityStore", () => {
     store.getState().ensureActivity({
       blockId: "block0000003",
       activityKind: "checklist",
-      initial: { data: { block: "a" }, completed: false },
+      initial: { data: { checked: { "item-a": true } }, completed: false },
     });
     store.getState().ensureActivity({
       blockId: "block0000004",
       activityKind: "checklist",
-      initial: { data: { block: "b" }, completed: false },
+      initial: { data: { checked: { "item-b": true } }, completed: false },
     });
     await flushPromises();
 
     expect(save).toHaveBeenCalledTimes(2);
-    blockB.resolve(hostRecord({ block: "b" }, { updatedAt: "2026-07-17T12:00:00Z" }));
+    blockB.resolve(
+      hostRecord({ checked: { "item-b": true } }, { updatedAt: "2026-07-17T12:00:00Z" }),
+    );
     await flushPromises();
     expect(store.getState().saves["block0000004"]?.status).toBe("idle");
     expect(store.getState().saves["block0000003"]?.status).toBe("pending");
 
-    blockA.resolve(hostRecord({ block: "a" }));
+    blockA.resolve(hostRecord({ checked: { "item-a": true } }));
     await flushPromises();
     expect(store.getState().saves["block0000003"]?.status).toBe("idle");
   });
@@ -348,9 +368,9 @@ describe("createLearnerActivityStore", () => {
     store.getState().ensureActivity({
       blockId: "block0000001",
       activityKind: "checklist",
-      initial: { data: { step: 1 }, completed: false },
+      initial: { data: { total: 1 }, completed: false },
     });
-    store.getState().setData("block0000001", { step: 2 });
+    store.getState().setData("block0000001", { total: 2 });
     await flushPromises();
     first.reject(new Error("stale failure"));
     await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
@@ -368,11 +388,11 @@ describe("createLearnerActivityStore", () => {
       generation: 2,
       error: "current failure",
     });
-    expect(store.getState().activities["block0000001"]?.data).toEqual({ step: 2 });
+    expect(store.getState().activities["block0000001"]?.data).toEqual({ total: 2 });
 
     store.getState().setCompleted("block0000001", true);
     await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(3));
-    third.resolve(hostRecord({ step: 2 }, { completed: true }));
+    third.resolve(hostRecord({ total: 2 }, { completed: true }));
     await vi.waitFor(() => expect(store.getState().saves["block0000001"]?.status).toBe("idle"));
     expect(store.getState().saves["block0000001"]).toEqual({
       status: "idle",
@@ -385,7 +405,7 @@ describe("createLearnerActivityStore", () => {
     const store = createLearnerActivityStore({
       artifactId: "course-1",
       learnerActivityPort: createPort(async () => ({
-        ...hostRecord({ local: true }),
+        ...hostRecord({ checked: { "item-local": true } }),
         updatedAt: "not-a-timestamp",
       })),
     });
@@ -393,11 +413,13 @@ describe("createLearnerActivityStore", () => {
     store.getState().ensureActivity({
       blockId: "block0000001",
       activityKind: "checklist",
-      initial: { data: { local: true }, completed: false },
+      initial: { data: { checked: { "item-local": true } }, completed: false },
     });
     await vi.waitFor(() => expect(store.getState().saves["block0000001"]?.status).toBe("error"));
 
-    expect(store.getState().activities["block0000001"]?.data).toEqual({ local: true });
+    expect(store.getState().activities["block0000001"]?.data).toEqual({
+      checked: { "item-local": true },
+    });
     expect(store.getState().saves["block0000001"]?.status).toBe("error");
     expect(store.getState().saves["block0000001"]?.error).toMatch(/\S/);
   });
@@ -420,23 +442,23 @@ describe("createLearnerActivityStore", () => {
     actions.ensureActivity({
       blockId: "block0000001",
       activityKind: "checklist",
-      initial: { data: { step: 1 }, completed: false },
+      initial: { data: { total: 1 }, completed: false },
     });
-    actions.setData("block0000001", { step: 2 });
+    actions.setData("block0000001", { total: 2 });
     await flushPromises();
     expect(save).toHaveBeenCalledTimes(1);
 
-    first.resolve(hostRecord({ step: 1 }));
+    first.resolve(hostRecord({ total: 1 }));
     await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
-    expect(store.getState().activities["block0000001"]?.data).toEqual({ step: 2 });
+    expect(store.getState().activities["block0000001"]?.data).toEqual({ total: 2 });
     expect(store.getState().saves["block0000001"]?.generation).toBe(2);
 
-    second.resolve(hostRecord({ step: 2 }, { updatedAt: "2026-07-17T11:00:00Z" }));
+    second.resolve(hostRecord({ total: 2 }, { updatedAt: "2026-07-17T11:00:00Z" }));
     await vi.waitFor(() => expect(store.getState().saves["block0000001"]?.status).toBe("idle"));
 
     expect(actions.setCompleted("block0000001", true)).toBe(true);
     await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(3));
-    third.resolve(hostRecord({ step: 2 }, { completed: true, updatedAt: "2026-07-17T12:00:00Z" }));
+    third.resolve(hostRecord({ total: 2 }, { completed: true, updatedAt: "2026-07-17T12:00:00Z" }));
     await vi.waitFor(() => expect(store.getState().saves["block0000001"]?.status).toBe("idle"));
 
     expect(store.getState().activities["block0000001"]?.completed).toBe(true);
@@ -466,7 +488,7 @@ describe("createLearnerActivityStore", () => {
       ),
       getLearningEventSession: () => session,
     });
-    hydrateBlock(hydratedStore, hostRecord({ checked: [] }));
+    hydrateBlock(hydratedStore, hostRecord({ checked: {} }));
     await flushPromises();
     expect(record).not.toHaveBeenCalled();
 
@@ -483,7 +505,7 @@ describe("createLearnerActivityStore", () => {
     initializedStore.getState().ensureActivity({
       blockId: "block0000001",
       activityKind: "checklist",
-      initial: { data: { checked: [] }, completed: false },
+      initial: { data: { checked: {} }, completed: false },
     });
 
     await vi.waitFor(() =>
@@ -501,19 +523,22 @@ describe("createLearnerActivityStore", () => {
       learnerActivityPort: createPort(() => save.promise),
       getLearningEventSession: () => session,
     });
-    hydrateBlock(store, hostRecord({ checked: [] }));
+    hydrateBlock(
+      store,
+      hostRecord({ reflection: "", revealed: false }, { activityKind: "reveal_reflect" }),
+    );
 
     store.getState().setData("block0000001", {
-      checked: ["a"],
-      privateAnswer: "must stay in learner state",
+      reflection: "must stay in learner state",
+      revealed: false,
     });
     await flushPromises();
     expect(record).not.toHaveBeenCalled();
 
     save.resolve(
       hostRecord(
-        { checked: ["a"], privateAnswer: "must stay in learner state" },
-        { updatedAt: "2026-07-25T11:00:00Z" },
+        { reflection: "must stay in learner state", revealed: false },
+        { activityKind: "reveal_reflect", updatedAt: "2026-07-25T11:00:00Z" },
       ),
     );
     await vi.waitFor(() => expect(store.getState().saves["block0000001"]?.status).toBe("idle"));
@@ -524,10 +549,10 @@ describe("createLearnerActivityStore", () => {
       learnerActivityInput({
         rootActivityId: ROOT_ACTIVITY_ID,
         blockId: "block0000001",
-        activityKind: "checklist",
+        activityKind: "reveal_reflect",
       }),
     );
-    expect(JSON.stringify(record.mock.calls)).not.toContain("privateAnswer");
+    expect(JSON.stringify(record.mock.calls)).not.toContain("must stay in learner state");
     expect(JSON.stringify(record.mock.calls)).not.toContain("2026-07-25T11:00:00Z");
   });
 
@@ -545,7 +570,6 @@ describe("createLearnerActivityStore", () => {
       data: {
         checked: { "item-one": true },
         total: 1,
-        privateLearnerState: "PRIVATE_LEARNER_STATE",
       },
       completed: true,
       learningEvent: {
@@ -564,7 +588,6 @@ describe("createLearnerActivityStore", () => {
         {
           checked: { "item-one": true },
           total: 1,
-          privateLearnerState: "PRIVATE_LEARNER_STATE",
         },
         { completed: true, updatedAt: "2026-07-25T11:00:00Z" },
       ),
@@ -591,7 +614,6 @@ describe("createLearnerActivityStore", () => {
       blockId: "block0000001",
       activityKind: "checklist",
     });
-    expect(JSON.stringify(record.mock.calls)).not.toContain("PRIVATE_LEARNER_STATE");
   });
 
   it("falls back to generic interacted when checklist event details contradict an accepted save", async () => {
@@ -930,10 +952,9 @@ describe("createLearnerActivityStore", () => {
     store.getState().updateActivity("block0000001", {
       data: {
         currentCardId: "card-two",
-        flipped: {},
+        flipped: { "card-two": true },
         mastery: {},
         total: 2,
-        attemptedLearnerChange: true,
       },
       completed: false,
     });
@@ -971,17 +992,17 @@ describe("createLearnerActivityStore", () => {
       learnerActivityPort: createPort(save),
       getLearningEventSession: () => session,
     });
-    hydrateBlock(store, hostRecord({ step: 0 }));
+    hydrateBlock(store, hostRecord({ total: 0 }));
 
-    store.getState().setData("block0000001", { step: 1 });
+    store.getState().setData("block0000001", { total: 1 });
     store.getState().setCompleted("block0000001", true);
     await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
 
-    first.resolve(hostRecord({ step: 1 }));
+    first.resolve(hostRecord({ total: 1 }));
     await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
     expect(record).not.toHaveBeenCalled();
 
-    second.resolve(hostRecord({ step: 1 }, { completed: true }));
+    second.resolve(hostRecord({ total: 1 }, { completed: true }));
     await vi.waitFor(() => expect(store.getState().saves["block0000001"]?.status).toBe("idle"));
 
     expect(record).toHaveBeenCalledTimes(1);
@@ -1003,9 +1024,9 @@ describe("createLearnerActivityStore", () => {
       ),
       getLearningEventSession: () => changed.session,
     });
-    hydrateBlock(changedStore, hostRecord({ step: 2 }, { completed: true }));
+    hydrateBlock(changedStore, hostRecord({ total: 2 }, { completed: true }));
 
-    changedStore.getState().setData("block0000001", { step: 0 });
+    changedStore.getState().setData("block0000001", { total: 0 });
     changedStore.getState().setCompleted("block0000001", false);
     await vi.waitFor(() =>
       expect(changedStore.getState().saves["block0000001"]?.status).toBe("idle"),
@@ -1024,7 +1045,7 @@ describe("createLearnerActivityStore", () => {
       ),
       getLearningEventSession: () => completionOnly.session,
     });
-    hydrateBlock(completionOnlyStore, hostRecord({ step: 0 }, { completed: true }));
+    hydrateBlock(completionOnlyStore, hostRecord({ total: 0 }, { completed: true }));
 
     completionOnlyStore.getState().setCompleted("block0000001", false);
     await vi.waitFor(() =>
@@ -1039,21 +1060,21 @@ describe("createLearnerActivityStore", () => {
       .mockResolvedValueOnce(
         hostRecord(
           {
-            list: ["a", "b"],
-            nested: { right: false, left: true },
-            first: 1,
+            order: ["card-a", "card-b"],
+            flipped: { "card-b": false, "card-a": true },
+            total: 2,
           },
-          { updatedAt: "2026-07-25T11:00:00Z" },
+          { activityKind: "flashcard", updatedAt: "2026-07-25T11:00:00Z" },
         ),
       )
       .mockResolvedValueOnce(
         hostRecord(
           {
-            first: 1,
-            nested: { left: true, right: false },
-            list: ["b", "a"],
+            total: 2,
+            flipped: { "card-a": true, "card-b": false },
+            order: ["card-b", "card-a"],
           },
-          { updatedAt: "2026-07-25T12:00:00Z" },
+          { activityKind: "flashcard", updatedAt: "2026-07-25T12:00:00Z" },
         ),
       );
     const { session, record } = createSessionDouble();
@@ -1064,17 +1085,20 @@ describe("createLearnerActivityStore", () => {
     });
     hydrateBlock(
       store,
-      hostRecord({
-        first: 1,
-        nested: { left: true, right: false },
-        list: ["a", "b"],
-      }),
+      hostRecord(
+        {
+          total: 2,
+          flipped: { "card-a": true, "card-b": false },
+          order: ["card-a", "card-b"],
+        },
+        { activityKind: "flashcard" },
+      ),
     );
 
     store.getState().setData("block0000001", {
-      list: ["a", "b"],
-      nested: { right: false, left: true },
-      first: 1,
+      order: ["card-a", "card-b"],
+      flipped: { "card-b": false, "card-a": true },
+      total: 2,
     });
     await vi.waitFor(() =>
       expect(store.getState().saves["block0000001"]).toMatchObject({
@@ -1085,9 +1109,9 @@ describe("createLearnerActivityStore", () => {
     expect(record).not.toHaveBeenCalled();
 
     store.getState().setData("block0000001", {
-      first: 1,
-      nested: { left: true, right: false },
-      list: ["b", "a"],
+      total: 2,
+      flipped: { "card-a": true, "card-b": false },
+      order: ["card-b", "card-a"],
     });
     await vi.waitFor(() =>
       expect(store.getState().saves["block0000001"]).toMatchObject({
@@ -1099,14 +1123,28 @@ describe("createLearnerActivityStore", () => {
     expect(record.mock.calls[0]?.[0].type).toBe("learner-activity.interacted");
   });
 
-  it("advances the authoritative baseline while an activity kind is not allowlisted", async () => {
+  it("validates reveal-reflect-revealed telemetry against accepted state without leaking prose", async () => {
     const save = vi
       .fn<LearnerActivityPort["save"]>()
       .mockResolvedValueOnce(
-        hostRecord({ step: 1 }, { activityKind: "flashcards", updatedAt: "2026-07-25T11:00:00Z" }),
+        hostRecord(
+          { reflection: "My private reflection prose", revealed: true },
+          {
+            activityKind: "reveal_reflect",
+            completed: true,
+            updatedAt: "2026-07-25T11:00:00Z",
+          },
+        ),
       )
       .mockResolvedValueOnce(
-        hostRecord({ step: 1 }, { activityKind: "checklist", updatedAt: "2026-07-25T12:00:00Z" }),
+        hostRecord(
+          { reflection: "", revealed: false },
+          {
+            activityKind: "reveal_reflect",
+            completed: false,
+            updatedAt: "2026-07-25T12:00:00Z",
+          },
+        ),
       );
     const { session, record } = createSessionDouble();
     const store = createLearnerActivityStore({
@@ -1114,33 +1152,70 @@ describe("createLearnerActivityStore", () => {
       learnerActivityPort: createPort(save),
       getLearningEventSession: () => session,
     });
-    hydrateBlock(store, hostRecord({ step: 0 }, { activityKind: "flashcards" }));
+    hydrateBlock(
+      store,
+      hostRecord(
+        { reflection: "My private reflection prose", revealed: false },
+        { activityKind: "reveal_reflect" },
+      ),
+    );
 
-    store.getState().setData("block0000001", { step: 1 });
+    store.getState().updateActivity("block0000001", {
+      data: { reflection: "My private reflection prose", revealed: true },
+      completed: true,
+      learningEvent: {
+        kind: "reveal-reflect-revealed",
+        hasReflection: true,
+      },
+    });
     await vi.waitFor(() =>
       expect(store.getState().saves["block0000001"]).toMatchObject({
         status: "idle",
         generation: 1,
       }),
     );
-    expect(record).not.toHaveBeenCalled();
+    expect(record).toHaveBeenCalledTimes(2);
+    expect(record.mock.calls[0]?.[0]).toEqual(
+      learnerActivityInput({
+        rootActivityId: ROOT_ACTIVITY_ID,
+        blockId: "block0000001",
+        activityKind: "reveal_reflect",
+        event: {
+          kind: "reveal-reflect-revealed",
+          hasReflection: true,
+        },
+      }),
+    );
+    expect(record.mock.calls[1]?.[0]).toMatchObject({
+      type: "learner-activity.completed",
+      blockId: "block0000001",
+      activityKind: "reveal_reflect",
+    });
+    expect(JSON.stringify(record.mock.calls)).not.toContain("My private reflection prose");
 
-    store.setState({
-      activities: {
-        block0000001: hostRecord(
-          { step: 1 },
-          { activityKind: "checklist", updatedAt: "2026-07-25T11:30:00Z" },
-        ),
+    // Contradictory event falls back to generic interacted
+    store.getState().updateActivity("block0000001", {
+      data: { reflection: "", revealed: false },
+      completed: false,
+      learningEvent: {
+        kind: "reveal-reflect-revealed",
+        hasReflection: true,
       },
     });
-    store.getState().setCompleted("block0000001", false);
     await vi.waitFor(() =>
       expect(store.getState().saves["block0000001"]).toMatchObject({
         status: "idle",
         generation: 2,
       }),
     );
-    expect(record).not.toHaveBeenCalled();
+    expect(record).toHaveBeenCalledTimes(3);
+    expect(record.mock.calls[2]?.[0]).toEqual(
+      learnerActivityInput({
+        rootActivityId: ROOT_ACTIVITY_ID,
+        blockId: "block0000001",
+        activityKind: "reveal_reflect",
+      }),
+    );
   });
 
   it("ignores rejected or invalid responses and preserves the baseline for recovery", async () => {
@@ -1152,25 +1227,25 @@ describe("createLearnerActivityStore", () => {
       }),
       getLearningEventSession: () => sessionDouble.session,
     });
-    hydrateBlock(rejected, hostRecord({ step: 0 }));
-    rejected.getState().setData("block0000001", { step: 1 });
+    hydrateBlock(rejected, hostRecord({ total: 0 }));
+    rejected.getState().setData("block0000001", { total: 1 });
     await vi.waitFor(() => expect(rejected.getState().saves["block0000001"]?.status).toBe("error"));
 
     const invalidSave = vi
       .fn<LearnerActivityPort["save"]>()
       .mockResolvedValueOnce({
-        ...hostRecord({ step: 0 }, { completed: true }),
+        ...hostRecord({ total: 0 }, { completed: true }),
         updatedAt: "invalid",
       })
       .mockResolvedValueOnce(
-        hostRecord({ step: 0 }, { completed: true, updatedAt: "2026-07-25T12:00:00Z" }),
+        hostRecord({ total: 0 }, { completed: true, updatedAt: "2026-07-25T12:00:00Z" }),
       );
     const invalid = createLearnerActivityStore({
       artifactId: "course-1",
       learnerActivityPort: createPort(invalidSave),
       getLearningEventSession: () => sessionDouble.session,
     });
-    hydrateBlock(invalid, hostRecord({ step: 0 }));
+    hydrateBlock(invalid, hostRecord({ total: 0 }));
     invalid.getState().setCompleted("block0000001", true);
     await vi.waitFor(() => expect(invalid.getState().saves["block0000001"]?.status).toBe("error"));
     expect(sessionDouble.record).not.toHaveBeenCalled();
@@ -1201,8 +1276,8 @@ describe("createLearnerActivityStore", () => {
       learnerActivityPort: savingPort,
       getLearningEventSession: () => currentSession,
     });
-    hydrateBlock(absent, hostRecord({ step: 0 }));
-    absent.getState().setData("block0000001", { step: 1 });
+    hydrateBlock(absent, hostRecord({ total: 0 }));
+    absent.getState().setData("block0000001", { total: 1 });
 
     const throwingAccessor = createLearnerActivityStore({
       artifactId: "course-1",
@@ -1211,8 +1286,8 @@ describe("createLearnerActivityStore", () => {
         throw new Error("session unavailable");
       },
     });
-    hydrateBlock(throwingAccessor, hostRecord({ step: 0 }));
-    throwingAccessor.getState().setData("block0000001", { step: 1 });
+    hydrateBlock(throwingAccessor, hostRecord({ total: 0 }));
+    throwingAccessor.getState().setData("block0000001", { total: 1 });
 
     const throwingRecord = createSessionDouble(() => {
       throw new Error("recording unavailable");
@@ -1222,20 +1297,20 @@ describe("createLearnerActivityStore", () => {
       learnerActivityPort: savingPort,
       getLearningEventSession: () => throwingRecord.session,
     });
-    hydrateBlock(throwingSession, hostRecord({ step: 0 }));
-    throwingSession.getState().setData("block0000001", { step: 1 });
+    hydrateBlock(throwingSession, hostRecord({ total: 0 }));
+    throwingSession.getState().setData("block0000001", { total: 1 });
 
     await vi.waitFor(() => {
       expect(absent.getState().saves["block0000001"]?.status).toBe("idle");
       expect(throwingAccessor.getState().saves["block0000001"]?.status).toBe("idle");
       expect(throwingSession.getState().saves["block0000001"]?.status).toBe("idle");
     });
-    expect(absent.getState().activities["block0000001"]?.data).toEqual({ step: 1 });
-    expect(throwingAccessor.getState().activities["block0000001"]?.data).toEqual({ step: 1 });
-    expect(throwingSession.getState().activities["block0000001"]?.data).toEqual({ step: 1 });
+    expect(absent.getState().activities["block0000001"]?.data).toEqual({ total: 1 });
+    expect(throwingAccessor.getState().activities["block0000001"]?.data).toEqual({ total: 1 });
+    expect(throwingSession.getState().activities["block0000001"]?.data).toEqual({ total: 1 });
 
     currentSession = laterSession.session;
-    absent.getState().setData("block0000001", { step: 1 });
+    absent.getState().setData("block0000001", { total: 1 });
     await vi.waitFor(() =>
       expect(absent.getState().saves["block0000001"]).toMatchObject({
         status: "idle",
@@ -1255,15 +1330,114 @@ describe("createLearnerActivityStore", () => {
       learnerActivityPort: createPort(() => save.promise),
       getLearningEventSession: () => currentSession,
     });
-    hydrateBlock(store, hostRecord({ step: 0 }));
+    hydrateBlock(store, hostRecord({ total: 0 }));
 
-    store.getState().setData("block0000001", { step: 1 });
+    store.getState().setData("block0000001", { total: 1 });
     currentSession = newSession.session;
-    save.resolve(hostRecord({ step: 1 }, { updatedAt: "2026-07-25T11:00:00Z" }));
+    save.resolve(hostRecord({ total: 1 }, { updatedAt: "2026-07-25T11:00:00Z" }));
     await vi.waitFor(() => expect(store.getState().saves["block0000001"]?.status).toBe("idle"));
 
     expect(oldSession.record).not.toHaveBeenCalled();
     expect(newSession.record).toHaveBeenCalledTimes(1);
     expect(newSession.record.mock.calls[0]?.[0].type).toBe("learner-activity.interacted");
+  });
+
+  it("saves and round-trips 4000-code-point astral reflections and 64-code-point astral keys without truncation, and rejects 4001/65", async () => {
+    const savedPayloads: Array<{
+      readonly blockId: string;
+      readonly record: {
+        readonly activityKind: string;
+        readonly data: Record<string, unknown>;
+        readonly completed: boolean;
+      };
+    }> = [];
+    const save = vi.fn<LearnerActivityPort["save"]>(async ({ blockId, record }) => {
+      savedPayloads.push({ blockId, record: structuredClone(record) });
+      return {
+        ...record,
+        updatedAt: "2026-12-27T12:00:00Z",
+      };
+    });
+    const store = createLearnerActivityStore({
+      artifactId: "course-1",
+      learnerActivityPort: createPort(save),
+    });
+
+    const boundaryAstralReflection = `${"a".repeat(3999)}😀`;
+    const fourThousandEmojis = "😀".repeat(4000);
+    const overLimitAsciiPlusEmoji = `${"a".repeat(4000)}😀`;
+    const overLimitEmojis = "😀".repeat(4001);
+    const boundaryAstralKey = `${"a".repeat(63)}😀`;
+    const overLimitAstralKey = `${"a".repeat(64)}😀`;
+
+    expect(boundaryAstralReflection.length).toBe(4001);
+    expect(fourThousandEmojis.length).toBe(8000);
+    expect(boundaryAstralKey.length).toBe(65);
+
+    store.getState().ensureActivity({
+      blockId: "rvrfblk00001",
+      activityKind: "reveal_reflect",
+      initial: { data: { reflection: "", revealed: false }, completed: false },
+    });
+    await vi.waitFor(() => expect(store.getState().saves["rvrfblk00001"]?.status).toBe("idle"));
+
+    store.getState().updateActivity("rvrfblk00001", {
+      data: { reflection: boundaryAstralReflection, revealed: true },
+      completed: true,
+    });
+    await vi.waitFor(() =>
+      expect(store.getState().saves["rvrfblk00001"]).toMatchObject({
+        status: "idle",
+        generation: 2,
+      }),
+    );
+    expect(store.getState().activities["rvrfblk00001"]?.data["reflection"]).toBe(
+      boundaryAstralReflection,
+    );
+    expect(savedPayloads.at(-1)?.record.data["reflection"]).toBe(boundaryAstralReflection);
+
+    store.getState().updateActivity("rvrfblk00001", {
+      data: { reflection: fourThousandEmojis, revealed: true },
+      completed: true,
+    });
+    await vi.waitFor(() =>
+      expect(store.getState().saves["rvrfblk00001"]).toMatchObject({
+        status: "idle",
+        generation: 3,
+      }),
+    );
+    expect(store.getState().activities["rvrfblk00001"]?.data["reflection"]).toBe(
+      fourThousandEmojis,
+    );
+    expect(savedPayloads.at(-1)?.record.data["reflection"]).toBe(fourThousandEmojis);
+
+    // 4001 Unicode code points are rejected without mutating store state or invoking the host port.
+    const callsBeforeInvalid = save.mock.calls.length;
+    for (const overLimit of [overLimitAsciiPlusEmoji, overLimitEmojis, "é".repeat(4001)]) {
+      expect(() =>
+        store.getState().updateActivity("rvrfblk00001", {
+          data: { reflection: overLimit, revealed: true },
+          completed: true,
+        }),
+      ).toThrow();
+    }
+    expect(save.mock.calls.length).toBe(callsBeforeInvalid);
+    expect(store.getState().activities["rvrfblk00001"]?.data["reflection"]).toBe(
+      fourThousandEmojis,
+    );
+
+    // 64 code-point astral item keys save intact; 65 code-point keys are rejected.
+    store.getState().ensureActivity({
+      blockId: "chklblk00001",
+      activityKind: "checklist",
+      initial: { data: { checked: { [boundaryAstralKey]: true }, total: 1 }, completed: true },
+    });
+    await vi.waitFor(() => expect(store.getState().saves["chklblk00001"]?.status).toBe("idle"));
+    expect(store.getState().activities["chklblk00001"]?.data["checked"]).toEqual({
+      [boundaryAstralKey]: true,
+    });
+    expect(() =>
+      store.getState().setData("chklblk00001", { checked: { [overLimitAstralKey]: true } }),
+    ).toThrow();
   });
 });

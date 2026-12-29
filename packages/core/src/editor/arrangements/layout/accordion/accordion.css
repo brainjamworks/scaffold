@@ -22,7 +22,9 @@
     min-width: 0;
   }
 
-  [data-node="region"] .sc-layout-frame[data-bounded-placement="fill"] > .sc-course-accordion {
+  :where([data-node="region"])
+    .sc-layout-frame[data-bounded-placement="fill"]
+    > .sc-course-accordion {
     display: grid;
     grid-template-rows: minmax(0, 1fr);
     align-self: stretch;
@@ -32,9 +34,9 @@
     overflow: hidden;
   }
 
-  [data-node="region"]
+  :where([data-node="region"])
     .sc-layout-frame[data-bounded-placement="fill"]
-    > .sc-course-accordion
+    > :where(.sc-course-accordion)
     > .sc-course-accordion__root {
     display: grid;
     grid-template-rows: minmax(0, 1fr) auto;
@@ -43,10 +45,11 @@
     max-height: 100%;
   }
 
-  [data-node="region"]
+  :where([data-node="region"])
     .sc-layout-frame[data-bounded-placement="fill"]
-    > .sc-course-accordion
-    .sc-course-accordion__content {
+    > :where(.sc-course-accordion)
+    > :where(.sc-course-accordion__root)
+    > .sc-course-accordion__content {
     display: flex;
     height: 100%;
     min-height: 0;
@@ -54,11 +57,12 @@
     overflow: hidden;
   }
 
-  [data-node="region"]
+  :where([data-node="region"])
     .sc-layout-frame[data-bounded-placement="fill"]
     > .sc-course-accordion
-    .sc-course-accordion__content
-    > [data-node-view-content-react] {
+    > :where(.sc-course-accordion__root)
+    > :where(.sc-course-accordion__content)
+    > :where([data-node-view-content-react]) {
     display: flex;
     height: 100%;
     min-height: 0;
@@ -67,84 +71,158 @@
     overflow: hidden;
   }
 
-  [data-node="region"]
+  :where([data-node="region"])
     .sc-layout-frame[data-bounded-placement="fill"]
     > .sc-course-accordion
-    .sc-course-accordion__content
-    > [data-node-view-content-react]
-    > .react-renderer {
+    > :where(.sc-course-accordion__root)
+    > :where(.sc-course-accordion__content)
+    > :where([data-node-view-content-react])
+    > :where(.react-renderer) {
     min-height: 0;
     flex: 0 0 auto;
   }
 
-  [data-node="region"]
+  :where([data-node="region"])
     .sc-layout-frame[data-bounded-placement="fill"]
     > .sc-course-accordion
-    .sc-course-accordion__content
-    > [data-node-view-content-react]
-    > .react-renderer:has(.sc-course-accordion__panel:not([hidden])) {
+    > :where(.sc-course-accordion__root)
+    > :where(.sc-course-accordion__content)
+    > :where([data-node-view-content-react])
+    > :where(.react-renderer):where(
+      :has(
+        > .sc-course-accordion__section
+          > .sc-course-accordion__section-frame
+          > .sc-course-accordion__section-content
+          > [data-node-view-content-react]
+          > .react-renderer
+          > .sc-course-accordion__panel:not([hidden])
+      )
+    ) {
     display: grid;
     min-height: 0;
     flex: 1 1 0;
     grid-template-rows: minmax(0, 1fr);
   }
 
-  [data-node="region"]
+  :where([data-node="region"])
     .sc-layout-frame[data-bounded-placement="fill"]
-    > .sc-course-accordion
-    .sc-course-accordion__content
-    > [data-node-view-content-react]
-    > .react-renderer:has(.sc-course-accordion__panel:not([hidden]))
-    > .sc-course-accordion__section,
-  [data-node="region"]
+    > :where(.sc-course-accordion)
+    > :where(.sc-course-accordion__root)
+    > :where(.sc-course-accordion__content)
+    > :where([data-node-view-content-react])
+    > :where(.react-renderer)
+    > .sc-course-accordion__section:where(
+      :has(
+        > .sc-course-accordion__section-frame
+          > .sc-course-accordion__section-content
+          > [data-node-view-content-react]
+          > .react-renderer
+          > .sc-course-accordion__panel:not([hidden])
+      )
+    ),
+  :where([data-node="region"])
     .sc-layout-frame[data-bounded-placement="fill"]
-    > .sc-course-accordion
-    .sc-course-accordion__section:has(.sc-course-accordion__panel:not([hidden]))
-    > .sc-course-accordion__section-frame {
+    > :where(.sc-course-accordion)
+    > :where(.sc-course-accordion__root)
+    > :where(.sc-course-accordion__content)
+    > :where([data-node-view-content-react])
+    > :where(.react-renderer)
+    > :where(.sc-course-accordion__section)
+    > .sc-course-accordion__section-frame:where(
+      :has(
+        > .sc-course-accordion__section-content
+          > [data-node-view-content-react]
+          > .react-renderer
+          > .sc-course-accordion__panel:not([hidden])
+      )
+    ) {
     display: grid;
     min-height: 0;
     grid-template-rows: minmax(0, 1fr);
   }
 
-  [data-node="region"]
+  :where([data-node="region"])
     .sc-layout-frame[data-bounded-placement="fill"]
-    > .sc-course-accordion
-    .sc-course-accordion__section-frame:has(.sc-course-accordion__panel:not([hidden]))
-    > .sc-course-accordion__section-content {
+    > :where(.sc-course-accordion)
+    > :where(.sc-course-accordion__root)
+    > :where(.sc-course-accordion__content)
+    > :where([data-node-view-content-react])
+    > :where(.react-renderer)
+    > :where(.sc-course-accordion__section)
+    > :where(.sc-course-accordion__section-frame)
+    > .sc-course-accordion__section-content:where(
+      :has(
+        > [data-node-view-content-react]
+          > .react-renderer
+          > .sc-course-accordion__panel:not([hidden])
+      )
+    ) {
     display: grid;
     min-height: 0;
     grid-template-rows: minmax(0, 1fr);
   }
 
-  [data-node="region"]
+  :where([data-node="region"])
     .sc-layout-frame[data-bounded-placement="fill"]
     > .sc-course-accordion
-    .sc-course-accordion__section-content
-    > [data-node-view-content-react] {
+    > :where(.sc-course-accordion__root)
+    > :where(.sc-course-accordion__content)
+    > :where([data-node-view-content-react])
+    > :where(.react-renderer)
+    > :where(.sc-course-accordion__section)
+    > :where(.sc-course-accordion__section-frame)
+    > :where(.sc-course-accordion__section-content)
+    > :where([data-node-view-content-react]) {
     display: grid;
     min-height: 0;
     grid-template-rows: auto minmax(0, 1fr);
   }
 
-  [data-node="region"]
+  :where([data-node="region"])
     .sc-layout-frame[data-bounded-placement="fill"]
     > .sc-course-accordion
-    .sc-course-accordion__section-content
-    > [data-node-view-content-react]
-    > .react-renderer:has(.sc-course-accordion__panel:not([hidden])),
-  [data-node="region"]
-    .sc-layout-frame[data-bounded-placement="fill"]
-    > .sc-course-accordion
-    .sc-course-accordion__panel:not([hidden]) {
+    > :where(.sc-course-accordion__root)
+    > :where(.sc-course-accordion__content)
+    > :where([data-node-view-content-react])
+    > :where(.react-renderer)
+    > :where(.sc-course-accordion__section)
+    > :where(.sc-course-accordion__section-frame)
+    > :where(.sc-course-accordion__section-content)
+    > :where([data-node-view-content-react])
+    > :where(.react-renderer):where(:has(> .sc-course-accordion__panel:not([hidden]))),
+  :where([data-node="region"])
+    :where(.sc-layout-frame)[data-bounded-placement="fill"]
+    > :where(.sc-course-accordion)
+    > :where(.sc-course-accordion__root)
+    > :where(.sc-course-accordion__content)
+    > :where([data-node-view-content-react])
+    > :where(.react-renderer)
+    > :where(.sc-course-accordion__section)
+    > :where(.sc-course-accordion__section-frame)
+    > :where(.sc-course-accordion__section-content)
+    > :where([data-node-view-content-react])
+    > :where(.react-renderer)
+    > .sc-course-accordion__panel:not([hidden]) {
     display: grid;
     min-height: 0;
     grid-template-rows: minmax(0, 1fr);
   }
 
-  [data-node="region"]
-    .sc-layout-frame[data-bounded-placement="fill"]
-    > .sc-course-accordion
-    .sc-course-accordion__panel-content {
+  :where([data-node="region"])
+    :where(.sc-layout-frame)[data-bounded-placement="fill"]
+    > :where(.sc-course-accordion)
+    > :where(.sc-course-accordion__root)
+    > :where(.sc-course-accordion__content)
+    > :where([data-node-view-content-react])
+    > :where(.react-renderer)
+    > :where(.sc-course-accordion__section)
+    > :where(.sc-course-accordion__section-frame)
+    > :where(.sc-course-accordion__section-content)
+    > :where([data-node-view-content-react])
+    > :where(.react-renderer)
+    > :where(.sc-course-accordion__panel)
+    > [data-bounded-scroll-frame]
+    > .sc-course-accordion__panel-content {
     height: 100%;
     min-height: 0;
   }
@@ -178,11 +256,11 @@
   .sc-course-accordion__section-frame:focus-within .sc-app-accordion-action,
   .sc-app-accordion-handle:focus-visible,
   .sc-app-accordion-action:focus-visible,
-  [data-authoring-frame="layout"][data-authoring-chrome-active]
-    .sc-course-accordion__section-frame[data-state="open"]
+  :where([data-authoring-frame="layout"])[data-authoring-chrome-active]
+    :where(.sc-course-accordion__section-frame)[data-state="open"]
     .sc-app-accordion-handle,
-  [data-authoring-frame="layout"][data-authoring-chrome-active]
-    .sc-course-accordion__section-frame[data-state="open"]
+  :where([data-authoring-frame="layout"])[data-authoring-chrome-active]
+    :where(.sc-course-accordion__section-frame)[data-state="open"]
     .sc-app-accordion-action {
     pointer-events: auto;
   }
@@ -195,11 +273,11 @@
   }
 
   @container (max-width: 20rem) {
-    [data-authoring-frame="layout"][data-authoring-chrome-active]
-      .sc-course-accordion__section-frame[data-state="open"]
+    :where([data-authoring-frame="layout"])[data-authoring-chrome-active]
+      :where(.sc-course-accordion__section-frame)[data-state="open"]
       .sc-app-accordion-handle,
-    [data-authoring-frame="layout"][data-authoring-chrome-active]
-      .sc-course-accordion__section-frame[data-state="open"]
+    :where([data-authoring-frame="layout"])[data-authoring-chrome-active]
+      :where(.sc-course-accordion__section-frame)[data-state="open"]
       .sc-app-accordion-action {
       pointer-events: none;
     }
@@ -304,8 +382,8 @@
     margin-inline-start: auto;
   }
 
-  [data-authoring-frame="layout"][data-authoring-chrome-active]
-    .sc-course-accordion__section-frame[data-state="open"]
+  :where([data-authoring-frame="layout"])[data-authoring-chrome-active]
+    :where(.sc-course-accordion__section-frame)[data-state="open"]
     .sc-app-accordion-action {
     opacity: 0.64;
     visibility: visible;

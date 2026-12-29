@@ -1,3 +1,4 @@
+import { requireFixtureRecord } from "./test-fixtures";
 import { describe, expect, it } from "vite-plus/test";
 import { ScaffoldArtifactSchema } from "@/schemas/course-document";
 
@@ -102,9 +103,7 @@ describe("inspectBoundedJson", () => {
   });
 
   it("accepts serializable null-prototype attrs emitted by ProseMirror", () => {
-    const attrs = Object.assign(Object.create(null) as Record<string, unknown>, {
-      id: "paragraph001",
-    });
+    const attrs = Object.setPrototypeOf({ id: "paragraph001" }, null);
 
     expect(inspectBoundedJson({ type: "paragraph", attrs }, DEFAULT_DOCUMENT_BOUNDS)).toEqual(
       expect.objectContaining({ ok: true, nodeCount: 1 }),
@@ -112,28 +111,28 @@ describe("inspectBoundedJson", () => {
   });
 
   it("preserves own __proto__ keys without mutating cloned prototypes", () => {
-    const input = JSON.parse(
+    const input: unknown = JSON.parse(
       '{"type":"doc","attrs":{"original":{"ordinary":"kept","__proto__":{"polluted":true}}}}',
-    ) as Record<string, unknown>;
+    );
 
     const inspected = inspectBoundedJson(input);
 
     expect(inspected.ok).toBe(true);
     if (!inspected.ok) return;
-    const ownedDocument = inspected.ownedValue as Record<string, unknown>;
-    const ownedAttrs = ownedDocument["attrs"] as Record<string, unknown>;
-    const ownedOriginal = ownedAttrs["original"] as Record<string, unknown>;
+    const ownedDocument = requireFixtureRecord(inspected.ownedValue);
+    const ownedAttrs = requireFixtureRecord(ownedDocument["attrs"]);
+    const ownedOriginal = requireFixtureRecord(ownedAttrs["original"]);
     expect(Object.hasOwn(ownedOriginal, "__proto__")).toBe(true);
     expect(ownedOriginal["__proto__"]).toEqual({ polluted: true });
     expect(ownedOriginal["ordinary"]).toBe("kept");
     expect(Object.getPrototypeOf(ownedDocument)).toBeNull();
     expect(Object.getPrototypeOf(ownedAttrs)).toBeNull();
     expect(Object.getPrototypeOf(ownedOriginal)).toBeNull();
-    expect(({} as Record<string, unknown>)["polluted"]).toBeUndefined();
+    expect(requireFixtureRecord({})["polluted"]).toBeUndefined();
   });
 
   it("does not turn an outer __proto__ value into inherited artifact fields", () => {
-    const input = JSON.parse(
+    const input: unknown = JSON.parse(
       '{"__proto__":{"id":"artifact-hostile","title":"Inherited","mode":"page","content":{"type":"doc"}}}',
     );
 
@@ -141,7 +140,7 @@ describe("inspectBoundedJson", () => {
 
     expect(inspected.ok).toBe(true);
     if (!inspected.ok) return;
-    const ownedArtifact = inspected.ownedValue as Record<string, unknown>;
+    const ownedArtifact = requireFixtureRecord(inspected.ownedValue);
     expect(Object.hasOwn(ownedArtifact, "__proto__")).toBe(true);
     expect(Object.hasOwn(ownedArtifact, "id")).toBe(false);
     expect(ownedArtifact["id"]).toBeUndefined();

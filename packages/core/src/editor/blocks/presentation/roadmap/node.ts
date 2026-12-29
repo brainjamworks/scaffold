@@ -10,6 +10,7 @@ export interface RoadmapNodeOptions {
 }
 
 export function createRoadmapNode(options: RoadmapNodeOptions = {}) {
+  const { addNodeView } = options;
   return Node.create({
     name: ROADMAP_NODE,
     group: `block ${COURSE_BLOCK_CONTENT}`,
@@ -60,10 +61,10 @@ export function createRoadmapNode(options: RoadmapNodeOptions = {}) {
       ];
     },
 
-    ...(options.addNodeView
+    ...(addNodeView
       ? {
           addNodeView() {
-            return options.addNodeView!();
+            return addNodeView();
           },
         }
       : {}),

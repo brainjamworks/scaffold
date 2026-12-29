@@ -78,12 +78,6 @@ export function createFillBlankNode(options: FillBlankNodeOptions = {}) {
       return ["span", mergeAttributes(HTMLAttributes, { "data-node": "fill-blank" })];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }

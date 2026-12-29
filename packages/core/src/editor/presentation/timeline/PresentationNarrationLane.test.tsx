@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
-import { type MediaSource } from "@scaffold/contracts";
+import type { NarrationMetadataAudio } from "@/editor/presentation/narration/presentation-narration-metadata";
+import { MediaSourceSchema, type MediaSource } from "@scaffold/contracts";
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -20,7 +21,7 @@ describe("PresentationNarrationLane", () => {
         <PresentationNarrationLane
           source={managedSource()}
           pixelsPerSecond={50}
-          createAudioElement={() => audio as unknown as HTMLAudioElement}
+          createAudioElement={() => audio}
         />
       </ScaffoldServicesProvider>,
     );
@@ -43,13 +44,37 @@ describe("PresentationNarrationLane", () => {
         <PresentationNarrationLane
           source={{ mode: "external", src: "https://example.test/voice-over.mp3" }}
           pixelsPerSecond={40}
-          createAudioElement={() => audio as unknown as HTMLAudioElement}
+          createAudioElement={() => audio}
         />
       </ScaffoldServicesProvider>,
     );
 
     await screen.findByText("voice-over.mp3 · 3.5 seconds");
     expect(container.querySelector("[data-waveform]")).toBeNull();
+  });
+
+  it.each([
+    ["100%.mp3", "100%.mp3"],
+    ["caf%C3%A9.mp3", "café.mp3"],
+  ])("labels %s while loading and after native metadata arrives", async (basename, label) => {
+    const source = MediaSourceSchema.parse({
+      mode: "external",
+      src: `https://example.test/audio/${basename}?download=1`,
+    });
+    const audio = new MetadataAudio(3);
+    const load = vi.spyOn(audio, "load");
+
+    render(
+      <PresentationNarrationLane
+        source={source}
+        pixelsPerSecond={50}
+        createAudioElement={() => audio}
+      />,
+    );
+
+    expect(screen.getByText(`${label} · Loading duration`)).toBeInTheDocument();
+    expect(await screen.findByText(`${label} · 3 seconds`)).toBeInTheDocument();
+    expect(load).toHaveBeenCalledTimes(2);
   });
 
   it("falls back to a generic managed label while still resolving duration", async () => {
@@ -63,7 +88,7 @@ describe("PresentationNarrationLane", () => {
         <PresentationNarrationLane
           source={managedSource()}
           pixelsPerSecond={50}
-          createAudioElement={() => audio as unknown as HTMLAudioElement}
+          createAudioElement={() => audio}
         />
       </ScaffoldServicesProvider>,
     );
@@ -113,7 +138,7 @@ describe("PresentationNarrationLane", () => {
     const result = await resolveMetadataResult({
       source,
       media: null,
-      createAudioElement: () => new MetadataErrorAudio(cause) as unknown as HTMLAudioElement,
+      createAudioElement: () => new MetadataErrorAudio(cause),
     });
 
     expect(result.isErr()).toBe(true);
@@ -126,7 +151,7 @@ class MetadataAudio extends EventTarget {
   currentTime = 0;
   duration: number;
   paused = true;
-  preload = "";
+  preload: HTMLAudioElement["preload"] = "";
   src = "";
 
   constructor(duration: number) {
@@ -146,8 +171,9 @@ class MetadataAudio extends EventTarget {
 }
 
 class MetadataErrorAudio extends EventTarget {
+  readonly duration = Number.NaN;
   paused = true;
-  preload = "";
+  preload: HTMLAudioElement["preload"] = "";
   src = "";
 
   constructor(private readonly cause: Event) {
@@ -166,11 +192,11 @@ class MetadataErrorAudio extends EventTarget {
 function resolveMetadataResult({
   source,
   media,
-  createAudioElement = () => new MetadataAudio(1) as unknown as HTMLAudioElement,
+  createAudioElement = () => new MetadataAudio(1),
 }: {
   source: MediaSource;
   media: MediaPort | null;
-  createAudioElement?: () => HTMLAudioElement;
+  createAudioElement?: () => NarrationMetadataAudio;
 }) {
   return new Promise<
     Parameters<Parameters<typeof resolvePresentationNarrationMetadata>[0]["onResult"]>[0]
@@ -206,4 +232,3 @@ function mediaPort(): MediaPort {
     ]),
   };
 }
-

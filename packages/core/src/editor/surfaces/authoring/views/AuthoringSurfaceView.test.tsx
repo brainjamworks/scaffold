@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 
+import { requireSurfaceFixtureValue } from "../../testing/surface-fixture-values";
+
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -21,8 +23,17 @@ class ResizeObserverStub implements ResizeObserver {
 
   emit(width: number, height: number) {
     if (!this.target) return;
+    const size = [{ inlineSize: width, blockSize: height }];
     this.callback(
-      [{ target: this.target, contentRect: { width, height } } as ResizeObserverEntry],
+      [
+        {
+          target: this.target,
+          contentRect: new DOMRect(0, 0, width, height),
+          borderBoxSize: size,
+          contentBoxSize: size,
+          devicePixelContentBoxSize: size,
+        },
+      ],
       this,
     );
   }
@@ -103,7 +114,7 @@ describe("AuthoringSurfaceView", () => {
 
     const viewport = screen.getByRole("region", { name: "Slide canvas" });
     expect(ResizeObserverStub.instances).toHaveLength(1);
-    ResizeObserverStub.instances[0]!.emit(512, 700);
+    requireSurfaceFixtureValue(ResizeObserverStub.instances[0]).emit(512, 700);
 
     await waitFor(() => {
       expect(viewport.style.getPropertyValue("--sc-authoring-slide-scale")).toBe("0.5");
@@ -112,7 +123,7 @@ describe("AuthoringSurfaceView", () => {
     expect(viewport.style.getPropertyValue("--sc-authoring-slide-rendered-width")).toBe("512px");
     expect(viewport.style.getPropertyValue("--sc-authoring-slide-rendered-height")).toBe("288px");
 
-    ResizeObserverStub.instances[0]!.emit(2048, 1200);
+    requireSurfaceFixtureValue(ResizeObserverStub.instances[0]).emit(2048, 1200);
     await waitFor(() => {
       expect(viewport.style.getPropertyValue("--sc-authoring-slide-scale")).toBe("1");
     });

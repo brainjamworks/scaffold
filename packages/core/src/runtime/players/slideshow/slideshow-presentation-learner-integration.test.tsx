@@ -1,10 +1,6 @@
 // @vitest-environment happy-dom
 
-import {
-  EmbeddedDataIdSchema,
-  type EmbeddedDataId,
-  type EmbeddedNodeId,
-} from "@scaffold/contracts";
+import { EmbeddedDataIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import type { Editor as TiptapEditor, JSONContent } from "@tiptap/core";
 import { Result } from "better-result";
 import {
@@ -54,22 +50,36 @@ import { createDefaultPersistedCourseTheme } from "@/theme/course/default-course
 import { SlideshowPlayer } from "./SlideshowPlayer";
 import { createPresentationWaitSurfaceExitGuard } from "./presentation-wait-surface-exit-guard";
 import type {
-  CreateSlideshowSurfaceRuntimeCompositionInput,
-  SlideshowSurfaceRuntimeComposition,
   SlideshowSurfaceRuntimeProgram,
   SlideshowSurfaceRuntimeProgramSource,
+} from "@/composition/model/slideshow-surface-program";
+import type {
+  CreateSlideshowSurfaceRuntimeCompositionInput,
+  SlideshowSurfaceRuntimeComposition,
 } from "./slideshow-surface-runtime-composition";
 import type { SurfaceExitEnvironment } from "./surface-exit-environment";
 import { deriveRequiredControlBindingOwnerIds } from "./use-slideshow-surface-runtime";
+import {
+  fixtureDataId,
+  fixtureNodeId,
+  requirePresent,
+  resizeObserverEntry,
+} from "./slideshow-test-fixtures";
 
 const slideshowRuntimeTestProbe = vi.hoisted(() => ({
-  createComposition: undefined as ((input: unknown) => unknown) | undefined,
-  getControlBindings: undefined as ((editor: unknown) => unknown) | undefined,
-  onCompositionCreated: undefined as ((composition: unknown) => void) | undefined,
+  createComposition: undefined as
+    | ((input: CreateSlideshowSurfaceRuntimeCompositionInput) => SlideshowSurfaceRuntimeComposition)
+    | undefined,
+  getControlBindings: undefined as
+    | ((editor: TiptapEditor) => ReturnType<typeof getStoredControlBindingRegistryForEditor>)
+    | undefined,
+  onCompositionCreated: undefined as
+    | ((composition: SlideshowSurfaceRuntimeComposition) => void)
+    | undefined,
   renderContentPortal: false,
 }));
 const surfaceExitTestProbe = vi.hoisted(() => ({
-  environment: undefined as unknown,
+  environment: undefined as SurfaceExitEnvironment | undefined,
 }));
 
 vi.mock("../../renderer/CourseDocumentRuntimeRenderer", async (importOriginal) => {
@@ -134,26 +144,17 @@ vi.mock("@/document/control-binding", async (importOriginal) => {
 });
 
 const runtimeComposition = createCoreScaffoldRuntimeComposition();
-const coreProductAccess = { scaffoldPlusAuthorized: false } as const;
-const FIRST_SURFACE_ID = "surfaceCtrl1" as SurfaceId;
-const SECOND_SURFACE_ID = "surfaceCtrl2" as SurfaceId;
-const TABS_OWNER_ID = "layoutCtrl01" as EmbeddedNodeId;
-const NEVER_MOUNTED_OWNER_ID = "missingOwn01" as EmbeddedNodeId;
-const OVERVIEW_SECTION_ID = "sectionCtl01" as EmbeddedNodeId;
-const PRACTICE_SECTION_ID = "sectionCtl02" as EmbeddedNodeId;
+const FIRST_SURFACE_ID = fixtureNodeId("surfaceCtrl1");
+const SECOND_SURFACE_ID = fixtureNodeId("surfaceCtrl2");
+const TABS_OWNER_ID = fixtureNodeId("layoutCtrl01");
+const NEVER_MOUNTED_OWNER_ID = fixtureNodeId("missingOwn01");
+const OVERVIEW_SECTION_ID = fixtureNodeId("sectionCtl01");
+const PRACTICE_SECTION_ID = fixtureNodeId("sectionCtl02");
 
 class ResizeObserverStub implements ResizeObserver {
   readonly observe = vi.fn((target: Element) => {
     if (!target.matches(".sc-slideshow-player__viewport, .sc-slideshow-player__stage")) return;
-    this.callback(
-      [
-        {
-          target,
-          contentRect: { width: 1024, height: 576 },
-        } as ResizeObserverEntry,
-      ],
-      this,
-    );
+    this.callback([resizeObserverEntry(target, 1024, 576)], this);
   });
   readonly unobserve = vi.fn();
   readonly disconnect = vi.fn();
@@ -178,15 +179,15 @@ afterEach(() => {
 
 describe("Slideshow Presentation learner integration", () => {
   it("deduplicates every explicit Control Binding owner without treating reveal targets as owners", () => {
-    const whenOwner = "whenOwner001" as EmbeddedNodeId;
-    const conditionOwner = "condition001" as EmbeddedNodeId;
-    const commandOwner = "commandOwn01" as EmbeddedNodeId;
-    const waitOwner = "waitOwner001" as EmbeddedNodeId;
-    const cueOwner = "cueOwner0001" as EmbeddedNodeId;
-    const revealTarget = "revealTgt001" as EmbeddedNodeId;
+    const whenOwner = fixtureNodeId("whenOwner001");
+    const conditionOwner = fixtureNodeId("condition001");
+    const commandOwner = fixtureNodeId("commandOwn01");
+    const waitOwner = fixtureNodeId("waitOwner001");
+    const cueOwner = fixtureNodeId("cueOwner0001");
+    const revealTarget = fixtureNodeId("revealTgt001");
     const when = {
       ownerId: whenOwner,
-      targetId: "whenTarget01" as EmbeddedNodeId,
+      targetId: fixtureNodeId("whenTarget01"),
       type: "selected",
     } as const;
     const program: SlideshowSurfaceRuntimeProgram = {
@@ -197,12 +198,12 @@ describe("Slideshow Presentation learner integration", () => {
             createLearnerInteractionEventKey(when),
             [
               {
-                id: "owner-derivation-rule" as EmbeddedDataId,
+                id: fixtureDataId("owner-derivation-rule"),
                 when,
                 conditions: [
                   {
                     ownerId: conditionOwner,
-                    targetId: "conditionT01" as EmbeddedNodeId,
+                    targetId: fixtureNodeId("conditionT01"),
                     key: "selected",
                     operator: "equals",
                     value: true,
@@ -212,7 +213,7 @@ describe("Slideshow Presentation learner integration", () => {
                   {
                     kind: "target-command",
                     ownerId: commandOwner,
-                    targetId: "commandTgt01" as EmbeddedNodeId,
+                    targetId: fixtureNodeId("commandTgt01"),
                     type: "select",
                   },
                   { kind: "reveal-target", targetId: revealTarget },
@@ -234,20 +235,20 @@ describe("Slideshow Presentation learner integration", () => {
           waits: [
             {
               kind: "learner-wait",
-              id: "owner-wait" as PresentationWaitId,
+              id: fixtureDataId("owner-wait"),
               atMs: 0,
               boundary: "before-actions",
               requirement: {
                 kind: "state",
                 ownerId: waitOwner,
-                targetId: "waitTarget01" as EmbeddedNodeId,
+                targetId: fixtureNodeId("waitTarget01"),
                 key: "selected",
                 equals: true,
               },
             },
             {
               kind: "learner-wait",
-              id: "duplicate-wait" as PresentationWaitId,
+              id: fixtureDataId("duplicate-wait"),
               atMs: 20,
               boundary: "before-actions",
               requirement: { kind: "event", ...when },
@@ -260,7 +261,7 @@ describe("Slideshow Presentation learner integration", () => {
               command: {
                 kind: "target-command",
                 ownerId: cueOwner,
-                targetId: "cueTarget001" as EmbeddedNodeId,
+                targetId: fixtureNodeId("cueTarget001"),
                 type: "select",
               },
               seekBehavior: "consume",
@@ -271,7 +272,7 @@ describe("Slideshow Presentation learner integration", () => {
               command: {
                 kind: "target-command",
                 ownerId: commandOwner,
-                targetId: "commandTgt01" as EmbeddedNodeId,
+                targetId: fixtureNodeId("commandTgt01"),
                 type: "select",
               },
               seekBehavior: "consume",
@@ -343,7 +344,7 @@ describe("Slideshow Presentation learner integration", () => {
       Object.freeze({ ...presentationSnapshot("completed"), surfaceId: SECOND_SURFACE_ID }),
     );
     slideshowRuntimeTestProbe.createComposition = (input) =>
-      testComposition(input as CreateSlideshowSurfaceRuntimeCompositionInput, presentation.session);
+      testComposition(input, presentation.session);
     const prepared = prepareSlideshowDocument(tabsSlideshowDocument());
 
     renderTest(
@@ -396,7 +397,7 @@ describe("Slideshow Presentation learner integration", () => {
       name: "manual hold",
       snapshot: presentationSnapshot("held", {
         kind: "manual",
-        waitId: "manual-hold" as PresentationWaitId,
+        waitId: fixtureDataId("manual-hold"),
       }),
       expectedNextEnabled: false,
       expectedContinue: true,
@@ -408,7 +409,7 @@ describe("Slideshow Presentation learner integration", () => {
       name: "learner waiting",
       snapshot: presentationSnapshot("held", {
         kind: "learner",
-        waitId: "learner-waiting" as PresentationWaitId,
+        waitId: fixtureDataId("learner-waiting"),
         status: "waiting",
       }),
       expectedNextEnabled: false,
@@ -422,7 +423,7 @@ describe("Slideshow Presentation learner integration", () => {
       name: "learner waiting before gate registration",
       snapshot: presentationSnapshot("held", {
         kind: "learner",
-        waitId: "learner-before-gate" as PresentationWaitId,
+        waitId: fixtureDataId("learner-before-gate"),
         status: "waiting",
       }),
       expectedNextEnabled: false,
@@ -435,7 +436,7 @@ describe("Slideshow Presentation learner integration", () => {
       name: "learner satisfaction observed while its turn settles",
       snapshot: presentationSnapshot("held", {
         kind: "learner",
-        waitId: "learner-observed" as PresentationWaitId,
+        waitId: fixtureDataId("learner-observed"),
         status: "waiting",
       }),
       expectedNextEnabled: false,
@@ -449,7 +450,7 @@ describe("Slideshow Presentation learner integration", () => {
       name: "learner ready",
       snapshot: presentationSnapshot("held", {
         kind: "learner",
-        waitId: "learner-ready" as PresentationWaitId,
+        waitId: fixtureDataId("learner-ready"),
         status: "ready",
       }),
       expectedNextEnabled: false,
@@ -482,11 +483,7 @@ describe("Slideshow Presentation learner integration", () => {
       "gateObservation" in testCase ? testCase.gateObservation : "inactive",
     );
     slideshowRuntimeTestProbe.createComposition = (input) =>
-      testComposition(
-        input as CreateSlideshowSurfaceRuntimeCompositionInput,
-        presentation.session,
-        learner.runtime,
-      );
+      testComposition(input, presentation.session, learner.runtime);
     const prepared = prepareSlideshowDocument(tabsSlideshowDocument());
     const surfaceRuntimeProgramSource: SlideshowSurfaceRuntimeProgramSource = (surfaceId) =>
       surfaceId === FIRST_SURFACE_ID ? configuredPresentationProgram(surfaceId) : undefined;
@@ -519,19 +516,19 @@ describe("Slideshow Presentation learner integration", () => {
     } else {
       await waitFor(() => expect(next).toBeDisabled());
     }
+    const transportControl = await screen.findByRole("button", {
+      name: testCase.snapshot.phase === "playing" ? "Pause presentation" : "Play presentation",
+    });
     const continueControl = testCase.expectedContinue
       ? await screen.findByRole("button", { name: "Continue presentation" })
       : screen.queryByRole("button", { name: "Continue presentation" });
     expect(continueControl !== null).toBe(testCase.expectedContinue);
     if (testCase.expectedPromptTitle) {
       expect(screen.getByText(testCase.expectedPromptTitle)).toBeVisible();
-      expect(screen.getByText(testCase.expectedPromptInstruction!)).toBeVisible();
+      expect(screen.getByText(requirePresent(testCase.expectedPromptInstruction))).toBeVisible();
     } else {
       expect(document.querySelector(".sc-slideshow-player__presentation-checkpoint")).toBeNull();
     }
-    const transportControl = await screen.findByRole("button", {
-      name: testCase.snapshot.phase === "playing" ? "Pause presentation" : "Play presentation",
-    });
     if (
       testCase.snapshot.phase === "held" ||
       testCase.snapshot.phase === "completed" ||
@@ -566,7 +563,7 @@ describe("Slideshow Presentation learner integration", () => {
       ReturnType<typeof createControllablePresentationSession>
     >();
     slideshowRuntimeTestProbe.createComposition = (rawInput) => {
-      const input = rawInput as CreateSlideshowSurfaceRuntimeCompositionInput;
+      const input = rawInput;
       const presentation = createControllablePresentationSession(
         Object.freeze({ ...presentationSnapshot("awaiting-start"), surfaceId: input.surfaceId }),
       );
@@ -610,7 +607,7 @@ describe("Slideshow Presentation learner integration", () => {
     media.play.mockRejectedValueOnce(new DOMException("gesture required", "NotAllowedError"));
     slideshowRuntimeTestProbe.createComposition = (rawInput) =>
       actual.createSlideshowSurfaceRuntimeComposition({
-        ...(rawInput as CreateSlideshowSurfaceRuntimeCompositionInput),
+        ...rawInput,
         createNarrationAudioElement: () => media.audio,
       });
     const prepared = prepareSlideshowDocument(tabsSlideshowDocument());
@@ -619,9 +616,9 @@ describe("Slideshow Presentation learner integration", () => {
       const program = configuredPresentationProgram(surfaceId, true);
       return {
         presentation: {
-          ...program.presentation!,
+          ...requirePresent(program.presentation),
           timeline: {
-            ...program.presentation!.timeline,
+            ...requirePresent(program.presentation).timeline,
             narration: {
               source: {
                 mode: "external",
@@ -663,10 +660,7 @@ describe("Slideshow Presentation learner integration", () => {
       presentationSnapshot("awaiting-start"),
     );
     slideshowRuntimeTestProbe.createComposition = (rawInput) =>
-      testComposition(
-        rawInput as CreateSlideshowSurfaceRuntimeCompositionInput,
-        presentation.session,
-      );
+      testComposition(rawInput, presentation.session);
     const prepared = prepareSlideshowDocument(tabsSlideshowDocument());
 
     renderTest(
@@ -690,11 +684,11 @@ describe("Slideshow Presentation learner integration", () => {
     const presentation = createControllablePresentationSession(
       presentationSnapshot("held", {
         kind: "manual",
-        waitId: "auto-manual-hold" as PresentationWaitId,
+        waitId: fixtureDataId("auto-manual-hold"),
       }),
     );
     slideshowRuntimeTestProbe.createComposition = (input) =>
-      testComposition(input as CreateSlideshowSurfaceRuntimeCompositionInput, presentation.session);
+      testComposition(input, presentation.session);
     const prepared = prepareSlideshowDocument(tabsSlideshowDocument());
 
     renderTest(
@@ -717,21 +711,78 @@ describe("Slideshow Presentation learner integration", () => {
     expect(presentation.advance).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])(
+    "announces the first checkpoint and restores focus only if Continue still owns it (tab away: %s)",
+    async (tabAway) => {
+      const user = userEvent.setup();
+      const presentation = createControllablePresentationSession(presentationSnapshot("paused"));
+      slideshowRuntimeTestProbe.createComposition = (input) =>
+        testComposition(input, presentation.session);
+      const prepared = prepareSlideshowDocument(tabsSlideshowDocument());
+
+      renderTest(
+        <CourseThemeProvider theme={createDefaultPersistedCourseTheme()} appearance="light">
+          <SlideshowPlayer
+            preparedDocument={prepared.preparedDocument}
+            structure={prepared.structure}
+            surfaceRuntimeProgramSource={(surfaceId) =>
+              surfaceId === FIRST_SURFACE_ID ? configuredPresentationProgram(surfaceId) : undefined
+            }
+          />
+          <button type="button">Outside player</button>
+        </CourseThemeProvider>,
+      );
+
+      const next = await screen.findByRole("button", { name: "Next slide" });
+      expect(next).toBeDisabled();
+      const player = screen.getByTestId("slideshow-player");
+      const checkpointAnnouncement = '.sc-slideshow-player__viewport > [aria-live="polite"]';
+      const announcement = player.querySelector(checkpointAnnouncement);
+      expect(announcement).toBeEmptyDOMElement();
+
+      act(() =>
+        presentation.setSnapshot(
+          presentationSnapshot("held", {
+            kind: "manual",
+            waitId: fixtureDataId("focus-manual-hold"),
+          }),
+        ),
+      );
+      const continueControl = await screen.findByRole("button", { name: "Continue presentation" });
+      expect(player.querySelector(checkpointAnnouncement)).toBe(announcement);
+      expect(announcement).toHaveTextContent("Presentation paused. Continue when you’re ready.");
+      continueControl.focus();
+      await user.keyboard("{Enter}");
+      expect(presentation.advance).toHaveBeenCalledOnce();
+
+      const outside = screen.getByRole("button", { name: "Outside player" });
+      if (tabAway) {
+        await user.tab({ shift: true });
+        expect(continueControl).not.toHaveFocus();
+        outside.focus();
+      }
+
+      act(() => presentation.setSnapshot(presentationSnapshot("paused")));
+      const expectedFocus = tabAway ? outside : screen.getByTestId("slideshow-controls");
+      await waitFor(() => expect(expectedFocus).toHaveFocus());
+      expect(continueControl).not.toBeInTheDocument();
+
+      expect(player.querySelector(checkpointAnnouncement)).toBe(announcement);
+      expect(announcement).toBeEmptyDOMElement();
+    },
+  );
+
   it("closes mounted content when the active learner gate observes satisfaction", async () => {
     const presentation = createControllablePresentationSession(
       presentationSnapshot("held", {
         kind: "learner",
-        waitId: "observed-wait" as PresentationWaitId,
+        waitId: fixtureDataId("observed-wait"),
         status: "waiting",
       }),
     );
     const learner = createControllableLearnerRuntime("awaiting-satisfaction");
     slideshowRuntimeTestProbe.createComposition = (input) =>
-      testComposition(
-        input as CreateSlideshowSurfaceRuntimeCompositionInput,
-        presentation.session,
-        learner.runtime,
-      );
+      testComposition(input, presentation.session, learner.runtime);
     const prepared = prepareSlideshowDocument(tabsSlideshowDocument());
 
     renderTest(
@@ -775,18 +826,14 @@ describe("Slideshow Presentation learner integration", () => {
     const presentation = createControllablePresentationSession(
       presentationSnapshot("held", {
         kind: "learner",
-        waitId: "portal-focus-wait" as PresentationWaitId,
+        waitId: fixtureDataId("portal-focus-wait"),
         status: "waiting",
       }),
     );
     const learner = createControllableLearnerRuntime("awaiting-satisfaction");
     slideshowRuntimeTestProbe.renderContentPortal = true;
     slideshowRuntimeTestProbe.createComposition = (input) =>
-      testComposition(
-        input as CreateSlideshowSurfaceRuntimeCompositionInput,
-        presentation.session,
-        learner.runtime,
-      );
+      testComposition(input, presentation.session, learner.runtime);
     const prepared = prepareSlideshowDocument(tabsSlideshowDocument());
 
     renderTest(
@@ -832,17 +879,13 @@ describe("Slideshow Presentation learner integration", () => {
   });
 
   it("opens only for a fresh gate registration after backward Presentation passage", async () => {
-    const waitId = "reentered-wait" as PresentationWaitId;
+    const waitId = fixtureDataId("reentered-wait");
     const presentation = createControllablePresentationSession(
       presentationSnapshot("held", { kind: "learner", waitId, status: "waiting" }),
     );
     const learner = createControllableLearnerRuntime("awaiting-satisfaction");
     slideshowRuntimeTestProbe.createComposition = (input) =>
-      testComposition(
-        input as CreateSlideshowSurfaceRuntimeCompositionInput,
-        presentation.session,
-        learner.runtime,
-      );
+      testComposition(input, presentation.session, learner.runtime);
     const prepared = prepareSlideshowDocument(tabsSlideshowDocument());
     const { unmount } = renderTest(
       <CourseThemeProvider theme={createDefaultPersistedCourseTheme()} appearance="light">
@@ -964,14 +1007,14 @@ describe("Slideshow Presentation learner integration", () => {
     const presentation = createControllablePresentationSession(
       presentationSnapshot("held", {
         kind: "manual",
-        waitId: "refused-advance" as PresentationWaitId,
+        waitId: fixtureDataId("refused-advance"),
       }),
     );
     presentation.advance.mockImplementation(() =>
       Result.err({ reason: "not-at-checkpoint", phase: "held" }),
     );
     slideshowRuntimeTestProbe.createComposition = (input) =>
-      testComposition(input as CreateSlideshowSurfaceRuntimeCompositionInput, presentation.session);
+      testComposition(input, presentation.session);
     const prepared = prepareSlideshowDocument(tabsSlideshowDocument());
 
     renderTest(
@@ -1002,7 +1045,7 @@ describe("Slideshow Presentation learner integration", () => {
   it("runs learner-only Tabs rules while Next remains ordinary navigation", async () => {
     const user = userEvent.setup();
     const reports: LearnerInteractionTurnReport[] = [];
-    let reportsPort: LearnerInteractionPreviewReportsPort | null = null;
+    const portProbe: { current: LearnerInteractionPreviewReportsPort | null } = { current: null };
     const learnerInteractions = createTabsLearnerWaitProgram().learnerInteractions;
     if (!learnerInteractions) throw new Error("Expected the Tabs learner program.");
     const learnerOnlyProgram: SlideshowSurfaceRuntimeProgram = { learnerInteractions };
@@ -1017,7 +1060,7 @@ describe("Slideshow Presentation learner integration", () => {
             surfaceId === FIRST_SURFACE_ID ? learnerOnlyProgram : undefined
           }
           onLearnerInteractionReportsPortChange={(port) => {
-            reportsPort = port;
+            portProbe.current = port;
           }}
         />
       </CourseThemeProvider>,
@@ -1026,8 +1069,10 @@ describe("Slideshow Presentation learner integration", () => {
     const next = await screen.findByRole("button", { name: "Next slide" });
     await waitFor(() => expect(next).not.toBeDisabled());
     expect(document.querySelector(".sc-slideshow-player__canvas")).not.toHaveAttribute("inert");
-    await waitFor(() => expect(reportsPort).not.toBeNull());
-    const unsubscribeReports = reportsPort!.subscribeReports((report) => reports.push(report));
+    await waitFor(() => expect(portProbe.current).not.toBeNull());
+    const unsubscribeReports = requirePresent(portProbe.current).subscribeReports((report) =>
+      reports.push(report),
+    );
     await user.click(screen.getByRole("tab", { name: "Practice" }));
     await waitFor(() =>
       expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute(
@@ -1038,7 +1083,7 @@ describe("Slideshow Presentation learner integration", () => {
     expect(reports).toHaveLength(1);
     expect(reports[0]).toMatchObject({
       event: { targetId: PRACTICE_SECTION_ID, type: "selected" },
-      ruleEvaluations: [{ kind: "matched", ruleId: "practice-selected-rule" }],
+      ruleEvaluations: [{ kind: "matched", ruleId: fixtureDataId("practice-selected-rule") }],
       commandExecutions: [{ outcome: { kind: "succeeded" } }],
     });
     expect(next).not.toBeDisabled();
@@ -1050,8 +1095,7 @@ describe("Slideshow Presentation learner integration", () => {
   });
 
   it("navigates a configured Surface with no Presentation", async () => {
-    slideshowRuntimeTestProbe.createComposition = (input) =>
-      testComposition(input as CreateSlideshowSurfaceRuntimeCompositionInput);
+    slideshowRuntimeTestProbe.createComposition = (input) => testComposition(input);
     const prepared = prepareSlideshowDocument(tabsSlideshowDocument());
 
     renderTest(
@@ -1155,7 +1199,7 @@ describe("Slideshow Presentation learner integration", () => {
     );
     const outgoingLearner = createControllableLearnerRuntime("inactive");
     slideshowRuntimeTestProbe.createComposition = (rawInput) => {
-      const input = rawInput as CreateSlideshowSurfaceRuntimeCompositionInput;
+      const input = rawInput;
       return testComposition(
         input,
         input.surfaceId === FIRST_SURFACE_ID ? outgoingPresentation.session : undefined,
@@ -1199,7 +1243,7 @@ describe("Slideshow Presentation learner integration", () => {
     expect(screen.getByRole("status")).toHaveTextContent("2 of 2");
 
     outgoingPresentation.replaceSnapshot(
-      presentationWaitingSnapshot(FIRST_SURFACE_ID, "stale-wait01" as PresentationWaitId),
+      presentationWaitingSnapshot(FIRST_SURFACE_ID, fixtureDataId("stale-wait01")),
     );
     act(() => staleGuardListener());
     act(() => {
@@ -1296,8 +1340,8 @@ describe("Slideshow Presentation learner integration", () => {
         },
       ),
     });
-    const createComposition = vi.fn((input: unknown) =>
-      testComposition(input as CreateSlideshowSurfaceRuntimeCompositionInput),
+    const createComposition = vi.fn((input: CreateSlideshowSurfaceRuntimeCompositionInput) =>
+      testComposition(input),
     );
     slideshowRuntimeTestProbe.createComposition = createComposition;
     const firstPrepared = prepareSlideshowDocument(tabsSlideshowDocument());
@@ -1598,7 +1642,7 @@ describe("Slideshow Presentation learner integration", () => {
     let canvas: Element | null = null;
     let canvasWasInertAtCommandEntry = false;
     slideshowRuntimeTestProbe.getControlBindings = (editor) => {
-      const registry = getStoredControlBindingRegistryForEditor(editor as TiptapEditor);
+      const registry = getStoredControlBindingRegistryForEditor(editor);
       let wrappedTabsBinding: ReturnType<typeof registry.get>;
       const wrappedRegistry: ControlBindingRegistryPort = {
         register: (binding) => registry.register(binding),
@@ -1741,7 +1785,7 @@ describe("Slideshow Presentation learner integration", () => {
     const prepared = prepareSlideshowDocument(tabsSlideshowDocument());
     let composition: SlideshowSurfaceRuntimeComposition | undefined;
     slideshowRuntimeTestProbe.onCompositionCreated = (candidate) => {
-      composition = candidate as SlideshowSurfaceRuntimeComposition;
+      composition = candidate;
     };
 
     renderTest(
@@ -1765,7 +1809,7 @@ describe("Slideshow Presentation learner integration", () => {
     if (!session || !learnerRuntime || !activeComposition?.seek) {
       throw new Error("Expected a mounted real Surface runtime.");
     }
-    const seek = (timeMs: number) => activeComposition.seek!(timeMs);
+    const seek = (timeMs: number) => requirePresent(activeComposition.seek)(timeMs);
 
     await user.click(play);
     await waitFor(() => expect(canvas).not.toHaveAttribute("inert"));
@@ -1873,6 +1917,199 @@ describe("Slideshow Presentation learner integration", () => {
     await user.click(screen.getByRole("button", { name: "Continue presentation" }));
     await waitFor(() => expect(secondNext).not.toBeDisabled());
   });
+
+  it("executes zero-time cues only after Play while projecting baseline and initializing the learner program at mount", async () => {
+    const user = userEvent.setup();
+    const prepared = prepareSlideshowDocument(tabsSlideshowDocument());
+    const onReportsPortChange =
+      vi.fn<(port: LearnerInteractionPreviewReportsPort | null) => void>();
+    const cueReports: string[] = [];
+    let activeComposition: SlideshowSurfaceRuntimeComposition | undefined;
+    slideshowRuntimeTestProbe.onCompositionCreated = (candidate) => {
+      activeComposition = candidate;
+    };
+    const zeroTimeProgram: SlideshowSurfaceRuntimeProgram = Object.freeze({
+      learnerInteractions: {
+        surfaceId: FIRST_SURFACE_ID,
+        rulesByEvent: new Map(),
+      },
+      presentation: Object.freeze({
+        autoAdvance: false,
+        timeline: Object.freeze({
+          surfaceId: FIRST_SURFACE_ID,
+          durationMs: 1_000,
+          transition: null,
+          layerTracks: Object.freeze([]),
+          layerTrackByOwnerId: new Map(),
+          visualProgram: emptyVisualProgram(FIRST_SURFACE_ID, 1_000),
+          cues: Object.freeze([
+            Object.freeze({
+              id: EmbeddedDataIdSchema.parse("zeroRecon001"),
+              atMs: 0,
+              command: Object.freeze({
+                kind: "target-command" as const,
+                ownerId: TABS_OWNER_ID,
+                targetId: PRACTICE_SECTION_ID,
+                type: "select",
+              }),
+              seekBehavior: "reconstruct-state" as const,
+            }),
+            Object.freeze({
+              id: EmbeddedDataIdSchema.parse("zeroCons0001"),
+              atMs: 0,
+              command: Object.freeze({
+                kind: "target-command" as const,
+                ownerId: TABS_OWNER_ID,
+                targetId: PRACTICE_SECTION_ID,
+                type: "select",
+              }),
+              seekBehavior: "consume" as const,
+            }),
+          ]),
+          waits: Object.freeze([]),
+        }),
+      }),
+    });
+
+    renderTest(
+      <CourseThemeProvider theme={createDefaultPersistedCourseTheme()} appearance="light">
+        <SlideshowPlayer
+          preparedDocument={prepared.preparedDocument}
+          structure={prepared.structure}
+          surfaceRuntimeProgramSource={(surfaceId) =>
+            surfaceId === FIRST_SURFACE_ID ? zeroTimeProgram : undefined
+          }
+          onLearnerInteractionReportsPortChange={onReportsPortChange}
+        />
+      </CourseThemeProvider>,
+    );
+
+    const play = await screen.findByRole("button", { name: "Play presentation" });
+    expect(play).toBeEnabled();
+    await waitFor(() =>
+      expect(onReportsPortChange).toHaveBeenCalledWith(
+        expect.objectContaining({ subscribeReports: expect.any(Function) }),
+      ),
+    );
+    expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Practice" })).toHaveAttribute("aria-selected", "false");
+    expect(activeComposition?.presentationControls?.getSnapshot()).toMatchObject({
+      phase: "awaiting-start",
+      position: { timeMs: 0, side: "before-actions" },
+    });
+    const unsubscribeReports = activeComposition?.presentationControls?.subscribeCueReports(
+      (report) => cueReports.push(report.cueId),
+    );
+
+    await user.click(play);
+
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: "Practice" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      expect(cueReports).toEqual(["zeroRecon001", "zeroCons0001"]);
+    });
+    unsubscribeReports?.();
+  });
+
+  it("mounts controls, baseline and learner program during slow narration and keeps failed narration fallback reachable", async () => {
+    const user = userEvent.setup();
+    const actual = await vi.importActual<typeof import("./slideshow-surface-runtime-composition")>(
+      "./slideshow-surface-runtime-composition",
+    );
+    const media = createPendingNarrationAudio();
+    slideshowRuntimeTestProbe.createComposition = (rawInput) =>
+      actual.createSlideshowSurfaceRuntimeComposition({
+        ...rawInput,
+        createNarrationAudioElement: () => media.audio,
+      });
+    const onReportsPortChange =
+      vi.fn<(port: LearnerInteractionPreviewReportsPort | null) => void>();
+    const prepared = prepareSlideshowDocument(tabsSlideshowDocument());
+    const slowNarratedProgram: SlideshowSurfaceRuntimeProgram = Object.freeze({
+      learnerInteractions: {
+        surfaceId: FIRST_SURFACE_ID,
+        rulesByEvent: new Map(),
+      },
+      presentation: Object.freeze({
+        autoAdvance: false,
+        timeline: Object.freeze({
+          surfaceId: FIRST_SURFACE_ID,
+          durationMs: 2_000,
+          transition: null,
+          layerTracks: Object.freeze([]),
+          layerTrackByOwnerId: new Map(),
+          narration: Object.freeze({
+            source: Object.freeze({
+              mode: "external" as const,
+              src: "https://media.example.test/slow-narration.mp3",
+            }),
+          }),
+          visualProgram: emptyVisualProgram(FIRST_SURFACE_ID, 2_000),
+          cues: Object.freeze([
+            Object.freeze({
+              id: EmbeddedDataIdSchema.parse("slowZeroCue1"),
+              atMs: 0,
+              command: Object.freeze({
+                kind: "target-command" as const,
+                ownerId: TABS_OWNER_ID,
+                targetId: PRACTICE_SECTION_ID,
+                type: "select",
+              }),
+              seekBehavior: "reconstruct-state" as const,
+            }),
+          ]),
+          waits: Object.freeze([]),
+        }),
+      }),
+    });
+
+    renderTest(
+      <CourseThemeProvider theme={createDefaultPersistedCourseTheme()} appearance="light">
+        <SlideshowPlayer
+          preparedDocument={prepared.preparedDocument}
+          structure={prepared.structure}
+          surfaceRuntimeProgramSource={(surfaceId) =>
+            surfaceId === FIRST_SURFACE_ID ? slowNarratedProgram : undefined
+          }
+          onLearnerInteractionReportsPortChange={onReportsPortChange}
+        />
+      </CourseThemeProvider>,
+    );
+
+    const play = await screen.findByRole("button", { name: "Play presentation" });
+    expect(play).toBeEnabled();
+    expect(screen.getByText("Loading narration…")).toBeVisible();
+    await waitFor(() =>
+      expect(onReportsPortChange).toHaveBeenCalledWith(
+        expect.objectContaining({ subscribeReports: expect.any(Function) }),
+      ),
+    );
+    expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Practice" })).toHaveAttribute("aria-selected", "false");
+
+    await waitFor(() => expect(media.audio.src).toContain("slow-narration.mp3"));
+    act(() => {
+      media.fail(4);
+    });
+
+    expect(await screen.findByText(/Narration is unavailable/)).toBeVisible();
+    const fallback = screen.getByRole("button", { name: "Continue without narration" });
+    expect(fallback).toBeEnabled();
+    expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
+
+    await user.click(fallback);
+
+    await waitFor(() => {
+      expect(screen.queryByText(/Narration is unavailable/)).toBeNull();
+      expect(screen.queryByText("Loading narration…")).toBeNull();
+      expect(screen.getByRole("tab", { name: "Practice" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    });
+  });
 });
 
 function createTabsLearnerWaitProgram(
@@ -1890,7 +2127,7 @@ function createTabsLearnerWaitProgram(
     type: "selected",
   } as const;
   const practiceRule: CompiledLearnerInteractionRule = Object.freeze({
-    id: "practice-selected-rule" as EmbeddedDataId,
+    id: fixtureDataId("practice-selected-rule"),
     when: practiceSelected,
     conditions: Object.freeze([
       {
@@ -1911,7 +2148,7 @@ function createTabsLearnerWaitProgram(
     ] as const),
   });
   const programmaticEventLeakRule: CompiledLearnerInteractionRule = Object.freeze({
-    id: "programmatic-event-leak-detector" as EmbeddedDataId,
+    id: fixtureDataId("programmatic-event-leak-detector"),
     when: overviewSelected,
     conditions: Object.freeze([]),
     commands: Object.freeze([
@@ -1959,7 +2196,7 @@ function createTabsLearnerWaitProgram(
         waits: Object.freeze([
           {
             kind: "learner-wait",
-            id: "practicWait1" as PresentationWaitId,
+            id: fixtureDataId("practicWait1"),
             atMs: 0,
             boundary: "before-actions",
             requirement: { kind: "event", ...practiceSelected },
@@ -1979,7 +2216,7 @@ function createTabsStateWaitProgram(
     type: "selected",
   } as const;
   const revertPracticeRule: CompiledLearnerInteractionRule = Object.freeze({
-    id: "revert-practice-selection" as EmbeddedDataId,
+    id: fixtureDataId("revert-practice-selection"),
     when: practiceSelected,
     conditions: Object.freeze([]),
     commands: Object.freeze([
@@ -2031,7 +2268,7 @@ function createTabsStateWaitProgram(
         waits: Object.freeze([
           Object.freeze({
             kind: "learner-wait" as const,
-            id: "stateWait001" as PresentationWaitId,
+            id: fixtureDataId("stateWait001"),
             atMs: 0,
             boundary: "before-actions",
             requirement: Object.freeze({
@@ -2063,7 +2300,7 @@ function createTabsLearnerNavigationProgram(
         createLearnerInteractionEventKey(practiceSelected),
         Object.freeze([
           Object.freeze({
-            id: "practice-navigation-rule" as EmbeddedDataId,
+            id: fixtureDataId("practice-navigation-rule"),
             when: practiceSelected,
             conditions: Object.freeze([]),
             commands: Object.freeze([
@@ -2102,7 +2339,7 @@ function createTabsLearnerNavigationProgram(
         waits: Object.freeze([
           Object.freeze({
             kind: "learner-wait" as const,
-            id: "branchWait01" as PresentationWaitId,
+            id: fixtureDataId("branchWait01"),
             atMs: 0,
             boundary: "before-actions",
             requirement: Object.freeze({
@@ -2119,7 +2356,7 @@ function createTabsLearnerNavigationProgram(
 }
 
 function prepareSlideshowDocument(content: JSONContent) {
-  const readiness = checkRuntimeDocumentReadiness(content, runtimeComposition, coreProductAccess);
+  const readiness = checkRuntimeDocumentReadiness(content, runtimeComposition);
   if (readiness.status !== "supported") {
     throw new Error(`Expected a prepared Slideshow fixture, received ${readiness.status}.`);
   }
@@ -2377,6 +2614,17 @@ function createPendingNarrationAudio() {
       native.duration = durationSeconds;
       audio.dispatchEvent(new Event("loadedmetadata"));
     },
+    fail(code: number) {
+      native.error = {
+        code,
+        message: "",
+        MEDIA_ERR_ABORTED: 1,
+        MEDIA_ERR_NETWORK: 2,
+        MEDIA_ERR_DECODE: 3,
+        MEDIA_ERR_SRC_NOT_SUPPORTED: 4,
+      };
+      audio.dispatchEvent(new Event("error"));
+    },
   };
 }
 
@@ -2443,7 +2691,7 @@ function createControllablePresentationSession(initialSnapshot: PresentationPlay
 }
 
 function surfaceExitEnvironment(): SurfaceExitEnvironment {
-  const environment = surfaceExitTestProbe.environment as SurfaceExitEnvironment | undefined;
+  const environment = surfaceExitTestProbe.environment;
   if (!environment) {
     throw new Error("Slideshow renderer did not receive the Surface Exit Environment.");
   }
@@ -2488,8 +2736,10 @@ function createCompositionLifecycleProbe(
   let creations = 0;
   let disposals = 0;
   const learners: ReturnType<typeof createControllableLearnerRuntime>[] = [];
-  const createComposition = (input: unknown): SlideshowSurfaceRuntimeComposition => {
-    const { surfaceId } = input as CreateSlideshowSurfaceRuntimeCompositionInput;
+  const createComposition = (
+    input: CreateSlideshowSurfaceRuntimeCompositionInput,
+  ): SlideshowSurfaceRuntimeComposition => {
+    const { surfaceId } = input;
     creations += 1;
     activeOwners += 1;
     maximumActiveOwners = Math.max(maximumActiveOwners, activeOwners);
@@ -2544,6 +2794,7 @@ function presentationControlsFrom(session: PresentationPlaybackSession) {
   return Object.freeze({
     getSnapshot: () => session.getSnapshot(),
     getNarrationSnapshot: () => null,
+    getTranscriptState: () => null,
     subscribe: (listener: () => void) => session.subscribe(listener),
     subscribeCueReports: (
       listener: Parameters<PresentationPlaybackSession["subscribeCueReports"]>[0],
@@ -2569,7 +2820,7 @@ function presentationControlsFrom(session: PresentationPlaybackSession) {
       Result.err(
         Object.freeze({
           reason: "no-outstanding-learner-wait" as const,
-          surfaceId: session.getSnapshot().surfaceId as SurfaceId,
+          surfaceId: fixtureNodeId(session.getSnapshot().surfaceId),
         }),
       ),
     stop: () => session.stop(),
@@ -2583,10 +2834,10 @@ function inactiveLearnerRuntime(): SlideshowSurfaceRuntimeComposition["learnerRu
 function createControllableLearnerRuntime(
   initialStatus: PresentationGateObservationSnapshot["status"],
 ) {
-  let snapshot = Object.freeze({ status: initialStatus }) as PresentationGateObservationSnapshot;
+  let snapshot: PresentationGateObservationSnapshot = Object.freeze({ status: initialStatus });
   const listeners = new Set<() => void>();
   const capturedListeners: Array<() => void> = [];
-  const runtime = Object.freeze({
+  const runtime: SlideshowSurfaceRuntimeComposition["learnerRuntime"] = Object.freeze({
     getGateObservationSnapshot: () => snapshot,
     subscribeGateObservation(listener: () => void) {
       listeners.add(listener);
@@ -2594,16 +2845,21 @@ function createControllableLearnerRuntime(
       return () => listeners.delete(listener);
     },
     setExecutionEnabled: vi.fn(),
-  }) as unknown as SlideshowSurfaceRuntimeComposition["learnerRuntime"];
+    subscribeReports: () => () => undefined,
+    dispose() {},
+    async waitUntilSatisfied() {
+      throw new Error("This test runtime does not execute learner requirements");
+    },
+  });
 
   return {
     runtime,
     capturedListeners,
     replaceSnapshot(status: PresentationGateObservationSnapshot["status"]) {
-      snapshot = Object.freeze({ status }) as PresentationGateObservationSnapshot;
+      snapshot = Object.freeze({ status });
     },
     setSnapshot(status: PresentationGateObservationSnapshot["status"]) {
-      snapshot = Object.freeze({ status }) as PresentationGateObservationSnapshot;
+      snapshot = Object.freeze({ status });
       for (const listener of [...listeners]) listener();
     },
     get listenerCount() {

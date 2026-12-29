@@ -100,19 +100,10 @@ function outputLocation(outputFiles) {
 }
 
 export async function collectBundledLibraries({ adapterRoot = DEFAULT_ADAPTER_ROOT } = {}) {
-  let moduleIds = [];
   const buildResult = await build({
     root: adapterRoot,
     configFile: resolve(adapterRoot, "vite.config.ts"),
     logLevel: "warn",
-    plugins: [
-      {
-        name: "scaffold-third-party-inventory",
-        generateBundle() {
-          moduleIds = [...this.getModuleIds()];
-        },
-      },
-    ],
     build: {
       write: false,
     },
@@ -127,7 +118,14 @@ export async function collectBundledLibraries({ adapterRoot = DEFAULT_ADAPTER_RO
       const packagedOutput = `public/${output.fileName}`;
       if (output.type === "chunk") {
         for (const sourceId of Object.keys(output.modules)) {
-          contributions.push({ outputFile: packagedOutput, sourceId });
+          if (/\.css(?:\?|$)/.test(sourceId)) {
+            const styles = output.viteMetadata?.importedCss;
+            if (!styles?.size) throw new Error("Missing emitted stylesheet for " + sourceId);
+            for (const file of styles)
+              contributions.push({ outputFile: "public/" + file, sourceId });
+          } else {
+            contributions.push({ outputFile: packagedOutput, sourceId });
+          }
         }
         continue;
       }
@@ -151,14 +149,6 @@ export async function collectBundledLibraries({ adapterRoot = DEFAULT_ADAPTER_RO
     }
   }
 
-  for (const sourceId of moduleIds.filter((moduleId) => /\.css(?:\?|$)/.test(moduleId))) {
-    for (const stylesheet of stylesheetOutputs) {
-      contributions.push({
-        outputFile: stylesheet.outputFile,
-        sourceId,
-      });
-    }
-  }
   for (const assetContribution of assetContributions) {
     const emittedAsset = assetContribution.outputFile.slice("public/".length);
     for (const stylesheet of stylesheetOutputs) {

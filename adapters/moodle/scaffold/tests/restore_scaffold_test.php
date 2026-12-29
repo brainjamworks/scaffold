@@ -57,7 +57,7 @@ final class restore_scaffold_test extends advanced_testcase {
 
         $this->assertNotSame((int) $cm->id, (int) $restoredcm->id);
         $this->assertSame($artifactid, $artifact->id);
-        $this->assertSame('stable-block-id', $artifact->content->content[0]->content[0]->attrs->id);
+        $this->assertSame('stableblk001', $artifact->content->content[0]->content[0]->attrs->id);
         $this->assertSame(1, (int) $restored->assessmentdefinitionversion);
         $this->assertSame(1, (int) $restored->gradeitemversion);
         $this->assertSame('published', $restored->gradeitemstatus);
@@ -101,8 +101,8 @@ final class restore_scaffold_test extends advanced_testcase {
         $snapshot = json_decode($assessment->snapshotjson, false, 512, JSON_THROW_ON_ERROR);
         $this->assertSame(2, $snapshot->snapshotVersion);
         $this->assertSame($artifactid, $snapshot->artifactId);
-        $this->assertSame('expired', $snapshot->quizzes->{'stable-group-id'}->status);
-        $this->assertNull($snapshot->quizzes->{'stable-group-id'}->successStatus);
+        $this->assertSame('expired', $snapshot->quizzes->{'stablegrp001'}->status);
+        $this->assertNull($snapshot->quizzes->{'stablegrp001'}->successStatus);
         $this->assertNull($assessment->nextquizexpiry);
         $this->assertSame(2, (int) $assessment->staterevision);
         $learneractivity = json_decode((string) $DB->get_field(
@@ -112,7 +112,7 @@ final class restore_scaffold_test extends advanced_testcase {
             MUST_EXIST,
         ), false, 512, JSON_THROW_ON_ERROR);
         $this->assertSame($artifactid, $learneractivity->artifactId);
-        $this->assertSame(['stable-block-id'], array_keys(get_object_vars($learneractivity->activities)));
+        $this->assertSame(['stableblk001'], array_keys(get_object_vars($learneractivity->activities)));
         $this->assertSame(1, $DB->count_records('scaffold_grade_publications', [
             'scaffoldid' => $restored->id,
             'userid' => $learner->id,
@@ -148,11 +148,11 @@ final class restore_scaffold_test extends advanced_testcase {
                     'type' => 'doc',
                     'content' => [(object) [
                         'type' => 'courseDocument',
-                        'attrs' => (object) ['mode' => 'page'],
+                        'attrs' => (object) ['mode' => 'page', 'schemaVersion' => 6],
                         'content' => [(object) [
                             'type' => 'paragraph',
                             'attrs' => (object) [
-                                'id' => 'stable-block-id',
+                                'id' => 'stableblk001',
                                 'literal' => $sourceartifactid,
                             ],
                         ]],
@@ -160,20 +160,19 @@ final class restore_scaffold_test extends advanced_testcase {
                 ],
             ], JSON_THROW_ON_ERROR),
             'learnercontentjson' => json_encode((object) [
-                'publicationVersion' => 1,
+                'publicationVersion' => 2,
                 'sourceArtifactRevision' => 'published-revision',
                 'publishedAt' => '2026-08-09T10:00:00Z',
                 'artifact' => (object) [
                     'id' => $sourceartifactid,
                     'title' => 'Restored Scaffold activity',
                     'mode' => 'page',
-                    'requiresScaffoldPlus' => false,
                 ],
                 'learnerContent' => (object) [
                     'type' => 'doc',
                     'content' => [(object) [
                         'type' => 'courseDocument',
-                        'attrs' => (object) ['mode' => 'page'],
+                        'attrs' => (object) ['mode' => 'page', 'schemaVersion' => 6],
                         'content' => [],
                     ]],
                 ],
@@ -187,7 +186,7 @@ final class restore_scaffold_test extends advanced_testcase {
         $publication = json_decode($repaired->learnercontentjson, false, 512, JSON_THROW_ON_ERROR);
 
         $this->assertSame($destinationartifactid, $artifact->id);
-        $this->assertSame('stable-block-id', $artifact->content->content[0]->content[0]->attrs->id);
+        $this->assertSame('stableblk001', $artifact->content->content[0]->content[0]->attrs->id);
         $this->assertSame($sourceartifactid, $artifact->content->content[0]->content[0]->attrs->literal);
         $this->assertSame($destinationartifactid, $publication->artifact->id);
         $this->assertSame(hash('sha256', $repaired->artifactjson), $publication->sourceArtifactRevision);
@@ -200,7 +199,7 @@ final class restore_scaffold_test extends advanced_testcase {
             'snapshotVersion' => 1,
             'artifactId' => 'moodle-cm-41',
             'problems' => (object) [
-                'stable-target-id' => (object) [
+                'stabletgt001' => (object) [
                     'response' => null,
                     'attemptNumber' => 0,
                     'hintsShown' => 0,
@@ -216,7 +215,7 @@ final class restore_scaffold_test extends advanced_testcase {
 
         $this->assertSame(2, $repaired->snapshotVersion);
         $this->assertSame('moodle-cm-92', $repaired->artifactId);
-        $this->assertSame(['stable-target-id'], array_keys(get_object_vars($repaired->problems)));
+        $this->assertSame(['stabletgt001'], array_keys(get_object_vars($repaired->problems)));
     }
 
     public function test_repairs_learner_activity_artifact_identity_without_changing_block_records(): void {
@@ -224,9 +223,12 @@ final class restore_scaffold_test extends advanced_testcase {
             'snapshotVersion' => 1,
             'artifactId' => 'moodle-cm-41',
             'activities' => (object) [
-                'stable-block-id' => (object) [
-                    'activityKind' => 'checklist',
-                    'data' => (object) ['sourceLiteral' => 'moodle-cm-41'],
+                'stableblk001' => (object) [
+                    'activityKind' => 'reveal_reflect',
+                    'data' => (object) [
+                        'reflection' => 'Keep literal moodle-cm-41 inside learner prose.',
+                        'revealed' => true,
+                    ],
                     'completed' => true,
                     'updatedAt' => '2026-07-18T12:00:00.000000Z',
                 ],
@@ -236,8 +238,11 @@ final class restore_scaffold_test extends advanced_testcase {
         $repaired = restore_identity_service::repair('moodle-cm-92', $source);
 
         $this->assertSame('moodle-cm-92', $repaired->artifactId);
-        $this->assertSame(['stable-block-id'], array_keys(get_object_vars($repaired->activities)));
-        $this->assertSame('moodle-cm-41', $repaired->activities->{'stable-block-id'}->data->sourceLiteral);
+        $this->assertSame(['stableblk001'], array_keys(get_object_vars($repaired->activities)));
+        $this->assertSame(
+            'Keep literal moodle-cm-41 inside learner prose.',
+            $repaired->activities->{'stableblk001'}->data->reflection,
+        );
     }
 
     public function test_rejects_invalid_canonical_restore_source(): void {
@@ -248,6 +253,76 @@ final class restore_scaffold_test extends advanced_testcase {
             'problems' => [],
             'quizzes' => (object) [],
         ]);
+    }
+
+    public function test_rejects_historical_v5_and_v1_publication_restore_sources(): void {
+        $historicalv5 = (object) [
+            'artifactjson' => json_encode((object) [
+                'id' => 'moodle-cm-41',
+                'title' => 'Historical v5 activity',
+                'mode' => 'page',
+                'content' => (object) [
+                    'type' => 'doc',
+                    'content' => [(object) [
+                        'type' => 'courseDocument',
+                        'attrs' => (object) [
+                            'mode' => 'page',
+                            'schemaVersion' => 5,
+                            'requiresScaffoldPlus' => true,
+                        ],
+                        'content' => [],
+                    ]],
+                ],
+            ], JSON_THROW_ON_ERROR),
+            'learnercontentjson' => null,
+            'assessmenttargetsjson' => '[]',
+            'assessmentgroupsjson' => '[]',
+        ];
+        try {
+            restore_identity_service::repair('moodle-cm-92', $historicalv5);
+            $this->fail('Expected historical v5 canonical restore source to be rejected.');
+        } catch (invalid_parameter_exception) {
+            $this->addToAssertionCount(1);
+        }
+
+        $historicalv1publication = (object) [
+            'artifactjson' => json_encode((object) [
+                'id' => 'moodle-cm-41',
+                'title' => 'Current v6 draft',
+                'mode' => 'page',
+                'content' => (object) [
+                    'type' => 'doc',
+                    'content' => [(object) [
+                        'type' => 'courseDocument',
+                        'attrs' => (object) ['mode' => 'page', 'schemaVersion' => 6],
+                        'content' => [],
+                    ]],
+                ],
+            ], JSON_THROW_ON_ERROR),
+            'learnercontentjson' => json_encode((object) [
+                'publicationVersion' => 1,
+                'sourceArtifactRevision' => 'published-revision',
+                'publishedAt' => '2026-08-09T10:00:00Z',
+                'artifact' => (object) [
+                    'id' => 'moodle-cm-41',
+                    'title' => 'Historical v1 publication',
+                    'mode' => 'page',
+                    'requiresScaffoldPlus' => false,
+                ],
+                'learnerContent' => (object) [
+                    'type' => 'doc',
+                    'content' => [(object) [
+                        'type' => 'courseDocument',
+                        'attrs' => (object) ['mode' => 'page', 'schemaVersion' => 6],
+                        'content' => [],
+                    ]],
+                ],
+            ], JSON_THROW_ON_ERROR),
+            'assessmenttargetsjson' => '[]',
+            'assessmentgroupsjson' => '[]',
+        ];
+        $this->expectException(invalid_parameter_exception::class);
+        restore_identity_service::repair('moodle-cm-92', $historicalv1publication);
     }
 
     public function test_course_import_and_activity_duplication_use_native_backup_contract(): void {
@@ -368,10 +443,10 @@ final class restore_scaffold_test extends advanced_testcase {
                 'type' => 'doc',
                 'content' => [(object) [
                     'type' => 'courseDocument',
-                    'attrs' => (object) ['mode' => 'page'],
+                    'attrs' => (object) ['mode' => 'page', 'schemaVersion' => 6],
                     'content' => [(object) [
                         'type' => 'paragraph',
-                        'attrs' => (object) ['id' => 'stable-block-id'],
+                        'attrs' => (object) ['id' => 'stableblk001'],
                     ]],
                 ]],
             ],
@@ -380,14 +455,13 @@ final class restore_scaffold_test extends advanced_testcase {
         $group = self::group();
         $DB->set_field('scaffold', 'artifactjson', json_encode($artifact, JSON_THROW_ON_ERROR), ['id' => $activityid]);
         $DB->set_field('scaffold', 'learnercontentjson', json_encode([
-            'publicationVersion' => 1,
+            'publicationVersion' => 2,
             'sourceArtifactRevision' => 'published-revision',
             'publishedAt' => '2026-08-09T10:00:00Z',
             'artifact' => [
                 'id' => $artifactid,
                 'title' => 'Portable Scaffold activity',
                 'mode' => 'page',
-                'requiresScaffoldPlus' => false,
             ],
             'learnerContent' => $artifact->content,
         ], JSON_THROW_ON_ERROR), ['id' => $activityid]);
@@ -421,10 +495,10 @@ final class restore_scaffold_test extends advanced_testcase {
             'artifactId' => $artifactid,
             'problems' => (object) [],
             'quizzes' => (object) [
-                'stable-group-id' => (object) [
+                'stablegrp001' => (object) [
                     'attemptId' => 'stable-attempt-id',
                     'status' => 'in_progress',
-                    'currentTargetId' => 'stable-target-id',
+                    'currentTargetId' => 'stabletgt001',
                     'submittedTargetIds' => [],
                     'startedAt' => gmdate('Y-m-d\\TH:i:s', $now - 120) . '.000000Z',
                     'finishedAt' => null,
@@ -451,9 +525,9 @@ final class restore_scaffold_test extends advanced_testcase {
                 'snapshotVersion' => 1,
                 'artifactId' => $artifactid,
                 'activities' => (object) [
-                    'stable-block-id' => (object) [
+                    'stableblk001' => (object) [
                         'activityKind' => 'checklist',
-                        'data' => (object) ['position' => 1],
+                        'data' => (object) ['checked' => (object) ['item-1' => true], 'total' => 1],
                         'completed' => true,
                         'updatedAt' => '2026-07-18T12:00:00.000000Z',
                     ],
@@ -565,16 +639,16 @@ final class restore_scaffold_test extends advanced_testcase {
     private static function target(): array {
         return [
             'schemaVersion' => 2,
-            'targetId' => 'stable-target-id',
-            'blockId' => 'stable-block-id',
+            'targetId' => 'stabletgt001',
+            'blockId' => 'stableblk001',
             'blockType' => 'mcq',
             'interaction' => [
                 'kind' => 'single-select',
-                'options' => [['id' => 'option-a'], ['id' => 'option-b']],
+                'options' => [['id' => 'option-a-001'], ['id' => 'option-b-001']],
             ],
             'assessment' => [
                 'kind' => 'single-select',
-                'correctOptionId' => 'option-b',
+                'correctOptionId' => 'option-b-001',
                 'feedbackByOptionId' => (object) [],
             ],
             'settings' => [
@@ -596,8 +670,8 @@ final class restore_scaffold_test extends advanced_testcase {
         return [
             'schemaVersion' => 2,
             'kind' => 'quiz',
-            'groupId' => 'stable-group-id',
-            'targetIds' => ['stable-target-id'],
+            'groupId' => 'stablegrp001',
+            'targetIds' => ['stabletgt001'],
             'settings' => [
                 'allowBacktracking' => false,
                 'reviewTiming' => 'after_each_answer',

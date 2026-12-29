@@ -1,6 +1,10 @@
 from importlib.resources import files
 from pathlib import PurePosixPath
 
+from .activity import (
+    extract_authorized_learner_activities,
+    load_learner_activity_snapshot,
+)
 from .media_store import resolved_media_urls_for_content
 from .state import PublicationStorageValidationError
 from .validation.course_requirement import (
@@ -108,7 +112,7 @@ def _add_studio_resources(
             if supported
             else {}
         ),
-        "publicationStatus": block._publication_status(),
+        "publicationStatus": block._publication_status() if supported else None,
     }
     return _initialize_fragment(fragment, bootstrap_js, initializer, payload)
 
@@ -135,21 +139,7 @@ def _add_student_resources(
             artifact_access = _neutral_artifact_access(block, "not-published")
             learner_publication = {"status": "not-published"}
         else:
-            published_artifact = {
-                "id": publication["artifact"]["id"],
-                "title": publication["artifact"]["title"],
-                "mode": publication["artifact"]["mode"],
-                "content": publication["learnerContent"],
-            }
-            artifact_access = classify_artifact_access(published_artifact)
-            if (
-                publication["artifact"]["requiresScaffoldPlus"]
-                and artifact_access["status"] == "supported"
-            ):
-                artifact_access = {
-                    "status": "requires-scaffold-plus",
-                    "artifact": artifact_access["artifact"],
-                }
+            artifact_access = classify_learner_publication_access(publication)
             learner_publication = (
                 {
                     "status": "supported",
@@ -194,13 +184,25 @@ def _add_student_resources(
         ),
     }
     if supported:
+        artifact_id = block._artifact_id()
         payload.update(
             {
                 "assessmentSnapshot": block._public_assessment_snapshot(),
-                "learnerActivitySnapshot": block._learner_activity_snapshot(),
+                "learnerActivitySnapshot": load_learner_activity_snapshot(
+                    block._learner_activity_snapshot(),
+                    {"artifactId": artifact_id},
+                    artifact_id,
+                    extract_authorized_learner_activities(learner_content),
+                ),
             },
         )
     return _initialize_fragment(fragment, bootstrap_js, initializer, payload)
+
+
+def classify_learner_publication_access(publication):
+    return classify_artifact_access(
+        {**publication["artifact"], "content": publication["learnerContent"]},
+    )
 
 
 def _neutral_artifact_access(block, status):

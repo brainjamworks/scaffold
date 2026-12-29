@@ -615,6 +615,28 @@ describe("EmptyInsertionRow", () => {
     editor.destroy();
   });
 
+  it.each(["click", "Enter", " "])(
+    "ignores %s when capture removes the insertion row before activation",
+    async (activation) => {
+      const editor = makeEditor();
+      setCursorInFirstEmptyParagraph(editor);
+      const button = await waitFor(() => screen.getByRole("button", { name: "Add a block" }));
+      const eventType = activation === "click" ? "click" : "keydown";
+      const replaceRow = () => {
+        editor.commands.insertContent("Moved");
+        expect(button.isConnected).toBe(false);
+      };
+      editor.view.dom.addEventListener(eventType, replaceRow, { capture: true, once: true });
+      if (activation === "click") {
+        fireEvent.click(button);
+      } else {
+        fireEvent.keyDown(button, { key: activation });
+      }
+
+      expect(editor.getText().trim()).toBe("Moved");
+    },
+  );
+
   it("opens slash insertion from the empty row add action", async () => {
     const editor = makeEditorWithRegisteredBlocks();
     setCursorInFirstEmptyParagraph(editor);

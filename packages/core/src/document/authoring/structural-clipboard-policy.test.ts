@@ -1,3 +1,4 @@
+import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 // @vitest-environment happy-dom
 
 import { CircleIcon } from "@phosphor-icons/react";
@@ -25,7 +26,6 @@ import type { StructuralFragmentCarrierLimits } from "./structural-clipboard/str
 import {
   SCAFFOLD_STRUCTURAL_FRAGMENT_MIME,
   encodeStructuralFragment,
-  type StructuralFragmentContent,
 } from "./structural-clipboard/structural-fragment-codec";
 import { createStructuralClipboardPolicy } from "./structural-clipboard-policy";
 
@@ -189,19 +189,18 @@ const carrierLimits: StructuralFragmentCarrierLimits = {
 };
 
 const contributedIdentityRewrite = vi.fn(({ content, nodeIdChanges }) => {
-  const data = content.attrs?.["data"];
-  const paragraphId =
-    data && typeof data === "object" && !Array.isArray(data)
-      ? (data as Record<string, unknown>)["paragraphId"]
-      : undefined;
-  const repairedId =
-    typeof paragraphId === "string" ? nodeIdChanges.get(paragraphId as never) : null;
+  const data: unknown = content.attrs?.["data"];
+  if (!data || typeof data !== "object" || Array.isArray(data) || !("paragraphId" in data)) {
+    return content;
+  }
+  const paragraphId = EmbeddedNodeIdSchema.safeParse(data.paragraphId);
+  const repairedId = paragraphId.success ? nodeIdChanges.get(paragraphId.data) : null;
   if (!repairedId) return content;
   return {
     ...content,
     attrs: {
       ...content.attrs,
-      data: { ...(data as Record<string, unknown>), paragraphId: repairedId },
+      data: { ...data, paragraphId: repairedId },
     },
   };
 });
@@ -448,7 +447,7 @@ describe("structural clipboard policy", () => {
             "source-blk01",
             "source-par01",
             "Copied through active owner",
-          ) as StructuralFragmentContent,
+          ),
         }),
       });
 
@@ -474,12 +473,7 @@ describe("structural clipboard policy", () => {
     const { event } = dispatchClipboard(editor, "paste", {
       [SCAFFOLD_STRUCTURAL_FRAGMENT_MIME]: encodeStructuralFragment({
         rootKind: "block",
-        content: block(
-          "core_block",
-          "source-blk01",
-          "source-par01",
-          "Copied without chrome state",
-        ) as StructuralFragmentContent,
+        content: block("core_block", "source-blk01", "source-par01", "Copied without chrome state"),
       }),
     });
 
@@ -803,7 +797,7 @@ describe("structural clipboard policy", () => {
     const source = surface("source-surf1", "contributed-surface", contributedBlockWithReferences());
     const encoded = encodeStructuralFragment({
       rootKind: "surface",
-      content: source as StructuralFragmentContent,
+      content: source,
     });
     const payload = { [SCAFFOLD_STRUCTURAL_FRAGMENT_MIME]: encoded };
     const sourceSnapshot = structuredClone(source);
@@ -858,7 +852,7 @@ describe("structural clipboard policy", () => {
             "source-surf1",
             sourceVariant,
             block("core_block", "source-blk01", "source-par01", "Copied Surface"),
-          ) as StructuralFragmentContent,
+          ),
         }),
       });
 
@@ -880,11 +874,7 @@ describe("structural clipboard policy", () => {
     const { event } = dispatchClipboard(editor, "paste", {
       [SCAFFOLD_STRUCTURAL_FRAGMENT_MIME]: encodeStructuralFragment({
         rootKind: "surface",
-        content: surface(
-          "source-surf1",
-          "contributed-surface",
-          contributedBlockWithReferences(),
-        ) as StructuralFragmentContent,
+        content: surface("source-surf1", "contributed-surface", contributedBlockWithReferences()),
       }),
     });
 
@@ -905,11 +895,7 @@ describe("structural clipboard policy", () => {
     const { event } = dispatchClipboard(editor, "paste", {
       [SCAFFOLD_STRUCTURAL_FRAGMENT_MIME]: encodeStructuralFragment({
         rootKind: "surface",
-        content: surface(
-          "source-surf1",
-          "fixed-surface",
-          contributedBlockWithReferences(),
-        ) as StructuralFragmentContent,
+        content: surface("source-surf1", "fixed-surface", contributedBlockWithReferences()),
       }),
     });
 
@@ -935,11 +921,7 @@ describe("structural clipboard policy", () => {
       dispatchClipboard(editor, "paste", {
         [SCAFFOLD_STRUCTURAL_FRAGMENT_MIME]: encodeStructuralFragment({
           rootKind: "surface",
-          content: surface(
-            "source-surf1",
-            "contributed-surface",
-            contributedBlockWithReferences(),
-          ) as StructuralFragmentContent,
+          content: surface("source-surf1", "contributed-surface", contributedBlockWithReferences()),
         }),
       }),
     ).toThrow("repair failed");
@@ -967,11 +949,7 @@ describe("structural clipboard policy", () => {
     const { event } = dispatchClipboard(editor, "paste", {
       [SCAFFOLD_STRUCTURAL_FRAGMENT_MIME]: encodeStructuralFragment({
         rootKind: "surface",
-        content: surface(
-          "source-surf1",
-          "contributed-surface",
-          contributedBlockWithReferences(),
-        ) as StructuralFragmentContent,
+        content: surface("source-surf1", "contributed-surface", contributedBlockWithReferences()),
       }),
     });
 
@@ -1092,7 +1070,7 @@ describe("structural clipboard policy", () => {
         content: {
           type: "doc",
           content: [
-            structuredClone(root) as unknown as JSONContent,
+            structuredClone({ ...root, content: [...root.content] }),
             block("core_block", "core-block-b", "para-bravo-b", "Bravo text"),
           ],
         },
@@ -1465,7 +1443,7 @@ function structuralContainerNode(name: string, tag: string, content = "block+") 
   });
 }
 
-function block(type: string, id: string, paragraphId: string, text: string): JSONContent {
+function block(type: string, id: string, paragraphId: string, text: string) {
   return {
     type,
     attrs: { id },
@@ -1486,7 +1464,7 @@ function contributedBlock(): JSONContent {
   };
 }
 
-function contributedBlockWithReferences(): JSONContent {
+function contributedBlockWithReferences() {
   return {
     ...block("contributed_block", "source-blk01", "source-par01", "Copied Surface"),
     attrs: {
@@ -1510,7 +1488,7 @@ function unavailableBlockWithPrivatePayload(): JSONContent {
   };
 }
 
-function surface(id: string, variant: string, child: JSONContent): JSONContent {
+function surface<T>(id: string, variant: string, child: T) {
   return {
     type: "surface",
     attrs: { id, settings: {}, variant },

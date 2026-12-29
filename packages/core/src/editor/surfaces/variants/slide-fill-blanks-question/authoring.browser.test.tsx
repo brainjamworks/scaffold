@@ -1,3 +1,4 @@
+import { requireSurfaceFixtureValue } from "../../testing/surface-fixture-values";
 import { EmbeddedNodeIdSchema, FillBlanksPrivateAssessmentSchema } from "@scaffold/contracts";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
@@ -76,9 +77,9 @@ describe("full-slide Fill in Blanks authoring", () => {
     editor.commands.setTextSelection(range);
     await waitForCondition(() => !createBlank.disabled);
     await userEvent.click(createBlank);
-    await waitForCondition(() => fillBlankIds(editor!).length === 1);
+    await waitForCondition(() => fillBlankIds(requireSurfaceFixtureValue(editor)).length === 1);
 
-    const blankId = fillBlankIds(editor)[0]!;
+    const blankId = requireSurfaceFixtureValue(fillBlankIds(editor)[0]);
     const question = findQuestion(editor);
     const assessment = FillBlanksPrivateAssessmentSchema.parse(question.attrs["assessment"]);
     expect(assessment.blanksById[blankId]?.acceptedAnswers).toEqual(["evidence"]);
@@ -102,8 +103,9 @@ describe("full-slide Fill in Blanks authoring", () => {
     await userEvent.fill(acceptedAnswer, "evidence-based reasoning");
     await waitForCondition(
       () =>
-        FillBlanksPrivateAssessmentSchema.parse(findQuestion(editor!).attrs["assessment"])
-          .blanksById[blankId]?.acceptedAnswers[0] === "evidence-based reasoning",
+        FillBlanksPrivateAssessmentSchema.parse(
+          findQuestion(requireSurfaceFixtureValue(editor)).attrs["assessment"],
+        ).blanksById[blankId]?.acceptedAnswers[0] === "evidence-based reasoning",
     );
     expect(
       FillBlanksPrivateAssessmentSchema.parse(findQuestion(editor).attrs["assessment"]).blanksById[

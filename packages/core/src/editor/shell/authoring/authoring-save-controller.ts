@@ -240,7 +240,10 @@ export class DefaultAuthoringSaveController implements AuthoringSaveController {
           this.#inFlight = null;
           const rejected = this.#rejectWaitersThrough(document.revision, error);
           this.#refreshSnapshot();
-          if (rejected === 0) queueMicrotask(() => Promise.reject(error));
+          if (rejected === 0)
+            queueMicrotask(() => {
+              void Promise.reject(error);
+            });
           continue;
         }
 

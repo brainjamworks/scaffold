@@ -1,3 +1,4 @@
+import { safeGetPos } from "@/editor/prosemirror/position/node-view-position";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { NodeViewProps } from "@tiptap/react";
 
@@ -27,12 +28,8 @@ export function resolveParentFlashcardBlock(
 export function readNodeViewPos(getPos: NodeViewProps["getPos"]): number | undefined {
   if (typeof getPos !== "function") return undefined;
 
-  try {
-    const pos = getPos();
-    return typeof pos === "number" && Number.isFinite(pos) ? pos : undefined;
-  } catch {
-    return undefined;
-  }
+  const pos = safeGetPos(getPos);
+  return typeof pos === "number" && Number.isFinite(pos) ? pos : undefined;
 }
 
 export function readRequiredNodeId(value: unknown, label: string): string {

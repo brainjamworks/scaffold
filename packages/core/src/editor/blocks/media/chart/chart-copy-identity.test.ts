@@ -1,3 +1,4 @@
+import { ChartBlockDataSchema } from "@/schemas/shared";
 import type { JSONContent } from "@tiptap/core";
 import { EmbeddedDataIdSchema } from "@scaffold/contracts";
 import { describe, expect, it } from "vite-plus/test";
@@ -75,17 +76,7 @@ describe("Chart copy identity", () => {
         },
       },
     });
-    const data = rewritten.attrs?.["data"] as {
-      data: {
-        columns: Array<{ id: string }>;
-        rows: Array<{ id: string; cells: Record<string, unknown> }>;
-      };
-      encoding: {
-        x: { columnId: string };
-        bars: Array<{ columnId: string }>;
-        lines: Array<{ columnId: string }>;
-      };
-    };
+    const data = ChartBlockDataSchema.parse(rewritten.attrs?.["data"]);
 
     expect(data.data.columns.map(({ id }) => id)).toEqual(nextColumnIds);
     expect(data.data.rows).toEqual([

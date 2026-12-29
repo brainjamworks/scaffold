@@ -1,7 +1,7 @@
 import { applyStudioLayoutCompat } from "./layout";
 import { createIsolatedScaffoldFrame } from "./outer/create-isolated-scaffold-frame";
-import { handleXBlockBridgeRequest, toBridgeError } from "./outer/xblock-handler-client";
-import type { XBlockBridgeRequest } from "./bridge/protocol";
+import { respondToXBlockBridgeRequest } from "./outer/xblock-handler-client";
+import { createXBlockBridgeError } from "./bridge/protocol";
 import type { XBlockHandlerElement, XBlockRuntime } from "./api";
 import type { ScaffoldXBlockOuterData } from "./types";
 import { createXBlockSessionId } from "./xblock-ids";
@@ -27,6 +27,7 @@ export function renderBlock(
   const initPayload = buildXBlockInnerInitPayload({
     view: "studio",
     data,
+    document: mountElement.ownerDocument,
     defaultMediaContext: "authoring",
   });
   const accessAllowed = data.artifactAccess.status === "supported";
@@ -41,45 +42,20 @@ export function renderBlock(
       if (!accessAllowed) {
         frame.sendFailureResponse({
           requestId: request.requestId,
-          error: toBridgeError(new Error("Scaffold content access is unavailable.")),
+          error: createXBlockBridgeError(
+            "invalid_request",
+            "Scaffold content access is unavailable.",
+          ),
         });
         return;
       }
-      void respondToRequest(
-        request,
-        frame,
+      void respondToXBlockBridgeRequest(request, frame, {
         runtime,
-        handlerElement,
-        data.artifactAccess.artifact.id,
+        element: handlerElement,
+        artifactId: data.artifactAccess.artifact.id,
+      }).catch((error: unknown) =>
+        console.error("Failed to send Scaffold Studio bridge response", error),
       );
     },
   });
-}
-
-async function respondToRequest(
-  request: XBlockBridgeRequest,
-  frame: {
-    sendSuccessResponse(response: { requestId: string; result: unknown }): void;
-    sendFailureResponse(response: {
-      requestId: string;
-      error: ReturnType<typeof toBridgeError>;
-    }): void;
-  },
-  runtime: XBlockRuntime,
-  element: XBlockHandlerElement,
-  artifactId: string,
-): Promise<void> {
-  try {
-    const result = await handleXBlockBridgeRequest(request, {
-      runtime,
-      element,
-      artifactId,
-    });
-    frame.sendSuccessResponse({ requestId: request.requestId, result });
-  } catch (error) {
-    frame.sendFailureResponse({
-      requestId: request.requestId,
-      error: toBridgeError(error),
-    });
-  }
 }

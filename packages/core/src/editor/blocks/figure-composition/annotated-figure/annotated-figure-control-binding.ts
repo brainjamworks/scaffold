@@ -2,12 +2,13 @@ import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import type { Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Result } from "better-result";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
+import type { ControlEventListener } from "@/document/control-binding";
 import {
-  tryGetControlBindingRegistryForEditor,
-  type ControlEventListener,
-} from "@/document/control-binding";
+  isControlOwnerPublicInEditor,
+  usePublicControlBindingRegistry,
+} from "@/document/control-binding/use-public-control-binding-registry";
 import {
   tryGetSemanticTargetInteractionEnvironmentForEditor,
   type SemanticActivationOutcome,
@@ -32,16 +33,16 @@ interface AnnotatedFigureControlBindingInput {
 /** Mounts one runtime-only Annotated Figure binding over its block-local presentation controller. */
 export function useAnnotatedFigureControlBinding(input: AnnotatedFigureControlBindingInput): void {
   const { controller, editor, enabled, ownerId } = input;
-  const registry = tryGetControlBindingRegistryForEditor(editor);
+  const { ownerId: mountedOwnerId, registry } = usePublicControlBindingRegistry(editor, ownerId);
   const listenersRef = useRef(new Set<ControlEventListener>());
   const behaviorRef = useRef(input);
-  behaviorRef.current = input;
+  useLayoutEffect(() => {
+    behaviorRef.current = input;
+  }, [input]);
 
   useEffect(() => {
-    if (!enabled || !registry) return;
-    const parsedOwnerId = EmbeddedNodeIdSchema.safeParse(ownerId);
-    if (!parsedOwnerId.success) return;
-    const mountedOwnerId = parsedOwnerId.data;
+    if (!enabled || !registry || !mountedOwnerId) return;
+    if (!isControlOwnerPublicInEditor(editor, mountedOwnerId)) return;
     const listeners = listenersRef.current;
     const unsubscribeChanges = controller.subscribeToChanges((change) => {
       if (change.origin !== "learner") return;
@@ -105,7 +106,7 @@ export function useAnnotatedFigureControlBinding(input: AnnotatedFigureControlBi
         listeners.clear();
       }
     };
-  }, [controller, editor, enabled, ownerId, registry]);
+  }, [controller, editor, enabled, mountedOwnerId, registry]);
 }
 
 /** Opens exposed annotations for editor navigation without learner causation. */
@@ -115,7 +116,9 @@ export function useAnnotatedFigureSemanticActivationBinding(
   const { controller, editor, enabled, ownerId } = input;
   const registry = tryGetSemanticTargetInteractionEnvironmentForEditor(editor)?.registry;
   const behaviorRef = useRef(input);
-  behaviorRef.current = input;
+  useLayoutEffect(() => {
+    behaviorRef.current = input;
+  }, [input]);
 
   useEffect(() => {
     if (!enabled || !registry) return;
@@ -126,7 +129,7 @@ export function useAnnotatedFigureSemanticActivationBinding(
 
     const unregister = registry.register({
       ownerId: mountedOwnerId,
-      async activate({ relationship, signal }) {
+      async activate({ relationship, signal, reachabilityOnly }) {
         const childId = relationship.childId;
         if (!active) return unavailable(mountedOwnerId, childId, "owner-unmounted");
         if (signal.aborted) return interrupted(mountedOwnerId, childId);
@@ -137,6 +140,14 @@ export function useAnnotatedFigureSemanticActivationBinding(
         }
         if (controller.getOpenAnnotationId() === childId) {
           return outcome("already-visible", mountedOwnerId, childId);
+        }
+        if (reachabilityOnly) {
+          return Object.freeze({
+            kind: "refused" as const,
+            ownerId: mountedOwnerId,
+            childId,
+            reason: "authority-boundary" as const,
+          });
         }
         controller.setOpenAnnotationId(childId, "semantic-activation");
         return outcome("revealed", mountedOwnerId, childId);
@@ -177,10 +188,7 @@ function requireCurrentTarget(
   if (!model) {
     throw new Error(`Annotated Figure Control Binding owner "${ownerId}" is invalid.`);
   }
-  if (
-    targetId !== ownerId &&
-    !model.annotations.some((annotation) => annotation.id === targetId)
-  ) {
+  if (targetId !== ownerId && !model.annotations.some((annotation) => annotation.id === targetId)) {
     throw new Error(
       `Annotated Figure annotation "${targetId}" is not a current child of owner "${ownerId}".`,
     );

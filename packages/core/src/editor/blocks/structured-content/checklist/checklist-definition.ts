@@ -1,9 +1,9 @@
 import { CheckSquareIcon as CheckSquare } from "@phosphor-icons/react";
-import { ChecklistDataSchema } from "@scaffold/contracts";
+import { ChecklistDataSchema, ChecklistLearnerActivityDataSchema } from "@scaffold/contracts";
 
 import { createEmbeddedNodeId } from "@/document/model/identity/stable-ids";
 import { defineConfiguration } from "@/editor/configuration/definition";
-import { defineBlock } from "@/editor/blocks/block-definition";
+import { defineBlock, defineLearnerActivityCapability } from "@/editor/blocks/block-definition";
 
 import {
   CHECKLIST_ITEM_NODE,
@@ -24,6 +24,14 @@ const DEFAULT_ITEMS = [
 export const checklistBlockDefinition = defineBlock({
   nodeType: CHECKLIST_NODE,
   title: "Checklist",
+  capabilities: {
+    learnerActivity: defineLearnerActivityCapability({
+      activityKind: "checklist",
+      stateSchema: ChecklistLearnerActivityDataSchema,
+      initialData: () => ({ checked: {} }),
+      graded: false,
+    }),
+  },
   documentTree: checklistDocumentTree,
   control: {
     owner: {

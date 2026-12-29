@@ -5,13 +5,17 @@ import type { ContentIdentityRewrite } from "@/document/model/identity/clone-wit
 
 type JsonRecord = Record<string, unknown>;
 
+function isRecord(value: unknown): value is JsonRecord {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
 function asRecord(value: unknown): JsonRecord | null {
-  return value && typeof value === "object" && !Array.isArray(value) ? (value as JsonRecord) : null;
+  return isRecord(value) ? value : null;
 }
 
 function rewriteRequiredMappedString<TId extends string>(
   value: unknown,
-  changes: ReadonlyMap<TId, TId>,
+  changes: ReadonlyMap<string, TId>,
   owner: string,
   field: string,
   options: { nullable?: boolean } = {},
@@ -21,7 +25,7 @@ function rewriteRequiredMappedString<TId extends string>(
     throw new Error(`Malformed ${owner} private assessment graph at "${field}".`);
   }
 
-  const rewritten = changes.get(value as TId);
+  const rewritten = changes.get(value);
   if (!rewritten) {
     throw new Error(`Missing copied identity for "${value}" in ${owner} "${field}".`);
   }
@@ -30,7 +34,7 @@ function rewriteRequiredMappedString<TId extends string>(
 
 function rewriteRequiredRecordKeys<TId extends string>(
   value: unknown,
-  changes: ReadonlyMap<TId, TId>,
+  changes: ReadonlyMap<string, TId>,
   owner: string,
   field: string,
 ): JsonRecord {
@@ -212,7 +216,7 @@ export const rewriteImageHotspotCopiedContent: ContentIdentityRewrite = ({
   content,
   generators,
 }) => {
-  const hotspotIdChanges = new Map<EmbeddedDataId, EmbeddedDataId>();
+  const hotspotIdChanges = new Map<string, EmbeddedDataId>();
   const rewriteState = { canvasCount: 0, generatedIds: new Set<EmbeddedDataId>() };
   const rewrittenContent = rewriteHotspotCanvases(
     content,
@@ -242,7 +246,7 @@ export const rewriteImageHotspotCopiedContent: ContentIdentityRewrite = ({
 
 function rewriteRequiredDataIdArray(
   value: unknown,
-  changes: ReadonlyMap<EmbeddedDataId, EmbeddedDataId>,
+  changes: ReadonlyMap<string, EmbeddedDataId>,
   field: string,
 ): EmbeddedDataId[] {
   if (value === undefined) return [];
@@ -260,7 +264,7 @@ function rewriteRequiredDataIdArray(
 
 function rewriteHotspotCanvases(
   node: JSONContent,
-  hotspotIdChanges: Map<EmbeddedDataId, EmbeddedDataId>,
+  hotspotIdChanges: Map<string, EmbeddedDataId>,
   createDataId: () => EmbeddedDataId,
   state: { canvasCount: number; generatedIds: Set<EmbeddedDataId> },
 ): JSONContent {
@@ -292,7 +296,7 @@ function rewriteHotspotCanvases(
           if (!record || typeof previousId !== "string") {
             throw new Error("Malformed image_hotspot private identity graph at hotspot id.");
           }
-          if (hotspotIdChanges.has(previousId as EmbeddedDataId)) {
+          if (hotspotIdChanges.has(previousId)) {
             throw new Error(`Duplicate image_hotspot private identity "${previousId}".`);
           }
 
@@ -301,7 +305,7 @@ function rewriteHotspotCanvases(
             throw new Error(`Duplicate generated image_hotspot private identity "${nextId}".`);
           }
           state.generatedIds.add(nextId);
-          hotspotIdChanges.set(previousId as EmbeddedDataId, nextId);
+          hotspotIdChanges.set(previousId, nextId);
           return { ...record, id: nextId };
         }),
       },

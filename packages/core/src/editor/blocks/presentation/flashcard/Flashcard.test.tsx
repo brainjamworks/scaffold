@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { requirePresent } from "../require-present.test-helper";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Extensions, JSONContent } from "@tiptap/core";
@@ -300,7 +301,7 @@ describe("flashcard block", () => {
       ".sc-course-flashcard-reader-controls__flip-button",
     );
     expect(flipButton).not.toBeNull();
-    await user.click(flipButton!);
+    await user.click(requirePresent(flipButton, "flipButton"));
 
     await waitFor(() => {
       const currentFront = document.body.querySelector<HTMLElement>(

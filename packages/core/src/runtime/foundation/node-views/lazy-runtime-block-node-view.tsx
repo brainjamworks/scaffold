@@ -4,6 +4,8 @@ import { Suspense, lazy, type ComponentType } from "react";
 
 import type { BlockDefinition } from "@/editor/blocks/block-definition";
 import { BlockRuntimeFrame } from "@/editor/frame/runtime/BlockRuntimeFrame";
+import { isRuntimeBlockVisualPresentationEligible } from "@/runtime/presentation/visual/runtime-visual-target-eligibility";
+import { useRuntimeVisualTargetEligibility } from "@/runtime/presentation/visual/use-runtime-visual-target-eligibility";
 
 import {
   createRuntimeBlockNodeView,
@@ -40,10 +42,21 @@ export function createLazyRuntimeBlockNodeView<T = HTMLElement>({
   const frameDefinition = nodeViewOptions.frame ?? definition?.frame;
 
   function LazyRuntimeBlockNodeView(props: ReactNodeViewProps<T>) {
+    const markPresentationTarget = useRuntimeVisualTargetEligibility(props.editor, (editor) =>
+      isRuntimeBlockVisualPresentationEligible({
+        definition,
+        editor,
+        getPos: props.getPos,
+        node: props.node,
+        nodeType: runtimeNodeType,
+      }),
+    );
+
     return (
       <BlockRuntimeFrame
         node={props.node}
         nodeType={runtimeNodeType}
+        markPresentationTarget={markPresentationTarget}
         {...(frameDefinition ? { frameDefinition } : {})}
         {...(nodeViewOptions.frameKind ? { frameKind: nodeViewOptions.frameKind } : {})}
         {...(wrapperClassName ? { className: wrapperClassName } : {})}

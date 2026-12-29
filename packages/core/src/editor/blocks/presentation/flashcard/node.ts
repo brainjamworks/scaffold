@@ -10,6 +10,7 @@ export interface FlashcardNodeOptions {
 }
 
 export function createFlashcardNode(options: FlashcardNodeOptions = {}) {
+  const { addNodeView } = options;
   return Node.create({
     name: FLASHCARD_NODE,
     group: `block ${COURSE_BLOCK_CONTENT}`,
@@ -47,10 +48,10 @@ export function createFlashcardNode(options: FlashcardNodeOptions = {}) {
       return ["section", mergeAttributes(HTMLAttributes, { "data-node": "flashcard" }), 0];
     },
 
-    ...(options.addNodeView
+    ...(addNodeView
       ? {
           addNodeView() {
-            return options.addNodeView!();
+            return addNodeView();
           },
         }
       : {}),

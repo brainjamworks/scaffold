@@ -136,8 +136,8 @@ describe("standard rich-text document tree exposure", () => {
     const owner = contentRoot([bulletList, blockquote]);
 
     const candidates = projectStandardRichText({ owner });
-    const candidateIds = candidates.map(
-      ({ relativePos }) => owner.nodeAt(relativePos)?.attrs["id"] as EmbeddedNodeId,
+    const candidateIds = candidates.map(({ relativePos }) =>
+      EmbeddedNodeIdSchema.parse(owner.nodeAt(relativePos)?.attrs["id"]),
     );
 
     expect(candidateIds).toEqual([
@@ -158,7 +158,7 @@ describe("standard rich-text document tree exposure", () => {
     ]);
     const candidateById = new Map(
       candidates.map((candidate) => [
-        owner.nodeAt(candidate.relativePos)?.attrs["id"] as EmbeddedNodeId,
+        EmbeddedNodeIdSchema.parse(owner.nodeAt(candidate.relativePos)?.attrs["id"]),
         candidate,
       ]),
     );

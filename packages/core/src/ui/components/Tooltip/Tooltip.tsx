@@ -37,40 +37,40 @@ const tooltipGeometryStyle: TooltipGeometryStyle = {
   "--sc-overlay-available-inline-size": "var(--radix-tooltip-content-available-width)",
 };
 
-export interface TooltipContentProps
-  extends ComponentPropsWithoutRef<typeof TooltipPrimitive.Content> {
+export interface TooltipContentProps extends ComponentPropsWithoutRef<
+  typeof TooltipPrimitive.Content
+> {
   presentation?: "default" | "unskinned";
 }
 
-export const Content = forwardRef<
-  ElementRef<typeof TooltipPrimitive.Content>,
-  TooltipContentProps
->(function TooltipContent(
-  { className, collisionBoundary, presentation = "default", style, ...props },
-  ref,
-) {
-  const resolution = useOverlayBoundary();
-  const resolvedCollisionBoundary =
-    collisionBoundary === undefined && resolution.status === "ready"
-      ? resolution.environment.collisionBoundary
-      : collisionBoundary;
+export const Content = forwardRef<ElementRef<typeof TooltipPrimitive.Content>, TooltipContentProps>(
+  function TooltipContent(
+    { className, collisionBoundary, presentation = "default", style, ...props },
+    ref,
+  ) {
+    const resolution = useOverlayBoundary();
+    const resolvedCollisionBoundary =
+      collisionBoundary === undefined && resolution.status === "ready"
+        ? resolution.environment.collisionBoundary
+        : collisionBoundary;
 
-  return (
-    <TooltipPrimitive.Content
-      ref={ref}
-      className={cn(
-        "sc-overlay-positioned-content",
-        presentation === "default" && "sc-tooltip",
-        className,
-      )}
-      {...(resolvedCollisionBoundary === undefined
-        ? {}
-        : { collisionBoundary: resolvedCollisionBoundary })}
-      style={{ ...tooltipGeometryStyle, ...style }}
-      {...props}
-    />
-  );
-});
+    return (
+      <TooltipPrimitive.Content
+        ref={ref}
+        className={cn(
+          "sc-overlay-positioned-content",
+          presentation === "default" && "sc-tooltip",
+          className,
+        )}
+        {...(resolvedCollisionBoundary === undefined
+          ? {}
+          : { collisionBoundary: resolvedCollisionBoundary })}
+        style={{ ...tooltipGeometryStyle, ...style }}
+        {...props}
+      />
+    );
+  },
+);
 
 export const TooltipContent = Content;
 

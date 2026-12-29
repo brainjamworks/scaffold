@@ -1,11 +1,14 @@
 import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import type { Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
+import {
+  isControlOwnerPublicInEditor,
+  usePublicControlBindingRegistry,
+} from "@/document/control-binding/use-public-control-binding-registry";
 import { createQuizControlBinding } from "@/editor/assessment/quiz/quiz-control-binding";
 import { requireSurfaceQuizChild } from "@/editor/surfaces/model/assessment/surface-quiz-node";
-import { tryGetControlBindingRegistryForEditor } from "@/document/control-binding";
 import { useAssessmentStoreApi } from "@/runtime/assessment/AssessmentRuntimeProvider";
 import type { AssessmentGroupId, AssessmentStoreApi } from "@/runtime/assessment/types";
 
@@ -23,15 +26,19 @@ interface QuizSurfaceControlBindingBehavior extends UseQuizSurfaceControlBinding
 
 /** Exposes the nested Quiz's authoritative lifecycle through the Surface placement identity. */
 export function useQuizSurfaceControlBinding(input: UseQuizSurfaceControlBindingInput): void {
+  const { editor } = input;
   const store = useAssessmentStoreApi();
-  const registry = tryGetControlBindingRegistryForEditor(input.editor);
   const ownerId = EmbeddedNodeIdSchema.parse(input.node.attrs["id"]);
+  const { registry } = usePublicControlBindingRegistry(editor, ownerId);
   const groupId = input.groupId;
   const behaviorRef = useRef<QuizSurfaceControlBindingBehavior>({ ...input, store });
-  behaviorRef.current = { ...input, store };
+  useLayoutEffect(() => {
+    behaviorRef.current = { ...input, store };
+  });
 
   useEffect(() => {
     if (!store || !registry || !groupId) return;
+    if (!isControlOwnerPublicInEditor(editor, ownerId)) return;
     requireCurrentQuizSurface(behaviorRef.current, groupId);
     return registry.register(
       createQuizControlBinding({
@@ -41,7 +48,7 @@ export function useQuizSurfaceControlBinding(input: UseQuizSurfaceControlBinding
         store,
       }),
     );
-  }, [groupId, ownerId, registry, store]);
+  }, [editor, groupId, ownerId, registry, store]);
 }
 
 function requireCurrentQuizSurface(

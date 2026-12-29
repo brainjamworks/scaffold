@@ -1,6 +1,6 @@
 import { ArrowLeftIcon as ArrowLeft, XIcon as X } from "@phosphor-icons/react";
 import type { Editor } from "@tiptap/core";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import {
   DocumentTreeViewController,
@@ -8,9 +8,17 @@ import {
   useDocumentTreeSnapshot,
 } from "@/document/authoring/document-tree";
 import { getEditorNavigationForEditor } from "@/document/authoring/editor-navigation";
+import {
+  captureLayerAuthoringDestination,
+  renameLayer,
+} from "@/document/authoring/layers/layer-authoring-commands";
 import { setSemanticLabelChecked } from "@/document/model/commands/semantic-label";
+import { LAYER_NODE_TYPE } from "@/document/model/nodes/structural-node-types";
 import type { SurfaceId } from "@/document/model/course-structure";
-import { readAuthoredSemanticLabel } from "@/document/model/document-tree/semantic-labels";
+import {
+  normalizeAuthoredSemanticLabel,
+  readAuthoredSemanticLabel,
+} from "@/document/model/document-tree/semantic-labels";
 import {
   registerAuthoringInteractionHost,
   resolveAuthoringInteractionRoot,
@@ -57,7 +65,6 @@ export function DocumentOutlineHost({ editor, onClose }: DocumentOutlineHostProp
     [editor],
   );
   const surfaceActions = useMemo(() => createDocumentNavigatorSurfaceActionPort(editor), [editor]);
-  const viewport = useMemo(() => new DocumentOutlineRowViewport(), []);
   const [host, setHost] = useState<HTMLElement | null>(null);
   const [dragRoot, setDragRoot] = useState<HTMLDivElement | null>(null);
   const coordinateSpace = useMemo(
@@ -70,28 +77,36 @@ export function DocumentOutlineHost({ editor, onClose }: DocumentOutlineHostProp
         : null,
     [dragRoot],
   );
-  const [viewController, setViewController] = useState<DocumentTreeViewController | null>(null);
+  const [outlineView, setOutlineView] = useState<{
+    readonly controller: DocumentTreeViewController;
+    readonly viewport: DocumentOutlineRowViewport;
+  } | null>(null);
   const [documentNavigatorNavigation, setDocumentNavigatorNavigation] =
     useState<DocumentNavigatorNavigation>({ kind: "overview" });
   const isSlideshow = treeSnapshot.mode === "slideshow";
   const overviewLabel = isSlideshow ? "Course overview" : "Page overview";
 
-  useEffect(() => {
-    const next = new DocumentTreeViewController({
-      tree,
-      navigation,
-      origin: "document-outline",
-      viewport,
-    });
-    setViewController(next);
-
-    return () => {
-      next.destroy();
-      setViewController((current) => (current === next ? null : current));
-    };
-  }, [navigation, tree, viewport]);
-
-  useEffect(() => () => viewport.destroy(), [viewport]);
+  const attachHost = useCallback(
+    (element: HTMLElement | null) => {
+      setHost(element);
+      if (!element) return;
+      const viewport = new DocumentOutlineRowViewport();
+      const controller = new DocumentTreeViewController({
+        tree,
+        navigation,
+        origin: "document-outline",
+        viewport,
+      });
+      setOutlineView({ controller, viewport });
+      return () => {
+        controller.destroy();
+        viewport.destroy();
+        setOutlineView(null);
+        setHost(null);
+      };
+    },
+    [navigation, tree],
+  );
 
   useEffect(() => {
     if (!host) return;
@@ -100,7 +115,7 @@ export function DocumentOutlineHost({ editor, onClose }: DocumentOutlineHostProp
 
   return (
     <aside
-      ref={setHost}
+      ref={attachHost}
       aria-label="Document Outline"
       className="sc-authoring-outline-dock"
       data-testid="authoring-outline-dock"
@@ -134,7 +149,7 @@ export function DocumentOutlineHost({ editor, onClose }: DocumentOutlineHostProp
       <div ref={setDragRoot} className="sc-authoring-outline-dock-scroll">
         <OverlayBoundary container={host} collisionBoundary={host} kind="viewport">
           <OutlineDragEnvironment coordinateRoot={dragRoot} coordinateSpace={coordinateSpace}>
-            {viewController ? (
+            {outlineView ? (
               <DocumentOutline
                 {...(applicationOverlayBoundary.status === "unscoped"
                   ? {}
@@ -146,8 +161,8 @@ export function DocumentOutlineHost({ editor, onClose }: DocumentOutlineHostProp
                 onDocumentNavigatorNavigationChange={setDocumentNavigatorNavigation}
                 structureAuthoring={structureAuthoring}
                 surfaceActions={surfaceActions}
-                viewController={viewController}
-                viewport={viewport}
+                viewController={outlineView.controller}
+                viewport={outlineView.viewport}
               />
             ) : null}
           </OutlineDragEnvironment>
@@ -186,16 +201,31 @@ function OutlineDragEnvironment({
   readonly coordinateSpace: ReturnType<typeof createViewportCoordinateSpace> | null;
 }) {
   const overlayBoundary = useOverlayBoundary();
-  const [settled, setSettled] = useState(false);
+  const [settledEnvironment, setSettledEnvironment] = useState<{
+    readonly boundary: typeof overlayBoundary;
+    readonly root: HTMLDivElement;
+    readonly space: NonNullable<typeof coordinateSpace>;
+  } | null>(null);
 
   useEffect(() => {
-    setSettled(false);
     if (overlayBoundary.status !== "ready" || !coordinateRoot || !coordinateSpace) return;
-    const frame = requestAnimationFrame(() => setSettled(true));
+    const frame = requestAnimationFrame(() =>
+      setSettledEnvironment({
+        boundary: overlayBoundary,
+        root: coordinateRoot,
+        space: coordinateSpace,
+      }),
+    );
     return () => cancelAnimationFrame(frame);
   }, [coordinateRoot, coordinateSpace, overlayBoundary]);
 
-  if (!settled) return null;
+  if (
+    !settledEnvironment ||
+    settledEnvironment.boundary !== overlayBoundary ||
+    settledEnvironment.root !== coordinateRoot ||
+    settledEnvironment.space !== coordinateSpace
+  )
+    return null;
   return (
     <InteractionDragEnvironmentProvider
       coordinateRoot={coordinateRoot}
@@ -229,11 +259,46 @@ export function createDocumentOutlineAuthoringPort(editor: Editor): DocumentOutl
       };
     },
     write(item, value) {
+      if (item.nodeType === LAYER_NODE_TYPE) {
+        const destination = captureLayerAuthoringDestination(editor, { targetId: item.id });
+        if (destination.isErr() || destination.value.layerId !== item.id) {
+          return { ok: false, message: "The Layer is no longer available." };
+        }
+        const result = renameLayer({ editor, destination: destination.value, label: value });
+        if (result.isOk()) return { ok: true };
+        switch (result.error.reason) {
+          case "rename-transaction-rejected":
+            return {
+              ok: false,
+              message: "The Layer label could not be saved. Try renaming it again.",
+            };
+          case "label-too-long":
+            return {
+              ok: false,
+              message: `Outline labels must be ${result.error.maxLength} characters or fewer.`,
+            };
+          case "editor-read-only":
+            return { ok: false, message: "The authoring editor is read-only." };
+          case "captured-slot-changed":
+          case "editor-destroyed":
+          case "layer-missing":
+          case "layer-owner-mismatch":
+          case "owner-missing":
+          case "owner-type-changed":
+          case "unsupported-owner":
+            return { ok: false, message: "The Layer is no longer available." };
+        }
+      }
       const target = createAuthoringNodeTarget(editor, item);
       const result = target.transact((tr, resolved) =>
         setSemanticLabelChecked({ tr, target: resolved, value }),
       );
-      return result.ok ? { ok: true } : { ok: false, message: result.issue.message };
+      if (!result.ok) return { ok: false, message: result.issue.message };
+      const stored = target.read();
+      if (!stored || stored.node.attrs["semanticLabel"] !== normalizeAuthoredSemanticLabel(value)) {
+        return { ok: false, message: "The outline label could not be updated." };
+      }
+      return { ok: true };
     },
   };
   return Object.freeze(port);

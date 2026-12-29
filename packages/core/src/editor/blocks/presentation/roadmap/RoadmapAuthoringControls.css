@@ -35,8 +35,8 @@
     border-radius: var(--sc-app-radius-control);
   }
 
-  .sc-course-roadmap[data-orientation="horizontal"]
-    .sc-course-roadmap__milestone[data-authoring-movement-silhouette]
+  :where(.sc-course-roadmap)[data-orientation="horizontal"]
+    :where(.sc-course-roadmap__milestone)[data-authoring-movement-silhouette]
     .sc-course-roadmap__milestone-shell::before {
     left: 50%;
     transform: translateX(-50%);
@@ -140,14 +140,14 @@
     background: var(--sc-app-color-background);
   }
 
-  .sc-course-roadmap[data-orientation="horizontal"] .sc-app-block-add.sc-app-roadmap-add {
+  .sc-course-roadmap[data-orientation="horizontal"] :where(.sc-app-block-add).sc-app-roadmap-add {
     width: 8rem;
     flex: 0 0 8rem;
     flex-direction: column;
     text-align: center;
   }
 
-  .sc-course-roadmap[data-orientation="horizontal"]:has(.sc-app-roadmap-milestone-chrome)
+  .sc-course-roadmap[data-orientation="horizontal"]:where(:has(.sc-app-roadmap-milestone-chrome))
     .sc-course-roadmap__track {
     margin-top: calc(2.75rem + 0.25rem);
   }
@@ -168,8 +168,9 @@
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .sc-course-roadmap__milestone:hover .sc-app-roadmap-delete:not([aria-disabled="true"]),
-    .sc-course-roadmap__milestone:focus-within .sc-app-roadmap-delete:not([aria-disabled="true"]) {
+    .sc-course-roadmap__milestone:hover .sc-app-roadmap-delete:where(:not([aria-disabled="true"])),
+    .sc-course-roadmap__milestone:focus-within
+      .sc-app-roadmap-delete:where(:not([aria-disabled="true"])) {
       opacity: 1;
     }
 
@@ -184,11 +185,12 @@
       outline-offset: 1px;
     }
 
-    .sc-app-block-add.sc-app-roadmap-add:hover:not(:disabled) {
+    .sc-app-block-add.sc-app-roadmap-add:hover:where(:not(:disabled)) {
       color: var(--sc-app-color-primary);
     }
 
-    .sc-app-block-add.sc-app-roadmap-add:hover:not(:disabled) .sc-app-roadmap-add__marker {
+    :where(.sc-app-block-add).sc-app-roadmap-add:hover:where(:not(:disabled))
+      .sc-app-roadmap-add__marker {
       border-color: var(--sc-app-color-primary);
       background: var(--sc-app-color-primary-muted);
     }

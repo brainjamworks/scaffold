@@ -14,6 +14,7 @@ import {
   DefaultAuthoringPublicationController,
   type AuthoringPublicationDocument,
   type AuthoringPublicationSaving,
+  type CreateAuthoringPublicationControllerInput,
 } from "./authoring-publication-controller";
 import type { AuthoringDocumentState } from "./use-authoring-document";
 import { useAuthoringPublication } from "./use-authoring-publication";
@@ -25,7 +26,8 @@ const prepareLearnerContent = (document: ScaffoldDocumentContent) =>
     assessmentGroups: [],
     assessmentTargets: [],
   });
-const buildCompilationSnapshot = vi.fn() as never;
+const buildCompilationSnapshot =
+  vi.fn<CreateAuthoringPublicationControllerInput["buildCompilationSnapshot"]>();
 
 describe("useAuthoringPublication", () => {
   it("waits for the current saving owner and loads status once without ordinary rerender churn", async () => {
@@ -34,8 +36,7 @@ describe("useAuthoringPublication", () => {
     const getStatus = vi.fn(async () => Result.ok(status("revision-0")));
     const publication = port(getStatus);
     const hook = renderHook(
-      ({ currentSaving, tick }: { currentSaving: FakeSaving | null; tick: number }) => {
-        void tick;
+      ({ currentSaving }: { currentSaving: FakeSaving | null; tick: number }) => {
         return useAuthoringPublication({
           document,
           saving: currentSaving,
@@ -56,8 +57,14 @@ describe("useAuthoringPublication", () => {
     await waitFor(() => expect(getStatus).toHaveBeenCalledOnce());
     expect(saving.seedCalls).toEqual(["entry-revision"]);
 
+    await waitFor(() => expect(controller.getSnapshot().status).not.toBeNull());
+    const snapshot = hook.result.current.snapshot;
+    expect(snapshot).toBe(controller.getSnapshot());
     hook.rerender({ currentSaving: saving, tick: 1 });
-    expect(hook.result.current).toMatchObject({ status: "ready", controller });
+    expect(hook.result.current.status).toBe("ready");
+    expect(hook.result.current.controller).toBe(controller);
+    expect(hook.result.current.snapshot).toBe(snapshot);
+    expect(controller.getSnapshot()).toBe(snapshot);
     expect(getStatus).toHaveBeenCalledOnce();
   });
 

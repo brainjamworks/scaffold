@@ -1,3 +1,4 @@
+import { requirePresent } from "@/document/authoring/testing/require-present";
 import { Editor } from "@tiptap/core";
 import type { JSONContent } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
@@ -120,7 +121,7 @@ describe("resolveAssessmentAttrParent", () => {
       }
     });
 
-    const parent = resolveAssessmentAttrParent(editor, summaryFeedbackPos!);
+    const parent = resolveAssessmentAttrParent(editor, requirePresent(summaryFeedbackPos));
 
     expect(parent?.typeName).toBe("mcq");
     expect(parent?.node.attrs["id"]).toBe("mcq000000001");

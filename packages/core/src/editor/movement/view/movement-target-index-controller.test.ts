@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
 
-import type { EditorView } from "@tiptap/pm/view";
+import { movementNodeFixture } from "../testing/movement-node-fixture";
+import { requirePresent } from "../require-present.test-helper";
+import { EditorState } from "@tiptap/pm/state";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { createClientRectSnapshot } from "@/editor/interactions/drag/model/coordinate-space";
 import type { FrameScheduler } from "@/editor/interactions/drag/dom/frame-coalescer";
-import type { BlockDefinitionLookup } from "@/editor/blocks/block-registry";
+import { createBlockRegistry } from "@/editor/blocks/block-registry";
 
 import type { MovementNodeContext } from "../model/movement-policy";
 import { MoveContainedAfterTarget } from "../model/movement-intents";
@@ -40,11 +42,11 @@ function context(pos: number, id: string): MovementNodeContext {
   return {
     ancestors: [],
     index: pos,
-    node: { attrs: { id }, nodeSize: 1 } as unknown as MovementNodeContext["node"],
-    nodeType: { name: "test_block" } as MovementNodeContext["nodeType"],
-    parent: {} as MovementNodeContext["parent"],
+    node: movementNodeFixture("test_block", id),
+    nodeType: movementNodeFixture("test_block").type,
+    parent: movementNodeFixture("surface"),
     parentPos: 1,
-    parentType: { name: "surface" } as MovementNodeContext["parentType"],
+    parentType: movementNodeFixture("surface").type,
     pos,
   };
 }
@@ -82,7 +84,7 @@ function entry(
   return {
     descriptor: target,
     rect: {
-      measuredRect: createClientRectSnapshot(20, top, 200, 80)!,
+      measuredRect: requirePresent(createClientRectSnapshot(20, top, 200, 80)),
       scrollAncestors: scrollAncestor
         ? [{ element: scrollAncestor, measuredX: 0, measuredY: 0 }]
         : [],
@@ -96,7 +98,7 @@ function controllerOptions(
   const source = context(1, "source");
   const target = descriptor(2, "target");
   return {
-    blockDefinitions: {} as BlockDefinitionLookup,
+    blockDefinitions: createBlockRegistry([]),
     discoverDescriptors: ({ documentRevision }: { documentRevision: number }) => ({
       descriptors: [target],
       documentRevision,
@@ -106,7 +108,12 @@ function controllerOptions(
     onCandidateChange: vi.fn(),
     ownerDocument: document,
     resolveSource: () => ({ context: source, kind: "structure" as const }),
-    view: {} as EditorView,
+    view: {
+      dom: document.createElement("div"),
+      state: EditorState.create({ schema: source.node.type.schema }),
+      nodeDOM: () => null,
+      posAtCoords: () => null,
+    },
     ...options,
   };
 }
@@ -123,7 +130,7 @@ describe("movement target index controller", () => {
       documentRevision,
     }));
     const measure = vi.fn((descriptors: readonly MovementTargetDescriptor[]) => [
-      entry(descriptors[0]!, 20),
+      entry(requirePresent(descriptors[0]), 20),
     ]);
     const scheduler = new TestFrameScheduler();
     const onCandidateChange = vi.fn();
@@ -154,7 +161,7 @@ describe("movement target index controller", () => {
 
   it("keeps pointer updates pure after the initial measurement", () => {
     const measure = vi.fn((descriptors: readonly MovementTargetDescriptor[]) => [
-      entry(descriptors[0]!, 20),
+      entry(requirePresent(descriptors[0]), 20),
     ]);
     const scheduler = new TestFrameScheduler();
     const controller = createMovementTargetIndexController(
@@ -173,7 +180,7 @@ describe("movement target index controller", () => {
   });
 
   it("preserves a keyboard destination while its presentation geometry is remeasured", () => {
-    const parent = { childCount: 3 } as MovementNodeContext["parent"];
+    const parent = movementNodeFixture("surface", undefined, 3);
     const source = { ...context(1, "source"), index: 0, parent };
     const targetContext = { ...context(2, "target"), index: 1, parent };
     const target = containedDescriptor(targetContext);
@@ -210,8 +217,8 @@ describe("movement target index controller", () => {
   });
 
   it("navigates owner-enabled contained targets spatially across parents", () => {
-    const sourceParent = { childCount: 2 } as MovementNodeContext["parent"];
-    const targetParent = { childCount: 2 } as MovementNodeContext["parent"];
+    const sourceParent = movementNodeFixture("surface", undefined, 2);
+    const targetParent = movementNodeFixture("surface", undefined, 2);
     const source = { ...context(1, "source"), index: 0, parent: sourceParent, parentPos: 5 };
     const belowContext = {
       ...context(2, "below"),
@@ -256,14 +263,14 @@ describe("movement target index controller", () => {
           {
             ...entry(below, 120),
             rect: {
-              measuredRect: createClientRectSnapshot(20, 120, 120, 60)!,
+              measuredRect: requirePresent(createClientRectSnapshot(20, 120, 120, 60)),
               scrollAncestors: [],
             },
           },
           {
             ...entry(right, 20),
             rect: {
-              measuredRect: createClientRectSnapshot(220, 20, 120, 60)!,
+              measuredRect: requirePresent(createClientRectSnapshot(220, 20, 120, 60)),
               scrollAncestors: [],
             },
           },
@@ -480,7 +487,7 @@ describe("movement target index controller", () => {
           return { descriptors: [current], documentRevision };
         },
         frameScheduler: scheduler,
-        measureEntries: (descriptors) => [entry(descriptors[0]!, 20)],
+        measureEntries: (descriptors) => [entry(requirePresent(descriptors[0]), 20)],
         subscribeDocumentStructure: (listener) => {
           structuralListener = listener;
           return vi.fn();

@@ -367,13 +367,16 @@ function compileTargetCommand(
     );
     return undefined;
   }
-  return Object.freeze({
-    kind: "target-command",
+  const command = {
+    kind: "target-command" as const,
     ownerId: resolved.value.ownerId,
     targetId: reference.targetId,
     type: reference.type,
-    ...(hasInput ? { input: reference.input } : {}),
-  }) as CompiledLearnerInteractionCommand;
+  };
+  if (!hasInput) return Object.freeze(command);
+  const input = reference.input;
+  if (input === undefined) throw new Error("Validated control command input is missing.");
+  return Object.freeze({ ...command, input });
 }
 
 function validateTargetSurface(
@@ -423,10 +426,7 @@ function freezeCompiledRule(
   conditions: readonly (CompiledControlStatePredicate | undefined)[],
   commands: readonly (CompiledLearnerInteractionCommand | undefined)[],
 ): CompiledLearnerInteractionRule {
-  if (
-    conditions.some((condition) => condition === undefined) ||
-    commands.some((command) => command === undefined)
-  ) {
+  if (!conditions.every((condition) => condition !== undefined) || !hasCompiledCommands(commands)) {
     throw new Error(
       `Learner Interaction rule "${rule.id}" lost a compiled source without a diagnostic.`,
     );
@@ -434,12 +434,18 @@ function freezeCompiledRule(
   return Object.freeze({
     id: rule.id,
     when,
-    conditions: Object.freeze(conditions) as readonly CompiledControlStatePredicate[],
-    commands: Object.freeze(commands) as readonly [
-      CompiledLearnerInteractionCommand,
-      ...CompiledLearnerInteractionCommand[],
-    ],
+    conditions: Object.freeze(conditions),
+    commands: Object.freeze(commands),
   });
+}
+
+function hasCompiledCommands(
+  commands: readonly (CompiledLearnerInteractionCommand | undefined)[],
+): commands is readonly [
+  CompiledLearnerInteractionCommand,
+  ...CompiledLearnerInteractionCommand[],
+] {
+  return commands[0] !== undefined && commands.every((command) => command !== undefined);
 }
 
 function freezeCompilation(

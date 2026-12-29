@@ -1,5 +1,5 @@
 import { BlockAddGhost } from "@/editor/suggestions/insert/BlockAddGhost";
-import { IconPicker } from "@/editor/media/authoring/icon-picker/IconPicker";
+import { AuthoringIconAction } from "@/editor/media/authoring/icon-picker/AuthoringIconAction";
 import { IconRenderer } from "@/ui/icons/IconRenderer";
 
 import type { NumberedListAddControlProps, NumberedListIconControlProps } from "./NumberedList";
@@ -32,29 +32,20 @@ export function renderNumberedListIconControl({
   value,
 }: NumberedListIconControlProps) {
   return (
-    <IconPicker
+    <AuthoringIconAction
       value={value}
       fallbackValue={fallbackValue}
-      align="start"
-      side="bottom"
       onValueChange={onValueChange}
-      renderTrigger={({ displayValue }) => (
-        <button
-          type="button"
-          className={className}
-          aria-label="Choose numbered list icon"
-          contentEditable={false}
-          onClick={(event) => event.stopPropagation()}
-          onMouseDown={(event) => event.stopPropagation()}
-        >
-          <span aria-hidden className="sc-course-numbered-list__header-icon">
-            <IconRenderer
-              value={displayValue}
-              fallbackValue={fallbackValue}
-              className="sc-course-numbered-list__header-icon-glyph"
-            />
-          </span>
-        </button>
+      className={className}
+      label="Choose numbered list icon"
+      renderGlyph={(displayValue) => (
+        <span aria-hidden className="sc-course-numbered-list__header-icon">
+          <IconRenderer
+            value={displayValue}
+            fallbackValue={fallbackValue}
+            className="sc-course-numbered-list__header-icon-glyph"
+          />
+        </span>
       )}
     />
   );

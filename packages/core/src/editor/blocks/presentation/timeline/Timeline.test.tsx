@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { requirePresent } from "../require-present.test-helper";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Node as TiptapNode, type JSONContent } from "@tiptap/core";
@@ -335,12 +336,12 @@ describe("timeline block", () => {
       "horizontal",
     );
 
-    fireEvent.keyDown(handles[0]!, { key: "ArrowDown" });
+    fireEvent.keyDown(requirePresent(handles[0], "handles[0]"), { key: "ArrowDown" });
     expect(fixture.json().content?.[0]?.content?.map((item) => item.attrs?.["id"])).toEqual(
       initialIds,
     );
 
-    fireEvent.keyDown(handles[0]!, { key: "ArrowRight" });
+    fireEvent.keyDown(requirePresent(handles[0], "handles[0]"), { key: "ArrowRight" });
     expect(fixture.json().content?.[0]?.content?.map((item) => item.attrs?.["id"])).toEqual(
       initialIds,
     );

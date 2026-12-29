@@ -45,7 +45,8 @@ function readIndividualScale(scale: string): Readonly<{ x: number; y: number }> 
   ) {
     return null;
   }
-  const [scaleX, scaleY = scaleX] = values as [number, number?];
+  const [scaleX, scaleY = scaleX] = values;
+  if (scaleX === undefined || scaleY === undefined) return null;
   return { x: scaleX, y: scaleY };
 }
 
@@ -56,7 +57,9 @@ function readAxisAlignedScale(transform: string): Readonly<{ x: number; y: numbe
     .split(",")
     .map((value) => Number(value.trim()));
   if (values.length !== 6 || values.some((value) => !Number.isFinite(value))) return null;
-  const [scaleX, skewY, skewX, scaleY] = values as [number, number, number, number];
+  const [scaleX, skewY, skewX, scaleY] = values;
+  if (scaleX === undefined || scaleY === undefined || skewX === undefined || skewY === undefined)
+    return null;
   if (scaleX <= 0 || scaleY <= 0 || Math.abs(skewX) > 1e-8 || Math.abs(skewY) > 1e-8) {
     return null;
   }

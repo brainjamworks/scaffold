@@ -9,7 +9,6 @@ import {
   TrashIcon as Trash,
   XIcon as X,
 } from "@phosphor-icons/react";
-import { TextField as RadixTextField } from "@radix-ui/themes";
 import {
   NodeViewContent,
   NodeViewWrapper,
@@ -35,10 +34,7 @@ import type { CheckedMutationResult } from "@/document/model/commands/checked-tr
 import { createEmbeddedNodeId } from "@/document/model/identity/stable-ids";
 import { getEditorNavigationForState } from "@/document/authoring/editor-navigation";
 import { nodeViewUiStateKey, useNodeViewOpenState } from "@/editor/prosemirror/node-view-ui-state";
-import {
-  useAuthoringNodeTarget,
-  type ResolvedAuthoringNode,
-} from "@/editor/prosemirror/authoring-target";
+import { type ResolvedAuthoringNode } from "@/editor/prosemirror/authoring-target";
 import { safeGetPos } from "@/editor/prosemirror/position/node-view-position";
 import { EditableOverlayPopover } from "@/editor/rich-text/authoring/nested-overlay/EditableOverlayPopoverShell";
 import { focusTextSelectionNear, selectNodeAt } from "@/editor/selection/selection-commands";
@@ -68,17 +64,16 @@ import {
 import { createAnnotatedFigureCanvasNode } from "./annotated-figure-canvas-shared";
 import {
   createAnnotatedFigureCaptionEditorExtensions,
-  createAnnotatedFigureCaptionTarget,
+  useAnnotatedFigureCaptionTarget,
 } from "./annotated-figure-caption-editor";
-import {
-  resolveAnnotatedFigureModel,
-  resolveAnnotatedFigureOwnerAtPosition,
-} from "./annotated-figure-document-model";
+import { resolveAnnotatedFigureModel } from "./annotated-figure-document-model";
 import { useResolvedAnnotatedFigureSource } from "./AnnotatedFigureModel";
 import { AnnotatedFigureSurface } from "./AnnotatedFigureSurface";
 import { AnnotatedFigureWorkspace } from "./AnnotatedFigureWorkspace";
 import { emptyAnnotatedFigureData } from "./content";
 import { createAnnotatedFigureAnnotationNode } from "./slots";
+
+import { useAnnotatedFigureAuthoringOwner } from "./use-annotated-figure-owner";
 
 import "./AnnotatedFigure.css";
 import "./AnnotatedFigureAuthoring.css";
@@ -214,30 +209,36 @@ function pickerResultToSource(result: FilePickerResult): AnnotatedFigureSource {
 }
 
 export function AnnotatedFigureAuthoringView(props: NodeViewProps) {
-  useEditorState({
+  const ownerPos = useEditorState({
     editor: props.editor,
-    selector: ({ transactionNumber }) => transactionNumber,
+    selector: () => safeGetPos(props.getPos),
   });
-  const ownerPos = safeGetPos(props.getPos);
-  const model =
-    ownerPos === undefined
-      ? null
-      : resolveAnnotatedFigureModel({ node: props.node, pos: ownerPos });
+  const model = useMemo(
+    () =>
+      ownerPos === undefined
+        ? null
+        : resolveAnnotatedFigureModel({ node: props.node, pos: ownerPos }),
+    [ownerPos, props.node],
+  );
   const captionDisplay = model?.data.captionDisplay ?? "list";
+  const shouldSelectOwner = useEditorState({
+    editor: props.editor,
+    selector: ({ editor }) => {
+      if (captionDisplay !== "popover" || !model) return false;
+      const { from, to } = editor.state.selection;
+      const { owner, legend } = model;
+      const ownerSelected = from === owner.pos && to === owner.pos + owner.node.nodeSize;
+      return (
+        !ownerSelected && from <= legend.pos + legend.node.nodeSize - 1 && to >= legend.pos + 1
+      );
+    },
+  });
 
   useLayoutEffect(() => {
-    if (captionDisplay !== "popover" || !model) return;
-    const selection = props.editor.state.selection;
-    const legendContentFrom = model.legend.pos + 1;
-    const legendContentTo = model.legend.pos + model.legend.node.nodeSize - 1;
-    const ownerSelected =
-      selection.from === model.owner.pos &&
-      selection.to === model.owner.pos + model.owner.node.nodeSize;
-    const selectionTouchesLegend =
-      selection.from <= legendContentTo && selection.to >= legendContentFrom;
-    if (ownerSelected || !selectionTouchesLegend) return;
-    selectNodeAt(props.editor, model.owner.pos, { scrollIntoView: false });
-  });
+    if (shouldSelectOwner && ownerPos !== undefined) {
+      selectNodeAt(props.editor, ownerPos, { scrollIntoView: false });
+    }
+  }, [ownerPos, props.editor, shouldSelectOwner]);
 
   return (
     <NodeViewContent
@@ -261,19 +262,8 @@ export function createAnnotatedFigureAnnotationAuthoringNode() {
 }
 
 function AnnotatedFigureAnnotationAuthoringView(props: NodeViewProps) {
-  useEditorState({
-    editor: props.editor,
-    selector: ({ transactionNumber }) => transactionNumber,
-  });
-  const annotationPos = safeGetPos(props.getPos);
-  const owner = resolveAnnotatedFigureOwnerAtPosition(props.editor.state.doc, annotationPos);
-  const ownerId = typeof owner?.node.attrs["id"] === "string" ? owner.node.attrs["id"] : null;
-  const target = useAuthoringNodeTarget(
-    props.editor,
-    ownerId ? { id: ownerId, nodeType: "annotated_figure" } : null,
-  );
-  const currentOwner = target?.read();
-  const model = currentOwner ? resolveAnnotatedFigureModel(currentOwner) : null;
+  const { owner, target } = useAnnotatedFigureAuthoringOwner(props);
+  const model = useMemo(() => (owner ? resolveAnnotatedFigureModel(owner) : null), [owner]);
   const annotationId = typeof props.node.attrs["id"] === "string" ? props.node.attrs["id"] : "";
   const annotationIndex = model?.annotations.findIndex(({ id }) => id === annotationId) ?? -1;
   const annotation = annotationIndex >= 0 ? model?.annotations[annotationIndex] : undefined;
@@ -283,11 +273,14 @@ function AnnotatedFigureAnnotationAuthoringView(props: NodeViewProps) {
     model && annotationIndex >= 0 && annotationIndex < model.annotations.length - 1
       ? model.annotations[annotationIndex + 1]
       : null;
-  const selection = props.editor.state.selection;
-  const selected =
-    annotationPos !== undefined &&
-    selection.from >= annotationPos &&
-    selection.to <= annotationPos + props.node.nodeSize;
+  const selected = useEditorState({
+    editor: props.editor,
+    selector: ({ editor }) => {
+      const pos = safeGetPos(props.getPos);
+      const { from, to } = editor.state.selection;
+      return pos !== undefined && from >= pos && to <= pos + props.node.nodeSize;
+    },
+  });
 
   const moveAnnotation = (direction: "previous" | "next", relativeToId: string | undefined) => {
     if (!relativeToId) return;
@@ -383,19 +376,8 @@ function AnnotatedFigureAnnotationAuthoringView(props: NodeViewProps) {
 }
 
 function AnnotatedFigureCanvasAuthoringView(props: NodeViewProps) {
-  useEditorState({
-    editor: props.editor,
-    selector: ({ transactionNumber }) => transactionNumber,
-  });
-  const canvasPos = safeGetPos(props.getPos);
-  const owner = resolveAnnotatedFigureOwnerAtPosition(props.editor.state.doc, canvasPos);
-  const ownerId = typeof owner?.node.attrs["id"] === "string" ? owner.node.attrs["id"] : null;
-  const target = useAuthoringNodeTarget(
-    props.editor,
-    ownerId ? { id: ownerId, nodeType: "annotated_figure" } : null,
-  );
-  const currentOwner = target?.read();
-  const model = currentOwner ? resolveAnnotatedFigureModel(currentOwner) : null;
+  const { owner, ownerId, target } = useAnnotatedFigureAuthoringOwner(props);
+  const model = useMemo(() => (owner ? resolveAnnotatedFigureModel(owner) : null), [owner]);
   const data = model?.data ?? emptyAnnotatedFigureData();
   const mediaPort = useMediaPort();
   const { errorMessage, resolvedUrl } = useResolvedAnnotatedFigureSource(data, mediaPort);
@@ -411,25 +393,55 @@ function AnnotatedFigureCanvasAuthoringView(props: NodeViewProps) {
   const suppressNextCanvasClickRef = useRef(false);
   const suppressNextPinClickRef = useRef<string | null>(null);
   const previousCaptionDisplayRef = useRef(data.captionDisplay);
-  const previousAnnotationIdsRef = useRef<string[]>(model?.annotations.map(({ id }) => id) ?? []);
   const [drag, setDrag] = useState<AnnotatedFigurePinDragState | null>(null);
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
   const [compactCaptionPopoverId, setCompactCaptionPopoverId] = useState<string | null>(null);
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const compactCaptionPopoverIdRef = useRef(compactCaptionPopoverId);
   const workspaceOpenRef = useRef(workspaceOpen);
-  compactCaptionPopoverIdRef.current = compactCaptionPopoverId;
-  workspaceOpenRef.current = workspaceOpen;
+  const canOpenWorkspace = !!ownerId && model !== null;
+  const editor = props.editor;
+  const editorDom = editor.view.dom;
   const captionEditorId = useId();
   const captionEditorExtensions = useMemo(() => createAnnotatedFigureCaptionEditorExtensions(), []);
-  const outerSelectedAnnotationId =
-    model?.annotations.find(
-      ({ node, pos }) =>
-        props.editor.state.selection.from >= pos &&
-        props.editor.state.selection.to <= pos + node.nodeSize,
-    )?.id ?? null;
+  const outerSelectedAnnotationId = useEditorState({
+    editor,
+    selector: ({ editor }) => {
+      const { from, to } = editor.state.selection;
+      if (
+        !model ||
+        from < model.legend.pos + 1 ||
+        to > model.legend.pos + model.legend.node.nodeSize - 1
+      )
+        return null;
+      return (
+        model.annotations.find(({ node, pos }) => from >= pos && to <= pos + node.nodeSize)?.id ??
+        null
+      );
+    },
+  });
   const selectedAnnotationExists = model?.annotations.some(({ id }) => id === selectedAnnotationId);
   const annotationOrderKey = model?.annotations.map(({ id }) => id).join("\u0000") ?? "";
+  const [previousAnnotationOrderKey, setPreviousAnnotationOrderKey] = useState(annotationOrderKey);
+  if (previousAnnotationOrderKey !== annotationOrderKey) {
+    setPreviousAnnotationOrderKey(annotationOrderKey);
+  }
+  if (
+    outerSelectedAnnotationId &&
+    data.captionDisplay === "list" &&
+    !workspaceOpen &&
+    selectedAnnotationId !== outerSelectedAnnotationId
+  ) {
+    setSelectedAnnotationId(outerSelectedAnnotationId);
+  } else if (selectedAnnotationId && !selectedAnnotationExists) {
+    const previousIndex = previousAnnotationOrderKey.split("\u0000").indexOf(selectedAnnotationId);
+    const neighboringId =
+      workspaceOpen && previousIndex >= 0
+        ? (model?.annotations[Math.min(previousIndex, model.annotations.length - 1)]?.id ?? null)
+        : null;
+    setSelectedAnnotationId(neighboringId);
+  }
+
   const liveSelectedAnnotationId = selectedAnnotationExists
     ? selectedAnnotationId
     : outerSelectedAnnotationId;
@@ -438,17 +450,32 @@ function AnnotatedFigureCanvasAuthoringView(props: NodeViewProps) {
     model?.annotations.some(({ id }) => id === compactCaptionPopoverId)
       ? compactCaptionPopoverId
       : null;
+  const [invalidatedPopoverId, setInvalidatedPopoverId] = useState<string | null>(null);
+  if (liveCompactCaptionPopoverId && invalidatedPopoverId) {
+    setInvalidatedPopoverId(null);
+  } else if (compactCaptionPopoverId && !liveCompactCaptionPopoverId) {
+    setCompactCaptionPopoverId(null);
+    setInvalidatedPopoverId(compactCaptionPopoverId);
+  }
+  if (workspaceOpen && !canOpenWorkspace) {
+    setWorkspaceOpen(false);
+    setDrag(null);
+  }
+  useEffect(() => {
+    if (!invalidatedPopoverId) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) focusPinOrCanvas(editorDom, invalidatedPopoverId, stageRef);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [editorDom, invalidatedPopoverId]);
   const openAnnotation = model?.annotations.find(({ id }) => id === liveCompactCaptionPopoverId);
-  const captionTarget = useMemo(
-    () =>
-      ownerId && liveCompactCaptionPopoverId
-        ? createAnnotatedFigureCaptionTarget({
-            editor: props.editor,
-            figureId: ownerId,
-            annotationId: liveCompactCaptionPopoverId,
-          })
-        : null,
-    [liveCompactCaptionPopoverId, ownerId, props.editor],
+  const captionTarget = useAnnotatedFigureCaptionTarget(
+    editor,
+    ownerId,
+    liveCompactCaptionPopoverId,
   );
 
   const setPinDrag = (next: AnnotatedFigurePinDragState | null) => {
@@ -456,10 +483,10 @@ function AnnotatedFigureCanvasAuthoringView(props: NodeViewProps) {
     setDrag(next);
   };
 
-  const clearPinDrag = (releaseCapture: boolean) => {
+  const clearPointerOrigin = (releaseCapture: boolean) => {
     const current = dragRef.current;
     const pointerOrigin = pointerOriginRef.current;
-    setPinDrag(null);
+    dragRef.current = null;
     pointerOriginRef.current = null;
     if (
       releaseCapture &&
@@ -469,6 +496,17 @@ function AnnotatedFigureCanvasAuthoringView(props: NodeViewProps) {
       pointerOrigin.element.releasePointerCapture(current.pointerId);
     }
   };
+
+  const clearPinDrag = (releaseCapture: boolean) => {
+    clearPointerOrigin(releaseCapture);
+    setDrag(null);
+  };
+
+  useLayoutEffect(() => {
+    if (workspaceOpenRef.current && !canOpenWorkspace) clearPointerOrigin(true);
+    compactCaptionPopoverIdRef.current = compactCaptionPopoverId;
+    workspaceOpenRef.current = workspaceOpen;
+  }, [canOpenWorkspace, compactCaptionPopoverId, workspaceOpen]);
 
   useEffect(() => {
     const ownerDocument = props.editor.view.dom.ownerDocument;
@@ -480,55 +518,6 @@ function AnnotatedFigureCanvasAuthoringView(props: NodeViewProps) {
     ownerDocument.addEventListener("keydown", handleKeyDown);
     return () => ownerDocument.removeEventListener("keydown", handleKeyDown);
   });
-
-  useEffect(() => {
-    const currentAnnotationIds = annotationOrderKey ? annotationOrderKey.split("\u0000") : [];
-    if (
-      outerSelectedAnnotationId &&
-      data.captionDisplay === "list" &&
-      !workspaceOpen &&
-      selectedAnnotationId !== outerSelectedAnnotationId
-    ) {
-      // Selection is outer document state; this mirrors only the active row for compact UI.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setSelectedAnnotationId(outerSelectedAnnotationId);
-    } else if (selectedAnnotationId && !selectedAnnotationExists) {
-      const previousIndex = previousAnnotationIdsRef.current.indexOf(selectedAnnotationId);
-      const neighboringId =
-        workspaceOpen && previousIndex >= 0
-          ? (currentAnnotationIds[Math.min(previousIndex, currentAnnotationIds.length - 1)] ?? null)
-          : null;
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setSelectedAnnotationId(neighboringId);
-    }
-
-    if (compactCaptionPopoverId && !liveCompactCaptionPopoverId) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setCompactCaptionPopoverId(null);
-      queueMicrotask(() =>
-        focusPinOrCanvas(props.editor.view.dom, compactCaptionPopoverId, stageRef),
-      );
-    }
-
-    previousAnnotationIdsRef.current = currentAnnotationIds;
-  }, [
-    annotationOrderKey,
-    compactCaptionPopoverId,
-    data.captionDisplay,
-    liveCompactCaptionPopoverId,
-    outerSelectedAnnotationId,
-    props.editor.view.dom,
-    selectedAnnotationExists,
-    selectedAnnotationId,
-    workspaceOpen,
-  ]);
-
-  useEffect(() => {
-    if (!workspaceOpen || (ownerId && model)) return;
-    clearPinDrag(true);
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setWorkspaceOpen(false);
-  }, [model, ownerId, workspaceOpen]);
 
   useEffect(() => {
     const previousDisplay = previousCaptionDisplayRef.current;
@@ -957,7 +946,7 @@ function AnnotatedFigureCanvasAuthoringView(props: NodeViewProps) {
                         side="bottom"
                         sideOffset={8}
                         title={
-                          <RadixTextField.Root
+                          <WorkspaceDialog.TextField
                             aria-label={`Annotation ${annotation.number} title`}
                             className="sc-app-annotated-figure__title-field"
                             maxLength={120}
@@ -967,9 +956,7 @@ function AnnotatedFigureCanvasAuthoringView(props: NodeViewProps) {
                             onClick={(event) => event.stopPropagation()}
                             onPointerDown={(event) => event.stopPropagation()}
                             placeholder={`Annotation ${annotation.number}`}
-                            size="2"
                             value={openAnnotation.title}
-                            variant="surface"
                           />
                         }
                         tone="annotation"

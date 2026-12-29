@@ -16,6 +16,7 @@ export interface SidebarNodeOptions {
 }
 
 export function createSidebarNode(options: SidebarNodeOptions = {}) {
+  const { addNodeView } = options;
   return Node.create({
     name: SIDEBAR_NODE,
     group: `block ${COURSE_BLOCK_CONTENT}`,
@@ -53,10 +54,10 @@ export function createSidebarNode(options: SidebarNodeOptions = {}) {
       return ["aside", mergeAttributes(HTMLAttributes, { "data-node": "sidebar" }), 0];
     },
 
-    ...(options.addNodeView
+    ...(addNodeView
       ? {
           addNodeView() {
-            return options.addNodeView!();
+            return addNodeView();
           },
         }
       : {}),

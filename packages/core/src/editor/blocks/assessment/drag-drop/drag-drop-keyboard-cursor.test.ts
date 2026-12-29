@@ -1,3 +1,4 @@
+import { EmbeddedDataIdSchema } from "@scaffold/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -6,7 +7,7 @@ import {
   type DragDropKeyboardCursorState,
 } from "@/editor/assessment/drag-drop/drag-drop-keyboard-cursor";
 
-const markerId = "marker000001" as never;
+const markerId = EmbeddedDataIdSchema.parse("marker000001");
 
 function start(point: { x: number; y: number } | null = null): DragDropKeyboardCursorState {
   return transitionDragDropKeyboardCursor(createIdleDragDropKeyboardCursor(), {

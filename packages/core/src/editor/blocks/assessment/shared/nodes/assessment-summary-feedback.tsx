@@ -1,3 +1,4 @@
+import type { Transaction } from "@tiptap/pm/state";
 import { Node, mergeAttributes } from "@tiptap/core";
 import {
   NodeViewWrapper,
@@ -117,11 +118,14 @@ function AssessmentSummaryFeedbackNodeView(props: NodeViewProps) {
             )
           : null;
       },
-      write: (nextDocument: ScaffoldRichTextDocument) => {
+      write: (
+        nextDocument: ScaffoldRichTextDocument,
+        dispatch: (transaction: Transaction) => void,
+      ) => {
         const latest = latestTargetContext.current;
         const currentPos = safeGetPos(latest.getPos);
         if (typeof currentPos !== "number") return;
-        setSummaryFeedbackOnParent(latest.editor, currentPos, nextDocument);
+        setSummaryFeedbackOnParent(latest.editor, currentPos, nextDocument, dispatch);
       },
     }),
     [],
@@ -206,6 +210,7 @@ function setSummaryFeedbackOnParent(
   editor: NodeViewProps["editor"],
   pos: number,
   document: unknown,
+  dispatch: (transaction: Transaction) => void,
 ) {
   const parent = resolveAssessmentAttrParent(editor, pos);
   if (!parent) return;
@@ -215,8 +220,13 @@ function setSummaryFeedbackOnParent(
     !Array.isArray(parent.node.attrs["assessment"])
       ? parent.node.attrs["assessment"]
       : {};
-  setAssessmentAttr(editor, parent, {
-    ...current,
-    summaryFeedback: richTextDocumentToAssessmentFeedback(document),
-  });
+  setAssessmentAttr(
+    editor,
+    parent,
+    {
+      ...current,
+      summaryFeedback: richTextDocumentToAssessmentFeedback(document),
+    },
+    dispatch,
+  );
 }

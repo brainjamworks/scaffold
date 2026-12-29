@@ -1,9 +1,10 @@
+import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import type { Editor } from "@tiptap/core";
 import type { Schema, Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Fragment } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
 
-import type { EmbeddedNodeId } from "@scaffold/contracts";
+import { tryGetScaffoldCapabilitiesForEditor } from "@/composition/extensions/scaffold-capabilities-storage";
 import { authorizeExplicitLayerStructuralSteps } from "@/document/model/layers/layer-editing-policy";
 import { isActiveBoundedContainerAtPosition } from "@/editor/bounded-containers/model/bounded-container-placement";
 import type { BlockDefinitionLookup } from "@/editor/blocks/block-registry";
@@ -16,11 +17,13 @@ import {
   setNonDestructiveSelectionNearInTransaction,
   setNodeSelectionInTransaction,
 } from "@/editor/selection/selection-transactions";
-import {
-  VerticalContentPositionSchema,
-  type VerticalContentPosition,
-} from "@/schemas/course-document";
+import { VerticalContentPositionSchema } from "@/schemas/course-document";
 
+import {
+  canDeleteLayoutSection,
+  canDuplicateLayoutSection,
+  canReorderLayoutSection,
+} from "./layout-definition";
 import type { LayoutRegistry } from "./layout-registry";
 
 export function createLayoutTemplate(
@@ -132,10 +135,25 @@ export function duplicateLayoutSectionAt(
   editor: Editor,
   sectionPos: number,
   identityRewrites: ContentIdentityRewriteLookup,
+  layoutRegistry?: LayoutRegistry,
 ): boolean {
   if (!isValidDocPos(editor.state.doc, sectionPos)) return false;
   const section = editor.state.doc.nodeAt(sectionPos);
   if (!section || section.type.name !== "section") return false;
+
+  const owner = findOwningLayout(editor.state.doc, sectionPos);
+  if (!owner) return false;
+  const registry = resolveLayoutRegistryForEditor(editor, layoutRegistry);
+  const layoutDefinition = registry?.getForNode(owner.node);
+  if (
+    !canDuplicateLayoutSection(layoutDefinition, {
+      layout: owner.node,
+      section,
+      sectionIndex: owner.index,
+    })
+  ) {
+    return false;
+  }
 
   const cloneJson = cloneJsonWithNewStableIds(section.toJSON(), { identityRewrites });
   try {
@@ -150,13 +168,28 @@ export function duplicateLayoutSectionAt(
   }
 }
 
-export function deleteLayoutSectionAt(editor: Editor, sectionPos: number): boolean {
+export function deleteLayoutSectionAt(
+  editor: Editor,
+  sectionPos: number,
+  layoutRegistry?: LayoutRegistry,
+): boolean {
   if (!isValidDocPos(editor.state.doc, sectionPos)) return false;
   const section = editor.state.doc.nodeAt(sectionPos);
   if (!section || section.type.name !== "section") return false;
 
   const owner = findOwningLayout(editor.state.doc, sectionPos);
   if (!owner) return false;
+  const registry = resolveLayoutRegistryForEditor(editor, layoutRegistry);
+  const layoutDefinition = registry?.getForNode(owner.node);
+  if (
+    !canDeleteLayoutSection(layoutDefinition, {
+      layout: owner.node,
+      section,
+      sectionIndex: owner.index,
+    })
+  ) {
+    return false;
+  }
 
   try {
     const tr =
@@ -173,7 +206,7 @@ export function deleteLayoutSectionAt(editor: Editor, sectionPos: number): boole
 export function setLayoutSectionVerticalPositionAt(
   editor: Editor,
   sectionPos: number,
-  value: VerticalContentPosition,
+  value: unknown,
   blockDefinitions: BlockDefinitionLookup,
   layoutDefinitions: LayoutRegistry,
 ): boolean {
@@ -191,7 +224,7 @@ export function setLayoutSectionVerticalPositionAt(
 export function setLayoutSectionVerticalPositionInTransaction(
   tr: Transaction,
   sectionPos: number,
-  value: VerticalContentPosition,
+  value: unknown,
   blockDefinitions: BlockDefinitionLookup,
   layoutDefinitions: LayoutRegistry,
 ): Transaction | null {
@@ -225,31 +258,57 @@ export function setLayoutSectionVerticalPositionInTransaction(
   }
 }
 
+export function resolveLayoutSectionReorderTargetIndex(
+  sourceIndex: number,
+  targetIndex: number,
+  placement: "before" | "after",
+): number {
+  let destinationIndex = targetIndex;
+  if (sourceIndex < targetIndex) destinationIndex -= 1;
+  if (placement === "after") destinationIndex += 1;
+  return destinationIndex;
+}
+
+export function canReorderLayoutSectionAt(
+  editor: Editor,
+  sourceSectionPos: number,
+  targetLayoutPos: number,
+  targetIndex: number,
+  layoutRegistry?: LayoutRegistry,
+): boolean {
+  const registry = resolveLayoutRegistryForEditor(editor, layoutRegistry);
+  return (
+    reorderLayoutSectionInTransactionInternal(
+      editor.state.tr,
+      sourceSectionPos,
+      targetLayoutPos,
+      targetIndex,
+      registry,
+    ) !== null
+  );
+}
+
 export function reorderLayoutSectionAt(
   editor: Editor,
   sourceSectionPos: number,
   targetLayoutPos: number,
   targetIndex: number,
+  layoutRegistry?: LayoutRegistry,
 ): boolean {
-  const tr = reorderLayoutSectionInTransaction(
+  const registry = resolveLayoutRegistryForEditor(editor, layoutRegistry);
+  const tr = reorderLayoutSectionInTransactionInternal(
     editor.state.tr,
     sourceSectionPos,
     targetLayoutPos,
     targetIndex,
+    registry,
   );
   if (!tr) return false;
   const layout = editor.state.doc.nodeAt(targetLayoutPos);
   if (!layout || layout.type.name !== "layout") return false;
   authorizeLayoutSteps(tr, layout);
 
-  try {
-    if (tr.doc.eq(editor.state.doc)) return false;
-    tr.doc.check();
-    editor.view.dispatch(tr.scrollIntoView());
-    return true;
-  } catch {
-    return false;
-  }
+  return dispatchChecked(editor, tr);
 }
 
 export function reorderLayoutSectionInTransaction(
@@ -257,6 +316,23 @@ export function reorderLayoutSectionInTransaction(
   sourceSectionPos: number,
   targetLayoutPos: number,
   targetIndex: number,
+  layoutRegistry: LayoutRegistry,
+): Transaction | null {
+  return reorderLayoutSectionInTransactionInternal(
+    tr,
+    sourceSectionPos,
+    targetLayoutPos,
+    targetIndex,
+    layoutRegistry,
+  );
+}
+
+function reorderLayoutSectionInTransactionInternal(
+  tr: Transaction,
+  sourceSectionPos: number,
+  targetLayoutPos: number,
+  targetIndex: number,
+  layoutRegistry: LayoutRegistry | null,
 ): Transaction | null {
   if (!isValidDocPos(tr.doc, sourceSectionPos)) return null;
   if (!isValidDocPos(tr.doc, targetLayoutPos)) return null;
@@ -265,12 +341,27 @@ export function reorderLayoutSectionInTransaction(
   if (!sourceSection || sourceSection.type.name !== "section") return null;
   if (!targetLayout || targetLayout.type.name !== "layout") return null;
 
+  if (!EmbeddedNodeIdSchema.safeParse(targetLayout.attrs["id"]).success) return null;
+
   const sourceOwner = findOwningLayout(tr.doc, sourceSectionPos);
   if (!sourceOwner) return null;
   if (sourceOwner.pos !== targetLayoutPos) return null;
   if (!Number.isInteger(targetIndex) || targetIndex < 0) return null;
   if (targetIndex >= targetLayout.childCount) return null;
   if (sourceOwner.index === targetIndex) return null;
+
+  const layoutDefinition = layoutRegistry?.getForNode(targetLayout);
+  if (
+    !canReorderLayoutSection(layoutDefinition, {
+      layout: targetLayout,
+      section: sourceSection,
+      sectionIndex: sourceOwner.index,
+      sourceIndex: sourceOwner.index,
+      targetIndex,
+    })
+  ) {
+    return null;
+  }
 
   const sections = Array.from({ length: targetLayout.childCount }, (_, index) =>
     targetLayout.child(index),
@@ -292,6 +383,13 @@ export function reorderLayoutSectionInTransaction(
   } catch {
     return null;
   }
+}
+
+function resolveLayoutRegistryForEditor(
+  editor: Editor,
+  explicit?: LayoutRegistry,
+): LayoutRegistry | null {
+  return explicit ?? tryGetScaffoldCapabilitiesForEditor(editor)?.layouts.registry ?? null;
 }
 
 function findOwningLayout(
@@ -346,12 +444,12 @@ function dispatchChecked(editor: Editor, tr: Transaction): boolean {
 }
 
 function authorizeLayoutSteps(tr: Transaction, root: ProseMirrorNode): void {
-  const id = root.attrs["id"];
-  if (typeof id !== "string" || id.length === 0) {
+  const id = EmbeddedNodeIdSchema.safeParse(root.attrs["id"]);
+  if (!id.success) {
     throw new Error("Layout structural operation requires a stable root identity.");
   }
   authorizeExplicitLayerStructuralSteps(tr, {
     fromStep: 0,
-    rootIds: [id as EmbeddedNodeId],
+    rootIds: [id.data],
   });
 }

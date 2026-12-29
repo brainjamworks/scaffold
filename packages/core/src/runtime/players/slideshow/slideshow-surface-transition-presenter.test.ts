@@ -117,7 +117,7 @@ function harness(state: SlideshowSurfaceTransitionState) {
 function fakeFrames() {
   const callbacks = new Set<(nowMs: number) => void>();
   return {
-    schedule(callback: (nowMs: number) => void) {
+    schedule(this: void, callback: (nowMs: number) => void) {
       callbacks.add(callback);
       return () => callbacks.delete(callback);
     },

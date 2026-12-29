@@ -6,6 +6,30 @@ export const AUTHORING_CONTAINED_REORDER_PROJECTION_ATTR =
 export const AUTHORING_CONTAINED_DESTINATION_PROJECTION_ATTR =
   "data-authoring-contained-destination-projection";
 
+// Keyboard navigation follows layout slots while the reorder preview animates over them.
+export function keyboardSlotCenter(
+  element: Element,
+  rect: Pick<DOMRect, "left" | "top" | "width" | "height">,
+) {
+  const x = rect.left + rect.width / 2;
+  const y = rect.top + rect.height / 2;
+  if (!element.hasAttribute(AUTHORING_CONTAINED_REORDER_PROJECTION_ATTR)) return { x, y };
+  const view = element.ownerDocument.defaultView;
+  if (!view || !(element instanceof view.HTMLElement)) return { x, y };
+  const style = view.getComputedStyle(element);
+  if (!style.translate || style.translate === "none") return { x, y };
+  const [dx = 0, dy = 0] = style.translate.split(" ").map(Number.parseFloat);
+  // CSS translate uses local pixels. The measured border box is in viewport pixels.
+  const width =
+    style.boxSizing === "border-box" ? Number.parseFloat(style.width) : element.offsetWidth;
+  const height =
+    style.boxSizing === "border-box" ? Number.parseFloat(style.height) : element.offsetHeight;
+  return {
+    x: x - dx * (width > 0 ? rect.width / width : 1),
+    y: y - dy * (height > 0 ? rect.height / height : 1),
+  };
+}
+
 interface AuthoringContainedReorderProjectionOptions {
   readonly axis: MovementTargetAxis;
   readonly getSiblingElements: (sourceElement: HTMLElement) => readonly HTMLElement[];
@@ -68,9 +92,9 @@ export function createAuthoringContainedReorderProjection({
         : session.sourceIndex;
       const projectedItems = moveItem(session.items, session.sourceIndex, safeDestination);
       if (session.wrappedFlow) {
-        for (let index = 0; index < projectedItems.length; index += 1) {
-          const item = projectedItems[index]!;
-          const slot = session.items[index]!;
+        for (const [index, item] of projectedItems.entries()) {
+          const slot = session.items[index];
+          if (!slot) throw new Error("Expected a slot for every projected item");
           animateProjectedItem(session, item, {
             x: slot.left - item.left,
             y: slot.top - item.top,
@@ -219,17 +243,18 @@ function projectedMotionOffset(motion: ProjectedMotion): ProjectedOffset {
 function measuredItemGap(items: readonly ProjectedItem[]): number {
   if (items.length < 2) return 0;
   let gapTotal = 0;
-  for (let index = 0; index < items.length - 1; index += 1) {
-    const current = items[index]!;
-    const next = items[index + 1]!;
+  for (const [index, current] of items.entries()) {
+    const next = items[index + 1];
+    if (!next) break;
     gapTotal += next.position - (current.position + current.extent);
   }
   return gapTotal / (items.length - 1);
 }
 
 function isWrappedFlow(items: readonly ProjectedItem[]): boolean {
-  for (let index = 0; index < items.length - 1; index += 1) {
-    if (items[index + 1]!.position <= items[index]!.position + 0.5) return true;
+  for (const [index, current] of items.entries()) {
+    const next = items[index + 1];
+    if (next && next.position <= current.position + 0.5) return true;
   }
   return false;
 }

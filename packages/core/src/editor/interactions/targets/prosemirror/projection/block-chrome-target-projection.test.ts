@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { requirePresent } from "../../../require-present.test-helper";
 import { Editor, Node, type JSONContent } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { describe, expect, it } from "vite-plus/test";
@@ -393,7 +394,7 @@ describe("blockChromeTargetKey", () => {
     );
 
     expect(descriptor?.targetKey).toBe(`block:${BLOCK}:${pos}:block-a`);
-    expect(blockChromeTargetKey(descriptor!)).toBe(descriptor?.targetKey);
+    expect(blockChromeTargetKey(requirePresent(descriptor))).toBe(descriptor?.targetKey);
     editor.destroy();
   });
 });

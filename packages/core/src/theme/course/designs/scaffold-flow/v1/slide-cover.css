@@ -1,9 +1,9 @@
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-slide-cover-surface-view {
+:where(.sc-course.sc-course-theme-scaffold-flow-v1) .sc-slide-cover-surface-view {
   padding: calc(var(--space-5) * var(--sc-course-author-density))
     calc((var(--space-9) + var(--space-1)) * var(--sc-course-author-density));
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-slide-cover-surface-view h1 {
+:where(.sc-course.sc-course-theme-scaffold-flow-v1) .sc-slide-cover-surface-view h1 {
   max-width: 12ch;
   margin-block: 0 calc(var(--space-4) * var(--sc-course-author-density));
   color: var(--gray-12);
@@ -16,7 +16,7 @@
   text-wrap: balance;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course.sc-course-theme-scaffold-flow-v1)
   .sc-slide-cover-surface-view
   [data-slot="slide-cover-subtitle"] {
   --sc-field-content-flow-gap: calc(var(--space-1) * 1.5 * var(--sc-course-author-density));
@@ -29,7 +29,7 @@
   text-wrap: pretty;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course.sc-course-theme-scaffold-flow-v1)
   .sc-slide-cover-surface-view
   [data-slot="slide-cover-subtitle"]
   > :where(*) {
@@ -39,11 +39,11 @@
   line-height: inherit;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course.sc-course-theme-scaffold-flow-v1)
   .sc-slide-cover-surface-authoring-view
   h1.is-empty::before,
-.sc-course.sc-course-theme-scaffold-flow-v1
-  .sc-slide-cover-surface-authoring-view
+:where(.sc-course.sc-course-theme-scaffold-flow-v1)
+  :where(.sc-slide-cover-surface-authoring-view)
   [data-slot="slide-cover-subtitle"]
   p.is-empty::before {
   color: currentColor;

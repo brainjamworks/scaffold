@@ -51,15 +51,56 @@ describe("renderRuntimeRichTextNode", () => {
     expect(screen.getByRole("list")).toBeInTheDocument();
   });
 
-  it("marks each published rich-text target exactly once", () => {
+  it.each([1, 2, 3, 4, 5, 6])("renders an authored level %i as a native heading", (level) => {
+    render(
+      <div>
+        {renderRuntimeRichTextNode({
+          type: "heading",
+          attrs: { level },
+          content: [{ type: "text", text: "Authored heading" }],
+        })}
+      </div>,
+    );
+
+    expect(screen.getByRole("heading", { name: "Authored heading", level }).tagName).toBe(
+      `H${level}`,
+    );
+  });
+
+  it.each([undefined, null, "2", 0, 7, 2.5])(
+    "keeps a styled paragraph when the authored level is %s",
+    (level) => {
+      render(
+        <div>
+          {renderRuntimeRichTextNode(
+            {
+              ...richTextNode("heading", "heading0001", "Unlevelled text"),
+              attrs: level === undefined ? { id: "heading0001" } : { id: "heading0001", level },
+            },
+            "root",
+            { markPresentationTargets: true },
+          )}
+        </div>,
+      );
+
+      expect(screen.queryByRole("heading")).toBeNull();
+      expect(screen.getByRole("paragraph")).toHaveClass("sc-runtime-rich-text-heading");
+      expect(screen.getByRole("paragraph")).toHaveAttribute(
+        "data-presentation-target-id",
+        "heading0001",
+      );
+    },
+  );
+
+  it("does not emit presentation target markers by default for private rich-text renderers", () => {
     const { container } = render(
       <div>
         {renderRuntimeRichTextNode({
           type: "doc",
           attrs: { id: "document0001" },
           content: [
-            richTextNode("heading", "heading0001", "Heading"),
-            richTextNode("paragraph", "paragraph01", "Paragraph"),
+            richTextNode("heading", "heading0001", "Feedback heading"),
+            richTextNode("paragraph", "paragraph01", "Private feedback detail"),
             {
               type: "bulletList",
               attrs: { id: "bulletlist01" },
@@ -67,29 +108,75 @@ describe("renderRuntimeRichTextNode", () => {
                 {
                   type: "listItem",
                   attrs: { id: "listitem001" },
-                  content: [richTextNode("paragraph", "leadingpara1", "List item")],
+                  content: [richTextNode("paragraph", "leadingpara1", "Feedback list item")],
                 },
               ],
-            },
-            {
-              type: "orderedList",
-              attrs: { id: "orderedlist1" },
-              content: [],
-            },
-            {
-              type: "blockquote",
-              attrs: { id: "blockquote1" },
-              content: [richTextNode("paragraph", "quotepara01", "Quotation")],
-            },
-            richTextNode("codeBlock", "codeblock001", "const ready = true;"),
-            {
-              type: "private-rich-text-node",
-              attrs: { id: "private00001" },
-              content: [{ type: "text", text: "Private" }],
             },
           ],
         })}
       </div>,
+    );
+
+    expect(container.querySelectorAll("[data-presentation-target-id]")).toHaveLength(0);
+    expect(container.textContent).toContain("Private feedback detail");
+  });
+
+  it("marks each published rich-text target exactly once when explicitly opted in", () => {
+    const { container } = render(
+      <div>
+        {renderRuntimeRichTextNode(
+          {
+            type: "doc",
+            attrs: { id: "document0001" },
+            content: [
+              {
+                ...richTextNode("heading", "heading0001", "Heading"),
+                attrs: { id: "heading0001", level: 2 },
+              },
+              richTextNode("paragraph", "paragraph01", "Paragraph"),
+              {
+                type: "bulletList",
+                attrs: { id: "bulletlist01" },
+                content: [
+                  {
+                    type: "listItem",
+                    attrs: { id: "listitem001" },
+                    content: [richTextNode("paragraph", "leadingpara1", "List item")],
+                  },
+                ],
+              },
+              {
+                type: "orderedList",
+                attrs: { id: "orderedlist1" },
+                content: [],
+              },
+              {
+                type: "blockquote",
+                attrs: { id: "blockquote1" },
+                content: [richTextNode("paragraph", "quotepara01", "Quotation")],
+              },
+              richTextNode("codeBlock", "codeblock001", "const ready = true;"),
+              {
+                type: "private-rich-text-node",
+                attrs: { id: "private00001" },
+                content: [{ type: "text", text: "Private" }],
+              },
+            ],
+          },
+          "root",
+          { markPresentationTargets: true },
+        )}
+      </div>,
+    );
+
+    expect(screen.getByRole("heading", { name: "Heading", level: 2 })).toHaveAttribute(
+      "data-presentation-target-id",
+      "heading0001",
+    );
+    expect(screen.getByText("Paragraph").tagName).toBe("P");
+    expect(screen.getByText("Paragraph")).toHaveAttribute(
+      "data-presentation-target-id",
+      "paragraph01",
     );
 
     for (const targetId of [

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { createStore } from "zustand/vanilla";
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 
 import type { ArtifactPersistencePort } from "@/host/ports";
 
@@ -34,7 +35,12 @@ export function useAuthoringSave({
   document,
   persistence,
 }: UseAuthoringSaveInput): AuthoringSaveBinding {
-  const [ownerState, setOwnerState] = useState<SaveOwnerState | null>(null);
+  const ownerStore = useMemo(() => createStore<SaveOwnerState | null>(() => null), []);
+  const ownerState = useSyncExternalStore(
+    ownerStore.subscribe,
+    ownerStore.getState,
+    ownerStore.getInitialState,
+  );
   const controller =
     ownerState?.document === document && ownerState.persistence === persistence
       ? ownerState.controller
@@ -49,12 +55,13 @@ export function useAuthoringSave({
     const unsubscribeDocument = document.subscribe(() => {
       nextController.observeDocument(document.getSnapshot());
     });
-    setOwnerState({ document, persistence, controller: nextController });
+    ownerStore.setState({ document, persistence, controller: nextController });
     return () => {
+      ownerStore.setState(null);
       unsubscribeDocument();
       nextController.dispose();
     };
-  }, [document, persistence]);
+  }, [document, persistence, ownerStore]);
 
   const subscribe = useCallback(
     (listener: () => void) => controller?.subscribe(listener) ?? subscribeToInitializingOwner(),

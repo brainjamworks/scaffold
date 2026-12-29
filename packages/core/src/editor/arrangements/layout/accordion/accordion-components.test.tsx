@@ -22,9 +22,7 @@ import { accordionLayoutDefinition } from "./accordion-definition";
 
 describe("accordion shared components", () => {
   it("exposes the multiple-open option clearly through the Accordion settings sheet", () => {
-    const settingsSheet = deriveSettingsSheetDefinition(
-      accordionLayoutDefinition.configuration,
-    );
+    const settingsSheet = deriveSettingsSheetDefinition(accordionLayoutDefinition.configuration);
     const allowMultiple = settingsSheet?.sections
       .flatMap((section) => section.items)
       .find((item) => item.kind !== "directChildCollection" && item.name === "allowMultiple");

@@ -146,7 +146,7 @@ describe("compileLearnerInteractions", () => {
     expect(compilation.diagnostics).toEqual([]);
     expect([...compilation.surfaceById.keys()]).toEqual([SURFACE_ID]);
     expect(program?.surfaceId).toBe(SURFACE_ID);
-    expect([...program!.rulesByEvent.keys()]).toEqual([eventKey]);
+    expect([...requireFixture(program).rulesByEvent.keys()]).toEqual([eventKey]);
     expect(rules?.map(({ id }) => id)).toEqual([firstRuleId, secondRuleId]);
     expect(rules?.[0]).toMatchObject({
       when: { ownerId: EVENT_OWNER_ID, targetId: EVENT_TARGET_ID, type: "selected" },
@@ -282,6 +282,10 @@ describe("compileLearnerInteractions", () => {
           },
           { kind: "navigate-surface", surfaceId: MISSING_SURFACE_ID },
           { kind: "navigate-surface", surfaceId: SURFACE_ID },
+          {
+            kind: "target-command",
+            command: { targetId: COMMAND_TARGET_ID, type: "reset" },
+          },
         ],
       },
       {
@@ -292,6 +296,14 @@ describe("compileLearnerInteractions", () => {
         commands: [{ kind: "reveal-target", targetId: PASSIVE_TARGET_ID }],
       },
     ]);
+
+    // A no-input command must reject an own input property even when its value is undefined.
+    const invalidRule = requireFixture(
+      configuration.surfaces[0]?.rules.find((rule) => rule.id === invalidSourcesRuleId),
+    );
+    const reset = requireFixture(invalidRule.commands[5]);
+    if (reset.kind !== "target-command") throw new Error("Expected a target command fixture.");
+    Reflect.set(reset.command, "input", undefined);
 
     const compilation = compileLearnerInteractions({
       configuration,
@@ -348,6 +360,12 @@ describe("compileLearnerInteractions", () => {
       diagnostic("navigation-target-is-rule-surface", invalidSourcesRuleId, "command", {
         commandIndex: 4,
         surfaceId: SURFACE_ID,
+      }),
+      diagnostic("command-input-invalid", invalidSourcesRuleId, "command", {
+        commandIndex: 5,
+        targetId: COMMAND_TARGET_ID,
+        type: "reset",
+        input: { kind: "absent" },
       }),
       diagnostic("event-not-declared", disabledRuleId, "when", {
         targetId: EVENT_TARGET_ID,
@@ -600,4 +618,9 @@ function diagnostic(
     source: { surfaceId: SURFACE_ID, ruleId, location },
     ...diagnosticFacts,
   };
+}
+
+function requireFixture<Value>(value: Value | null | undefined): Value {
+  if (value === undefined || value === null) throw new Error("Expected fixture value.");
+  return value;
 }

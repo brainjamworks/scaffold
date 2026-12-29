@@ -7,8 +7,10 @@ import {
   QuizAnswerReviewControls,
   QuizCompletion,
   QuizExpired,
+  QuizExpiryRetryButton,
   QuizLockedControls,
   QuizRequestFeedback,
+  QuizSubmissionStatusButton,
   QuizRetryControls,
   QuizReviewPauseControls,
   QuizReviewableControls,
@@ -16,8 +18,16 @@ import {
   QuizTimer,
   QuizTimesUpOverlay,
 } from "@/editor/assessment/quiz/QuizRuntime";
-import { getQuizStartSummary } from "@/editor/assessment/quiz/quiz-shared";
+import {
+  formatQuizNumber,
+  formatQuizQuestionCount,
+  formatQuizQuestionPosition,
+  formatQuizRatio,
+  getQuizStartSummary,
+} from "@/editor/assessment/quiz/quiz-presentation";
+import { useUiLocale } from "@/host/providers/UiLocaleProvider";
 import { useActiveQuestionScrollReset } from "@/editor/assessment/quiz/use-active-question-scroll-reset";
+import { useQuizRuntimeFocus } from "@/editor/assessment/quiz/use-quiz-runtime-focus";
 import { useQuizRuntimeStateController } from "@/editor/assessment/quiz/use-quiz-runtime-controller";
 import { useKnownQuizSurfaceExitGuard } from "@/editor/assessment/quiz/use-quiz-surface-exit-guard";
 import {
@@ -35,6 +45,7 @@ import { FullSlideQuestionPresenter } from "../../runtime/full-slide-question-pr
 import { useQuizSurfaceControlBinding } from "../../runtime/quiz-surface-control-binding";
 
 export function SlideQuizSurfaceRuntimeView(props: SurfaceRuntimeViewProps) {
+  const locale = useUiLocale();
   const quizNode = requireSurfaceQuizChild(props.node);
   const questionKeysNeedingSetup = surfaceQuizQuestionKeysNeedingSetup(quizNode);
   const questionsNeedingSetup = questionKeysNeedingSetup.length;
@@ -42,29 +53,12 @@ export function SlideQuizSurfaceRuntimeView(props: SurfaceRuntimeViewProps) {
   const store = useAssessmentStoreApi();
   const surfaceId = EmbeddedNodeIdSchema.parse(props.node.attrs["id"]);
   const quizId = requireStableId(quizNode, "Quiz group");
-  const editor = props.editor;
-  const getPos = props.getPos;
-  const requireMounted = useCallback(() => {
-    if (typeof getPos !== "function") {
-      throw new Error(`Quiz Surface "${surfaceId}" is no longer mounted.`);
-    }
-    let position: number | undefined;
-    try {
-      position = getPos();
-    } catch {
-      throw new Error(`Quiz Surface "${surfaceId}" is no longer mounted.`);
-    }
-    const current = typeof position === "number" ? editor.state.doc.nodeAt(position) : null;
-    const currentQuiz = current?.type.name === "surface" ? requireSurfaceQuizChild(current) : null;
-    if (
-      current?.type.name !== "surface" ||
-      current.attrs["id"] !== surfaceId ||
-      current.attrs["variant"] !== "slide-quiz" ||
-      currentQuiz?.attrs["id"] !== quizId
-    ) {
-      throw new Error(`Quiz Surface "${surfaceId}" is no longer mounted.`);
-    }
-  }, [editor, getPos, quizId, surfaceId]);
+  const requireMounted = useRequireMountedQuizSurface(
+    props.editor,
+    props.getPos,
+    quizId,
+    surfaceId,
+  );
 
   useKnownQuizSurfaceExitGuard({
     enabled: !quiz.isEmpty && questionsNeedingSetup === 0 && quiz.groupId !== null,
@@ -86,10 +80,15 @@ export function SlideQuizSurfaceRuntimeView(props: SurfaceRuntimeViewProps) {
   const isReviewingAnswers =
     status === "completed" && quiz.canReviewAnswers && quiz.quiz?.attemptId === reviewingAttemptId;
   const showQuestion =
-    !quiz.isEmpty && !quiz.timesUp && (status === "in_progress" || isReviewingAnswers);
+    !quiz.isEmpty &&
+    !quiz.timesUp &&
+    !quiz.isEndingAttempt &&
+    (status === "in_progress" || isReviewingAnswers);
   const quizRootRef = useActiveQuestionScrollReset<HTMLDivElement>(quiz.activeChildKey, status);
+  useQuizRuntimeFocus(quizRootRef, quiz.activeChildKey, quiz.pendingOperation !== null);
   const startSummary = getQuizStartSummary({
     childCount: quiz.childCount,
+    locale,
     settings: quiz.settings,
     totalPoints: quiz.totalPoints,
   });
@@ -109,15 +108,15 @@ export function SlideQuizSurfaceRuntimeView(props: SurfaceRuntimeViewProps) {
       surfaceRef={quizRootRef}
       variantClassName="sc-slide-quiz-surface-view sc-slide-quiz-surface-runtime-view"
     >
-      <QuizRequestFeedback request={quiz.request} />
-      {status === "in_progress" && quiz.activeChildIndex >= 0 ? (
+      <QuizRequestFeedback request={quiz.request} canReadAttempt={quiz.canReadAttempt} />
+      {showQuestion && status === "in_progress" && quiz.activeChildIndex >= 0 ? (
         <span
           className="sc-sr-only"
           data-testid="quiz-question-announcement"
           aria-live="polite"
           aria-atomic="true"
         >
-          Question {quiz.activeChildIndex + 1} of {quiz.childCount}
+          {formatQuizQuestionPosition(quiz.activeChildIndex + 1, quiz.childCount, locale)}
         </span>
       ) : null}
 
@@ -144,7 +143,9 @@ export function SlideQuizSurfaceRuntimeView(props: SurfaceRuntimeViewProps) {
           <h2 className="sc-course-slide-quiz__state-title">Ready to begin?</h2>
           <p className="sc-course-slide-quiz__state-copy">
             {questionsNeedingSetup > 0
-              ? `${questionsNeedingSetup} ${questionsNeedingSetup === 1 ? "question needs" : "questions need"} an image before this quiz can begin.`
+              ? questionsNeedingSetup === 1
+                ? `${formatQuizNumber(questionsNeedingSetup, locale)} question needs an image before this quiz can begin.`
+                : `${formatQuizNumber(questionsNeedingSetup, locale)} questions need an image before this quiz can begin.`
               : [
                   startSummary.questionCount,
                   startSummary.totalPoints,
@@ -160,13 +161,17 @@ export function SlideQuizSurfaceRuntimeView(props: SurfaceRuntimeViewProps) {
         </section>
       ) : null}
       {!quiz.isEmpty && quiz.timesUp ? <QuizTimesUpOverlay /> : null}
-      {!quiz.isEmpty && !quiz.timesUp && status === "expired" ? (
+      {!quiz.isEmpty && !quiz.timesUp && !quiz.isEndingAttempt && status === "expired" ? (
         <QuizExpired
           score={quiz.quiz?.score ?? null}
           resultsVisible={quiz.settings.reviewDetail !== "none"}
         />
       ) : null}
-      {!quiz.isEmpty && !quiz.timesUp && status === "completed" && !isReviewingAnswers ? (
+      {!quiz.isEmpty &&
+      !quiz.timesUp &&
+      !quiz.isEndingAttempt &&
+      status === "completed" &&
+      !isReviewingAnswers ? (
         <QuizCompletion
           score={quiz.quiz?.score ?? null}
           resultsVisible={quiz.settings.reviewDetail !== "none"}
@@ -209,6 +214,7 @@ function SlideQuizActionDock({
   onReviewAnswers: () => void;
   onShowSummary: () => void;
 }) {
+  const locale = useUiLocale();
   const status = quiz.runtimeStatus;
   const showReviewable =
     showQuestion && status === "in_progress" && quiz.settings.reviewTiming === "after_quiz";
@@ -229,20 +235,24 @@ function SlideQuizActionDock({
           <span className="sc-course-slide-quiz__progress-label">Quiz</span>
           {showQuestion ? (
             <span className="sc-course-slide-quiz__progress-position">
-              {quiz.activeChildIndex + 1} / {quiz.childCount}
+              {formatQuizRatio(quiz.activeChildIndex + 1, quiz.childCount, locale)}
             </span>
           ) : (
             <span className="sc-course-slide-quiz__progress-position">
-              {quiz.childCount} {quiz.childCount === 1 ? "question" : "questions"}
+              {formatQuizQuestionCount(quiz.childCount, locale)}
             </span>
           )}
           {quiz.timerActive && quiz.timerRemainingSeconds !== null ? (
-            <QuizTimer remainingSeconds={quiz.timerRemainingSeconds} />
+            <QuizTimer key={quiz.quiz?.attemptId} remainingSeconds={quiz.timerRemainingSeconds} />
           ) : null}
         </div>
       ) : null}
 
       <div className="sc-course-slide-quiz__actions">
+        {quiz.canCheckSubmission ? (
+          <QuizSubmissionStatusButton onCheck={quiz.actions.checkSubmission} />
+        ) : null}
+        {quiz.canRetryExpiry ? <QuizExpiryRetryButton onRetry={quiz.actions.retryExpiry} /> : null}
         {status === "not_started" ? (
           <CourseButton
             type="button"
@@ -329,4 +339,33 @@ function requireStableId(node: ProseMirrorNode, label: string): string {
   const id = node.attrs["id"];
   if (typeof id !== "string" || !id.trim()) throw new Error(`${label} is missing its stable id.`);
   return id;
+}
+
+function useRequireMountedQuizSurface(
+  editor: SurfaceRuntimeViewProps["editor"],
+  getPos: SurfaceRuntimeViewProps["getPos"],
+  quizId: string,
+  surfaceId: string,
+): () => void {
+  return useCallback(() => {
+    if (typeof getPos !== "function") {
+      throw new Error(`Quiz Surface "${surfaceId}" is no longer mounted.`);
+    }
+    let position: number | undefined;
+    try {
+      position = getPos();
+    } catch {
+      throw new Error(`Quiz Surface "${surfaceId}" is no longer mounted.`);
+    }
+    const current = typeof position === "number" ? editor.state.doc.nodeAt(position) : null;
+    const currentQuiz = current?.type.name === "surface" ? requireSurfaceQuizChild(current) : null;
+    if (
+      current?.type.name !== "surface" ||
+      current.attrs["id"] !== surfaceId ||
+      current.attrs["variant"] !== "slide-quiz" ||
+      currentQuiz?.attrs["id"] !== quizId
+    ) {
+      throw new Error(`Quiz Surface "${surfaceId}" is no longer mounted.`);
+    }
+  }, [editor, getPos, quizId, surfaceId]);
 }

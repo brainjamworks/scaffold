@@ -14,6 +14,7 @@ export const SCAFFOLD_XBLOCK_BRIDGE_REQUEST_TYPES = [
   "assessment.previewSubmit",
   "assessment.revealHint",
   "assessment.revealAnswer",
+  "assessment.quiz.readAttempt",
   "assessment.quiz.startAttempt",
   "assessment.quiz.submitQuestion",
   "assessment.quiz.finishAttempt",
@@ -102,10 +103,11 @@ export type XBlockBridgeErrorCode =
   | "invalid_kind"
   | "invalid_type"
   | "invalid_request"
-  | "invalid_response";
+  | "invalid_response"
+  | "grade_delivery_unconfirmed";
 
 export interface XBlockBridgeErrorPayload {
-  code: XBlockBridgeErrorCode;
+  code: string;
   message: string;
 }
 
@@ -279,15 +281,15 @@ export function validateXBlockBridgeMessage(
   }
 
   if (value.kind === "request") {
-    return validateRequest(value);
+    return validateRequest(value, value.sessionId);
   }
 
   if (value.kind === "response") {
-    return validateResponse(value);
+    return validateResponse(value, value.sessionId);
   }
 
   if (value.kind === "lifecycle") {
-    return validateLifecycle(value);
+    return validateLifecycle(value, value.sessionId);
   }
 
   return failure("invalid_kind", "XBlock bridge message kind is not supported.");
@@ -295,6 +297,7 @@ export function validateXBlockBridgeMessage(
 
 function validateRequest(
   value: Record<string, unknown>,
+  sessionId: string,
 ): XBlockBridgeValidationResult<XBlockBridgeRequest> {
   if (!isNonEmptyString(value.requestId)) {
     return failure("invalid_request", "XBlock bridge request is missing requestId.");
@@ -310,12 +313,18 @@ function validateRequest(
 
   return {
     ok: true,
-    message: value as unknown as XBlockBridgeRequest,
+    message: createXBlockBridgeRequest({
+      sessionId,
+      requestId: value.requestId,
+      type: value.messageType,
+      payload: value.payload,
+    }),
   };
 }
 
 function validateResponse(
   value: Record<string, unknown>,
+  sessionId: string,
 ): XBlockBridgeValidationResult<XBlockBridgeResponse> {
   if (!isNonEmptyString(value.requestId)) {
     return failure("invalid_response", "XBlock bridge response is missing requestId.");
@@ -328,7 +337,11 @@ function validateResponse(
 
     return {
       ok: true,
-      message: value as unknown as XBlockBridgeResponse,
+      message: createXBlockBridgeSuccessResponse({
+        sessionId,
+        requestId: value.requestId,
+        result: value.result,
+      }),
     };
   }
 
@@ -342,7 +355,11 @@ function validateResponse(
 
     return {
       ok: true,
-      message: value as unknown as XBlockBridgeResponse,
+      message: createXBlockBridgeFailureResponse({
+        sessionId,
+        requestId: value.requestId,
+        error: { code: value.error.code, message: value.error.message },
+      }),
     };
   }
 
@@ -351,6 +368,7 @@ function validateResponse(
 
 function validateLifecycle(
   value: Record<string, unknown>,
+  sessionId: string,
 ): XBlockBridgeValidationResult<XBlockBridgeLifecycleMessage> {
   if (!isXBlockBridgeLifecycleType(value.messageType)) {
     return failure("invalid_type", "XBlock bridge lifecycle type is not supported.");
@@ -362,7 +380,11 @@ function validateLifecycle(
 
   return {
     ok: true,
-    message: value as unknown as XBlockBridgeLifecycleMessage,
+    message: createXBlockBridgeLifecycleMessage({
+      sessionId,
+      type: value.messageType,
+      payload: value.payload,
+    }),
   };
 }
 
@@ -376,7 +398,7 @@ function failure(
   };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 

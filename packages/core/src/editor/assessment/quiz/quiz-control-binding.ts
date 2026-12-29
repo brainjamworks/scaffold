@@ -1,15 +1,18 @@
-import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
+import type { EmbeddedNodeId } from "@scaffold/contracts";
 import type { Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
-import {
-  tryGetControlBindingRegistryForEditor,
-  type ControlBinding,
-  type ControlEvent,
-  type ControlEventListener,
-  type ControlStateReadRequest,
+import type {
+  ControlBinding,
+  ControlEvent,
+  ControlEventListener,
+  ControlStateReadRequest,
 } from "@/document/control-binding";
+import {
+  isControlOwnerPublicInEditor,
+  usePublicControlBindingRegistry,
+} from "@/document/control-binding/use-public-control-binding-registry";
 import type { AssessmentGroupId, AssessmentStoreApi } from "@/runtime/assessment/types";
 
 interface CreateQuizControlBindingInput {
@@ -30,14 +33,15 @@ interface UseQuizControlBindingInput {
 
 export function useQuizControlBinding(input: UseQuizControlBindingInput): void {
   const { editor, enabled, groupId, store } = input;
-  const registry = tryGetControlBindingRegistryForEditor(editor);
-  const parsedOwnerId = EmbeddedNodeIdSchema.safeParse(input.node.attrs["id"]);
-  const ownerId = parsedOwnerId.success ? parsedOwnerId.data : null;
+  const { ownerId, registry } = usePublicControlBindingRegistry(editor, input.node.attrs["id"]);
   const behaviorRef = useRef(input);
-  behaviorRef.current = input;
+  useLayoutEffect(() => {
+    behaviorRef.current = input;
+  }, [input]);
 
   useEffect(() => {
     if (!enabled || !groupId || !ownerId || !registry || !store) return;
+    if (!isControlOwnerPublicInEditor(editor, ownerId)) return;
     if (!hasCurrentQuizRegistration(store, ownerId, groupId)) return;
     requireCurrentQuizOwner(behaviorRef.current, ownerId, groupId);
     return registry.register(

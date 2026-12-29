@@ -52,10 +52,7 @@ export function matchFixedSurfaceChildren(
   if (children.length !== expected.length) {
     const comparableCount = Math.min(children.length, expected.length);
     let index = 0;
-    while (
-      index < comparableCount &&
-      fixedSurfaceChildValueMismatch(children[index]!, expected[index]!, index) === null
-    ) {
+    while (index < comparableCount && compareChild(index) === null) {
       index += 1;
     }
 
@@ -71,13 +68,20 @@ export function matchFixedSurfaceChildren(
   }
 
   for (let index = 0; index < expected.length; index += 1) {
-    const expectedChild = expected[index]!;
-    const actualChild = children[index]!;
-    const mismatch = fixedSurfaceChildValueMismatch(actualChild, expectedChild, index);
+    const mismatch = compareChild(index);
     if (mismatch) return { exact: false, mismatch };
   }
 
   return { exact: true };
+
+  function compareChild(index: number): FixedSurfaceChildValueMismatch | null {
+    const actualChild = children[index];
+    const expectedChild = expected[index];
+    if (!actualChild || !expectedChild) {
+      throw new Error(`Missing Surface structure child at index ${index}`);
+    }
+    return fixedSurfaceChildValueMismatch(actualChild, expectedChild, index);
+  }
 }
 
 function fixedSurfaceChildValueMismatch(

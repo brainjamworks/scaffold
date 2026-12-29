@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  McqChoiceLayoutSchema,
   McqPrivateAssessmentSchema,
   McqSettingsSchema,
+  type McqChoiceLayout,
   type McqPrivateAssessment,
   type McqSettings,
 } from "./index";
@@ -21,6 +23,7 @@ describe("mcq authored contract", () => {
       feedbackMode: "on_submit",
       isGraded: true,
       showAnswer: true,
+      choiceLayout: "list",
       points: 1,
       maxAttempts: null,
     });
@@ -31,12 +34,14 @@ describe("mcq authored contract", () => {
     });
   });
 
-  it("preserves the canonical serialized shapes", () => {
+  it("preserves the canonical serialized shapes including visual-cards layout", () => {
+    const layout: McqChoiceLayout = McqChoiceLayoutSchema.parse("visual-cards");
     const settings: McqSettings = {
       feedbackMode: "immediate",
       isGraded: false,
       showAnswer: false,
       legend: "Choose one answer",
+      choiceLayout: layout,
       points: 2,
       maxAttempts: 1,
     };
@@ -55,11 +60,14 @@ describe("mcq authored contract", () => {
     expect(McqPrivateAssessmentSchema.parse({ editorOnly: true })).not.toHaveProperty("editorOnly");
   });
 
-  it.each([{ points: -1 }, { points: 1.5 }, { maxAttempts: 0 }, { correctOptionId: 42 }])(
-    "rejects invalid authored values %#",
-    (value) => {
-      const schema = "correctOptionId" in value ? McqPrivateAssessmentSchema : McqSettingsSchema;
-      expect(schema.safeParse(value).success).toBe(false);
-    },
-  );
+  it.each([
+    { points: -1 },
+    { points: 1.5 },
+    { maxAttempts: 0 },
+    { choiceLayout: "carousel" },
+    { correctOptionId: 42 },
+  ])("rejects invalid authored values %#", (value) => {
+    const schema = "correctOptionId" in value ? McqPrivateAssessmentSchema : McqSettingsSchema;
+    expect(schema.safeParse(value).success).toBe(false);
+  });
 });

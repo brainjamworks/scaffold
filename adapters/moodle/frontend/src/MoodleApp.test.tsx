@@ -1,15 +1,19 @@
 // @vitest-environment happy-dom
 
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createElement, type ComponentProps } from "react";
+import { Component, createElement, type ComponentProps, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { LearnerActivitySnapshot } from "@scaffold/contracts";
+import type { ScaffoldAuthoringEntryProps } from "@scaffold/core/authoring";
 import type { ScaffoldLearnerPublication } from "@scaffold/core/ports";
 import type { ContentRuntimeHostProps, ScaffoldLearnerAppProps } from "@scaffold/core/runtime";
 
+import { MoodleResponseEnvelopeError, MoodleServiceError } from "./api";
+import * as publicationPort from "./learner-publication-port";
+
 const mocks = vi.hoisted(() => ({
-  authoringEntryProps: [] as Array<Record<string, unknown>>,
+  authoringEntryProps: [] as ScaffoldAuthoringEntryProps[],
   runtimeHostProps: [] as ContentRuntimeHostProps[],
   learnerAppProps: [] as ScaffoldLearnerAppProps[],
   moodleCall: vi.fn(),
@@ -32,18 +36,15 @@ vi.mock("@scaffold/core/extensions", async (importOriginal) => {
   };
 });
 
-vi.mock("./api", () => ({
+vi.mock("./api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./api")>()),
   moodleCall: mocks.moodleCall,
-  parseJsonField: (value: unknown, fallback: unknown) => {
-    if (typeof value !== "string" || !value) return fallback;
-    return JSON.parse(value);
-  },
 }));
 
 vi.mock("@scaffold/core/authoring", () => ({
   CourseDocumentEditor: () =>
     createElement("section", { "data-testid": "manual-course-document-editor" }),
-  ScaffoldAuthoringEntry: (props: Record<string, unknown>) => {
+  ScaffoldAuthoringEntry: (props: ScaffoldAuthoringEntryProps) => {
     mocks.authoringEntryProps.push(props);
     if (props["artifact"] === null) {
       return createElement("section", { "data-testid": "scaffold-authoring-entry" });
@@ -73,16 +74,6 @@ vi.mock("@scaffold/core/authoring", () => ({
   },
 }));
 
-vi.mock("@scaffold/core/format", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@scaffold/core/format")>();
-  return {
-    ...actual,
-    ScaffoldArtifactSchema: {
-      safeParse: (value: unknown) => ({ success: true, data: value }),
-    },
-  };
-});
-
 vi.mock("@scaffold/core/runtime", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@scaffold/core/runtime")>();
 
@@ -102,6 +93,7 @@ vi.mock("@scaffold/core/runtime", async (importOriginal) => {
 import { ScaffoldServicesProvider } from "@scaffold/core/runtime";
 import { createScaffoldDocumentContent } from "@scaffold/core/format";
 import { MoodleApp } from "./MoodleApp";
+import { MoodleLearnerRoot } from "./MoodleLearnerRoot";
 import { createMoodleRuntimePorts } from "./ports";
 
 type MoodleAppConfig = ComponentProps<typeof MoodleApp>["config"];
@@ -306,7 +298,7 @@ describe("MoodleApp", () => {
       assessmentSnapshotJson: "not-assessment-json",
       learnerActivitySnapshotJson: "not-learner-activity-json",
     });
-    renderMoodleApp(authorConfig);
+    renderMoodleApp({ ...authorConfig, uiLocale: "fr-CA" });
 
     await screen.findByTestId("scaffold-authoring-entry");
 
@@ -316,10 +308,11 @@ describe("MoodleApp", () => {
     });
 
     const props = mocks.authoringEntryProps.at(-1);
+    expect(props?.uiLocale).toBe("fr-CA");
     expect(mocks.scaffoldApplications).toHaveLength(1);
     expect(props?.["application"]).toBe(mocks.scaffoldApplications[0]);
     expect(props?.["artifact"]).toEqual(readyArtifact);
-    expect(props?.["productAccess"]).toEqual({ scaffoldPlusAuthorized: false });
+    expect("productAccess" in (props ?? {})).toBe(false);
     expect(props?.["services"]).toMatchObject({
       artifactPersistence: { saveArtifact: expect.any(Function) },
       learnerPublication: {
@@ -344,12 +337,11 @@ describe("MoodleApp", () => {
     expect(returnLink.querySelector('[aria-hidden="true"]')?.textContent).toBe("←");
     expect(screen.getByTestId("shared-header-actions").contains(returnLink)).toBe(true);
     expect(screen.getByRole("button", { name: "Core Publish" })).toBeInTheDocument();
-    expect(props?.["headerActions"]).toBeUndefined();
+    expect(props).not.toHaveProperty("headerActions");
     const hostHeaderActions = props?.["hostHeaderActions"];
     expect(hostHeaderActions).toBeTypeOf("function");
-    const slots = (
-      hostHeaderActions as (context: Record<string, unknown>) => Record<string, unknown>
-    )({
+    if (typeof hostHeaderActions !== "function") throw new Error("Expected host header actions.");
+    const slots = hostHeaderActions({
       preview: false,
       saveNow: mocks.saveNow,
       saveState: "idle",
@@ -363,12 +355,14 @@ describe("MoodleApp", () => {
     expect(mocks.runtimeHostProps).toHaveLength(0);
   });
 
-  it("does not treat a withheld Plus-required artifact as new authoring content", async () => {
+  it("does not treat a withheld unsupported-format artifact as new authoring content", async () => {
     mocks.moodleCall.mockResolvedValue({
       success: true,
       artifactAccessJson: JSON.stringify({
-        status: "requires-scaffold-plus",
+        status: "unsupported-core-format",
         artifact: readyArtifactMetadata,
+        documentVersion: 5,
+        supportedVersion: 6,
       }),
       artifactJson: "null",
       assessmentSnapshotJson: "null",
@@ -377,7 +371,7 @@ describe("MoodleApp", () => {
     renderMoodleApp(authorConfig);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "This course requires Scaffold Plus.",
+      "This course uses an older version of Scaffold that this runtime does not support.",
     );
     expect(mocks.authoringEntryProps).toHaveLength(0);
     expect(screen.queryByTestId("scaffold-authoring-entry")).toBeNull();
@@ -385,7 +379,7 @@ describe("MoodleApp", () => {
   });
 
   it("preserves the learner runtime branch", async () => {
-    renderMoodleApp(baseConfig);
+    renderMoodleApp({ ...baseConfig, uiLocale: "de" });
 
     await waitFor(() => expect(screen.getByTestId("scaffold-runtime-host")).toBeInTheDocument());
 
@@ -394,6 +388,7 @@ describe("MoodleApp", () => {
       purpose: "learner",
     });
 
+    expect(mocks.learnerAppProps.at(-1)?.uiLocale).toBe("de");
     expect(mocks.learnerAppProps.at(-1)?.bootstrap).toMatchObject({
       artifactId: readyArtifact.id,
       publication: { status: "supported", learnerContent: readyArtifact.content },
@@ -402,9 +397,7 @@ describe("MoodleApp", () => {
         learnerActivitySnapshot,
       },
     });
-    expect(mocks.learnerAppProps.at(-1)?.productAccess).toEqual({
-      scaffoldPlusAuthorized: false,
-    });
+    expect("productAccess" in (mocks.learnerAppProps.at(-1) ?? {})).toBe(false);
     expect(mocks.scaffoldApplications).toHaveLength(1);
     expect(mocks.learnerAppProps.at(-1)?.composition).not.toBe(
       mocks.scaffoldApplications[0]?.runtime,
@@ -413,28 +406,39 @@ describe("MoodleApp", () => {
     expect(screen.queryByRole("link", { name: "Back to activity" })).toBeNull();
   });
 
-  it("consumes a withheld Plus-required learner refusal without reading snapshots", async () => {
+  it("consumes a withheld unsupported-format learner refusal without reading snapshots", async () => {
     mocks.moodleCall.mockResolvedValue({
       success: true,
       artifactAccessJson: JSON.stringify({
-        status: "requires-scaffold-plus",
+        status: "unsupported-core-format",
         artifact: readyArtifactMetadata,
+        documentVersion: 5,
+        supportedVersion: 6,
       }),
       artifactJson: "null",
       assessmentSnapshotJson: "not-readable-on-refusal",
       learnerActivitySnapshotJson: "not-readable-on-refusal",
-      learnerPublicationJson: JSON.stringify({ status: "requires-scaffold-plus" }),
+      learnerPublicationJson: JSON.stringify({
+        status: "unsupported-core-format",
+        documentVersion: 5,
+        supportedVersion: 6,
+        message: "Scaffold document format v5 is older than this runtime supports.",
+      }),
     });
 
     renderMoodleApp(baseConfig);
 
     expect(await screen.findByTestId("scaffold-runtime-unavailable")).toHaveAttribute(
       "data-runtime-unavailable-reason",
-      "requires-scaffold-plus",
+      "unsupported-core-format",
     );
     expect(mocks.learnerAppProps.at(-1)?.bootstrap).toMatchObject({
       artifactId: readyArtifact.id,
-      publication: { status: "requires-scaffold-plus" },
+      publication: {
+        status: "unsupported-core-format",
+        documentVersion: 5,
+        supportedVersion: 6,
+      },
     });
     expect(mocks.learnerAppProps.at(-1)?.bootstrap.initialLearnerState).toEqual({});
     expect(document.body).not.toHaveTextContent("not-readable-on-refusal");
@@ -468,6 +472,29 @@ describe("MoodleApp", () => {
   });
 
   it.each([
+    { status: "supported", learnerContent: [] },
+    { status: "unavailable-content", unavailableContent: [{ kind: "block" }] },
+    { status: "invalid", issues: [{ code: "invalid_document", message: "Invalid", path: [null] }] },
+    { status: "unsupported-core-format", documentVersion: 6, supportedVersion: 5 },
+  ])("rejects malformed $status learner publication details", async (publication) => {
+    mocks.moodleCall.mockResolvedValue({
+      success: true,
+      artifactAccessJson: supportedArtifactAccessJson,
+      artifactJson: "null",
+      assessmentSnapshotJson: JSON.stringify(assessmentSnapshot),
+      learnerActivitySnapshotJson: JSON.stringify(learnerActivitySnapshot),
+      learnerPublicationJson: JSON.stringify(publication),
+    });
+
+    renderMoodleApp(baseConfig);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Scaffold content could not be loaded.",
+    );
+    expect(mocks.learnerAppProps).toHaveLength(0);
+  });
+
+  it.each([
     {
       publication: {
         status: "unavailable-content",
@@ -492,9 +519,18 @@ describe("MoodleApp", () => {
     {
       publication: {
         status: "unsupported-core-format",
-        documentVersion: 5,
-        supportedVersion: 4,
-        message: "Future format.",
+        documentVersion: 6,
+        supportedVersion: 5,
+        message: "Scaffold document format v6 is newer than this runtime supports.",
+      } satisfies ScaffoldLearnerPublication,
+      reason: "unsupported-core-format",
+    },
+    {
+      publication: {
+        status: "unsupported-core-format",
+        documentVersion: 4,
+        supportedVersion: 5,
+        message: "Scaffold document format v4 is older than this runtime supports.",
       } satisfies ScaffoldLearnerPublication,
       reason: "unsupported-core-format",
     },
@@ -517,6 +553,53 @@ describe("MoodleApp", () => {
     expect(mocks.learnerAppProps.at(-1)?.bootstrap.publication).toEqual(publication);
     expect(mocks.authoringEntryProps).toHaveLength(0);
   });
+
+  it.each([
+    {
+      documentVersion: 4,
+      supportedVersion: 5,
+      expectedCopy:
+        "This course uses an older version of Scaffold that this runtime does not support.",
+    },
+    {
+      documentVersion: 6,
+      supportedVersion: 5,
+      expectedCopy: "This course was created by a newer version of Scaffold.",
+    },
+  ])(
+    "renders an accurate authoring refusal for unsupported format v$documentVersion",
+    async ({ documentVersion, supportedVersion, expectedCopy }) => {
+      mocks.moodleCall.mockResolvedValue({
+        success: true,
+        artifactAccessJson: JSON.stringify({
+          status: "unsupported-core-format",
+          artifact: {
+            id: readyArtifact.id,
+            title: readyArtifact.title,
+            mode: readyArtifact.mode,
+          },
+          documentVersion,
+          supportedVersion,
+        }),
+        artifactJson: "null",
+        assessmentSnapshotJson: "null",
+        publicationStatusJson: JSON.stringify({
+          currentArtifactRevision: "rev-1",
+          publishedArtifactRevision: null,
+          publishedAt: null,
+        }),
+      });
+
+      renderMoodleApp({
+        ...baseConfig,
+        surface: "authoring",
+        returnUrl: "https://moodle.example/mod/scaffold/view.php?id=42",
+      });
+
+      expect(await screen.findByText(expectedCopy)).toBeInTheDocument();
+      expect(mocks.authoringEntryProps).toHaveLength(0);
+    },
+  );
 
   it("persists checklist and flashcard progress and resumes it on a fresh mount", async () => {
     const user = userEvent.setup();
@@ -567,7 +650,10 @@ describe("MoodleApp", () => {
     );
 
     const firstMount = renderMoodleApp(baseConfig);
-    const checkbox = await screen.findByRole("checkbox", { name: "Mark item as complete" });
+    const checkbox = await screen.findByRole("checkbox", {
+      name: "Complete the Moodle activity",
+      checked: false,
+    });
     expect(checkbox.getAttribute("aria-checked")).toBe("false");
     expect(screen.getByRole("group", { name: "Card, front showing" })).toBeInTheDocument();
 
@@ -628,7 +714,8 @@ describe("MoodleApp", () => {
     renderMoodleApp(baseConfig);
 
     const restoredCheckbox = await screen.findByRole("checkbox", {
-      name: "Mark item as not complete",
+      name: "Complete the Moodle activity",
+      checked: true,
     });
     expect(restoredCheckbox.getAttribute("aria-checked")).toBe("true");
     expect(screen.getByRole("group", { name: "Card, back showing" })).toBeInTheDocument();
@@ -674,6 +761,247 @@ describe("MoodleApp", () => {
     expect(screen.getByRole("navigation", { name: "Scaffold authoring" })).toBeInTheDocument();
   });
 
+  it("rejects malformed supported authoring content before mounting the authoring entry", async () => {
+    const diagnostic = vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.moodleCall.mockResolvedValue({
+      success: true,
+      artifactAccessJson: supportedArtifactAccessJson,
+      artifactJson: JSON.stringify({
+        ...readyArtifactMetadata,
+        content: { type: "paragraph" },
+      }),
+      publicationStatusJson: JSON.stringify(publicationStatus),
+    });
+
+    renderMoodleApp(authorConfig);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Scaffold content could not be loaded.");
+    expect(alert).not.toHaveTextContent('"expected": "doc"');
+    expect(diagnostic).toHaveBeenCalledWith(
+      "Invalid Scaffold Moodle payload.",
+      expect.objectContaining({
+        cmid: authorConfig.cmid,
+        surface: "authoring",
+        cause: expect.objectContaining({
+          cause: expect.objectContaining({ issues: expect.any(Array) }),
+        }),
+      }),
+    );
+    diagnostic.mockRestore();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(mocks.authoringEntryProps).toHaveLength(0);
+    expect(screen.queryByTestId("scaffold-authoring-entry")).toBeNull();
+  });
+
+  it.each([{ body: null }, { body: [] }, { body: 42 }])(
+    "reports a malformed bridge envelope ($body)",
+    async ({ body }) => {
+      const diagnostic = vi.spyOn(console, "error").mockImplementation(() => {});
+      const { moodleCall } = await vi.importActual<typeof import("./api")>("./api");
+      vi.stubGlobal("ScaffoldMoodleAjax", { call: vi.fn().mockResolvedValue(body) });
+      mocks.moodleCall.mockImplementationOnce(moodleCall);
+      try {
+        renderMoodleApp(authorConfig);
+        expect(await screen.findByRole("alert")).toHaveTextContent(
+          "Scaffold content could not be loaded.",
+        );
+        const context: unknown = diagnostic.mock.calls[0]?.[1];
+        expect(context).toMatchObject({ cmid: authorConfig.cmid, surface: "authoring" });
+        if (
+          !context ||
+          typeof context !== "object" ||
+          !("cause" in context) ||
+          !(context.cause instanceof MoodleResponseEnvelopeError)
+        ) {
+          throw new Error("Expected a MoodleResponseEnvelopeError diagnostic.");
+        }
+        expect(context.cause.cause).toBe(body);
+        expect(screen.queryByTestId("scaffold-authoring-entry")).toBeNull();
+      } finally {
+        diagnostic.mockRestore();
+      }
+    },
+  );
+
+  it("preserves focus across a repeated service failure and hands it to the loaded surface", async () => {
+    const refusal = new MoodleServiceError("Internal service detail");
+    let resolveRecovery: (value: unknown) => void = () => {
+      throw new Error("Expected the Moodle recovery resolver to be initialized.");
+    };
+    const recovery = new Promise<unknown>((resolve) => {
+      resolveRecovery = resolve;
+    });
+    mocks.moodleCall
+      .mockRejectedValueOnce(refusal)
+      .mockRejectedValueOnce(refusal)
+      .mockReturnValueOnce(recovery);
+
+    renderMoodleApp(authorConfig);
+
+    expect(await screen.findByRole("alert")).not.toHaveTextContent("Internal service detail");
+    const user = userEvent.setup();
+    screen.getByRole("button", { name: "Try again" }).focus();
+    await user.keyboard("{Enter}");
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(retry).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByText("Loading Scaffold...").parentElement).toHaveFocus();
+    await act(async () =>
+      resolveRecovery({
+        success: true,
+        artifactAccessJson: supportedArtifactAccessJson,
+        artifactJson: JSON.stringify(readyArtifact),
+        publicationStatusJson: JSON.stringify(publicationStatus),
+      }),
+    );
+    expect(screen.getByTestId("scaffold-authoring-entry").parentElement).toHaveFocus();
+    expect(mocks.moodleCall).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps keyboard retry available through repeated failures in the learner entry", async () => {
+    const refusal = new MoodleServiceError("Internal service detail");
+    mocks.moodleCall.mockRejectedValueOnce(refusal).mockRejectedValueOnce(refusal);
+    render(<MoodleLearnerRoot config={baseConfig} />);
+    const user = userEvent.setup();
+    (await screen.findByRole("button", { name: "Try again" })).focus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("button", { name: "Try again" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await screen.findByTestId("scaffold-runtime-host");
+    const anchor = document.querySelector<HTMLElement>(".sc-moodle-load-host");
+    expect(anchor).toHaveFocus();
+    anchor?.blur();
+    expect(anchor).not.toHaveAttribute("tabindex");
+    const loads = mocks.moodleCall.mock.calls.filter(
+      ([method]) => method === "mod_scaffold_get_payload",
+    );
+    const expected = ["mod_scaffold_get_payload", { cmid: 42, purpose: "learner" }];
+    expect(loads).toEqual([expected, expected, expected]);
+  });
+
+  it.each(["learner", "authoring"])(
+    "leaves focus on a sibling after the Moodle %s retry completes",
+    async (surface) => {
+      const refusal = new MoodleServiceError("Service refusal");
+      let rejectRetry: (cause: unknown) => void = (cause) => {
+        throw cause;
+      };
+      const pendingRetry = new Promise<never>((_, reject) => {
+        rejectRetry = reject;
+      });
+      mocks.moodleCall.mockRejectedValueOnce(refusal).mockReturnValueOnce(pendingRetry);
+
+      render(
+        <>
+          {surface === "learner" ? (
+            <MoodleLearnerRoot config={baseConfig} />
+          ) : (
+            <MoodleApp config={authorConfig} />
+          )}
+          <button type="button">Sibling</button>
+        </>,
+      );
+
+      const user = userEvent.setup();
+      (await screen.findByRole("button", { name: "Try again" })).focus();
+      await user.keyboard("{Enter}");
+      const sibling = screen.getByRole("button", { name: "Sibling" });
+      sibling.focus();
+      await act(async () => rejectRetry(refusal));
+      expect(await screen.findByRole("button", { name: "Try again" })).toBeInTheDocument();
+      expect(sibling).toHaveFocus();
+    },
+  );
+
+  it("reports an unexpected publication parser exception to React", async () => {
+    const cause = new TypeError("Unexpected publication parser defect");
+    const caught = vi.fn();
+    const parser = vi
+      .spyOn(publicationPort, "parseMoodlePublicationStatus")
+      .mockImplementationOnce(() => {
+        throw cause;
+      });
+    mocks.moodleCall.mockResolvedValueOnce({
+      success: true,
+      artifactAccessJson: supportedArtifactAccessJson,
+      artifactJson: JSON.stringify(readyArtifact),
+      publicationStatusJson: JSON.stringify(publicationStatus),
+    });
+    try {
+      render(
+        <LoadErrorBoundary>
+          <MoodleApp config={authorConfig} />
+        </LoadErrorBoundary>,
+        { onCaughtError: caught },
+      );
+      await screen.findByText("Load error boundary");
+      expect(caught.mock.calls[0]?.[0]).toBe(cause);
+    } finally {
+      parser.mockRestore();
+    }
+  });
+
+  it("reports the original unexpected load exception to React", async () => {
+    const cause = new TypeError("Unexpected load defect");
+    const caught = vi.fn();
+    mocks.moodleCall.mockRejectedValueOnce(cause);
+
+    render(
+      <LoadErrorBoundary>
+        <MoodleApp config={authorConfig} />
+      </LoadErrorBoundary>,
+      { onCaughtError: caught },
+    );
+
+    await screen.findByText("Load error boundary");
+    expect(caught.mock.calls[0]?.[0]).toBe(cause);
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("clears prior errors and payloads across course and surface changes", async () => {
+    const restored = {
+      success: true,
+      artifactAccessJson: supportedArtifactAccessJson,
+      artifactJson: JSON.stringify(readyArtifact),
+      publicationStatusJson: JSON.stringify(publicationStatus),
+    };
+    let rejectStale: (cause: unknown) => void = (cause) => {
+      throw cause;
+    };
+    const stale = new Promise<unknown>((_resolve, reject) => {
+      rejectStale = reject;
+    });
+    let resolveCurrent: (value: unknown) => void = () => {
+      throw new Error("Expected the current request resolver to be initialized.");
+    };
+    const current = new Promise<unknown>((resolve) => {
+      resolveCurrent = resolve;
+    });
+    mocks.moodleCall
+      .mockRejectedValueOnce(new MoodleServiceError("Prior course failure"))
+      .mockResolvedValueOnce(restored)
+      .mockReturnValueOnce(stale)
+      .mockReturnValueOnce(current);
+
+    const view = renderMoodleApp(authorConfig);
+    await screen.findByRole("alert");
+    view.rerender(<MoodleApp config={{ ...authorConfig, cmid: 200 }} />);
+    await screen.findByTestId("scaffold-authoring-entry");
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    view.rerender(<MoodleApp config={{ ...baseConfig, cmid: 200 }} />);
+    expect(screen.queryByTestId("scaffold-authoring-entry")).toBeNull();
+    view.rerender(<MoodleApp config={{ ...authorConfig, cmid: 201 }} />);
+    await act(async () => {
+      rejectStale(new MoodleServiceError("Superseded failure"));
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByTestId("scaffold-authoring-entry")).toBeNull();
+    resolveCurrent(restored);
+    await screen.findByTestId("scaffold-authoring-entry");
+  });
+
   it("rejects canonical artifact data on the learner response", async () => {
     mocks.moodleCall.mockResolvedValue({
       success: true,
@@ -705,4 +1033,39 @@ describe("MoodleApp", () => {
     expect(screen.queryByTestId("scaffold-runtime-host")).toBeNull();
     expect(mocks.learnerAppProps).toHaveLength(0);
   });
+
+  it("preserves authoring host services and media port identity across parent rerenders", async () => {
+    mocks.moodleCall.mockResolvedValue({
+      success: true,
+      artifactAccessJson: supportedArtifactAccessJson,
+      artifactJson: JSON.stringify(readyArtifact),
+      publicationStatusJson: JSON.stringify(publicationStatus),
+    });
+
+    const view = renderMoodleApp(authorConfig);
+    await screen.findByTestId("scaffold-authoring-entry");
+    const firstProps = mocks.authoringEntryProps.at(-1);
+    const firstServices = firstProps?.["services"];
+    expect(firstServices).toBeTruthy();
+
+    // Rerender MoodleApp with a fresh config object carrying the same logical host values.
+    view.rerender(<MoodleApp config={{ ...authorConfig }} />);
+    await screen.findByTestId("scaffold-authoring-entry");
+    const secondProps = mocks.authoringEntryProps.at(-1);
+    const secondServices = secondProps?.["services"];
+    expect(secondServices).toBe(firstServices);
+    expect(secondServices?.["media"]).toBe(firstServices?.["media"]);
+  });
 });
+
+class LoadErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    return this.state.failed ? <p>Load error boundary</p> : this.props.children;
+  }
+}

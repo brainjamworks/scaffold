@@ -3,13 +3,14 @@
 import {
   EmbeddedDataIdSchema,
   EmbeddedNodeIdSchema,
+  PresentationConfigurationV1Schema,
   type PresentationConfigurationV1,
   type SurfacePresentationNarrationV1,
   type TimelineActionV1,
 } from "@scaffold/contracts";
 import { Editor } from "@tiptap/core";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { createCourseDocumentAuthoringExtensions } from "@/composition/authoring/create-authoring-composition";
 import { createCoreScaffoldAuthoringComposition } from "@/composition/authoring/scaffold-authoring-composition";
@@ -70,15 +71,16 @@ function renderControls(editor: Editor, media: MediaPort | null = null) {
   return { ...view, rerender };
 }
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe("PresentationNarrationControls", () => {
   it("attaches and replaces one Surface narration source through the checked command", async () => {
     const audioDurations = [4, 7];
-    const originalAudio = globalThis.Audio;
-    globalThis.Audio = function Audio() {
+    vi.stubGlobal("Audio", function Audio() {
       const duration = audioDurations.shift();
       if (duration === undefined) throw new Error("Unexpected narration metadata request.");
-      return new MetadataAudio(duration) as unknown as HTMLAudioElement;
-    } as unknown as typeof Audio;
+      return new MetadataAudio(duration);
+    });
     const media = narrationMediaPort();
     const editor = createPresentationEditor();
     const rendered = renderControls(editor, media);
@@ -130,16 +132,89 @@ describe("PresentationNarrationControls", () => {
     });
     expect(media.resolve).toHaveBeenCalledWith("narration-2");
     editor.destroy();
-    globalThis.Audio = originalAudio;
+  });
+
+  it.each(["replace", "remove"] as const)(
+    "ignores a late metadata error after %s",
+    async (change) => {
+      const first = new ControlledMetadataAudio(9);
+      const second = new ControlledMetadataAudio(4);
+      const requests = [first, second];
+      vi.stubGlobal("Audio", function Audio() {
+        const audio = requests.shift();
+        if (!audio) throw new Error("Unexpected narration metadata request.");
+        return audio;
+      });
+      const editor = createPresentationEditor();
+      const rendered = renderControls(editor);
+
+      chooseUrl("a");
+      await waitFor(() => expect(first.load).toHaveBeenCalledTimes(1));
+      rendered.rerender();
+      if (change === "replace") {
+        chooseUrl("b");
+        await waitFor(() => expect(second.load).toHaveBeenCalledTimes(1));
+        act(() => {
+          second.dispatchEvent(new Event("loadedmetadata"));
+        });
+        expect(readSurfaceTimeline(editor)?.durationMs).toBe(4_000);
+        expect(second.load).toHaveBeenCalledTimes(2);
+      } else {
+        fireEvent.click(screen.getByRole("button", { name: "Remove narration" }));
+      }
+      act(() => {
+        first.dispatchEvent(new Event("error"));
+      });
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(first.src).toBe("");
+      expect(first.load).toHaveBeenCalledTimes(2);
+      expect(first.removeEventListener).toHaveBeenCalledTimes(2);
+      editor.destroy();
+    },
+  );
+
+  it("settles the latest A after A to B to A, even after controls unmount", async () => {
+    const oldA = new ControlledMetadataAudio(9);
+    const oldB = new ControlledMetadataAudio(8);
+    const currentA = new ControlledMetadataAudio(4);
+    const requests = [oldA, oldB, currentA];
+    vi.stubGlobal("Audio", function Audio() {
+      const audio = requests.shift();
+      if (!audio) throw new Error("Unexpected narration metadata request.");
+      return audio;
+    });
+    const editor = createPresentationEditor();
+    const firstToolbar = renderControls(editor);
+    chooseUrl("a");
+    await waitFor(() => expect(oldA.load).toHaveBeenCalledTimes(1));
+    firstToolbar.unmount();
+
+    const secondToolbar = renderControls(editor);
+    chooseUrl("b");
+    await waitFor(() => expect(oldB.load).toHaveBeenCalledTimes(1));
+    chooseUrl("a");
+    await waitFor(() => expect(currentA.load).toHaveBeenCalledTimes(1));
+    secondToolbar.unmount();
+
+    oldA.dispatchEvent(new Event("loadedmetadata"));
+    oldB.dispatchEvent(new Event("loadedmetadata"));
+    expect(readSurfaceTimeline(editor)?.durationMs).toBe(0);
+    currentA.dispatchEvent(new Event("loadedmetadata"));
+    expect(readSurfaceTimeline(editor)?.durationMs).toBe(4_000);
+    for (const audio of [oldA, oldB, currentA]) {
+      expect(audio.src).toBe("");
+      expect(audio.load).toHaveBeenCalledTimes(2);
+      expect(audio.removeEventListener).toHaveBeenCalledTimes(2);
+    }
+    editor.destroy();
   });
 
   it("preserves actions and a longer authored silent tail when narration is replaced", async () => {
     const action = manualWait();
     const audio = new MetadataAudio(3);
-    const originalAudio = globalThis.Audio;
-    globalThis.Audio = function Audio() {
-      return audio as unknown as HTMLAudioElement;
-    } as unknown as typeof Audio;
+    vi.stubGlobal("Audio", function Audio() {
+      return audio;
+    });
     const editor = createPresentationEditor(
       configurationWith({
         durationMs: 8_000,
@@ -169,7 +244,6 @@ describe("PresentationNarrationControls", () => {
       });
     });
     editor.destroy();
-    globalThis.Audio = originalAudio;
   });
 
   it("keeps narration attached and presents a friendly error when duration is unavailable", async () => {
@@ -240,6 +314,12 @@ describe("PresentationNarrationControls", () => {
   });
 });
 
+function chooseUrl(name: string): void {
+  picker.result = { source: "url", mediaType: "audio", url: `https://example.test/${name}.mp3` };
+  fireEvent.click(screen.getByRole("button", { name: /^(Add|Replace) narration$/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Choose narration file" }));
+}
+
 function manualWait(): TimelineActionV1 {
   return {
     kind: "manual-wait",
@@ -295,16 +375,14 @@ function createPresentationEditor(presentation: PresentationConfigurationV1 | nu
 }
 
 function readSurfaceTimeline(editor: Editor) {
-  const presentation = editor.getJSON().content?.[0]?.attrs?.["presentation"] as
-    | { surfaces?: Array<Record<string, unknown>> }
-    | null
-    | undefined;
+  const value: unknown = editor.getJSON().content?.[0]?.attrs?.["presentation"];
+  const presentation = value == null ? null : PresentationConfigurationV1Schema.parse(value);
   return presentation?.surfaces?.find((surface) => surface["surfaceId"] === SURFACE_ID);
 }
 
 function readNarration(editor: Editor): SurfacePresentationNarrationV1 | null {
   const timeline = readSurfaceTimeline(editor);
-  return (timeline?.["narration"] as SurfacePresentationNarrationV1 | undefined) ?? null;
+  return timeline?.narration ?? null;
 }
 
 class MetadataAudio extends EventTarget {
@@ -325,6 +403,13 @@ class MetadataAudio extends EventTarget {
   removeAttribute(name: string): void {
     if (name === "src") this.src = "";
   }
+}
+
+class ControlledMetadataAudio extends MetadataAudio {
+  override load = vi.fn();
+  override removeEventListener = vi.fn((...args: Parameters<EventTarget["removeEventListener"]>) =>
+    super.removeEventListener(...args),
+  );
 }
 
 function narrationMediaPort(): MediaPort {

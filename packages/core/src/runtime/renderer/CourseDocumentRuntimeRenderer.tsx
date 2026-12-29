@@ -11,7 +11,6 @@ import { readSurfaceViewSettings } from "@/document/model/surface-view-settings"
 import { createCourseDocumentRuntimeExtensions } from "@/composition/runtime/create-runtime-composition";
 import type { ScaffoldRuntimeComposition } from "@/composition/runtime/scaffold-runtime-composition";
 import type { ScaffoldLearnerPublication } from "@/host/contracts";
-import type { ScaffoldProductAccess } from "@/host/contracts/product-access";
 import { establishAuthoringDocument } from "@/document/model/establishment/establish-authoring-document";
 
 import { ScaffoldArtifactIdentityProvider } from "@/host/providers/ScaffoldArtifactIdentityProvider";
@@ -28,7 +27,6 @@ export interface CourseDocumentRuntimeRendererProps {
   artifactId?: string | null;
   composition: ScaffoldRuntimeComposition;
   initialContent?: JSONContent | null;
-  productAccess: ScaffoldProductAccess;
   onReady?: (editor: TiptapEditor) => void;
   surfaceStates?: RuntimeSurfaceStateMap;
   visibleSurfaceId?: string;
@@ -55,7 +53,6 @@ export type RuntimeDocumentReadiness =
   | { readonly status: "missing-content" }
   | { readonly status: "not-published" }
   | { readonly status: "unavailable-content" }
-  | { readonly status: "requires-scaffold-plus" }
   | {
       readonly status: "invalid-learner-content";
       readonly issues?: readonly { readonly code: string; readonly message: string }[];
@@ -70,7 +67,6 @@ export type RuntimeDocumentReadiness =
 export function checkRuntimeDocumentReadiness(
   initialContent: JSONContent | null | undefined,
   composition: ScaffoldRuntimeComposition,
-  productAccess: ScaffoldProductAccess,
 ): RuntimeDocumentReadiness {
   if (!initialContent) return { status: "missing-content" };
 
@@ -82,13 +78,8 @@ export function checkRuntimeDocumentReadiness(
       surfaces: composition.capabilities.surfaces.registry,
     },
     authoringSchema: getSchema(createRuntimeExtensions(composition)),
-    productAccess,
   });
-  if (
-    established.status === "requires-scaffold-plus" ||
-    established.status === "unsupported-core-format"
-  )
-    return established;
+  if (established.status === "unsupported-core-format") return established;
   if (established.status !== "supported") {
     return {
       status: "invalid-learner-content",
@@ -109,10 +100,9 @@ export function checkRuntimeDocumentReadiness(
 export function prepareRuntimeLearnerPublication(
   publication: ScaffoldLearnerPublication,
   composition: ScaffoldRuntimeComposition,
-  productAccess: ScaffoldProductAccess,
 ): RuntimeDocumentReadiness {
   if (publication.status === "supported") {
-    return checkRuntimeDocumentReadiness(publication.learnerContent, composition, productAccess);
+    return checkRuntimeDocumentReadiness(publication.learnerContent, composition);
   }
   if (publication.status === "invalid") return { status: "invalid-learner-content" };
   return publication;
@@ -123,13 +113,12 @@ export function CourseDocumentRuntimeRenderer({
   composition,
   initialContent = null,
   onReady,
-  productAccess,
   surfaceStates,
   visibleSurfaceId,
 }: CourseDocumentRuntimeRendererProps) {
   const readiness = useMemo(
-    () => checkRuntimeDocumentReadiness(initialContent, composition, productAccess),
-    [composition, initialContent, productAccess],
+    () => checkRuntimeDocumentReadiness(initialContent, composition),
+    [composition, initialContent],
   );
   if (readiness.status !== "supported") return null;
 

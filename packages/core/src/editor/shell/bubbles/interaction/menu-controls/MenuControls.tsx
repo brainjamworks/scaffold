@@ -157,7 +157,7 @@ function MenuControl({
   }
 
   if (control.kind === "select" && control.presentation === "segmented") {
-    const current = String(readName(value, control.name) ?? "");
+    const current = readSelectValue(value, control.name);
 
     return (
       <ToggleGroup.Root
@@ -208,7 +208,7 @@ function MenuControl({
   }
 
   if (control.kind === "select") {
-    const current = String(readName(value, control.name) ?? "");
+    const current = readSelectValue(value, control.name);
 
     return (
       <MenuSelect
@@ -380,6 +380,13 @@ function MenuColorControl({
 
 export function MenuSeparator() {
   return <div aria-hidden className="sc-menu-separator" />;
+}
+
+function readSelectValue(value: Record<string, unknown>, name: string): string {
+  const raw = readName(value, name);
+  return typeof raw === "string" || typeof raw === "number" || typeof raw === "boolean"
+    ? String(raw)
+    : "";
 }
 
 export function readName(value: Record<string, unknown>, name: string): unknown {

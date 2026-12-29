@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Editor, Node } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
@@ -21,7 +21,10 @@ import {
   createInteractionStore,
   type InteractionStore,
 } from "@/editor/interactions/targets/facade/interaction-store";
+import { createTestNodeIdentityExtension } from "@/editor/testing/node-identity";
 import { defineConfiguration } from "@/editor/configuration/definition";
+import { audioBlockDefinition } from "@/editor/blocks/media/audio-block-definition";
+import { AudioBlockNode } from "@/editor/blocks/media/audio-block-node";
 import { defineBlock } from "@/editor/blocks/block-definition";
 import { createBlockRegistry } from "@/editor/blocks/block-registry";
 import { builtInSurfaceAuthoringChromeResolver } from "@/editor/surfaces/authoring/surface-authoring-views";
@@ -105,7 +108,7 @@ const hostBlockDefinition = defineBlock({
   }),
 });
 
-const testBlockRegistry = createBlockRegistry([hostBlockDefinition]);
+const testBlockRegistry = createBlockRegistry([hostBlockDefinition, audioBlockDefinition]);
 const coreCapabilities = createScaffoldApplication().capabilities;
 
 const editors: Editor[] = [];
@@ -224,6 +227,37 @@ describe("InteractionSettingsSheetHost", () => {
     expect(await screen.findByText("Host block settings")).toBeInTheDocument();
   });
 
+  it("describes how to provide adjacent text in standalone Audio settings", async () => {
+    const id = "standalone-audio";
+    const editor = new Editor({
+      extensions: [
+        createScaffoldCapabilitiesStorageExtension(coreCapabilities),
+        StarterKit.configure({ undoRedo: false }),
+        AudioBlockNode,
+        createTestNodeIdentityExtension(),
+      ],
+      content: {
+        type: "doc",
+        content: [
+          {
+            type: "audio_block",
+            attrs: { id, data: { mode: "external", src: "https://example.com/audio.mp3" } },
+          },
+        ],
+      },
+    });
+    editors.push(editor);
+    const store = createInteractionStore({
+      snapshot: settingsSnapshot({ id, kind: InteractionTargetKind.Block, pos: 0 }),
+    });
+    renderHost(editor, store);
+
+    expect(await screen.findByText("Audio settings")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Accessibility" })).toHaveAccessibleDescription(
+      /add a labelled transcript or equivalent text next to the Audio block in reading order/i,
+    );
+  });
+
   it("renders and saves built-in layout settings through the interaction owner", async () => {
     const editor = makeLayoutEditor();
     const layoutTarget: InteractionTargetRef = {
@@ -340,14 +374,31 @@ describe("InteractionSettingsSheetHost", () => {
     renderHost(editor, store);
     expect(((await screen.findByLabelText("Label")) as HTMLInputElement).value).toBe("Alpha");
 
-    store.getState().publishSnapshot(settingsSnapshot(findBlockRef(editor, "block-b")));
+    const previousSheet = screen.getByRole("dialog", { name: "Host block settings" });
+    const onUnmountAutoFocus = vi.fn();
+    previousSheet.addEventListener("focusScope.autoFocusOnUnmount", onUnmountAutoFocus);
 
-    await waitFor(() => {
-      expect((screen.getByLabelText("Label") as HTMLInputElement).value).toBe("Beta");
-    });
-    await new Promise((resolve) => window.setTimeout(resolve, 10));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      act(() => {
+        store.getState().publishSnapshot(settingsSnapshot(findBlockRef(editor, "block-b")));
+      });
+      // Radix defers focus-scope teardown, which can queue the previous sheet's dismiss.
+      await act(async () => {
+        await vi.runOnlyPendingTimersAsync();
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect((screen.getByLabelText("Label") as HTMLInputElement).value).toBe("Beta");
+    expect(previousSheet).not.toBeInTheDocument();
+    expect(onUnmountAutoFocus).toHaveBeenCalled();
 
     expect(dismissInteraction).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog", { name: "Host block settings" })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Close settings" }));
+    await waitFor(() => expect(dismissInteraction).toHaveBeenCalled());
   });
 });

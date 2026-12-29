@@ -10,11 +10,19 @@ import type {
   LearnerPublishResult,
 } from "@scaffold/core/ports";
 
-import { resetBrowserStorage } from "./browserStorageDb";
+import {
+  resetBrowserStorage,
+  resetBrowserArtifact,
+  getBrowserStorageDb,
+  MEDIA_STORE,
+  PUBLICATION_STORE,
+} from "./browserStorageDb";
+import { createActivityFixtureContent } from "../activityFixture";
 import { createBrowserLearnerPublicationPort } from "./createBrowserLearnerPublicationPort";
 import { createBrowserPersistencePort } from "./createBrowserPersistencePort";
 
 const artifactId = "artifact-1";
+const legacyFlagKey = ["requires", "Scaffold", "Plus"].join("");
 
 function publicationPayload(
   sourceArtifactRevision: string,
@@ -26,7 +34,6 @@ function publicationPayload(
       id: artifactId,
       title,
       mode: "page",
-      requiresScaffoldPlus: false,
     },
     learnerContent: {
       type: "doc",
@@ -135,6 +142,46 @@ describe("createBrowserLearnerPublicationPort", () => {
     });
   });
 
+  it("resets only the open activity and preserves other publications and shared media", async () => {
+    const drafts = createBrowserPersistencePort({ saveLatencyMs: 0 });
+    const activityId = "example-activity";
+    for (const id of [artifactId, activityId]) {
+      const saved = savedValue(
+        await drafts.saveArtifact({
+          artifact: { id, title: id, mode: "page", content: { type: "doc", content: [] } },
+        }),
+      );
+      const payload = publicationPayload(saved.artifactRevision);
+      publicationValue(
+        await createBrowserLearnerPublicationPort(id).publish({
+          ...payload,
+          artifact: { ...payload.artifact, id },
+        }),
+      );
+    }
+    const db = await getBrowserStorageDb();
+    if (!db) throw new Error("Expected IndexedDB");
+    await db.put(
+      MEDIA_STORE,
+      {
+        id: "shared",
+        blob: new Blob(),
+        mediaType: "image",
+        fileName: "test.png",
+        mimeType: "image/png",
+        size: 0,
+        createdAt: new Date().toISOString(),
+      },
+      "shared",
+    );
+    await resetBrowserArtifact(activityId);
+    expect(await drafts.loadArtifact(activityId)).toBeNull();
+    expect(await createBrowserLearnerPublicationPort(activityId).loadPublication()).toBeNull();
+    expect(await drafts.loadArtifact(artifactId)).not.toBeNull();
+    expect(await createBrowserLearnerPublicationPort(artifactId).loadPublication()).not.toBeNull();
+    expect(await db.getKey(MEDIA_STORE, "shared")).toBe("shared");
+  });
+
   it("reset clears both the canonical draft and publication records", async () => {
     const drafts = createBrowserPersistencePort({ saveLatencyMs: 0 });
     const publications = createBrowserLearnerPublicationPort(artifactId);
@@ -156,6 +203,54 @@ describe("createBrowserLearnerPublicationPort", () => {
     expect(await publications.loadPublication()).toBeNull();
   });
 
+  it.each([
+    ["a historical schema version", { schemaVersion: 5 }],
+    ["the removed root flag", { [legacyFlagKey]: true }],
+  ])("rejects %s without overwriting the published v6 Course Document", async (_, attrs) => {
+    const drafts = createBrowserPersistencePort({ saveLatencyMs: 0 });
+    const publications = createBrowserLearnerPublicationPort(artifactId);
+    const learnerContent = createActivityFixtureContent();
+    const root = learnerContent.content?.[0];
+    expect(root).toMatchObject({
+      type: "courseDocument",
+      attrs: { schemaVersion: 6, mode: "page" },
+    });
+    if (!root) throw new Error("Expected a Course Document root");
+
+    const saved = savedValue(
+      await drafts.saveArtifact({
+        artifact: {
+          id: artifactId,
+          title: "Published page",
+          mode: "page",
+          content: learnerContent,
+        },
+      }),
+    );
+    const payload = { ...publicationPayload(saved.artifactRevision), learnerContent };
+    const status = publicationValue(await publications.publish(payload));
+    expect(status.publishedArtifactRevision).toBe(saved.artifactRevision);
+    const activePublication = { payload, publishedAt: status.publishedAt };
+    expect(await publications.loadPublication()).toEqual(activePublication);
+
+    const result = await publications.publish({
+      ...payload,
+      learnerContent: {
+        ...learnerContent,
+        content: [{ ...root, attrs: { ...root.attrs, ...attrs } }],
+      },
+    });
+    if (result.isOk()) throw new Error("Expected invalid Course Document attributes to fail");
+    expect(result.error).toMatchObject({
+      reason: "invalid-payload",
+      artifactId,
+      cause: expect.any(Error),
+    });
+    const db = await getBrowserStorageDb();
+    if (!db) throw new Error("Expected IndexedDB");
+    expect(await db.get(PUBLICATION_STORE, artifactId)).toEqual(activePublication);
+  });
+
   it("returns reason-specific invalid-payload and unavailable-storage failures", async () => {
     const publications = createBrowserLearnerPublicationPort(artifactId);
     const validPayload = publicationPayload("revision-1");
@@ -172,6 +267,15 @@ describe("createBrowserLearnerPublicationPort", () => {
       artifactId,
       cause: expect.any(Error),
     });
+
+    const legacyFlagPayload = {
+      ...validPayload,
+      artifact: { ...validPayload.artifact, [legacyFlagKey]: true },
+    };
+    const legacyFlagFailure = await publications.publish(legacyFlagPayload);
+    expect(legacyFlagFailure.isErr()).toBe(true);
+    if (legacyFlagFailure.isOk()) throw new Error("expected legacy flag payload failure");
+    expect(legacyFlagFailure.error.reason).toBe("invalid-payload");
 
     vi.stubGlobal("indexedDB", undefined);
     const statusFailure = await publications.getStatus();

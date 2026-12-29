@@ -4,23 +4,92 @@ import { fileURLToPath } from "node:url";
 
 import { zodToJsonSchema } from "zod-to-json-schema";
 
-import {
-  LearnerActivityDataSchema,
-  LearnerActivityJsonValueSchema,
-  LearnerActivityRecordSchema,
-  LearnerActivitySnapshotSchema,
-} from "../dist/index.mjs";
+import { loadContractsSource } from "./load-contracts-source.mjs";
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const {
+  ChecklistLearnerActivityDataSchema,
+  ChecklistLearnerActivityRecordSchema,
+  FlashcardLearnerActivityDataSchema,
+  FlashcardLearnerActivityRecordSchema,
+  InstalledLearnerActivityDataSchema,
+  InstalledLearnerActivityRecordSchema,
+  LEARNER_ACTIVITY_CONTRACT_METADATA,
+  LEARNER_ACTIVITY_MAX_COLLECTION_ENTRIES,
+  LEARNER_ACTIVITY_MAX_ITEM_ID_LENGTH,
+  LearnerActivityDataSchema,
+  LearnerActivityJsonValueSchema,
+  LearnerActivityKindSchema,
+  LearnerActivitySnapshotSchema,
+  REVEAL_REFLECT_MAX_REFLECTION_LENGTH,
+  RevealReflectLearnerActivityDataSchema,
+  RevealReflectLearnerActivityRecordSchema,
+} = await loadContractsSource(packageRoot);
 const generatedPath = resolve(packageRoot, "generated/learner-activity.schema.json");
 const packagedPath = resolve(packageRoot, "dist/schemas/learner-activity.schema.json");
+const learnerActivitiesMetadataKeyword = "x-scaffold-learner-activities";
 
 const definitions = {
+  ChecklistLearnerActivityData: ChecklistLearnerActivityDataSchema,
+  ChecklistLearnerActivityRecord: ChecklistLearnerActivityRecordSchema,
+  FlashcardLearnerActivityData: FlashcardLearnerActivityDataSchema,
+  FlashcardLearnerActivityRecord: FlashcardLearnerActivityRecordSchema,
+  InstalledLearnerActivityData: InstalledLearnerActivityDataSchema,
   LearnerActivityData: LearnerActivityDataSchema,
   LearnerActivityJsonValue: LearnerActivityJsonValueSchema,
-  LearnerActivityRecord: LearnerActivityRecordSchema,
+  LearnerActivityKind: LearnerActivityKindSchema,
+  LearnerActivityRecord: InstalledLearnerActivityRecordSchema,
   LearnerActivitySnapshot: LearnerActivitySnapshotSchema,
+  RevealReflectLearnerActivityData: RevealReflectLearnerActivityDataSchema,
+  RevealReflectLearnerActivityRecord: RevealReflectLearnerActivityRecordSchema,
 };
+
+const boundedRecordProperties = new Set(["checked", "flipped", "mastery"]);
+
+function addBoundedRecordInvariants(jsonSchema, _definition, refs) {
+  const propertyName = refs.currentPath.at(-1);
+  const parentPath = refs.currentPath.at(-2);
+  if (
+    parentPath === "properties" &&
+    boundedRecordProperties.has(propertyName) &&
+    jsonSchema?.type === "object"
+  ) {
+    return {
+      ...jsonSchema,
+      maxProperties: LEARNER_ACTIVITY_MAX_COLLECTION_ENTRIES,
+      propertyNames: {
+        maxLength: LEARNER_ACTIVITY_MAX_ITEM_ID_LENGTH,
+        minLength: 1,
+        pattern: "\\S",
+      },
+    };
+  }
+
+  const joinedPath = refs.currentPath.join("/");
+  if (
+    (joinedPath === "#/definitions/FlashcardLearnerActivityData/properties/currentCardId/anyOf/0" ||
+      joinedPath === "#/definitions/FlashcardLearnerActivityData/properties/order/items") &&
+    jsonSchema?.type === "string"
+  ) {
+    return {
+      ...jsonSchema,
+      minLength: 1,
+      maxLength: LEARNER_ACTIVITY_MAX_ITEM_ID_LENGTH,
+    };
+  }
+
+  if (
+    joinedPath === "#/definitions/RevealReflectLearnerActivityData/properties/reflection" &&
+    jsonSchema?.type === "string"
+  ) {
+    return {
+      ...jsonSchema,
+      maxLength: REVEAL_REFLECT_MAX_REFLECTION_LENGTH,
+    };
+  }
+
+  return jsonSchema;
+}
 
 function sortJson(value) {
   if (Array.isArray(value)) return value.map(sortJson);
@@ -65,6 +134,7 @@ function generateSchema() {
     definitions,
     definitionPath: "definitions",
     effectStrategy: "input",
+    postProcess: addBoundedRecordInvariants,
     removeAdditionalStrategy: "strict",
     strictUnions: true,
     target: "jsonSchema7",
@@ -75,8 +145,9 @@ function generateSchema() {
     $id: "https://scaffold.ac/schemas/learner-activity.schema.json",
     title: "Scaffold learner activity contracts",
     $comment:
-      "This bundle is generated from the strict v1 Zod contract and carries its portable learner activity invariants.",
+      "This bundle is generated from the strict v1 Zod learner activity contract. Installed activity kinds and bounded per-kind state schemas are declared in definitions and x-scaffold-learner-activities.",
     definitions: converted.definitions,
+    [learnerActivitiesMetadataKeyword]: LEARNER_ACTIVITY_CONTRACT_METADATA,
   });
 }
 

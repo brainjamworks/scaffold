@@ -52,14 +52,14 @@
   }
 
   .scaffold-authoring-surface-view[data-course-mode="slideshow"][data-surface-size="16x9"]
-    [data-surface] {
+    :where([data-surface]) {
     width: var(--sc-slideshow-canvas-width);
     min-width: var(--sc-slideshow-canvas-width);
     max-width: none;
     height: var(--sc-slideshow-canvas-height);
   }
 
-  .scaffold-authoring-surface-view[data-surface-size="fluid"] [data-surface] {
+  .scaffold-authoring-surface-view[data-surface-size="fluid"] :where([data-surface]) {
     max-width: none;
     min-height: min(1120px, 141vw);
   }
@@ -79,38 +79,45 @@
   /* Slide authoring chrome floats outside the canvas. Runtime and page surfaces
  * keep their normal overflow semantics. */
   .scaffold-authoring-surface-view:not([data-course-mode="page"]) [data-surface] {
-    overflow: visible !important;
+    overflow: visible;
   }
 
-  .scaffold-authoring-surface-view[data-surface-size="fluid"] [data-surface][data-empty="true"] {
+  .scaffold-authoring-surface-view[data-surface-size="fluid"]
+    :where([data-surface][data-empty="true"]) {
     min-height: min(1120px, 141vw);
   }
 
-  .scaffold-authoring-surface-view
-    [data-surface]:not(.sc-slide-layout-surface-view):not(.sc-slide-module-cover-surface-view)
-    > :not(.react-renderer):not(:last-child),
-  .scaffold-authoring-surface-view
-    [data-surface-content]:not(
-      :is(.sc-slide-layout-surface-view, .sc-slide-module-cover-surface-view)
-        > [data-surface-content]
+  :where(.scaffold-authoring-surface-view)
+    :where([data-surface]):where(:not(.sc-slide-layout-surface-view)):not(
+      .sc-slide-module-cover-surface-view
     )
-    > [data-node-view-content-react]
+    > :not(.react-renderer):not(:last-child),
+  :where(.scaffold-authoring-surface-view)
+    :where([data-surface-content]):where(
+      :not(
+        :is(.sc-slide-layout-surface-view, .sc-slide-module-cover-surface-view)
+          > [data-surface-content]
+      )
+    )
+    > :where([data-node-view-content-react])
     > :not(.react-renderer):not(:last-child) {
     margin-bottom: var(--sc-authoring-node-flow-gap, var(--sc-surface-flow-gap));
   }
 
-  .scaffold-authoring-surface-view
-    [data-surface]:not(.sc-slide-layout-surface-view):not(.sc-slide-module-cover-surface-view)
-    > .react-renderer:not(:last-child)
-    > [data-authoring-frame],
-  .scaffold-authoring-surface-view
-    [data-surface-content]:not(
+  :where(.scaffold-authoring-surface-view)
+    :where([data-surface]):not(.sc-slide-layout-surface-view):not(
+      .sc-slide-module-cover-surface-view
+    )
+    > :where(.react-renderer):not(:last-child)
+    > :where([data-authoring-frame]),
+  :where(.scaffold-authoring-surface-view)
+    :where([data-surface-content]):not(
       :is(.sc-slide-layout-surface-view, .sc-slide-module-cover-surface-view)
         > [data-surface-content]
     )
-    > [data-node-view-content-react]
-    > .react-renderer:not(:last-child)
-    > [data-authoring-frame] {
+    > :where([data-node-view-content-react])
+    > :where(.react-renderer):not(:last-child)
+    > :where([data-authoring-frame]) {
     margin-bottom: var(--sc-authoring-node-flow-gap, var(--sc-surface-flow-gap));
   }
 }

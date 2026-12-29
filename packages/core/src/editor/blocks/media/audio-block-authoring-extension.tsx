@@ -4,6 +4,7 @@ import { audioBlockDefinition } from "./audio-block-definition";
 import { createAudioBlockNode } from "./audio-block-node";
 
 import "./AudioBlock.css";
+import "./AudioPlayer.css";
 
 function AudioBlockAuthoringFallback() {
   return <div aria-hidden="true" className="sc-course-audio-block__fallback" />;

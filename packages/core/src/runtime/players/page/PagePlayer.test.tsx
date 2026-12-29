@@ -12,8 +12,8 @@ import {
   type ScaffoldRuntimeComposition,
 } from "@/composition/runtime/scaffold-runtime-composition";
 import { createEmbeddedNodeId } from "@/document/model/identity/stable-ids";
-import type { ScaffoldProductAccess } from "@/host/contracts/product-access";
 import { createAssessmentRuntimeTestRoot } from "@/runtime/assessment/test-utils";
+import { requirePresent } from "@/runtime/foundation/testing/require-present";
 import { checkRuntimeDocumentReadiness } from "@/runtime/renderer/CourseDocumentRuntimeRenderer";
 import { CourseThemeProvider } from "@/theme/course/CourseThemeProvider";
 import { createDefaultPersistedCourseTheme } from "@/theme/course/default-course-theme";
@@ -21,22 +21,15 @@ import { createDefaultPersistedCourseTheme } from "@/theme/course/default-course
 import { PagePlayer as PublicPagePlayer, type PagePlayerProps } from "./PagePlayer";
 
 const runtimeComposition = createCoreScaffoldRuntimeComposition();
-const coreProductAccess = { scaffoldPlusAuthorized: false } as const;
 
 type TestPagePlayerProps = Omit<PagePlayerProps, "preparedDocument"> & {
   readonly composition: ScaffoldRuntimeComposition;
   readonly initialContent: JSONContent;
-  readonly productAccess?: ScaffoldProductAccess;
 };
 
-function PagePlayer({
-  composition,
-  initialContent,
-  productAccess = coreProductAccess,
-  ...props
-}: TestPagePlayerProps) {
+function PagePlayer({ composition, initialContent, ...props }: TestPagePlayerProps) {
   normalizeRuntimeFixtureIds(initialContent);
-  const readiness = checkRuntimeDocumentReadiness(initialContent, composition, productAccess);
+  const readiness = checkRuntimeDocumentReadiness(initialContent, composition);
   if (readiness.status !== "supported") {
     throw new Error(`Expected a prepared Page fixture, received ${readiness.status}.`);
   }
@@ -47,7 +40,7 @@ function normalizeRuntimeFixtureIds(content: JSONContent): void {
   const seen = new Set<string>();
   const stack = [content];
   while (stack.length > 0) {
-    const node = stack.pop()!;
+    const node = requirePresent(stack.pop());
     if (node.type !== "doc" && node.type !== "text") {
       const id = node.attrs?.id;
       if (!EmbeddedNodeIdSchema.safeParse(id).success || seen.has(String(id))) {
@@ -190,7 +183,6 @@ describe("PagePlayer", () => {
           composition={runtimeComposition}
           artifactId="artifact-page-player"
           initialContent={initialContent}
-          productAccess={coreProductAccess}
           surfaceId="pageplayer01"
           onRendererReady={onRendererReady}
         />
@@ -201,6 +193,7 @@ describe("PagePlayer", () => {
 
     const pagePlayer = screen.getByTestId("page-player");
     expect(pagePlayer.getAttribute("data-runtime-player")).toBe("page");
+    expect(pagePlayer.getAttribute("data-page-presentation")).toBe("default");
     expect(pagePlayer.className).toBe("sc-page-player");
     expect(pagePlayer.querySelector(".sc-page-player__content")).not.toBeNull();
     expect(pagePlayer.getAttribute("data-runtime-surface-id")).toBe("pageplayer01");
@@ -217,7 +210,6 @@ describe("PagePlayer", () => {
           composition={runtimeComposition}
           artifactId="artifact-page-player"
           initialContent={pageDocumentWithText("Plain learner content")}
-          productAccess={coreProductAccess}
           surfaceId="pageplayer01"
           onRendererReady={onRendererReady}
         />
@@ -242,11 +234,12 @@ describe("PagePlayer", () => {
 
   it("owns runtime popovers in the player document and removes its host on unmount", async () => {
     const frame = document.createElement("iframe");
+    frame.srcdoc = "<!doctype html><html><body></body></html>";
     frame.dataset.testPageOwnerDocument = "";
     document.body.append(frame);
 
     const ownerDocument = frame.contentDocument;
-    const ownerWindow = frame.contentWindow;
+    const ownerWindow = ownerDocument?.defaultView ?? null;
     if (ownerDocument === null || ownerWindow === null) {
       throw new Error("Expected Page iframe owner document and window");
     }
@@ -261,7 +254,6 @@ describe("PagePlayer", () => {
             composition={runtimeComposition}
             artifactId="artifact-page-runtime-popover"
             initialContent={pageDocumentWithRuntimeHint()}
-            productAccess={coreProductAccess}
             surfaceId="pageplayer01"
           />
         ),
@@ -283,7 +275,7 @@ describe("PagePlayer", () => {
     const player = ownerDocument.querySelector<HTMLElement>(".sc-page-player");
     if (player === null) throw new Error("Expected Page player root");
     const host = player.querySelector<HTMLElement>(":scope > [data-scaffold-overlay-host]");
-    const OwnerHTMLElement = (ownerWindow as Window & typeof globalThis).HTMLElement;
+    const OwnerHTMLElement = ownerWindow.HTMLElement;
 
     expect(host).toBeInstanceOf(OwnerHTMLElement);
     expect(host?.ownerDocument).toBe(ownerDocument);
@@ -300,5 +292,58 @@ describe("PagePlayer", () => {
 
     expect(host?.isConnected).toBe(false);
     expect(player.querySelector("[data-scaffold-overlay-host]")).toBeNull();
+  });
+
+  it("derives compact presentation from the validated page-activity variant or explicit host presentation, never block counting", async () => {
+    const pageContent = pageDocumentWithRuntimeHint();
+    const activityContent = structuredClone(pageContent);
+    const activitySurface = activityContent.content?.[0]?.content?.[0];
+    if (!activitySurface) throw new Error("expected activity surface");
+    activitySurface.attrs = { ...activitySurface.attrs, variant: "page-activity" };
+
+    const first = render(
+      createAssessmentRuntimeTestRoot({
+        children: (
+          <PagePlayer
+            composition={runtimeComposition}
+            artifactId="artifact-page-same-content"
+            initialContent={pageContent}
+            surfaceId="pageplayer01"
+          />
+        ),
+      }),
+    );
+    expect(screen.getByTestId("page-player")).toHaveAttribute("data-page-presentation", "default");
+    first.unmount();
+
+    const second = render(
+      createAssessmentRuntimeTestRoot({
+        children: (
+          <PagePlayer
+            composition={runtimeComposition}
+            artifactId="artifact-activity-variant"
+            initialContent={activityContent}
+            surfaceId="pageplayer01"
+          />
+        ),
+      }),
+    );
+    expect(screen.getByTestId("page-player")).toHaveAttribute("data-page-presentation", "compact");
+    second.unmount();
+
+    render(
+      createAssessmentRuntimeTestRoot({
+        children: (
+          <PagePlayer
+            composition={runtimeComposition}
+            artifactId="artifact-explicit-host-compact"
+            initialContent={pageContent}
+            presentation="compact"
+            surfaceId="pageplayer01"
+          />
+        ),
+      }),
+    );
+    expect(screen.getByTestId("page-player")).toHaveAttribute("data-page-presentation", "compact");
   });
 });

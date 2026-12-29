@@ -3,17 +3,16 @@ import type { Editor, JSONContent } from "@tiptap/core";
 import type { Node as ProseMirrorNode, ResolvedPos } from "@tiptap/pm/model";
 import type { ZodType, ZodTypeAny, ZodTypeDef } from "zod";
 
-import type {
-  AssessmentAnswerKey,
-  AssessmentInteractionContract,
-  AssessmentInteractionKind,
-  AssessmentResponseValue,
-  AssessmentTargetSettings,
-} from "@scaffold/contracts";
 import {
-  normalizeControlDefinition,
-  type ControlDefinition,
-} from "@/document/control-binding";
+  isInstalledLearnerActivityKind,
+  type AssessmentAnswerKey,
+  type AssessmentInteractionContract,
+  type AssessmentInteractionKind,
+  type AssessmentResponseValue,
+  type AssessmentTargetSettings,
+  type LearnerActivityKind,
+} from "@scaffold/contracts";
+import { normalizeControlDefinition, type ControlDefinition } from "@/document/control-binding";
 import {
   normalizeDocumentTreeDefinition,
   type DocumentTreeDefinition,
@@ -185,14 +184,36 @@ export interface BlockAssessmentCapabilityDefinition {
   readonly projection: AssessmentCapabilityProjectionDefinition;
 }
 
+export interface BlockLearnerActivityCapabilityDefinition<TData = unknown> {
+  readonly activityKind: LearnerActivityKind;
+  readonly stateSchema: ZodType<TData, ZodTypeDef, unknown>;
+  readonly initialData: () => TData;
+  readonly graded: false;
+}
+
 export interface BlockCapabilitiesDefinition {
   readonly assessment?: BlockAssessmentCapabilityDefinition;
+  readonly learnerActivity?: BlockLearnerActivityCapabilityDefinition;
 }
 
 export function defineAssessmentCapability(
   definition: BlockAssessmentCapabilityDefinition,
 ): BlockAssessmentCapabilityDefinition {
   return definition;
+}
+
+export function defineLearnerActivityCapability<TData = unknown>(
+  definition: BlockLearnerActivityCapabilityDefinition<TData>,
+): BlockLearnerActivityCapabilityDefinition<TData> {
+  if (!isInstalledLearnerActivityKind(definition.activityKind)) {
+    throw new Error(
+      `Unsupported learner activity kind "${String(definition.activityKind)}" in block capability.`,
+    );
+  }
+  if (definition.graded !== false) {
+    throw new Error("Learner activity capabilities must declare graded: false.");
+  }
+  return Object.freeze({ ...definition });
 }
 
 export interface BlockDefinitionInput {
@@ -219,6 +240,15 @@ export interface BlockDefinition extends BlockDefinitionInput {
 }
 
 export function defineBlock(input: BlockDefinitionInput): BlockDefinition {
+  if (input.capabilities?.assessment && input.capabilities?.learnerActivity) {
+    throw new Error(
+      `Block "${input.nodeType}" cannot declare both assessment and learnerActivity capabilities.`,
+    );
+  }
+  if (input.capabilities?.learnerActivity) {
+    validateBlockLearnerActivity(input.nodeType, input.capabilities.learnerActivity);
+  }
+
   const { control: controlInput, ...inputWithoutControl } = input;
   const attrSchemas = deriveAttrSchemas(input.configuration);
   const quickMenu = deriveQuickMenuDefinition(input.configuration);
@@ -239,6 +269,20 @@ export function defineBlock(input: BlockDefinitionInput): BlockDefinition {
     ...(documentTree ? { documentTree } : {}),
     ...(control ? { control } : {}),
   });
+}
+
+function validateBlockLearnerActivity(
+  nodeType: string,
+  { activityKind, graded }: { readonly activityKind: string; readonly graded: boolean },
+): void {
+  if (!isInstalledLearnerActivityKind(activityKind)) {
+    throw new Error(
+      `Block "${nodeType}" declared unsupported learnerActivity kind "${activityKind}".`,
+    );
+  }
+  if (graded !== false) {
+    throw new Error(`Block "${nodeType}" learnerActivity capability must be ungraded.`);
+  }
 }
 
 export function getBlockAttrSchema(

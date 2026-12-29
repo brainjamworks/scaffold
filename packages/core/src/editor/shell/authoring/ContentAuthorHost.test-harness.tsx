@@ -9,8 +9,6 @@ import {
   type ContentAuthorHostProps as PreparedContentAuthorHostProps,
 } from "./ContentAuthorHost";
 
-const coreProductAccess = Object.freeze({ scaffoldPlusAuthorized: false });
-
 export interface ContentAuthorHostTestHarnessProps extends Omit<
   PreparedContentAuthorHostProps,
   "mount"
@@ -31,15 +29,10 @@ export function ContentAuthorHost({
     [composition, editable],
   );
   const prepared = useMemo(
-    () => prepareCourseDocumentAuthoringMount(content, environment, coreProductAccess),
+    () => prepareCourseDocumentAuthoringMount(content, environment),
     [content, environment],
   );
 
-  if (
-    prepared.status === "invalid" ||
-    prepared.status === "requires-scaffold-plus" ||
-    prepared.status === "unsupported-core-format"
-  )
-    return null;
+  if (prepared.status === "invalid" || prepared.status === "unsupported-core-format") return null;
   return <PreparedContentAuthorHost {...props} mount={prepared.mount} />;
 }

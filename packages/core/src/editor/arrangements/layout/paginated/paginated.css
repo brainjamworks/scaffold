@@ -12,7 +12,9 @@
     min-height: 7rem;
   }
 
-  [data-node="region"] .sc-layout-frame[data-bounded-placement="fill"] > .sc-course-paginated {
+  :where([data-node="region"])
+    .sc-layout-frame[data-bounded-placement="fill"]
+    > .sc-course-paginated {
     display: grid;
     grid-template-rows: minmax(0, 1fr) auto;
     align-self: stretch;
@@ -22,19 +24,21 @@
     overflow: hidden;
   }
 
-  [data-node="region"]
+  :where([data-node="region"])
     .sc-layout-frame[data-bounded-placement="fill"]
-    > .sc-course-paginated
+    > :where(.sc-course-paginated)
     > .sc-course-paginated__viewport,
-  [data-node="region"]
+  :where([data-node="region"])
+    .sc-layout-frame[data-bounded-placement="fill"]
+    > :where(.sc-course-paginated)
+    > :where(.sc-course-paginated__viewport)
+    > .sc-course-paginated__content,
+  :where([data-node="region"])
     .sc-layout-frame[data-bounded-placement="fill"]
     > .sc-course-paginated
-    .sc-course-paginated__content,
-  [data-node="region"]
-    .sc-layout-frame[data-bounded-placement="fill"]
-    > .sc-course-paginated
-    .sc-course-paginated__content
-    > [data-node-view-content-react] {
+    > :where(.sc-course-paginated__viewport)
+    > :where(.sc-course-paginated__content)
+    > :where([data-node-view-content-react]) {
     display: grid;
     grid-template-rows: minmax(0, 1fr);
     height: 100%;
@@ -46,20 +50,30 @@
     height: 100%;
   }
 
-  [data-node="region"]
+  :where([data-node="region"])
     .sc-layout-frame[data-bounded-placement="fill"]
     > .sc-course-paginated
-    .sc-course-paginated__content
-    > [data-node-view-content-react]
-    > .react-renderer:has(> .sc-course-paginated__section > [data-state="active"]),
-  [data-node="region"]
+    > :where(.sc-course-paginated__viewport)
+    > :where(.sc-course-paginated__content)
+    > :where([data-node-view-content-react])
+    > :where(.react-renderer):where(:has(> .sc-course-paginated__section > [data-state="active"])),
+  :where([data-node="region"])
     .sc-layout-frame[data-bounded-placement="fill"]
-    > .sc-course-paginated
-    .sc-course-paginated__section:has(> [data-state="active"]),
-  [data-node="region"]
-    .sc-layout-frame[data-bounded-placement="fill"]
-    > .sc-course-paginated
-    .sc-course-paginated__panel[data-state="active"] {
+    > :where(.sc-course-paginated)
+    > :where(.sc-course-paginated__viewport)
+    > :where(.sc-course-paginated__content)
+    > :where([data-node-view-content-react])
+    > :where(.react-renderer)
+    > .sc-course-paginated__section:where(:has(> [data-state="active"])),
+  :where([data-node="region"])
+    :where(.sc-layout-frame)[data-bounded-placement="fill"]
+    > :where(.sc-course-paginated)
+    > :where(.sc-course-paginated__viewport)
+    > :where(.sc-course-paginated__content)
+    > :where([data-node-view-content-react])
+    > :where(.react-renderer)
+    > :where(.sc-course-paginated__section)
+    > .sc-course-paginated__panel[data-state="active"] {
     display: grid;
     grid-template-rows: minmax(0, 1fr);
     height: 100%;
@@ -68,10 +82,17 @@
     overflow: hidden;
   }
 
-  [data-node="region"]
-    .sc-layout-frame[data-bounded-placement="fill"]
-    > .sc-course-paginated
-    .sc-course-paginated__page-content {
+  :where([data-node="region"])
+    :where(.sc-layout-frame)[data-bounded-placement="fill"]
+    > :where(.sc-course-paginated)
+    > :where(.sc-course-paginated__viewport)
+    > :where(.sc-course-paginated__content)
+    > :where([data-node-view-content-react])
+    > :where(.react-renderer)
+    > :where(.sc-course-paginated__section)
+    > :where(.sc-course-paginated__panel)
+    > [data-bounded-scroll-frame]
+    > .sc-course-paginated__page-content {
     height: 100%;
     min-height: 0;
   }
@@ -94,6 +115,11 @@
     min-height: 2.75rem;
     align-items: center;
     justify-content: center;
+  }
+
+  .sc-course-paginated__chevron {
+    font-size: 1.5rem;
+    line-height: 1;
   }
 
   .sc-course-paginated__step--previous {

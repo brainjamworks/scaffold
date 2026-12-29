@@ -20,8 +20,7 @@ describe("useAuthoringSave", () => {
     const saveArtifact = vi.fn(async () => Result.ok({ artifactRevision: "saved-1" }));
     const persistence = { saveArtifact };
     const hook = renderHook(
-      ({ tick }: { tick: number }) => {
-        void tick;
+      () => {
         return useAuthoringSave({ document, persistence });
       },
       { initialProps: { tick: 0 }, wrapper: StrictWrapper },
@@ -31,8 +30,13 @@ describe("useAuthoringSave", () => {
     if (hook.result.current.status !== "ready") throw new Error("expected ready save owner");
     const controller = hook.result.current.controller;
 
+    const snapshot = hook.result.current.snapshot;
+    expect(snapshot).toBe(controller.getSnapshot());
     hook.rerender({ tick: 1 });
-    expect(hook.result.current).toMatchObject({ status: "ready", controller });
+    expect(hook.result.current.status).toBe("ready");
+    expect(hook.result.current.controller).toBe(controller);
+    expect(hook.result.current.snapshot).toBe(snapshot);
+    expect(controller.getSnapshot()).toBe(snapshot);
     expect(saveArtifact).not.toHaveBeenCalled();
 
     act(() => document.set(valid(1, "Edited")));

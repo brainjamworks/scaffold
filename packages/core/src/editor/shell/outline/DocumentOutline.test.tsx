@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { EmbeddedNodeId } from "@scaffold/contracts";
+import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Result } from "better-result";
@@ -265,14 +265,13 @@ describe("DocumentOutline", () => {
     const section = item("section", "course-section", "Introduction", null, [overview]);
     const fixture = createFixtureFromRoots([section], "slideshow");
     const structure = createStructurePort();
-    structure.deleteCourseSection.mockImplementationOnce(
-      () =>
-        Result.err({
-          code: "course_section_membership_changed",
-          courseSectionId: section.id,
-          expectedSurfaceIds: [overview.id],
-          actualSurfaceIds: [overview.id, id("practice")],
-        }) as never,
+    structure.deleteCourseSection.mockImplementationOnce(() =>
+      Result.err({
+        code: "course_section_membership_changed",
+        courseSectionId: section.id,
+        expectedSurfaceIds: [overview.id],
+        actualSurfaceIds: [overview.id, id("practice")],
+      }),
     );
     render(<DocumentOutline {...fixture.props} structureAuthoring={structure} />);
 
@@ -305,12 +304,11 @@ describe("DocumentOutline", () => {
     const section = item("section", "course-section", "Introduction", null, [overview]);
     const fixture = createFixtureFromRoots([section], "slideshow");
     const structure = createStructurePort();
-    structure.deleteCourseSection.mockImplementationOnce(
-      () =>
-        Result.err({
-          code: "cannot_delete_final_course_section",
-          courseSectionId: section.id,
-        }) as never,
+    structure.deleteCourseSection.mockImplementationOnce(() =>
+      Result.err({
+        code: "cannot_delete_final_course_section",
+        courseSectionId: section.id,
+      }),
     );
     render(<DocumentOutline {...fixture.props} structureAuthoring={structure} />);
 
@@ -560,7 +558,7 @@ function createFixtureFromRoots(
 }
 
 function id(value: string): EmbeddedNodeId {
-  return value.padEnd(12, "0") as EmbeddedNodeId;
+  return EmbeddedNodeIdSchema.parse(value.padEnd(12, "0"));
 }
 
 function item(
@@ -661,7 +659,9 @@ function createStructurePort() {
     canMoveSurface: vi.fn(() => false),
     renameCourseSection: vi.fn(() => Result.ok()),
     duplicateCourseSection: vi.fn(() => Result.ok()),
-    deleteCourseSection: vi.fn(() => Result.ok()),
+    deleteCourseSection: vi.fn<CourseOutlineStructureAuthoringPort["deleteCourseSection"]>(() =>
+      Result.ok(),
+    ),
     moveSurface: vi.fn(() => Result.ok()),
   } satisfies CourseOutlineStructureAuthoringPort;
 }

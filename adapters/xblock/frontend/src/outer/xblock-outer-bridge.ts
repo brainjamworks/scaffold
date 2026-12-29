@@ -1,3 +1,4 @@
+import { isRecord } from "../bridge/protocol";
 import {
   createXBlockBridgeFailureResponse,
   createXBlockBridgeLifecycleMessage,
@@ -159,26 +160,27 @@ function handleLifecycleMessage(
       options.onFatalError?.(message.payload);
       return;
 
-    default:
+    case "outer.init":
+    case "outer.hostActionResult":
       return;
   }
 }
 
 function readScrollDeltaPayload(payload: unknown): number {
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return 0;
-  const deltaY = (payload as Record<string, unknown>).deltaY;
+  if (!isRecord(payload)) return 0;
+  const deltaY = payload.deltaY;
   return typeof deltaY === "number" && Number.isFinite(deltaY) ? deltaY : 0;
 }
 
 function readHeightPayload(payload: unknown): number {
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return 0;
-  const height = (payload as Record<string, unknown>).height;
+  if (!isRecord(payload)) return 0;
+  const height = payload.height;
   return typeof height === "number" && Number.isFinite(height) && height > 0
     ? Math.ceil(height)
     : 0;
 }
 
 function readDirtyPayload(payload: unknown): boolean {
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return false;
-  return (payload as Record<string, unknown>).dirty === true;
+  if (!isRecord(payload)) return false;
+  return payload.dirty === true;
 }

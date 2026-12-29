@@ -4,7 +4,12 @@ import type { ConfigurationDefinition } from "@/editor/configuration/definition"
 import { deriveQuickMenuDefinition } from "@/editor/configuration/quick-menu-derivation";
 import type { QuickMenuDefinition } from "@/editor/configuration/quick-menu";
 import { deriveSettingsSheetDefinition } from "@/editor/configuration/settings-sheet-derivation";
-import type { NodeSettingsSheetDefinition } from "@/editor/configuration/settings-sheet";
+import type {
+  NodeSettingsSheetDefinition,
+  SettingsFormItemDescriptor,
+  SettingsSheetFieldDescriptor,
+  SettingsSheetVisibleWhen,
+} from "@/editor/configuration/settings-sheet";
 import type { SurfaceVariantRegistry } from "../model/surface-variant-registry";
 import type {
   RegisteredSurfaceAuthoringView,
@@ -91,31 +96,130 @@ function normalizeSurfaceAuthoringView(
     variantId: binding.variantId,
     component: binding.component,
     nodeType: "surface",
-    ...(quickMenu ? { quickMenu: snapshotAuthoringChromeFact(quickMenu) } : {}),
+    ...(quickMenu
+      ? {
+          quickMenu: Object.freeze({
+            ...quickMenu,
+            controls: Object.freeze(
+              quickMenu.controls.map((control) =>
+                Object.freeze({
+                  ...control,
+                  ...(control.visibleWhen
+                    ? { visibleWhen: snapshotVisibility(control.visibleWhen) }
+                    : {}),
+                  ...(control.kind === "select" && control.options
+                    ? {
+                        options: Object.freeze(
+                          control.options.map((option) => Object.freeze({ ...option })),
+                        ),
+                      }
+                    : {}),
+                }),
+              ),
+            ),
+          }),
+        }
+      : {}),
     ...(settingsSheet
       ? {
-          settingsSheet: snapshotAuthoringChromeFact({
+          settingsSheet: Object.freeze({
             nodeType: "surface" as const,
             ...settingsSheet,
+            ...(settingsSheet.defaultOpenSections
+              ? { defaultOpenSections: Object.freeze([...settingsSheet.defaultOpenSections]) }
+              : {}),
+            sections: Object.freeze(
+              settingsSheet.sections.map((section) =>
+                Object.freeze({
+                  ...section,
+                  items: Object.freeze(section.items.map(snapshotSettingsItem)),
+                }),
+              ),
+            ),
           }),
         }
       : {}),
   });
 }
 
-function snapshotAuthoringChromeFact<T>(value: T): T {
-  if (Array.isArray(value)) {
-    return Object.freeze(value.map(snapshotAuthoringChromeFact)) as T;
+function snapshotSettingsItem(item: SettingsFormItemDescriptor): SettingsFormItemDescriptor {
+  if (item.kind === "directChildCollection") {
+    return Object.freeze({
+      ...item,
+      initialValue: snapshotConfigurationValue(item.initialValue),
+      fields: Object.freeze(item.fields.map(snapshotSettingsField)),
+    });
   }
+  return snapshotSettingsField(item);
+}
+
+function snapshotSettingsField(field: SettingsSheetFieldDescriptor): SettingsSheetFieldDescriptor {
+  const visibility = field.visibleWhen
+    ? { visibleWhen: snapshotVisibility(field.visibleWhen) }
+    : {};
+  switch (field.kind) {
+    case "select":
+    case "multiSelect":
+      return Object.freeze({
+        ...field,
+        ...visibility,
+        ...(field.options
+          ? {
+              options: Object.freeze(
+                field.options.map((option) =>
+                  Object.freeze({
+                    ...option,
+                    ...(option.swatches ? { swatches: Object.freeze([...option.swatches]) } : {}),
+                  }),
+                ),
+              ),
+            }
+          : {}),
+        ...(field.optionsSource
+          ? {
+              optionsSource: Object.freeze({
+                ...field.optionsSource,
+                ...(field.optionsSource.columnTypes
+                  ? { columnTypes: Object.freeze([...field.optionsSource.columnTypes]) }
+                  : {}),
+              }),
+            }
+          : {}),
+      });
+    case "color":
+      return Object.freeze({
+        ...field,
+        ...visibility,
+        palette: Object.freeze(field.palette.map((option) => Object.freeze({ ...option }))),
+      });
+    case "boolean":
+    case "dataGrid":
+    case "image":
+    case "number":
+    case "richText":
+    case "text":
+    case "textarea":
+      return Object.freeze({ ...field, ...visibility });
+  }
+}
+
+function snapshotVisibility(visibility: SettingsSheetVisibleWhen): SettingsSheetVisibleWhen {
+  return Object.freeze({
+    ...visibility,
+    ...("equals" in visibility ? { equals: snapshotConfigurationValue(visibility.equals) } : {}),
+    ...(visibility.oneOf
+      ? { oneOf: Object.freeze(visibility.oneOf.map(snapshotConfigurationValue)) }
+      : {}),
+  });
+}
+
+function snapshotConfigurationValue(value: unknown): unknown {
+  if (Array.isArray(value)) return Object.freeze(value.map(snapshotConfigurationValue));
   if (value === null || typeof value !== "object") return value;
   if (Object.getPrototypeOf(value) !== Object.prototype || "$$typeof" in value) return value;
-
   return Object.freeze(
     Object.fromEntries(
-      Object.entries(value).map(([key, nestedValue]) => [
-        key,
-        snapshotAuthoringChromeFact(nestedValue),
-      ]),
+      Object.entries(value).map(([key, nested]) => [key, snapshotConfigurationValue(nested)]),
     ),
-  ) as T;
+  );
 }

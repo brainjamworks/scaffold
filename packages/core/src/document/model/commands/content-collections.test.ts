@@ -1,5 +1,4 @@
-// @vitest-environment happy-dom
-
+import { requireFixture } from "./test-fixtures";
 import { Editor, Node } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { afterEach, describe, expect, it } from "vite-plus/test";
@@ -228,52 +227,52 @@ describe("checked direct-child content collections", () => {
     const transactions = Array.from({ length: 8 }, () => editor.state.tr);
     const cases = [
       updateDirectChildSettingsItemChecked({
-        tr: transactions[0]!,
+        tr: requireFixture(transactions[0]),
         ...target,
         ownerId: "missing-owner",
         childId: "item-a",
         value: { title: "No" },
       }),
       updateDirectChildSettingsItemChecked({
-        tr: transactions[1]!,
+        tr: requireFixture(transactions[1]),
         ...target,
         ownerNodeType: "test_other_collection_owner",
         childId: "item-a",
         value: { title: "No" },
       }),
       updateDirectChildSettingsItemChecked({
-        tr: transactions[2]!,
+        tr: requireFixture(transactions[2]),
         ...target,
         childId: "nested-item",
         value: { title: "No" },
       }),
       updateDirectChildSettingsItemChecked({
-        tr: transactions[3]!,
+        tr: requireFixture(transactions[3]),
         ...target,
         childNodeType: "test_other_collection_item",
         childId: "item-a",
         value: { title: "No" },
       }),
       updateDirectChildSettingsItemChecked({
-        tr: transactions[4]!,
+        tr: requireFixture(transactions[4]),
         ...target,
         childId: "missing-item",
         value: { title: "No" },
       }),
       updateDirectChildSettingsItemChecked({
-        tr: transactions[5]!,
+        tr: requireFixture(transactions[5]),
         ...target,
         childId: "item-a",
         value: { title: "" },
       }),
       insertDirectChildSettingsItemChecked({
-        tr: transactions[6]!,
+        tr: requireFixture(transactions[6]),
         ...target,
         childId: "item-c",
         value: { title: "Duplicate" },
       }),
       removeDirectChildSettingsItemChecked({
-        tr: transactions[7]!,
+        tr: requireFixture(transactions[7]),
         ...target,
         childId: "item-c",
       }),

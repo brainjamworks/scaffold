@@ -318,11 +318,7 @@ function assertCollections(definition: ConfigurationDefinition): void {
 
     const fieldIds = new Set<string>();
     for (const field of collection.fields) {
-      if ((field as { kind: string }).kind === "collection") {
-        throw new Error(
-          `Configuration collection "${collection.id}" cannot contain nested collections.`,
-        );
-      }
+      assertConfigurationCollectionFieldKind(collection.id, field.kind);
       const fieldId = getConfigurationControlDescriptorId(field);
       if (field.placement) {
         throw new Error(
@@ -336,6 +332,14 @@ function assertCollections(definition: ConfigurationDefinition): void {
       }
       fieldIds.add(fieldId);
     }
+  }
+}
+
+function assertConfigurationCollectionFieldKind(collectionId: string, kind: string): void {
+  if (kind === "collection") {
+    throw new Error(
+      `Configuration collection "${collectionId}" cannot contain nested collections.`,
+    );
   }
 }
 

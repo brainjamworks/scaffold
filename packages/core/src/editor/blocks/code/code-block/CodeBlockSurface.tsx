@@ -4,7 +4,7 @@ import {
   CodeBlockDataSchema,
   type CodeBlockData,
 } from "@scaffold/contracts";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
 import { CourseButton } from "@/ui/components/course/CourseActions/CourseActions";
@@ -27,34 +27,51 @@ export function CodeBlockSurface({
   code,
   data,
   languageControl,
+  preserveEditorSelection = false,
 }: {
   children: ReactNode;
   code: string;
   data: CodeBlockData;
   languageControl: ReactNode;
+  preserveEditorSelection?: boolean;
 }) {
   const [copyState, setCopyState] = useState<"idle" | "success" | "error">("idle");
   const copyTimer = useRef<number | null>(null);
+  const copyRequest = useRef(0);
 
-  useEffect(
+  const clearCopyTimer = () => {
+    if (copyTimer.current === null) return;
+    window.clearTimeout(copyTimer.current);
+    copyTimer.current = null;
+  };
+
+  useLayoutEffect(
     () => () => {
-      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+      copyRequest.current += 1;
+      clearCopyTimer();
     },
     [],
   );
 
   const copyCode = async () => {
-    if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+    const request = ++copyRequest.current;
+    clearCopyTimer();
     setCopyState("idle");
 
+    let outcome: "success" | "error";
     try {
       await navigator.clipboard.writeText(code);
-      setCopyState("success");
+      outcome = "success";
     } catch {
-      setCopyState("error");
+      outcome = "error";
     }
+    if (request !== copyRequest.current) return;
 
-    copyTimer.current = window.setTimeout(() => setCopyState("idle"), 2000);
+    setCopyState(outcome);
+    copyTimer.current = window.setTimeout(() => {
+      copyTimer.current = null;
+      setCopyState("idle");
+    }, 2000);
   };
 
   const copyMessage =
@@ -76,7 +93,7 @@ export function CodeBlockSurface({
               className="sc-course-code-block__copy"
               data-copy-state={copyState}
               aria-label={copyState === "success" ? "Code copied to clipboard" : "Copy code"}
-              onMouseDown={(event) => event.preventDefault()}
+              onMouseDown={preserveEditorSelection ? (event) => event.preventDefault() : undefined}
               onClick={(event) => {
                 event.stopPropagation();
                 void copyCode();

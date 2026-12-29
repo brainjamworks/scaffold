@@ -313,25 +313,28 @@ def course_document(
     children=None,
     mode="page",
     surface_attrs=None,
-    schema_version=4,
-    requires_scaffold_plus=False,
+    schema_version=6,
+    extra_course_attrs=None,
 ):
     attrs = {"id": "surface-1"}
     if surface_attrs is not None:
         attrs.update(surface_attrs)
+
+    course_attrs = {
+        "schemaVersion": schema_version,
+        "mode": mode,
+        "surfaceSize": "fluid",
+        "overflowMode": "grow",
+    }
+    if extra_course_attrs:
+        course_attrs.update(extra_course_attrs)
 
     return {
         "type": "doc",
         "content": [
             {
                 "type": "courseDocument",
-                "attrs": {
-                    "schemaVersion": schema_version,
-                    "requiresScaffoldPlus": requires_scaffold_plus,
-                    "mode": mode,
-                    "surfaceSize": "fluid",
-                    "overflowMode": "grow",
-                },
+                "attrs": course_attrs,
                 "content": [
                     {
                         "type": "surface",
@@ -387,7 +390,6 @@ def publication_payload(
             "id": block._artifact_id(),
             "title": title,
             "mode": "page",
-            "requiresScaffoldPlus": False,
         },
         "learnerContent": learner_content or course_document(),
         "assessmentTargets": [],
@@ -397,17 +399,15 @@ def publication_payload(
 
 def learner_publication_json(artifact, learner_content=None):
     learner_content = learner_content or artifact["content"]
-    course_attrs = learner_content["content"][0]["attrs"]
     return json.dumps(
         {
-            "publicationVersion": 1,
+            "publicationVersion": 2,
             "sourceArtifactRevision": state_codecs.artifact_revision(artifact),
             "publishedAt": "2026-08-10T12:00:00Z",
             "artifact": {
                 "id": artifact["id"],
                 "title": artifact["title"],
                 "mode": artifact["mode"],
-                "requiresScaffoldPlus": course_attrs["requiresScaffoldPlus"],
             },
             "learnerContent": learner_content,
         },
@@ -2161,6 +2161,13 @@ class ScaffoldAssessmentTargetContractTest(unittest.TestCase):
 
     def test_student_fragment_hydrates_learner_activity_snapshot(self):
         block = make_xblock()
+        learner_content = course_document(
+            [{"type": "flashcard", "attrs": {"id": "block_000002"}}],
+        )
+        block.learner_content_json = learner_publication_json(
+            block._artifact(),
+            learner_content,
+        )
         block.learner_activity_snapshot_json = json.dumps(
             {
                 "snapshotVersion": 1,
@@ -2168,7 +2175,7 @@ class ScaffoldAssessmentTargetContractTest(unittest.TestCase):
                 "activities": {
                     "block_000002": {
                         "activityKind": "flashcard",
-                        "data": {"currentSectionId": "card-1"},
+                        "data": {"currentCardId": "card-1"},
                         "completed": False,
                         "updatedAt": "2026-06-25T18:00:00Z",
                     },
@@ -2192,12 +2199,117 @@ class ScaffoldAssessmentTargetContractTest(unittest.TestCase):
                 "activities": {
                     "block_000002": {
                         "activityKind": "flashcard",
-                        "data": {"currentSectionId": "card-1"},
+                        "data": {"currentCardId": "card-1"},
                         "completed": False,
                         "updatedAt": "2026-06-25T18:00:00Z",
                     },
                 },
             },
+        )
+
+    def test_student_fragment_filters_removed_and_kind_changed_activities_without_mutation(self):
+        block = make_xblock()
+        initial_content = course_document(
+            [
+                {"type": "checklist", "attrs": {"id": "chklblk00001"}},
+                {"type": "flashcard", "attrs": {"id": "flshblk00001"}},
+                {"type": "reveal_reflect", "attrs": {"id": "rvrfblk00001"}},
+            ],
+        )
+        block.learner_content_json = learner_publication_json(
+            block._artifact(),
+            initial_content,
+        )
+
+        block.save_learner_activity(
+            {
+                "artifactId": "usage-v1",
+                "blockId": "chklblk00001",
+                "record": {
+                    "activityKind": "checklist",
+                    "data": {"checked": {"item00000001": True}, "total": 1},
+                    "completed": True,
+                },
+            },
+        )
+        block.save_learner_activity(
+            {
+                "artifactId": "usage-v1",
+                "blockId": "flshblk00001",
+                "record": {
+                    "activityKind": "flashcard",
+                    "data": {"currentCardId": "card00000001", "flipped": {"card00000001": True}},
+                    "completed": False,
+                },
+            },
+        )
+        block.save_learner_activity(
+            {
+                "artifactId": "usage-v1",
+                "blockId": "rvrfblk00001",
+                "record": {
+                    "activityKind": "reveal_reflect",
+                    "data": {"reflection": "a" * 3999 + "😀", "revealed": True},
+                    "completed": True,
+                },
+            },
+        )
+        stored_before_republish = block.learner_activity_snapshot_json
+
+        # Republish: keep chklblk00001, remove flshblk00001, and change rvrfblk00001 kind to checklist.
+        republished_content = course_document(
+            [
+                {"type": "checklist", "attrs": {"id": "chklblk00001"}},
+                {"type": "checklist", "attrs": {"id": "rvrfblk00001"}},
+            ],
+        )
+        block.learner_content_json = learner_publication_json(
+            block._artifact(),
+            republished_content,
+        )
+
+        with patch.object(scaffold, "Fragment", FragmentRecorder), patch.object(
+            views_module,
+            "resource_string",
+            return_value="student bootstrap",
+        ):
+            fragment = block.student_view()
+
+        _, payload = fragment.initialized[0]
+        lazy_snapshot = block.load_learner_activity({"artifactId": "usage-v1"})
+        self.assertEqual(payload["learnerActivitySnapshot"], lazy_snapshot)
+        self.assertEqual(list(payload["learnerActivitySnapshot"]["activities"]), ["chklblk00001"])
+        self.assertNotIn("flshblk00001", payload["learnerActivitySnapshot"]["activities"])
+        self.assertNotIn("rvrfblk00001", payload["learnerActivitySnapshot"]["activities"])
+        # Underlying persisted snapshot must not be mutated or deleted on student_view/load.
+        self.assertEqual(block.learner_activity_snapshot_json, stored_before_republish)
+        self.assertFalse(block.has_submitted_answer())
+        self.assertEqual(
+            [event for event in block.runtime.published if event[1] == "grade"],
+            [],
+        )
+
+        # Republishing the original blocks restores persisted records intact.
+        block.learner_content_json = learner_publication_json(
+            block._artifact(),
+            initial_content,
+        )
+        with patch.object(scaffold, "Fragment", FragmentRecorder), patch.object(
+            views_module,
+            "resource_string",
+            return_value="student bootstrap",
+        ):
+            restored_fragment = block.student_view()
+        _, restored_payload = restored_fragment.initialized[0]
+        self.assertEqual(
+            sorted(restored_payload["learnerActivitySnapshot"]["activities"]),
+            ["chklblk00001", "flshblk00001", "rvrfblk00001"],
+        )
+        self.assertEqual(
+            restored_payload["learnerActivitySnapshot"]["activities"]["rvrfblk00001"]["data"][
+                "reflection"
+            ],
+            "a" * 3999 + "😀",
         )
 
     def test_student_fragment_emits_a_learner_safe_assessment_snapshot(self):
@@ -2538,39 +2650,37 @@ class ScaffoldAssessmentTargetContractTest(unittest.TestCase):
         self.assertNotIn("assessmentSnapshot", payload)
         assessment_snapshot.assert_not_called()
 
-    def test_plus_required_active_publication_fails_closed_in_free_runtime(self):
-        block = make_xblock()
-        plus_content = course_document(requires_scaffold_plus=True)
-        block.learner_content_json = learner_publication_json(
-            block._artifact(),
-            plus_content,
-        )
+    def test_legacy_flagged_active_publication_fails_closed(self):
+        for legacy_flag in (False, True):
+            block = make_xblock()
+            legacy_content = course_document(
+                extra_course_attrs={"requiresScaffoldPlus": legacy_flag},
+            )
+            block.learner_content_json = learner_publication_json(
+                block._artifact(),
+                legacy_content,
+            )
 
-        with patch.object(scaffold, "Fragment", FragmentRecorder), patch.object(
-            views_module,
-            "resource_string",
-            return_value="student bootstrap",
-        ):
-            fragment = block.student_view()
+            with patch.object(scaffold, "Fragment", FragmentRecorder), patch.object(
+                views_module,
+                "resource_string",
+                return_value="student bootstrap",
+            ):
+                fragment = block.student_view()
 
-        _, payload = fragment.initialized[0]
-        self.assertEqual(
-            payload["artifactAccess"]["status"],
-            "requires-scaffold-plus",
-        )
-        self.assertEqual(
-            payload["learnerPublication"],
-            {"status": "requires-scaffold-plus"},
-        )
-        self.assertIsNone(payload["artifact"])
-        self.assertEqual(payload["resolvedMedia"], {})
+            _, payload = fragment.initialized[0]
+            self.assertEqual(payload["artifactAccess"]["status"], "invalid")
+            self.assertEqual(payload["learnerPublication"]["status"], "invalid")
+            self.assertIsNone(payload["artifact"])
+            self.assertEqual(payload["resolvedMedia"], {})
 
-    def test_plus_required_draft_does_not_replace_supported_publication(self):
+    def test_unsupported_draft_does_not_replace_supported_publication(self):
         block = make_xblock()
         artifact = block._artifact()
         artifact["content"] = course_document(
             [{"type": "private_assessment", "attrs": {"answer": "never expose"}}],
-            requires_scaffold_plus=True,
+            schema_version=5,
+            extra_course_attrs={"requiresScaffoldPlus": True},
         )
         block.artifact_json = json.dumps(artifact)
 
@@ -2587,6 +2697,7 @@ class ScaffoldAssessmentTargetContractTest(unittest.TestCase):
         ) as assessment_snapshot, patch.object(
             block,
             "_learner_activity_snapshot",
+            wraps=block._learner_activity_snapshot,
         ) as learner_activity_snapshot, patch.object(
             views_module,
             "resolved_media_urls_for_content",
@@ -2603,9 +2714,10 @@ class ScaffoldAssessmentTargetContractTest(unittest.TestCase):
         )
         self.assertEqual(
             studio_payload["artifactAccess"]["status"],
-            "requires-scaffold-plus",
+            "unsupported-core-format",
         )
         self.assertIsNone(studio_payload["artifact"])
+        self.assertIsNone(studio_payload["publicationStatus"])
         self.assertEqual(studio_payload["resolvedMedia"], {})
         self.assertNotIn(
             "never expose",
@@ -2619,12 +2731,12 @@ class ScaffoldAssessmentTargetContractTest(unittest.TestCase):
             block._course_key,
         )
 
-    def test_future_format_precedes_plus_requirement_in_view_access(self):
+    def test_future_format_is_refused_in_view_access(self):
         block = make_xblock()
         artifact = block._artifact()
         artifact["content"] = course_document(
-            schema_version=5,
-            requires_scaffold_plus=True,
+            schema_version=7,
+            extra_course_attrs={"requiresScaffoldPlus": True},
         )
         block.artifact_json = json.dumps(artifact)
 
@@ -2637,23 +2749,29 @@ class ScaffoldAssessmentTargetContractTest(unittest.TestCase):
 
         access = fragment.initialized[0][1]["artifactAccess"]
         self.assertEqual(access["status"], "unsupported-core-format")
-        self.assertEqual(access["documentVersion"], 5)
-        self.assertEqual(access["supportedVersion"], 4)
+        self.assertEqual(access["documentVersion"], 7)
+        self.assertEqual(access["supportedVersion"], 6)
 
     def test_course_requirement_classifier_distinguishes_invalid_and_old_formats(self):
         artifact = make_xblock()._artifact()
-        artifact["content"] = course_document()
-        del artifact["content"]["content"][0]["attrs"]["requiresScaffoldPlus"]
+        artifact["content"] = course_document(
+            extra_course_attrs={"requiresScaffoldPlus": False},
+        )
         self.assertEqual(
             course_requirement_module.classify_artifact_access(artifact)["status"],
             "invalid",
         )
 
-        artifact["content"]["content"][0]["attrs"]["schemaVersion"] = 3
-        self.assertEqual(
-            course_requirement_module.classify_artifact_access(artifact)["status"],
-            "supported",
-        )
+        for old_version in (5, 4, 3):
+            artifact["content"] = course_document(schema_version=old_version)
+            old_access = course_requirement_module.classify_artifact_access(artifact)
+            self.assertEqual(old_access["status"], "unsupported-core-format")
+            self.assertEqual(old_access["documentVersion"], old_version)
+            self.assertEqual(old_access["supportedVersion"], 6)
+            refusal = course_requirement_module.learner_publication_for_artifact_refusal(
+                old_access,
+            )
+            self.assertIn("older", refusal["message"])
 
     def test_artifact_save_validation_returns_normalized_payload(self):
         payload = save_payload(title="  Saved lesson  ")
@@ -2680,17 +2798,35 @@ class ScaffoldAssessmentTargetContractTest(unittest.TestCase):
                 scaffold.SCAFFOLD_MODES,
             )
 
-    def test_content_save_validation_rejects_plus_required_artifact(self):
-        payload = save_payload(
-            content=course_document(requires_scaffold_plus=True),
-        )
+    def test_content_save_validation_rejects_legacy_flags_and_v5_artifacts(self):
+        for legacy_flag in (False, True):
+            payload = save_payload(
+                content=course_document(
+                    extra_course_attrs={"requiresScaffoldPlus": legacy_flag},
+                ),
+            )
+            with self.assertRaisesRegex(
+                content_save_module.ContentSaveValidationError,
+                "not supported",
+            ):
+                content_save_module.validate_artifact_save(
+                    payload,
+                    "usage-v1",
+                    scaffold.SCAFFOLD_MODES,
+                )
 
+        v5_payload = save_payload(
+            content=course_document(
+                schema_version=5,
+                extra_course_attrs={"requiresScaffoldPlus": True},
+            ),
+        )
         with self.assertRaisesRegex(
             content_save_module.ContentSaveValidationError,
-            "requires Scaffold Plus",
+            "not supported",
         ):
             content_save_module.validate_artifact_save(
-                payload,
+                v5_payload,
                 "usage-v1",
                 scaffold.SCAFFOLD_MODES,
             )
@@ -2727,10 +2863,9 @@ class ScaffoldAssessmentTargetContractTest(unittest.TestCase):
         self.assertEqual(block.learner_content_json, "")
         self.assertEqual(json.loads(block.assessment_targets_json), [])
         self.assertEqual(json.loads(block.assessment_groups_json), [])
-        self.assertFalse(
-            result["artifact"]["content"]["content"][0]["attrs"][
-                "requiresScaffoldPlus"
-            ],
+        self.assertNotIn(
+            "requiresScaffoldPlus",
+            result["artifact"]["content"]["content"][0]["attrs"],
         )
 
     def test_create_artifact_uses_page_default_surface_variant(self):
@@ -2854,7 +2989,7 @@ class ScaffoldAssessmentTargetContractTest(unittest.TestCase):
             saved["artifactRevision"],
         )
         envelope = json.loads(block.learner_content_json)
-        self.assertEqual(envelope["publicationVersion"], 1)
+        self.assertEqual(envelope["publicationVersion"], 2)
         self.assertEqual(envelope["sourceArtifactRevision"], saved["artifactRevision"])
         self.assertEqual(envelope["artifact"]["title"], "Published lesson")
         self.assertEqual(envelope["learnerContent"], learner_content)
@@ -3387,7 +3522,7 @@ class ScaffoldAssessmentTargetContractTest(unittest.TestCase):
         )
         unrelated_record = {
             "activityKind": "checklist",
-            "data": {"checkedItemIds": ["item-1"]},
+            "data": {"checked": {"item-1": True}, "total": 1},
             "completed": False,
             "updatedAt": "2026-06-25T18:00:00+00:00",
         }
@@ -3405,7 +3540,7 @@ class ScaffoldAssessmentTargetContractTest(unittest.TestCase):
                 "blockId": "block_000002",
                 "record": {
                     "activityKind": "flashcard",
-                    "data": {"currentSectionId": "card-2"},
+                    "data": {"currentCardId": "card-2"},
                     "completed": True,
                 },
                 "protocolVersion": 1,
@@ -3416,7 +3551,7 @@ class ScaffoldAssessmentTargetContractTest(unittest.TestCase):
         )
 
         self.assertEqual(save_result["activityKind"], "flashcard")
-        self.assertEqual(save_result["data"], {"currentSectionId": "card-2"})
+        self.assertEqual(save_result["data"], {"currentCardId": "card-2"})
         self.assertTrue(save_result["completed"])
         self.assertRegex(save_result["updatedAt"], r"\+00:00$")
         self.assertEqual(load_result, json.loads(block.learner_activity_snapshot_json))
@@ -3457,7 +3592,212 @@ class ScaffoldAssessmentTargetContractTest(unittest.TestCase):
         result = block.load_learner_activity({"artifactId": "usage-v1"})
 
         self.assertFalse(result["success"])
+        self.assertEqual(result["errorCode"], "malformed_state")
         self.assertIn("valid JSON", result["error"])
+
+    def test_learner_activity_handlers_fail_closed_on_wrong_artifact_and_invalid_publication(
+        self,
+    ):
+        block = make_xblock()
+        learner_content = course_document(
+            [
+                {"type": "reveal_reflect", "attrs": {"id": "rvrfblk00001"}},
+                {"type": "checklist", "attrs": {"id": "chklblk00001"}},
+            ],
+        )
+        valid_publication = learner_publication_json(
+            block._artifact(),
+            learner_content,
+        )
+        block.learner_content_json = valid_publication
+        seeded = block.save_learner_activity(
+            {
+                "artifactId": "usage-v1",
+                "blockId": "chklblk00001",
+                "record": {
+                    "activityKind": "checklist",
+                    "data": {"checked": {"item-1": True}, "total": 1},
+                    "completed": False,
+                },
+            },
+        )
+        self.assertEqual(seeded["activityKind"], "checklist")
+        persisted_before = block.learner_activity_snapshot_json
+
+        foreign_publication = learner_publication_json(
+            {**block._artifact(), "id": "usage-foreign"},
+            learner_content,
+        )
+        invalid_version_publication = json.dumps(
+            {**json.loads(valid_publication), "publicationVersion": 1},
+        )
+        save_payload = {
+            "artifactId": "usage-v1",
+            "blockId": "rvrfblk00001",
+            "record": {
+                "activityKind": "reveal_reflect",
+                "data": {"reflection": "Should never persist.", "revealed": True},
+                "completed": True,
+            },
+        }
+
+        cases = [
+            ("wrong_artifact", foreign_publication, "does not match XBlock"),
+            ("invalid_json", "{not json", "valid JSON"),
+            ("invalid_version", invalid_version_publication, "not supported"),
+        ]
+        for label, bad_publication, expected_error in cases:
+            with self.subTest(case=label):
+                block.learner_content_json = bad_publication
+                with (
+                    patch.object(scaffold, "Fragment", FragmentRecorder),
+                    patch.object(views_module, "resource_string", return_value="bootstrap"),
+                ):
+                    student_payload = block.student_view().initialized[0][1]
+                self.assertEqual(student_payload["artifactAccess"]["status"], "invalid")
+
+                load_result = block.load_learner_activity({"artifactId": "usage-v1"})
+                self.assertFalse(load_result["success"])
+                self.assertEqual(load_result["errorCode"], "malformed_state")
+                self.assertIn(expected_error, load_result["error"])
+
+                save_result = block.save_learner_activity(save_payload)
+                self.assertFalse(save_result["success"])
+                self.assertEqual(save_result["errorCode"], "malformed_state")
+                self.assertIn(expected_error, save_result["error"])
+                self.assertEqual(block.learner_activity_snapshot_json, persisted_before)
+
+        # Restoring a valid publication preserves distinct typed operation errors.
+        block.learner_content_json = valid_publication
+        loaded = block.load_learner_activity({"artifactId": "usage-v1"})
+        self.assertEqual(list(loaded["activities"]), ["chklblk00001"])
+        self.assertEqual(
+            block.load_learner_activity({"artifactId": "usage-stale"})["errorCode"],
+            "stale_artifact",
+        )
+        self.assertEqual(
+            block.save_learner_activity(
+                {
+                    "artifactId": "usage-v1",
+                    "blockId": "rvrfblk00001",
+                    "record": {
+                        "activityKind": "unknown_kind_x",
+                        "data": {},
+                        "completed": False,
+                    },
+                },
+            )["errorCode"],
+            "unknown_kind",
+        )
+        self.assertEqual(
+            block.save_learner_activity(
+                {
+                    "artifactId": "usage-v1",
+                    "blockId": "missblk00001",
+                    "record": {
+                        "activityKind": "checklist",
+                        "data": {"checked": {}},
+                        "completed": False,
+                    },
+                },
+            )["errorCode"],
+            "wrong_block",
+        )
+        self.assertEqual(block.learner_activity_snapshot_json, persisted_before)
+
+    def test_reveal_reflect_handler_enforces_distinct_errors_and_never_publishes_grade(self):
+        block = make_xblock()
+        learner_content = course_document(
+            [
+                {"type": "reveal_reflect", "attrs": {"id": "rvrfblk00001"}},
+                {"type": "checklist", "attrs": {"id": "chklblk00001"}},
+            ],
+        )
+        block.learner_content_json = learner_publication_json(
+            block._artifact(),
+            learner_content,
+        )
+
+        saved = block.save_learner_activity(
+            {
+                "artifactId": "usage-v1",
+                "blockId": "rvrfblk00001",
+                "record": {
+                    "activityKind": "reveal_reflect",
+                    "data": {
+                        "reflection": "Self-explanation clarifies gaps.",
+                        "revealed": True,
+                    },
+                    "completed": True,
+                },
+                "protocolVersion": 1,
+            },
+        )
+        self.assertEqual(saved["activityKind"], "reveal_reflect")
+        self.assertTrue(saved["completed"])
+        self.assertFalse(block.has_submitted_answer())
+        self.assertEqual(
+            [event for event in block.runtime.published if event[1] == "grade"],
+            [],
+        )
+
+        storage_before_errors = block.learner_activity_snapshot_json
+        failure_cases = [
+            (
+                "stale_artifact",
+                {
+                    "artifactId": "usage-stale",
+                    "blockId": "rvrfblk00001",
+                    "record": {
+                        "activityKind": "reveal_reflect",
+                        "data": {"reflection": "", "revealed": False},
+                        "completed": False,
+                    },
+                },
+            ),
+            (
+                "unknown_kind",
+                {
+                    "artifactId": "usage-v1",
+                    "blockId": "rvrfblk00001",
+                    "record": {
+                        "activityKind": "unknown_activity",
+                        "data": {},
+                        "completed": False,
+                    },
+                },
+            ),
+            (
+                "wrong_block",
+                {
+                    "artifactId": "usage-v1",
+                    "blockId": "rvrfblk00001",
+                    "record": {
+                        "activityKind": "checklist",
+                        "data": {"checked": {"item-1": True}},
+                        "completed": False,
+                    },
+                },
+            ),
+            (
+                "malformed_state",
+                {
+                    "artifactId": "usage-v1",
+                    "blockId": "rvrfblk00001",
+                    "record": {
+                        "activityKind": "reveal_reflect",
+                        "data": {"reflection": "ok", "revealed": True, "score": 1},
+                        "completed": True,
+                    },
+                },
+            ),
+        ]
+        for expected_code, payload in failure_cases:
+            with self.subTest(error_code=expected_code):
+                response = block.save_learner_activity(payload)
+                self.assertFalse(response["success"])
+                self.assertEqual(response["errorCode"], expected_code)
+                self.assertEqual(block.learner_activity_snapshot_json, storage_before_errors)
 
     def test_learning_event_handler_publishes_one_openedx_xapi_projection(self):
         block = make_xblock()
@@ -5121,6 +5461,84 @@ class ScaffoldAssessmentTargetContractTest(unittest.TestCase):
             result,
             {"success": False, "error": "quiz answer review disabled"},
         )
+
+    def test_read_quiz_attempt_returns_public_progress_without_side_effects(self):
+        target_id = "target_00001"
+        next_target_id = "target_00002"
+        group = quiz_group(
+            target_ids=[target_id, next_target_id], review_timing="after_each_answer",
+        )
+        block = make_xblock(
+            [single_select_target(target_id), single_select_target(next_target_id)],
+            groups=[group],
+        )
+        group_id = group["groupId"]
+        attempt = block.start_quiz_attempt({"groupId": group_id})
+        identity = {"groupId": group_id, "attemptId": attempt["attemptId"]}
+        initial = block.read_quiz_attempt({**identity, "authorizeFullReview": True})
+        self.assertFalse(initial["quizAttempt"]["answerReviewAuthorized"])
+        submitted = block.submit_quiz_question(
+            {
+                **identity,
+                "targetId": target_id,
+                "response": {"kind": "single-select", "optionId": "option_00002"},
+                "expectedAttemptNumber": 0,
+            },
+        )
+        self.assertTrue(submitted["success"])
+        with (
+            patch.object(block, "_set_assessment_snapshot") as write,
+            patch.object(block, "_deliver_pending_assessment_grade") as deliver,
+            patch.object(block.runtime, "publish") as publish,
+        ):
+            status = block.read_quiz_attempt({**identity, "authorizeFullReview": True})
+            write.assert_not_called()
+            deliver.assert_not_called()
+            publish.assert_not_called()
+
+        self.assertEqual(status["quizAttempt"]["submittedTargetIds"], [target_id])
+        self.assertEqual(status["quizAttempt"]["currentTargetId"], next_target_id)
+        self.assertEqual(
+            status["quizAttempt"]["answerReviewAuthorized"],
+            submitted["quizAttempt"]["answerReviewAuthorized"],
+        )
+        public = block._public_assessment_snapshot()
+        self.assertEqual(
+            status["quizAttempt"], {"groupId": group_id, **public["quizzes"][group_id]},
+        )
+        self.assertEqual(status["problemsByTargetId"], public["problems"])
+        problem = status["problemsByTargetId"][target_id]
+        self.assertTrue(problem["submitted"])
+        self.assertEqual(problem["attemptNumber"], 1)
+        self.assertEqual(problem["submissionResult"]["items"], {})
+
+    def test_read_quiz_attempt_rejects_missing_or_mismatched_identity_and_access(self):
+        target_id = "target_00001"
+        group = quiz_group(target_ids=[target_id])
+        block = make_xblock([single_select_target(target_id)], groups=[group])
+        group_id = group["groupId"]
+        self.assertEqual(
+            block.read_quiz_attempt({"groupId": group_id, "attemptId": "missing"}),
+            {"success": False, "error": "quiz attempt is not latest"},
+        )
+        self.assertEqual(block.assessment_snapshot_json, "")
+        attempt = block.start_quiz_attempt({"groupId": group_id})
+        identity = {"groupId": group_id, "attemptId": attempt["attemptId"]}
+        for data, error in (
+            ({"groupId": group_id}, "attemptId is required"),
+            ({**identity, "attemptId": "other"}, "quiz attempt is not latest"),
+            ({**identity, "groupId": "other"}, "quiz group not found"),
+        ):
+            with self.subTest(data=data):
+                self.assertEqual(block.read_quiz_attempt(data), {"success": False, "error": error})
+
+        for store in ("", "{", learner_publication_json({**block._artifact(), "id": "other"})):
+            with self.subTest(store=store):
+                block.learner_content_json = store
+                self.assertEqual(
+                    block.read_quiz_attempt(identity),
+                    {"success": False, "error": "Scaffold content access is unavailable."},
+                )
 
     def test_quiz_answer_reveal_returns_canonical_state_without_writing(self):
         group = quiz_group(

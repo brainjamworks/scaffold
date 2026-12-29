@@ -1,9 +1,13 @@
+import { requirePresent } from "../require-present.test-helper";
 import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import { Schema, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { EditorState, NodeSelection, type Transaction } from "@tiptap/pm/state";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { createDocumentAuthoringLifecycle, type DocumentAuthoringLifecycle } from "@/document/authoring/document-authoring-lifecycle";
+import {
+  createDocumentAuthoringLifecycle,
+  type DocumentAuthoringLifecycle,
+} from "@/document/authoring/document-authoring-lifecycle";
 import type {
   EditorNavigationEditor,
   EditorNavigationEnvironment,
@@ -93,16 +97,16 @@ describe("Glossary document semantics", () => {
         definitionId: firstDefinitionId,
         termParagraphId: firstTermParagraphId,
         definitionParagraphId: firstDefinitionParagraphId,
-        term: privateProse[0]!,
-        definition: privateProse[1]!,
+        term: requirePresent(privateProse[0], "privateProse[0]"),
+        definition: requirePresent(privateProse[1], "privateProse[1]"),
       }),
       glossaryEntry(secondEntryId, {
         termId: secondTermId,
         definitionId: secondDefinitionId,
         termParagraphId: secondTermParagraphId,
         definitionParagraphId: secondDefinitionParagraphId,
-        term: privateProse[2]!,
-        definition: privateProse[3]!,
+        term: requirePresent(privateProse[2], "privateProse[2]"),
+        definition: requirePresent(privateProse[3], "privateProse[3]"),
       }),
     ]);
     const doc = documentNode(glossary);
@@ -248,22 +252,26 @@ describe("Glossary document semantics", () => {
     lifecycle = createDocumentAuthoringLifecycle(state, definitions());
     lifecycle.editorNavigation.setEditor(navigationEditor);
     lifecycle.editorNavigation.setEnvironment(environment);
-    const glossaryLocation = lifecycle.documentTree.getSnapshot().locationById.get(glossaryId)!;
+    const glossaryLocation = requirePresent(
+      lifecycle.documentTree.getSnapshot().locationById.get(glossaryId),
+      "lifecycle.documentTree.getSnapshot().locationById.get(glossaryId)",
+    );
     const activationLookup = vi
       .spyOn(lifecycle.targetInteractions.registry, "resolve")
       .mockImplementation(() => {
         throw new Error("Anchor-only navigation must not resolve an activation binding");
       });
 
-    await expect(lifecycle.editorNavigation.showTarget(secondEntryId, { origin: "document-outline" })).resolves.toEqual(
-      {
-        kind: "reached",
-        id: secondEntryId,
-      },
-    );
+    await expect(
+      lifecycle.editorNavigation.showTarget(secondEntryId, { origin: "document-outline" }),
+    ).resolves.toEqual({
+      kind: "reached",
+      id: secondEntryId,
+    });
 
     expect(state.selection).toBeInstanceOf(NodeSelection);
-    expect((state.selection as NodeSelection).node.attrs["id"]).toBe(glossaryId);
+    if (!(state.selection instanceof NodeSelection)) throw new Error("Expected a node selection");
+    expect(state.selection.node.attrs["id"]).toBe(glossaryId);
     expect(lifecycle.editorNavigation.getSelectionSnapshot()).toMatchObject({
       selectedId: secondEntryId,
       selectionOrigin: "document-outline",
@@ -397,9 +405,7 @@ function definitions(): DocumentTreeDefinitionLookup {
           ? {
               id: definition.id,
               title: definition.title,
-              ...(definition.documentTree
-                ? { documentTree: definition.documentTree }
-                : {}),
+              ...(definition.documentTree ? { documentTree: definition.documentTree } : {}),
             }
           : undefined;
       },

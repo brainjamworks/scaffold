@@ -2,9 +2,10 @@ export {
   createCoreScaffoldRuntimeComposition,
   type ScaffoldRuntimeComposition,
 } from "@/composition/runtime/scaffold-runtime-composition";
+export { createCreativeSceneScaffoldRuntimeComposition } from "@/composition/runtime/creative-scene-runtime-composition";
 export { ContentRuntimeHost, type ContentRuntimeHostProps } from "@/runtime/app/ContentRuntimeHost";
 export { ScaffoldLearnerApp, type ScaffoldLearnerAppProps } from "@/runtime/app/ScaffoldLearnerApp";
-export type { SlideshowPlayerSizing } from "@/runtime/players/player-types";
+export type { PagePlayerPresentation, SlideshowPlayerSizing } from "@/runtime/players/player-types";
 export {
   ScaffoldServicesProvider,
   useAssessmentPort,
@@ -18,11 +19,11 @@ export {
   type LearningEventRuntimeProviderProps,
 } from "@/runtime/learning-events/LearningEventRuntimeProvider";
 export type { ScaffoldRuntimePorts } from "@/host/ports/runtime-ports";
-export type { ScaffoldProductAccess } from "@/host/contracts/product-access";
 export {
   CourseThemePortalBoundary,
   CourseThemeProvider,
   useCourseTheme,
   type CourseThemePortalBoundaryProps,
   type CourseThemeProviderProps,
+  type CourseThemeUnavailableFeedback,
 } from "@/theme/course/CourseThemeProvider";

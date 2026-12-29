@@ -33,14 +33,17 @@ export function createScaffoldAuthoringCataloguesStorageExtension(
 export function getScaffoldAuthoringCataloguesForEditor(
   editor: Editor,
 ): ScaffoldAuthoringCatalogues {
-  const editorStorage = editor.storage as unknown as Record<string, unknown>;
-  const storage = editorStorage[SCAFFOLD_AUTHORING_CATALOGUES_STORAGE] as
-    | Partial<ScaffoldAuthoringCataloguesStorage>
-    | undefined;
+  const storage = editor.storage.scaffoldAuthoringCatalogues;
 
   if (!storage?.catalogues) {
     throw new Error("Scaffold authoring catalogues extension is not installed for this editor");
   }
 
   return storage.catalogues;
+}
+
+declare module "@tiptap/core" {
+  interface Storage {
+    scaffoldAuthoringCatalogues?: ScaffoldAuthoringCataloguesStorage;
+  }
 }

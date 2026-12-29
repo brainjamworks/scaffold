@@ -48,13 +48,7 @@ export function createDragDropCanvasNode(options: DragDropCanvasNodeOptions = {}
       return ["div", mergeAttributes(HTMLAttributes, { "data-node": "drag-drop-canvas" })];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }
 

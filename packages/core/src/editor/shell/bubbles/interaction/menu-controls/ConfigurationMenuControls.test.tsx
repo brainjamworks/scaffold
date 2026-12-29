@@ -145,6 +145,77 @@ describe("ConfigurationMenuControls", () => {
     expect(apply).toHaveBeenCalledTimes(1);
     expect(dispatch).not.toHaveBeenCalled();
   });
+
+  it("filters quick-menu controls using visibleWhen equals and oneOf predicates", () => {
+    const editor = createEditor();
+    const GatedSchema = z.object({
+      sectionRole: z.enum(["media", "explanation"]),
+      question: z.object({
+        enabled: z.boolean(),
+        kind: z.string(),
+        mode: z.string(),
+      }),
+    });
+    const gatedControls = [
+      {
+        kind: "boolean" as const,
+        name: "question.enabled",
+        label: "Enabled",
+        presentation: "icon-toggle" as const,
+        visibleWhen: { name: "sectionRole", equals: "explanation" },
+      },
+      {
+        kind: "select" as const,
+        name: "question.mode",
+        label: "Mode",
+        options: [{ value: "a", label: "A" }],
+        visibleWhen: { name: "question.kind", oneOf: ["alpha", "beta"] },
+      },
+    ];
+
+    const { container, rerender } = render(
+      <ConfigurationMenuControls
+        editor={editor}
+        nodeType="test_configuration_menu_block"
+        pos={0}
+        targetId={TARGET_ID}
+        attr="settings"
+        schema={PersistedSchema}
+        editSchema={GatedSchema}
+        read={() => ({
+          sectionRole: "media",
+          question: { enabled: false, kind: "gamma", mode: "a" },
+        })}
+        apply={successfulApply()}
+        controls={gatedControls}
+      />,
+    );
+
+    expect(container).toBeEmptyDOMElement();
+    expect(screen.queryByRole("button", { name: /Enabled/ })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: /Mode/ })).toBeNull();
+
+    rerender(
+      <ConfigurationMenuControls
+        editor={editor}
+        nodeType="test_configuration_menu_block"
+        pos={0}
+        targetId={TARGET_ID}
+        attr="settings"
+        schema={PersistedSchema}
+        editSchema={GatedSchema}
+        read={() => ({
+          sectionRole: "explanation",
+          question: { enabled: true, kind: "beta", mode: "a" },
+        })}
+        apply={successfulApply()}
+        controls={gatedControls}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Enabled (on)" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: /Mode/ })).toBeInTheDocument();
+  });
 });
 
 function createEditor() {

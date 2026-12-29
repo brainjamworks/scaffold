@@ -25,10 +25,7 @@ import {
   validateLayerContext,
   validateLayerIdentities,
 } from "@/document/model/layers/layer-validation";
-import {
-  LayoutAuthoringNode,
-  SectionAuthoringNode,
-} from "@/editor/arrangements/layout/authoring/layout-nodes";
+import { createBuiltInLayoutAuthoringTestNodes } from "@/editor/arrangements/layout/tests/authoring-fixtures";
 import {
   AccordionSectionPanelNode,
   AccordionSectionTitleNode,
@@ -69,6 +66,9 @@ import type { MediaPort } from "@/host/ports/media";
 
 import { DocumentOutline, DocumentOutlineRowViewport } from "./DocumentOutline";
 
+const { layoutNode: LayoutAuthoringNode, sectionNode: SectionAuthoringNode } =
+  createBuiltInLayoutAuthoringTestNodes();
+
 const IDS = {
   course: id("course000001"),
   courseSection: id("section00001"),
@@ -86,6 +86,12 @@ const IDS = {
   annotationLayer: id("layeranno001"),
   mcqLayer: id("layermcq0001"),
   nestedTabsLayer: id("layernest001"),
+  nestedHiddenOuterLayer: id("layernest002"),
+  nestedHiddenGrid: id("nestgrid0001"),
+  nestedHiddenCell: id("nestcell0001"),
+  nestedHiddenCellVisibleLayer: id("nestclayer01"),
+  nestedHiddenCellHiddenLayer: id("nestclayer02"),
+  nestedHiddenOffscreenTarget: id("nestoffscr01"),
   prose: id("prose0000001"),
   grid: id("grid00000001"),
   firstCell: id("cell00000001"),
@@ -156,7 +162,7 @@ const TestLayerAuthoringNode = createLayerNodeView({
 });
 
 afterEach(async () => {
-  while (mounted.length > 0) await mounted.pop()!.dispose();
+  for (const harness of mounted.splice(0).reverse()) await harness.dispose();
   document.body.replaceChildren();
 });
 
@@ -269,10 +275,9 @@ describe("Document Outline bidirectional navigation", () => {
     await userEvent.click(annotationRow);
 
     await expect.poll(() => controller.getSelectionSnapshot().selectedId).toBe(IDS.annotation);
-    expect(harness.editor.state.selection).toBeInstanceOf(NodeSelection);
-    expect((harness.editor.state.selection as NodeSelection).node.attrs["id"]).toBe(
-      IDS.annotationFigure,
-    );
+    const selection = harness.editor.state.selection;
+    if (!(selection instanceof NodeSelection)) throw new Error("Expected a NodeSelection.");
+    expect(selection.node.attrs["id"]).toBe(IDS.annotationFigure);
     expect(
       interactionOwnerPluginKey.getState(harness.editor.state)?.activationIntent,
     ).toMatchObject({
@@ -306,8 +311,9 @@ describe("Document Outline bidirectional navigation", () => {
       .poll(() => controller.getSelectionSnapshot().selectedId)
       .toBe(IDS.secondFlashcardCard);
     expect(controller.getSelectionSnapshot().selectionOrigin).toBe("document-outline");
-    expect(harness.editor.state.selection).toBeInstanceOf(NodeSelection);
-    expect((harness.editor.state.selection as NodeSelection).node.attrs["id"]).toBe(IDS.flashcard);
+    const selection = harness.editor.state.selection;
+    if (!(selection instanceof NodeSelection)) throw new Error("Expected a NodeSelection.");
+    expect(selection.node.attrs["id"]).toBe(IDS.flashcard);
     expect(
       interactionOwnerPluginKey.getState(harness.editor.state)?.activationIntent,
     ).toMatchObject({
@@ -381,10 +387,9 @@ describe("Document Outline bidirectional navigation", () => {
       expect(harness.controller.getSelectionSnapshot().selectionOrigin).toBe("document-outline");
       expect(targetRow.getAttribute("aria-selected")).toBe("true");
       expect(document.activeElement).toBe(targetRow);
-      expect(harness.editor.state.selection).toBeInstanceOf(NodeSelection);
-      expect((harness.editor.state.selection as NodeSelection).node.attrs["id"]).toBe(
-        testCase.ownerId,
-      );
+      const selection = harness.editor.state.selection;
+      if (!(selection instanceof NodeSelection)) throw new Error("Expected a NodeSelection.");
+      expect(selection.node.attrs["id"]).toBe(testCase.ownerId);
       expect(
         interactionOwnerPluginKey.getState(harness.editor.state)?.activationIntent,
       ).toMatchObject({
@@ -481,6 +486,332 @@ describe("Document Outline bidirectional navigation", () => {
     expect(document.activeElement).toBe(targetRow);
     observer.disconnect();
   });
+
+  it("commits nested hidden Layers before measuring geometry and scrolling an offscreen target", async () => {
+    await page.viewport(1280, 600);
+    const harness = await mountOutline({ containedScrollHeight: 240, editorTopSpacerHeight: 640 });
+    mounted.push(harness);
+    const shell = requiredElement<HTMLElement>(
+      document.body,
+      '.sc-editor-shell[data-scroll-model="contained"]',
+    );
+    const outerLayer = requiredElement<HTMLElement>(
+      harness.editor.view.dom,
+      `[data-node="layer"][data-layer-id="${IDS.nestedHiddenOuterLayer}"]`,
+    );
+    const innerLayer = requiredElement<HTMLElement>(
+      harness.editor.view.dom,
+      `[data-node="layer"][data-layer-id="${IDS.nestedHiddenCellHiddenLayer}"]`,
+    );
+    const gridFrame = requiredElement<HTMLElement>(
+      harness.editor.view.dom,
+      `[data-authoring-frame="grid"][data-id="${IDS.nestedHiddenGrid}"]`,
+    );
+    const targetParagraph = requiredElement<HTMLElement>(
+      harness.editor.view.dom,
+      `[data-id="${IDS.nestedHiddenOffscreenTarget}"]`,
+    );
+    const outerCommit = holdHiddenCommit(outerLayer);
+    const innerCommit = holdHiddenCommit(innerLayer);
+    const observedAtBringIntoView: Array<{
+      readonly outerHidden: HTMLElement["hidden"];
+      readonly outerState: string | null;
+      readonly innerHidden: HTMLElement["hidden"];
+      readonly innerState: string | null;
+      readonly frameWidth: number;
+      readonly frameHeight: number;
+      readonly targetWidth: number;
+      readonly targetHeight: number;
+    }> = [];
+    harness.onBeforeBringIntoView((location) => {
+      if (location.id !== IDS.nestedHiddenOffscreenTarget) return;
+      const frameRect = gridFrame.getBoundingClientRect();
+      const targetRect = targetParagraph.getBoundingClientRect();
+      observedAtBringIntoView.push({
+        outerHidden: outerLayer.hidden,
+        outerState: outerLayer.getAttribute("data-layer-state"),
+        innerHidden: innerLayer.hidden,
+        innerState: innerLayer.getAttribute("data-layer-state"),
+        frameWidth: frameRect.width,
+        frameHeight: frameRect.height,
+        targetWidth: targetRect.width,
+        targetHeight: targetRect.height,
+      });
+    });
+
+    expect(outerLayer.hidden).toBe(true);
+    expect(innerLayer.hidden).toBe(true);
+    expect(gridFrame.getBoundingClientRect().height).toBe(0);
+    expect(shell.scrollTop).toBe(0);
+
+    const targetItem = harness.tree.getSnapshot().itemById.get(IDS.nestedHiddenOffscreenTarget);
+    if (!targetItem) throw new Error("Expected nested hidden offscreen target item");
+    await expandAncestorsThroughOutline(harness, IDS.nestedHiddenOffscreenTarget);
+    const targetRow = treeItemForLabel(targetItem.label);
+    await userEvent.click(targetRow);
+
+    await expect.poll(() => outerCommit.requested()).toBe(true);
+    expect(observedAtBringIntoView).toEqual([]);
+    outerCommit.release();
+    await expect.poll(() => innerCommit.requested()).toBe(true);
+    expect(observedAtBringIntoView).toEqual([]);
+    innerCommit.release();
+
+    await expect
+      .poll(() => harness.controller.getSelectionSnapshot().selectedId)
+      .toBe(IDS.nestedHiddenOffscreenTarget);
+    expect(harness.controller.getSelectionSnapshot().selectionOrigin).toBe("document-outline");
+    expect(observedAtBringIntoView).toHaveLength(1);
+    expect(observedAtBringIntoView[0]).toMatchObject({
+      outerHidden: false,
+      outerState: "active",
+      innerHidden: false,
+      innerState: "active",
+    });
+    const [observation] = observedAtBringIntoView;
+    if (!observation) throw new Error("Expected the bringIntoView observation.");
+    expect(observation.frameWidth).toBeGreaterThan(0);
+    expect(observation.frameHeight).toBeGreaterThan(0);
+    expect(observation.targetWidth).toBeGreaterThan(0);
+    expect(observation.targetHeight).toBeGreaterThan(0);
+    expect(outerLayer.hasAttribute("inert")).toBe(false);
+    expect(innerLayer.hasAttribute("inert")).toBe(false);
+    const siblingInnerLayer = requiredElement<HTMLElement>(
+      harness.editor.view.dom,
+      `[data-node="layer"][data-layer-id="${IDS.nestedHiddenCellVisibleLayer}"]`,
+    );
+    expect(siblingInnerLayer.hidden).toBe(true);
+    expect(siblingInnerLayer.getAttribute("data-layer-state")).toBe("inactive");
+    expect(shell.scrollTop).toBeGreaterThan(400);
+    const shellRect = shell.getBoundingClientRect();
+    const targetRect = targetParagraph.getBoundingClientRect();
+    expect(targetRect.top).toBeGreaterThanOrEqual(shellRect.top - 1);
+    expect(targetRect.bottom).toBeLessThanOrEqual(shellRect.bottom + 1);
+    expect(harness.editor.state.selection).toBeInstanceOf(TextSelection);
+    expect(interactionOwnerPluginKey.getState(harness.editor.state)?.explicitOwner).toMatchObject({
+      id: IDS.nestedHiddenGrid,
+      kind: "grid",
+    });
+    expect(targetRow.getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(targetRow);
+  });
+
+  it("commits nested hidden Layers before scrolling and focusing for presentation-timeline showTarget", async () => {
+    await page.viewport(1280, 600);
+    const harness = await mountOutline({ containedScrollHeight: 240, editorTopSpacerHeight: 640 });
+    mounted.push(harness);
+    const shell = requiredElement<HTMLElement>(
+      document.body,
+      '.sc-editor-shell[data-scroll-model="contained"]',
+    );
+    const outerLayer = requiredElement<HTMLElement>(
+      harness.editor.view.dom,
+      `[data-node="layer"][data-layer-id="${IDS.nestedHiddenOuterLayer}"]`,
+    );
+    const innerLayer = requiredElement<HTMLElement>(
+      harness.editor.view.dom,
+      `[data-node="layer"][data-layer-id="${IDS.nestedHiddenCellHiddenLayer}"]`,
+    );
+    const gridFrame = requiredElement<HTMLElement>(
+      harness.editor.view.dom,
+      `[data-authoring-frame="grid"][data-id="${IDS.nestedHiddenGrid}"]`,
+    );
+    const targetParagraph = requiredElement<HTMLElement>(
+      harness.editor.view.dom,
+      `[data-id="${IDS.nestedHiddenOffscreenTarget}"]`,
+    );
+    const outerCommit = holdHiddenCommit(outerLayer);
+    const innerCommit = holdHiddenCommit(innerLayer);
+    const observedAtBringIntoView: Array<{
+      readonly outerHidden: HTMLElement["hidden"];
+      readonly innerHidden: HTMLElement["hidden"];
+      readonly frameHeight: number;
+      readonly targetHeight: number;
+    }> = [];
+    harness.onBeforeBringIntoView((location) => {
+      if (location.id !== IDS.nestedHiddenOffscreenTarget) return;
+      observedAtBringIntoView.push({
+        outerHidden: outerLayer.hidden,
+        innerHidden: innerLayer.hidden,
+        frameHeight: gridFrame.getBoundingClientRect().height,
+        targetHeight: targetParagraph.getBoundingClientRect().height,
+      });
+    });
+
+    const request = harness.controller.showTarget(IDS.nestedHiddenCellHiddenLayer, {
+      origin: "presentation-timeline",
+      focusEditor: true,
+    });
+
+    await expect.poll(() => outerCommit.requested()).toBe(true);
+    expect(observedAtBringIntoView).toEqual([]);
+    outerCommit.release();
+    await expect.poll(() => innerCommit.requested()).toBe(true);
+    expect(observedAtBringIntoView).toEqual([]);
+    innerCommit.release();
+
+    await expect(request).resolves.toEqual({
+      kind: "reached",
+      id: IDS.nestedHiddenCellHiddenLayer,
+    });
+    expect(observedAtBringIntoView).toHaveLength(1);
+    const [observation] = observedAtBringIntoView;
+    if (!observation) throw new Error("Expected the bringIntoView observation.");
+    expect(observation.outerHidden).toBe(false);
+    expect(observation.innerHidden).toBe(false);
+    expect(observation.frameHeight).toBeGreaterThan(0);
+    expect(observation.targetHeight).toBeGreaterThan(0);
+    expect(shell.scrollTop).toBeGreaterThan(400);
+    const shellRect = shell.getBoundingClientRect();
+    const targetRect = targetParagraph.getBoundingClientRect();
+    expect(targetRect.top).toBeGreaterThanOrEqual(shellRect.top - 1);
+    expect(targetRect.bottom).toBeLessThanOrEqual(shellRect.bottom + 1);
+    expect(harness.controller.getSelectionSnapshot()).toEqual({
+      selectedId: IDS.nestedHiddenCellHiddenLayer,
+      selectionOrigin: "presentation-timeline",
+    });
+    expect(harness.editor.state.selection).toBeInstanceOf(TextSelection);
+    expect(interactionOwnerPluginKey.getState(harness.editor.state)?.explicitOwner).toMatchObject({
+      id: IDS.nestedHiddenGrid,
+      kind: "grid",
+    });
+    expect(harness.editor.view.dom.contains(document.activeElement)).toBe(true);
+  });
+
+  it("cancels and supersedes pending Layer commits without hangs or stale scrolling", async () => {
+    await page.viewport(1280, 600);
+    const harness = await mountOutline({ containedScrollHeight: 240, editorTopSpacerHeight: 640 });
+    mounted.push(harness);
+    const shell = requiredElement<HTMLElement>(
+      document.body,
+      '.sc-editor-shell[data-scroll-model="contained"]',
+    );
+    const outerLayer = requiredElement<HTMLElement>(
+      harness.editor.view.dom,
+      `[data-node="layer"][data-layer-id="${IDS.nestedHiddenOuterLayer}"]`,
+    );
+
+    // 1. Explicit AbortSignal cancellation while outer Layer commit is pending.
+    const abortController = new AbortController();
+    const firstCommit = holdHiddenCommit(outerLayer);
+    const cancelledRequest = harness.controller.showTarget(IDS.nestedHiddenOffscreenTarget, {
+      origin: "presentation-timeline",
+      focusEditor: true,
+      signal: abortController.signal,
+    });
+    await expect.poll(() => firstCommit.requested()).toBe(true);
+    abortController.abort();
+    await expect(cancelledRequest).resolves.toEqual({
+      kind: "interrupted",
+      id: IDS.nestedHiddenOffscreenTarget,
+    });
+    firstCommit.release();
+    await Promise.resolve();
+    expect(harness.revealedIds).toEqual([]);
+    expect(shell.scrollTop).toBe(0);
+    expect(harness.editor.view.dom.contains(document.activeElement)).toBe(false);
+
+    // Return to gridLayer so nestedHiddenOuterLayer is hidden again.
+    await expect(
+      harness.controller.showTarget(IDS.firstCell, { origin: "document-outline" }),
+    ).resolves.toEqual({ kind: "reached", id: IDS.firstCell });
+    await expect.poll(() => outerLayer.hidden).toBe(true);
+    const revealedAfterReset = harness.revealedIds.length;
+    shell.scrollTop = 0;
+
+    // 2. Supersession by a newer showTarget while outer Layer commit is pending.
+    const secondCommit = holdHiddenCommit(outerLayer);
+    const supersededRequest = harness.controller.showTarget(IDS.nestedHiddenOffscreenTarget, {
+      origin: "presentation-timeline",
+      focusEditor: true,
+    });
+    await expect.poll(() => secondCommit.requested()).toBe(true);
+    const replacementRequest = harness.controller.showTarget(IDS.firstCell, {
+      origin: "document-outline",
+      focusEditor: false,
+    });
+    await expect(supersededRequest).resolves.toEqual({
+      kind: "interrupted",
+      id: IDS.nestedHiddenOffscreenTarget,
+    });
+    await expect(replacementRequest).resolves.toEqual({
+      kind: "reached",
+      id: IDS.firstCell,
+    });
+    secondCommit.release();
+    await Promise.resolve();
+    expect(harness.revealedIds.slice(revealedAfterReset)).toEqual([IDS.firstCell]);
+    expect(harness.controller.getSelectionSnapshot()).toEqual({
+      selectedId: IDS.firstCell,
+      selectionOrigin: "document-outline",
+    });
+    expect(harness.editor.view.dom.contains(document.activeElement)).toBe(false);
+  });
+
+  it("settles without hanging or scrolling when a target is removed or unmounted during Layer commit", async () => {
+    await page.viewport(1280, 600);
+    const removalHarness = await mountOutline({
+      containedScrollHeight: 240,
+      editorTopSpacerHeight: 640,
+    });
+    mounted.push(removalHarness);
+    const removalShell = requiredElement<HTMLElement>(
+      document.body,
+      '.sc-editor-shell[data-scroll-model="contained"]',
+    );
+    const removalOuterLayer = requiredElement<HTMLElement>(
+      removalHarness.editor.view.dom,
+      `[data-node="layer"][data-layer-id="${IDS.nestedHiddenOuterLayer}"]`,
+    );
+    const removalCommit = holdHiddenCommit(removalOuterLayer);
+    const removedRequest = removalHarness.controller.showTarget(IDS.nestedHiddenOffscreenTarget, {
+      origin: "presentation-timeline",
+      focusEditor: true,
+    });
+    await expect.poll(() => removalCommit.requested()).toBe(true);
+    const outerLayerPos = findNodePosition(removalHarness.editor, IDS.nestedHiddenOuterLayer);
+    const outerLayerNode = removalHarness.editor.state.doc.nodeAt(outerLayerPos);
+    if (!outerLayerNode) throw new Error("Expected nestedHiddenOuterLayer node");
+    removalHarness.editor.view.dispatch(
+      removalHarness.editor.state.tr.delete(outerLayerPos, outerLayerPos + outerLayerNode.nodeSize),
+    );
+    await expect(removedRequest).resolves.toEqual({
+      kind: "missing",
+      id: IDS.nestedHiddenOffscreenTarget,
+    });
+    removalCommit.release();
+    expect(removalHarness.revealedIds).toEqual([]);
+    expect(removalShell.scrollTop).toBe(0);
+    await removalHarness.dispose();
+    mounted.pop();
+
+    const unmountHarness = await mountOutline({
+      containedScrollHeight: 240,
+      editorTopSpacerHeight: 640,
+    });
+    mounted.push(unmountHarness);
+    const unmountShell = requiredElement<HTMLElement>(
+      document.body,
+      '.sc-editor-shell[data-scroll-model="contained"]',
+    );
+    const unmountOuterLayer = requiredElement<HTMLElement>(
+      unmountHarness.editor.view.dom,
+      `[data-node="layer"][data-layer-id="${IDS.nestedHiddenOuterLayer}"]`,
+    );
+    const unmountCommit = holdHiddenCommit(unmountOuterLayer);
+    const unmountedRequest = unmountHarness.controller.showTarget(IDS.nestedHiddenOffscreenTarget, {
+      origin: "document-outline",
+      focusEditor: true,
+    });
+    await expect.poll(() => unmountCommit.requested()).toBe(true);
+    await unmountHarness.rendered.unmount();
+    await expect(unmountedRequest).resolves.toEqual({
+      kind: "interrupted",
+      id: IDS.nestedHiddenOffscreenTarget,
+    });
+    expect(unmountShell.scrollTop).toBe(0);
+    expect(unmountHarness.editor.view.dom.contains(document.activeElement)).toBe(false);
+  });
 });
 
 interface MountedOutlineHarness {
@@ -492,10 +823,16 @@ interface MountedOutlineHarness {
   readonly scrollVisibility: Array<{ inner: boolean; outer: boolean }>;
   readonly viewController: DocumentTreeViewController;
   holdNextAuthoringScroll(): { readonly requested: () => boolean; readonly release: () => void };
+  onBeforeBringIntoView(listener: (location: { readonly id: EmbeddedNodeId }) => void): void;
   dispose(): Promise<void>;
 }
 
-async function mountOutline(): Promise<MountedOutlineHarness> {
+async function mountOutline(
+  options: {
+    readonly containedScrollHeight?: number;
+    readonly editorTopSpacerHeight?: number;
+  } = {},
+): Promise<MountedOutlineHarness> {
   const semantics = createDocumentTreeDefinitionLookup({
     blocks: builtInBlockRegistry,
     layouts: builtInLayoutRegistry,
@@ -570,21 +907,52 @@ async function mountOutline(): Promise<MountedOutlineHarness> {
   host.append(reactElement);
   document.body.append(host);
   const rendered = await renderBrowserReact(
-    <div className="sc-editor-shell" data-scroll-model="contained">
-      <DocumentOutline
-        tree={tree}
-        navigation={controller}
-        viewController={viewController}
-        viewport={viewport}
-      />
-      <ScaffoldServicesProvider ports={{ media: testMediaPort() }}>
-        {createAuthoringMovementTestRoot(editor, <EditorContent editor={editor} />, host)}
-      </ScaffoldServicesProvider>
-    </div>,
+    options.containedScrollHeight ? (
+      <div style={{ display: "flex", gap: "12px", height: `${options.containedScrollHeight}px` }}>
+        <div style={{ flex: "0 0 280px", overflowY: "auto" }}>
+          <DocumentOutline
+            tree={tree}
+            navigation={controller}
+            viewController={viewController}
+            viewport={viewport}
+          />
+        </div>
+        <div
+          className="sc-editor-shell"
+          data-scroll-model="contained"
+          style={{ flex: 1, height: `${options.containedScrollHeight}px`, overflowY: "auto" }}
+        >
+          <style>{`
+            [data-node="surface"] { height: 180px; }
+            [data-node="region"] { height: 100%; }
+          `}</style>
+          {options.editorTopSpacerHeight ? (
+            <div style={{ height: `${options.editorTopSpacerHeight}px`, flexShrink: 0 }} />
+          ) : null}
+          <ScaffoldServicesProvider ports={{ media: testMediaPort() }}>
+            {createAuthoringMovementTestRoot(editor, <EditorContent editor={editor} />, host)}
+          </ScaffoldServicesProvider>
+        </div>
+      </div>
+    ) : (
+      <div className="sc-editor-shell" data-scroll-model="contained">
+        <DocumentOutline
+          tree={tree}
+          navigation={controller}
+          viewController={viewController}
+          viewport={viewport}
+        />
+        <ScaffoldServicesProvider ports={{ media: testMediaPort() }}>
+          {createAuthoringMovementTestRoot(editor, <EditorContent editor={editor} />, host)}
+        </ScaffoldServicesProvider>
+      </div>
+    ),
     { baseElement: host, container: reactElement },
   );
   const revealedIds: EmbeddedNodeId[] = [];
   const scrollVisibility: Array<{ inner: boolean; outer: boolean }> = [];
+  const beforeBringIntoViewListeners: Array<(location: { readonly id: EmbeddedNodeId }) => void> =
+    [];
   let heldAuthoringScroll: {
     readonly gate: Deferred<void>;
     readonly markRequested: () => void;
@@ -602,8 +970,10 @@ async function mountOutline(): Promise<MountedOutlineHarness> {
   controller.setEnvironment({
     createActivationTransaction: (location) => environment.createActivationTransaction(location),
     presentSurface: (surfaceId) => environment.presentSurface(surfaceId),
+    cancelPendingScroll: () => environment.cancelPendingScroll?.(),
     async bringIntoView(location, behavior) {
       revealedIds.push(location.id);
+      for (const listener of beforeBringIntoViewListeners) listener(location);
       const heldScroll = heldAuthoringScroll;
       heldAuthoringScroll = null;
       if (heldScroll) {
@@ -615,7 +985,7 @@ async function mountOutline(): Promise<MountedOutlineHarness> {
       if (outerPanel instanceof HTMLElement && innerPanel instanceof HTMLElement) {
         scrollVisibility.push({ inner: !innerPanel.hidden, outer: !outerPanel.hidden });
       }
-      await environment.bringIntoView(location, behavior);
+      return environment.bringIntoView(location, behavior);
     },
   });
 
@@ -624,7 +994,7 @@ async function mountOutline(): Promise<MountedOutlineHarness> {
       document.querySelector<HTMLButtonElement>('button[aria-label^="Show structure for "]'),
     )
     .not.toBeNull();
-  document.querySelector<HTMLButtonElement>('button[aria-label^="Show structure for "]')!.click();
+  requiredElement<HTMLButtonElement>(document, 'button[aria-label^="Show structure for "]').click();
   await expect.element(page.getByRole("tree", { name: /structure$/ })).toBeVisible();
   await expect
     .poll(
@@ -653,6 +1023,9 @@ async function mountOutline(): Promise<MountedOutlineHarness> {
         },
       };
       return { requested: () => requested, release: () => gate.resolve(undefined) };
+    },
+    onBeforeBringIntoView(listener) {
+      beforeBringIntoViewListeners.push(listener);
     },
     async dispose() {
       viewController.destroy();
@@ -918,6 +1291,7 @@ function representativeDocument(): JSONContent {
                   layer(IDS.annotationLayer, [annotatedFigureContent()]),
                   layer(IDS.mcqLayer, [{ type: "mcq", attrs: { id: IDS.mcq, assessment: {} } }]),
                   layer(IDS.nestedTabsLayer, [nestedTabsContent()]),
+                  layer(IDS.nestedHiddenOuterLayer, [nestedHiddenLayersContent()]),
                 ],
               },
             ],
@@ -945,6 +1319,27 @@ function representativeDocument(): JSONContent {
 
 function layer(layerId: EmbeddedNodeId, content: readonly JSONContent[]): JSONContent {
   return createLayerWithContent(content, { createId: () => layerId });
+}
+
+function nestedHiddenLayersContent(): JSONContent {
+  return {
+    type: "grid",
+    attrs: { id: IDS.nestedHiddenGrid },
+    content: [
+      {
+        type: "cell",
+        attrs: { id: IDS.nestedHiddenCell },
+        content: [
+          layer(IDS.nestedHiddenCellVisibleLayer, [
+            paragraph("nestvisp0001", "Initially visible nested cell layer"),
+          ]),
+          layer(IDS.nestedHiddenCellHiddenLayer, [
+            paragraph(IDS.nestedHiddenOffscreenTarget, "Deep offscreen hidden layer prose"),
+          ]),
+        ],
+      },
+    ],
+  };
 }
 
 function nestedTabsContent(): JSONContent {
@@ -1125,12 +1520,17 @@ function galleryContent(): JSONContent {
 }
 
 function galleryItem(itemId: EmbeddedNodeId, alt: string): JSONContent {
+  const url = new URL(
+    "/src/editor/blocks/figure-composition/testing/gallery-image.svg",
+    window.location.origin,
+  );
+  url.searchParams.set("item", itemId);
   return {
     type: "gallery_item",
     attrs: {
       id: itemId,
       data: {
-        image: { mode: "external", src: `https://example.com/${itemId}.jpg`, alt },
+        image: { mode: "external", src: url.href, alt },
         caption: { type: "doc", content: [{ type: "paragraph" }] },
       },
     },

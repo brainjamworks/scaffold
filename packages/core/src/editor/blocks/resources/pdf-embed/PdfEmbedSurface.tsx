@@ -24,14 +24,16 @@ import {
 import {
   mediaLoadingMessage,
   mediaMissingMessage,
-  mediaUnavailableMessage,
 } from "@/editor/media/accessibility/media-accessibility";
 import { BOUNDED_PLACEMENT_ATTR } from "@/editor/frame/model/bounded-placement";
 import { CourseButton, CourseIconButton } from "@/ui/components/course/CourseActions/CourseActions";
 
+import decoderIntegrity from "./pdf-decoder-integrity.json";
 import type { PdfEmbedRuntimeController } from "./pdf-embed-runtime-controller";
 
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?worker&url";
+import jbig2Url from "pdfjs-dist/wasm/jbig2.wasm?url";
+import openJpegUrl from "pdfjs-dist/wasm/openjpeg.wasm?url";
 
 import "./PdfEmbed.css";
 
@@ -60,16 +62,44 @@ interface ViewerProps {
 const PDF_ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3] as const;
 const PDF_LOAD_ERROR_MESSAGE = "We couldn't load this PDF. Check the source or your network.";
 
+const decoderUrls = new Map([
+  ["jbig2.wasm", { url: jbig2Url, integrity: decoderIntegrity.digests["jbig2.wasm"] }],
+  ["openjpeg.wasm", { url: openJpegUrl, integrity: decoderIntegrity.digests["openjpeg.wasm"] }],
+]);
+
+function createPdfOptions(onDecoderError: (message: string) => void) {
+  return {
+    // Let PDF.js request the decoders through the bundled asset URLs as needed.
+    useWorkerFetch: false,
+    BinaryDataFactory: class {
+      async fetch({ kind, filename }: { kind: string; filename: string }): Promise<Uint8Array> {
+        const decoder = decoderUrls.get(filename);
+        if (kind !== "wasmUrl" || !decoder) {
+          throw new Error(`PDF.js requested an unavailable resource: ${kind}/${filename}.`);
+        }
+
+        try {
+          // Fetch enforces the pinned digest before PDF.js can consume the bytes.
+          const response = await fetch(decoder.url, { integrity: decoder.integrity });
+          if (!response.ok) {
+            throw new Error(`Could not load PDF decoder ${filename} (${response.status}).`);
+          }
+          return new Uint8Array(await response.arrayBuffer());
+        } catch (error) {
+          // PDF.js may resolve the page render after dropping the undecodable image.
+          onDecoderError(error instanceof Error ? error.message : PDF_LOAD_ERROR_MESSAGE);
+          throw error;
+        }
+      }
+    },
+  };
+}
+
 type PdfZoomScale = (typeof PDF_ZOOM_STEPS)[number];
 type PdfZoom = "fit" | PdfZoomScale;
 
 const PdfViewer = lazy<ComponentType<ViewerProps>>(async () => {
-  const [reactPdf] = await Promise.all([
-    import("react-pdf"),
-    import("react-pdf/dist/Page/AnnotationLayer.css"),
-    import("react-pdf/dist/Page/TextLayer.css"),
-  ]);
-  const { Document, Page, pdfjs } = reactPdf;
+  const { Document, Page, pdfjs } = await import("react-pdf");
 
   pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -84,34 +114,78 @@ const PdfViewer = lazy<ComponentType<ViewerProps>>(async () => {
     onPageLoadSuccess,
     onPageRenderSuccess,
   }: ViewerProps) {
+    const mountedRef = useRef(false);
+    const pageRequest = useMemo(() => ({ pageNumber }), [pageNumber]);
+    const currentPageRequest = useRef<typeof pageRequest | null>(null);
+    useLayoutEffect(() => {
+      mountedRef.current = true;
+      return () => {
+        mountedRef.current = false;
+      };
+    }, []);
+    useLayoutEffect(() => {
+      currentPageRequest.current = pageRequest;
+      return () => {
+        currentPageRequest.current = null;
+      };
+    }, [pageRequest]);
+
+    const [decoderError, setDecoderError] = useState<string | null>(null);
+    const options = useMemo(() => createPdfOptions(setDecoderError), []);
+
+    useEffect(() => {
+      if (decoderError !== null) onLoadError(decoderError);
+    }, [decoderError, onLoadError]);
+
+    if (decoderError !== null) {
+      return <PdfErrorMessage>{PDF_LOAD_ERROR_MESSAGE}</PdfErrorMessage>;
+    }
+
     return (
       <Document
         className="sc-course-pdf-embed__document"
         file={url}
+        options={options}
+        suspense={false}
         loading={<PdfStateMessage>{mediaLoadingMessage("pdf")}</PdfStateMessage>}
         error={<PdfErrorMessage>{PDF_LOAD_ERROR_MESSAGE}</PdfErrorMessage>}
         noData={<PdfErrorMessage>{mediaMissingMessage("pdf")}</PdfErrorMessage>}
-        onLoadSuccess={({ numPages }) => onLoadSuccess(numPages)}
-        onLoadError={(error) => onLoadError(error.message)}
+        onLoadSuccess={({ numPages }) => {
+          if (mountedRef.current) onLoadSuccess(numPages);
+        }}
+        onLoadError={(error) => {
+          if (mountedRef.current) onLoadError(error.message);
+        }}
+        onSourceError={(error) => {
+          if (mountedRef.current) onLoadError(error.message);
+        }}
       >
         <Page
           pageNumber={pageNumber}
+          suspense={false}
           renderAnnotationLayer
           renderTextLayer
           {...(scale === undefined ? {} : { scale })}
           {...(width === undefined ? {} : { width })}
-          onLoadSuccess={({ originalHeight, originalWidth, pageNumber: loadedPageNumber }) =>
+          onLoadSuccess={({ originalHeight, originalWidth, pageNumber: loadedPageNumber }) => {
+            if (currentPageRequest.current !== pageRequest) return;
             onPageLoadSuccess({
               originalHeight,
               originalWidth,
               pageNumber: loadedPageNumber,
-            })
-          }
-          onLoadError={(error) => onPageRenderError(pageNumber, error.message)}
-          onRenderError={(error) => onPageRenderError(pageNumber, error.message)}
-          onRenderSuccess={({ pageNumber: renderedPageNumber }) =>
-            onPageRenderSuccess(renderedPageNumber)
-          }
+            });
+          }}
+          onLoadError={(error) => {
+            if (currentPageRequest.current === pageRequest)
+              onPageRenderError(pageNumber, error.message);
+          }}
+          onRenderError={(error) => {
+            if (currentPageRequest.current === pageRequest)
+              onPageRenderError(pageNumber, error.message);
+          }}
+          onRenderSuccess={({ pageNumber: renderedPageNumber }) => {
+            if (currentPageRequest.current === pageRequest) onPageRenderSuccess(renderedPageNumber);
+          }}
         />
       </Document>
     );
@@ -140,6 +214,11 @@ export function PdfEmbedSurface({
   replaceAction?: ReactNode;
 }) {
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const focusedControl = useRef<HTMLButtonElement | null>(null);
+  const pendingRetryFocus = useRef(false);
+  const retryRef = useRef<HTMLButtonElement | null>(null);
+  const [resolutionAttempt, setResolutionAttempt] = useState(0);
+  const [viewerAttempt, setViewerAttempt] = useState(0);
   const generatedId = useId();
   const [stageSize, setStageSize] = useState<{
     boundedHeight: number | null;
@@ -152,15 +231,6 @@ export function PdfEmbedSurface({
   const [pageNumber, setPageNumber] = useState<number>(data.initialPage);
   const [zoom, setZoom] = useState<PdfZoom>("fit");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [resolved, setResolved] = useState<{
-    mediaId: string;
-    url: string;
-  } | null>(null);
-  const [resolveError, setResolveError] = useState<{
-    mediaId: string;
-    message: string;
-  } | null>(null);
-
   const source = data.source;
   const hasSource = source !== null;
   const pdfTitle = data.title.trim();
@@ -176,43 +246,33 @@ export function PdfEmbedSurface({
     return controller.attachRequestPage(setPageNumber);
   }, [controller]);
 
-  useEffect(() => {
-    if (!managedMediaId) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setResolved(null);
-      setResolveError(null);
-      return undefined;
-    }
+  const managedRequest = useMemo(
+    () => (managedMediaId ? { mediaId: managedMediaId, mediaPort, resolutionAttempt } : null),
+    [managedMediaId, mediaPort, resolutionAttempt],
+  );
+  const [resolution, setResolution] = useState<{
+    request: NonNullable<typeof managedRequest>;
+    url: string | null;
+  } | null>(null);
+
+  useLayoutEffect(() => {
+    if (!managedRequest) return;
     let cancelled = false;
     void (async () => {
       try {
-        if (!mediaPort) {
-          throw new Error("No media port configured.");
-        }
-        const url = await mediaPort.resolve(managedMediaId);
-        if (!cancelled) {
-          setResolved({ mediaId: managedMediaId, url });
-          setResolveError(null);
-        }
-      } catch (e) {
-        if (!cancelled) {
-          setResolveError({
-            mediaId: managedMediaId,
-            message: e instanceof Error ? e.message : mediaUnavailableMessage("pdf"),
-          });
-        }
+        const url = await managedRequest.mediaPort?.resolve(managedRequest.mediaId);
+        if (!cancelled) setResolution({ request: managedRequest, url: url ?? null });
+      } catch {
+        if (!cancelled) setResolution({ request: managedRequest, url: null });
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [managedMediaId, mediaPort]);
+  }, [managedRequest]);
 
-  const fileUrl = useMemo(() => {
-    if (externalSrc) return externalSrc;
-    if (managedMediaId && resolved?.mediaId === managedMediaId) return resolved.url;
-    return null;
-  }, [externalSrc, managedMediaId, resolved]);
+  const currentResolution = resolution?.request === managedRequest ? resolution : null;
+  const fileUrl = externalSrc ?? currentResolution?.url ?? null;
 
   useLayoutEffect(() => {
     const stage = stageRef.current;
@@ -249,23 +309,44 @@ export function PdfEmbedSurface({
     return () => observer.disconnect();
   }, [hasSource]);
 
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+  const [pageSource, setPageSource] = useState({
+    generation: 0,
+    viewerAttempt,
+    controller,
+    fileUrl,
+    initialPage: data.initialPage,
+  });
+  const [previousPageNumber, setPreviousPageNumber] = useState(pageNumber);
+  if (previousPageNumber !== pageNumber) {
+    setPreviousPageNumber(pageNumber);
+    setRenderedPageNumber(null);
+  }
+  if (
+    pageSource.viewerAttempt !== viewerAttempt ||
+    pageSource.controller !== controller ||
+    pageSource.fileUrl !== fileUrl ||
+    pageSource.initialPage !== data.initialPage
+  ) {
+    setPageSource({
+      generation: pageSource.generation + 1,
+      viewerAttempt,
+      controller,
+      fileUrl,
+      initialPage: data.initialPage,
+    });
     setPageNumber(Math.max(1, data.initialPage));
     setPageDimensions(null);
     setRenderedPageNumber(null);
     setZoom("fit");
     setErrorMessage(null);
     setNumPages(null);
-    controller?.reset();
-  }, [controller, fileUrl, data.initialPage]);
+  } else if (numPages !== null && pageNumber > numPages) {
+    setPageNumber(numPages);
+  }
 
   useEffect(() => {
-    if (numPages !== null && pageNumber > numPages) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setPageNumber(numPages);
-    }
-  }, [numPages, pageNumber]);
+    controller?.reset();
+  }, [controller, fileUrl, data.initialPage, viewerAttempt]);
 
   useEffect(() => {
     if (!presented || !onPagePresented || numPages === null || renderedPageNumber !== pageNumber) {
@@ -297,10 +378,7 @@ export function PdfEmbedSurface({
     ? `Page ${pageNumber} of ${numPages}`
     : "Page count unavailable";
 
-  const hasLoadFailure =
-    resolveError && managedMediaId && resolveError.mediaId === managedMediaId
-      ? true
-      : errorMessage !== null;
+  const hasLoadFailure = currentResolution?.url === null || errorMessage !== null;
   const activePageDimensions = pageDimensions?.pageNumber === pageNumber ? pageDimensions : null;
   const fittedPageWidth = resolvePdfPageWidth({
     availableHeight: stageSize.boundedHeight,
@@ -316,6 +394,32 @@ export function PdfEmbedSurface({
   const zoomOutScale = resolveNextPdfZoomScale(zoom === "fit" ? fitScale : zoom, -1);
   const zoomInScale = resolveNextPdfZoomScale(zoom === "fit" ? fitScale : zoom, 1);
   const zoomLabel = zoom === "fit" ? "Fit" : `${Math.round(zoom * 100)}%`;
+
+  useLayoutEffect(() => {
+    pendingRetryFocus.current = false;
+  }, [externalSrc, managedMediaId, mediaPort]);
+
+  useLayoutEffect(() => {
+    if (!pendingRetryFocus.current) return;
+    if (!hasLoadFailure && renderedPageNumber === null) return;
+    pendingRetryFocus.current = false;
+    const stage = stageRef.current;
+    if (hasLoadFailure && stage && stage.ownerDocument.activeElement === stage) {
+      retryRef.current?.focus();
+    }
+  }, [hasLoadFailure, renderedPageNumber]);
+
+  useLayoutEffect(() => {
+    const button = focusedControl.current;
+    if (!button?.disabled) return;
+    focusedControl.current = null;
+    const { activeElement, body } = button.ownerDocument;
+    if (activeElement !== button && activeElement !== body) return;
+
+    const nextControl =
+      button.parentElement?.querySelector<HTMLButtonElement>("button:not(:disabled)");
+    (nextControl ?? retryRef.current ?? stageRef.current)?.focus();
+  });
 
   if (!source) {
     return emptyAction ?? <PdfStateMessage>{mediaMissingMessage("pdf")}</PdfStateMessage>;
@@ -334,6 +438,9 @@ export function PdfEmbedSurface({
       ) : null}
       <div
         ref={stageRef}
+        onBlur={() => {
+          pendingRetryFocus.current = false;
+        }}
         className="sc-course-pdf-embed__stage"
         role="group"
         aria-label={`${pdfLabel} preview`}
@@ -344,11 +451,12 @@ export function PdfEmbedSurface({
             ? undefined
             : { blockSize: `${unboundedZoomStageHeight}px` }
         }
-        tabIndex={zoom === "fit" ? undefined : 0}
+        tabIndex={zoom === "fit" ? -1 : 0}
       >
         {fileUrl && fittedPageWidth > 0 && !hasLoadFailure ? (
           <Suspense fallback={<PdfStateMessage>{mediaLoadingMessage("pdf")}</PdfStateMessage>}>
             <PdfViewer
+              key={pageSource.generation}
               url={fileUrl}
               pageNumber={pageNumber}
               {...(zoom === "fit" ? { width: fittedPageWidth } : { scale: zoom })}
@@ -385,7 +493,19 @@ export function PdfEmbedSurface({
           <PdfStateMessage>{mediaLoadingMessage("pdf")}</PdfStateMessage>
         )}
       </div>
-      <div className="sc-course-pdf-embed__chrome" contentEditable={false}>
+      <div
+        className="sc-course-pdf-embed__chrome"
+        contentEditable={false}
+        onFocus={(event) => {
+          focusedControl.current = event.target instanceof HTMLButtonElement ? event.target : null;
+        }}
+        onBlur={(event) => {
+          // Browsers can blur a button as soon as it becomes disabled.
+          if (event.relatedTarget || !focusedControl.current?.disabled) {
+            focusedControl.current = null;
+          }
+        }}
+      >
         <div className="sc-course-pdf-embed__nav">
           <CourseIconButton
             type="button"
@@ -482,6 +602,25 @@ export function PdfEmbedSurface({
           PDF zoom {zoomLabel}
         </span>
         <div className="sc-course-pdf-embed__chrome-end">
+          {hasLoadFailure && (fileUrl || managedRequest?.mediaPort) ? (
+            <CourseButton
+              ref={retryRef}
+              type="button"
+              size="large"
+              emphasis="muted"
+              onClick={() => {
+                stageRef.current?.focus();
+                pendingRetryFocus.current = true;
+                if (fileUrl) {
+                  setViewerAttempt((attempt) => attempt + 1);
+                } else {
+                  setResolutionAttempt((attempt) => attempt + 1);
+                }
+              }}
+            >
+              Retry PDF
+            </CourseButton>
+          ) : null}
           {replaceAction}
           {fileUrl ? (
             <CourseButton

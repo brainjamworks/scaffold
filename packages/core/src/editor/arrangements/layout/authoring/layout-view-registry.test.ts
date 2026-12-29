@@ -3,15 +3,13 @@ import { Schema } from "@tiptap/pm/model";
 import type { ComponentType } from "react";
 import { describe, expect, it } from "vite-plus/test";
 
-import {
-  builtInLayoutAuthoringViewRegistry,
-  builtInLayoutAuthoringViews,
-} from "./built-in-layout-views";
+import { builtInLayoutAuthoringViews } from "./built-in-layout-views";
 import { builtInLayoutRegistry } from "../model/built-in-layout-definitions";
 import type { LayoutDefinition } from "../model/layout-definition";
 import { createLayoutRegistry } from "../model/layout-registry";
 import type { LayoutComponentProps, LayoutViewRegistration } from "./layout-view-definition";
 import { createLayoutAuthoringViewRegistry } from "./layout-view-registry";
+import { createBuiltInLayoutAuthoringTestRegistry } from "../tests/authoring-fixtures";
 
 const nodeSchema = new Schema({
   nodes: {
@@ -44,7 +42,9 @@ describe("createLayoutAuthoringViewRegistry", () => {
     const definitionIds = builtInLayoutRegistry.definitions.map((definition) => definition.id);
 
     expect(builtInLayoutAuthoringViews.map((view) => view.id)).toEqual(definitionIds);
-    expect(builtInLayoutAuthoringViewRegistry.getById("accordion")?.nodeType).toBe("layout");
+    expect(createBuiltInLayoutAuthoringTestRegistry().getById("accordion")?.nodeType).toBe(
+      "layout",
+    );
   });
 
   it("compares keys independently of view order", () => {

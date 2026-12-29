@@ -1,3 +1,4 @@
+import { safeGetPos } from "@/editor/prosemirror/position/node-view-position";
 import { TrashIcon as Trash } from "@phosphor-icons/react";
 import type { TimelineAlignment } from "@scaffold/contracts";
 import {
@@ -6,7 +7,7 @@ import {
   useEditorState,
   type NodeViewProps,
 } from "@tiptap/react";
-import { useId, useMemo, useRef } from "react";
+import { useCallback, useId, useMemo, useState } from "react";
 
 import { BlockAddGhost } from "@/editor/suggestions/insert/BlockAddGhost";
 import { containedMovementTargetAttributes } from "@/editor/movement/view/movement-dom";
@@ -44,7 +45,8 @@ export function TimelineAuthoringView(props: NodeViewProps) {
 }
 
 export function TimelineItemAuthoringView(props: NodeViewProps) {
-  const presentationRef = useRef<HTMLDivElement | null>(null);
+  const [presentationElement, setPresentationElement] = useState<HTMLDivElement | null>(null);
+  const getPresentationElement = useCallback(() => presentationElement, [presentationElement]);
   const itemId = readRequiredTimelineNodeId(props.node.attrs["id"], "timeline item");
   const itemIndex = useEditorState({
     editor: props.editor,
@@ -59,8 +61,8 @@ export function TimelineItemAuthoringView(props: NodeViewProps) {
     selector: () => resolveTimelineMovementAxis(props),
   });
   const reorderProjection = useMemo(
-    () => createTimelineAuthoringReorderProjection(() => presentationRef.current, movementAxis),
-    [movementAxis],
+    () => createTimelineAuthoringReorderProjection(getPresentationElement, movementAxis),
+    [getPresentationElement, movementAxis],
   );
   const side = itemIndex % 2 === 0 ? "left" : "right";
   const itemPos = readNodePos(props);
@@ -83,7 +85,7 @@ export function TimelineItemAuthoringView(props: NodeViewProps) {
   return (
     <NodeViewWrapper
       role="listitem"
-      ref={presentationRef}
+      ref={setPresentationElement}
       data-node="timeline-item"
       data-timeline-side={side}
       data-timeline-event=""
@@ -96,7 +98,7 @@ export function TimelineItemAuthoringView(props: NodeViewProps) {
           <>
             <ContainedMovementHandle
               axis={movementAxis}
-              getPresentationElement={() => presentationRef.current}
+              getPresentationElement={getPresentationElement}
               label="timeline event"
               projection={reorderProjection}
               sourcePos={sourcePos}
@@ -180,12 +182,8 @@ function resolveGhostSide(childCount: number, alignment: TimelineAlignment): "le
 function readNodeViewPos(getPos: NodeViewProps["getPos"]): number | undefined {
   if (typeof getPos !== "function") return undefined;
 
-  try {
-    const pos = getPos();
-    return typeof pos === "number" && Number.isFinite(pos) ? pos : undefined;
-  } catch {
-    return undefined;
-  }
+  const pos = safeGetPos(getPos);
+  return typeof pos === "number" && Number.isFinite(pos) ? pos : undefined;
 }
 
 function readNodePos(props: NodeViewProps): number | undefined {

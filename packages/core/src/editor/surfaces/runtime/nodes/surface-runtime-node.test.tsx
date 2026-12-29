@@ -1,9 +1,14 @@
 // @vitest-environment happy-dom
 
-import { Editor, Node } from "@tiptap/core";
+import {
+  requireSurfaceFixtureRecord,
+  requireSurfaceFixtureValue,
+} from "../../testing/surface-fixture-values";
+
+import { Editor, Extension, Node } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { cleanup, render, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -314,7 +319,7 @@ describe("surface runtime node views", () => {
       if (!definition) throw new Error(`expected definition for ${variant}`);
       const created = definition.createSurface({ surfaceId: createEmbeddedNodeId() });
       const settings = {
-        ...(created.attrs?.["settings"] as Record<string, unknown>),
+        ...requireSurfaceFixtureRecord(created.attrs?.["settings"]),
         ...(title === "hidden" ? { slideTitle: { enabled: false } } : {}),
         ...(orientation ? { orientation } : {}),
         ...(proportion ? { proportion } : {}),
@@ -348,19 +353,21 @@ describe("surface runtime node views", () => {
     const definition = builtInSurfaceVariantRegistry.get("slide-full-bleed-image");
     if (!definition) throw new Error("expected full-bleed image definition");
     const created = definition.createSurface({ surfaceId: createEmbeddedNodeId() });
-    const settings = definition.settingsSchema?.parse({
-      ...(created.attrs?.["settings"] as Record<string, unknown>),
-      background: {
-        imageUrl: "https://example.test/runtime-overlay.png",
-        imageAlt: "Runtime overlay subject",
-        imagePosition: "bottom-left",
-      },
-    }) as Record<string, unknown>;
+    const settings = requireSurfaceFixtureRecord(
+      definition.settingsSchema?.parse({
+        ...requireSurfaceFixtureRecord(created.attrs?.["settings"]),
+        background: {
+          imageUrl: "https://example.test/runtime-overlay.png",
+          imageAlt: "Runtime overlay subject",
+          imagePosition: "bottom-left",
+        },
+      }),
+    );
     const editor = createEditor(
       "slide-full-bleed-image",
       undefined,
       settings,
-      created.content as Record<string, unknown>[],
+      requireSurfaceFixtureValue(created.content),
     );
 
     try {
@@ -385,19 +392,21 @@ describe("surface runtime node views", () => {
     const definition = builtInSurfaceVariantRegistry.get("slide-image-backdrop-panel");
     if (!definition) throw new Error("expected backdrop panel definition");
     const created = definition.createSurface({ surfaceId: createEmbeddedNodeId() });
-    const settings = definition.settingsSchema?.parse({
-      ...(created.attrs?.["settings"] as Record<string, unknown>),
-      background: {
-        imageUrl: "https://example.test/runtime-backdrop.png",
-        imageAlt: "Runtime backdrop",
-        imagePosition: "bottom-left",
-      },
-    }) as Record<string, unknown>;
+    const settings = requireSurfaceFixtureRecord(
+      definition.settingsSchema?.parse({
+        ...requireSurfaceFixtureRecord(created.attrs?.["settings"]),
+        background: {
+          imageUrl: "https://example.test/runtime-backdrop.png",
+          imageAlt: "Runtime backdrop",
+          imagePosition: "bottom-left",
+        },
+      }),
+    );
     const editor = createEditor(
       "slide-image-backdrop-panel",
       undefined,
       settings,
-      created.content as Record<string, unknown>[],
+      requireSurfaceFixtureValue(created.content),
     );
 
     try {
@@ -432,15 +441,17 @@ describe("surface runtime node views", () => {
           { imageUrl: `https://example.test/${role}.png`, imageAlt: `${role} runtime subject` },
         ]),
       );
-      const settings = definition.settingsSchema.parse({
-        ...(created.attrs?.["settings"] as Record<string, unknown>),
-        images,
-      }) as Record<string, unknown>;
+      const settings = requireSurfaceFixtureRecord(
+        definition.settingsSchema.parse({
+          ...requireSurfaceFixtureRecord(created.attrs?.["settings"]),
+          images,
+        }),
+      );
       const editor = createEditor(
         variant,
         undefined,
         settings,
-        created.content as Record<string, unknown>[],
+        requireSurfaceFixtureValue(created.content),
       );
 
       try {
@@ -686,6 +697,57 @@ describe("surface runtime node views", () => {
     }
   });
 
+  it("serializes host global attributes on the outer Surface section", async () => {
+    const variant = "host-attributes";
+    const registry = createHostSurfaceRegistry(variant);
+    const views = createSurfaceRuntimeViewMap({
+      registry,
+      bindings: [{ variantId: variant, component: FirstHostSurfaceRuntimeView }],
+    });
+    const callback = () => "host callback";
+    const hostAttributes = Extension.create({
+      name: "hostAttributes",
+      addGlobalAttributes() {
+        return [
+          {
+            types: ["surface"],
+            attributes: {
+              hostLabels: {
+                default: ["one", "two"],
+                renderHTML: (attrs) => ({
+                  "data-host-labels": attrs.hostLabels,
+                  "data-host-value": { toString: () => "custom" },
+                  "data-host-empty": null,
+                  "data-host-function": callback,
+                }),
+              },
+            },
+          },
+        ];
+      },
+    });
+    const editor = createEditor(variant, undefined, undefined, undefined, { registry, views }, [
+      hostAttributes,
+    ]);
+    try {
+      const { container } = render(createElement(EditorContent, { editor }));
+      const section = await waitFor(() =>
+        requireSurfaceFixtureValue(container.querySelector("section[data-surface]")),
+      );
+      expect(section.getAttribute("data-host-labels")).toBe("one,two");
+      expect(section.getAttribute("data-host-value")).toBe("custom");
+      expect(section.hasAttribute("data-host-empty")).toBe(false);
+      expect(section.getAttribute("data-host-function")).toBe(String(callback));
+      act(() => {
+        editor.view.dispatch(editor.state.tr.setNodeAttribute(1, "hostLabels", ["three", "four"]));
+      });
+      await waitFor(() => expect(section.getAttribute("data-host-labels")).toBe("three,four"));
+    } finally {
+      cleanup();
+      editor.destroy();
+    }
+  });
+
   it("keeps injected host Surface registries and runtime views isolated", async () => {
     const firstRegistry = createHostSurfaceRegistry("first-host-runtime-surface");
     const secondRegistry = createHostSurfaceRegistry("second-host-runtime-surface");
@@ -858,10 +920,12 @@ function createEditor(
     registry: builtInSurfaceVariantRegistry,
     views: builtInSurfaceRuntimeViewMap,
   },
+  hostExtensions: Extension[] = [],
 ): Editor {
   return new Editor({
     editable: false,
     extensions: [
+      ...hostExtensions,
       DocumentNode,
       StarterKit.configure({
         document: false,

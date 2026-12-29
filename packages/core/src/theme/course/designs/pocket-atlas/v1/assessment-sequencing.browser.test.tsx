@@ -38,7 +38,10 @@ describe("Pocket Atlas Sequencing recipe", () => {
               overrides: {},
             }}
           >
-            <section className="sc-slide-sequencing-question-surface-view sc-slide-sequencing-question-surface-authoring-view">
+            <section
+              className="sc-assessment-slide-surface-authoring-view"
+              data-full-slide-question-family="sequencing"
+            >
               <div className="sc-course-sequencing__group" data-sequencing-density="comfortable">
                 <div className="sc-course-sequencing__scroll">
                   <ul className="sc-course-sequencing__list">
@@ -84,6 +87,12 @@ describe("Pocket Atlas Sequencing recipe", () => {
   it.each(["light", "dark"] as const)(
     "keeps rows distinct and the runtime drag affordance visible in %s mode",
     async (appearance) => {
+      const neutralPointerTarget = document.createElement("div");
+      neutralPointerTarget.style.cssText =
+        "position: fixed; inset: 0 0 auto auto; width: 16px; height: 16px; z-index: 1000";
+      document.body.append(neutralPointerTarget);
+      await userEvent.hover(neutralPointerTarget);
+
       const host = document.createElement("div");
       document.body.append(host);
       const root = createRoot(host);
@@ -124,6 +133,8 @@ describe("Pocket Atlas Sequencing recipe", () => {
         ".sc-course-sequencing__runtime-handle",
       );
       const dragPreview = requiredElement<HTMLElement>(host, '[data-testid="drag-preview"]');
+      await waitForCondition(() => !item.matches(":hover"));
+      await Promise.all(item.getAnimations().map((animation) => animation.finished));
       const itemStyle = getComputedStyle(item);
       const shadowBlockEnd = readShadowBlockEnd(itemStyle.boxShadow);
 

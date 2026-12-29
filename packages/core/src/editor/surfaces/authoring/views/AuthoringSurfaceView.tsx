@@ -24,15 +24,16 @@ export function AuthoringSurfaceView({ children, settings }: AuthoringSurfaceVie
   const viewportRef = useRef<HTMLElement>(null);
   const [slideshowScale, setSlideshowScale] = useState(1);
   const isSlideshow = settings.mode === "slideshow" && settings.surfaceSize === "16x9";
-  const slideshowCanvasStyle = isSlideshow
-    ? ({
-        "--sc-slideshow-canvas-width": `${SLIDESHOW_CANVAS_METRICS.intrinsicWidth}px`,
-        "--sc-slideshow-canvas-height": `${SLIDESHOW_CANVAS_METRICS.intrinsicHeight}px`,
-        "--sc-authoring-slide-scale": String(slideshowScale),
-        "--sc-authoring-slide-rendered-width": `${SLIDESHOW_CANVAS_METRICS.intrinsicWidth * slideshowScale}px`,
-        "--sc-authoring-slide-rendered-height": `${SLIDESHOW_CANVAS_METRICS.intrinsicHeight * slideshowScale}px`,
-      } as CSSProperties)
-    : undefined;
+  const slideshowCanvasStyle: (CSSProperties & Record<`--sc-${string}`, string>) | undefined =
+    isSlideshow
+      ? {
+          "--sc-slideshow-canvas-width": `${SLIDESHOW_CANVAS_METRICS.intrinsicWidth}px`,
+          "--sc-slideshow-canvas-height": `${SLIDESHOW_CANVAS_METRICS.intrinsicHeight}px`,
+          "--sc-authoring-slide-scale": String(slideshowScale),
+          "--sc-authoring-slide-rendered-width": `${SLIDESHOW_CANVAS_METRICS.intrinsicWidth * slideshowScale}px`,
+          "--sc-authoring-slide-rendered-height": `${SLIDESHOW_CANVAS_METRICS.intrinsicHeight * slideshowScale}px`,
+        }
+      : undefined;
 
   useEffect(() => {
     const viewport = viewportRef.current;

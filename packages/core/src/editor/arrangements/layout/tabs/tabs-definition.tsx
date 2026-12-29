@@ -11,6 +11,7 @@ import { PRESENTATION_VISUAL_ACTION_IDS } from "@/document/model/document-tree/d
 import type { LayoutDefinition } from "../model/layout-definition";
 import { hiddenLayoutSectionDocumentTree } from "../shared/model/layout-semantic-publication";
 import { createTabSection, createTabsContent } from "./tabs-content";
+import { tabsSectionCapabilities } from "./tabs-section-capabilities";
 
 const TabsLayoutOptionsSchema = z.object({
   variant: z.enum(["default", "pills", "underline"]).default("default"),
@@ -31,17 +32,7 @@ export const tabsLayoutDefinition = {
   documentTree: hiddenLayoutSectionDocumentTree,
   control: {
     semanticChildren: {
-      section: {
-        events: [{ type: "selected", label: "Selected" }],
-        states: [
-          {
-            key: "selected",
-            label: "Selected",
-            valueType: { kind: "boolean" },
-          },
-        ],
-        commands: [{ type: "select", label: "Select" }],
-      },
+      section: tabsSectionCapabilities,
     },
   },
   configuration: defineConfiguration({

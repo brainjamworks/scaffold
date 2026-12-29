@@ -9,7 +9,6 @@ import type { AssessmentPort } from "../ports/assessment";
 import type { LearnerActivityPort } from "../ports/learner-activity";
 import type { LearningEventPort } from "../ports/learning-events";
 import type { MediaPort } from "../ports/media";
-import type { RequiresScaffoldPlusResult } from "./product-access";
 
 export interface ScaffoldLearnerPublicationIssue {
   readonly code: string;
@@ -37,8 +36,7 @@ export type ScaffoldLearnerPublication =
       readonly documentVersion: number;
       readonly supportedVersion: number;
       readonly message: string;
-    }
-  | RequiresScaffoldPlusResult;
+    };
 
 export interface ScaffoldLearnerInitialState {
   assessmentSnapshot?: AssessmentLearnerSnapshot;

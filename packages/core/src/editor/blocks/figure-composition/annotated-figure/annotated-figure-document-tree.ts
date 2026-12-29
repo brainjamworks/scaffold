@@ -11,18 +11,27 @@ import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import { resolveAnnotatedFigureModel } from "./annotated-figure-document-model";
 
 const describeAnnotatedFigure: DocumentTreeItemDescriber = ({ owner }) => {
-  const model = resolveAnnotatedFigureModel({ node: owner, pos: 0 });
+  const model = resolveAnnotatedFigureModel(
+    { node: owner, pos: 0 },
+    { allowDuplicateAnnotationIds: true },
+  );
   return Object.freeze({
     label: normalizeSemanticLabel(model?.data.alt, "Annotated figure"),
   });
 };
 
 const projectAnnotatedFigureChildren: DocumentTreeChildrenBuilder = ({ owner, ownerId }) => {
-  const model = resolveAnnotatedFigureModel({ node: owner, pos: 0 });
+  const model = resolveAnnotatedFigureModel(
+    { node: owner, pos: 0 },
+    { allowDuplicateAnnotationIds: true },
+  );
   if (!model) return Object.freeze([]);
 
   const candidates: ExposedDocumentChild[] = [];
   for (const annotation of model.annotations) {
+    const parsedAnnotationId = EmbeddedNodeIdSchema.safeParse(annotation.id);
+    if (!parsedAnnotationId.success) continue;
+
     const labelSource = annotation.title.trim() || annotation.captionNode.textContent;
     candidates.push(
       Object.freeze({
@@ -34,7 +43,7 @@ const projectAnnotatedFigureChildren: DocumentTreeChildrenBuilder = ({ owner, ow
         activation: Object.freeze([
           Object.freeze({
             ownerId,
-            childId: EmbeddedNodeIdSchema.parse(annotation.id),
+            childId: parsedAnnotationId.data,
             ownerKind: "block" as const,
           }),
         ]),

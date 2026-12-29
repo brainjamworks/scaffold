@@ -8,33 +8,12 @@ import ts from "typescript";
 const repositoryRoot = resolve(import.meta.dirname, "..");
 const sourceRoot = resolve(repositoryRoot, "packages/core/src");
 
-// Core construction owners may assemble built-in definitions. The Grid/Layout
-// node modules also retain isolated-test aliases, but those alias names are
-// rejected from every production consumer below.
+// Core construction owners may assemble built-in definitions. The Grid
+// node module also retains aliases reserved for isolated tests.
 const allowedBuiltInImports = new Map([
   [
     "packages/core/src/editor/arrangements/grid/authoring/grid-nodes.tsx",
     new Set(["builtInBlockRegistry"]),
-  ],
-  [
-    "packages/core/src/editor/arrangements/layout/authoring/layout-nodes.tsx",
-    new Set([
-      "builtInBlockRegistry",
-      "builtInLayoutAuthoringViewRegistry",
-      "builtInLayoutRegistry",
-    ]),
-  ],
-  [
-    "packages/core/src/editor/arrangements/layout/authoring/built-in-layout-views.ts",
-    new Set(["builtInLayoutRegistry"]),
-  ],
-  [
-    "packages/core/src/editor/arrangements/layout/runtime/layout-nodes.ts",
-    new Set(["builtInLayoutRegistry", "builtInLayoutRuntimeViewRegistry"]),
-  ],
-  [
-    "packages/core/src/editor/arrangements/layout/runtime/built-in-layout-views.ts",
-    new Set(["builtInLayoutRegistry"]),
   ],
   [
     "packages/core/src/editor/surfaces/authoring/surface-authoring-views.ts",
@@ -47,21 +26,55 @@ const allowedBuiltInImports = new Map([
   ["packages/core/src/format/artifact.ts", new Set(["builtInSurfaceVariantRegistry"])],
 ]);
 
-const testFixtureAliases = new Set([
-  "CellAuthoringNode",
-  "GridAuthoringNode",
+const testFixtureAliases = new Set(["CellAuthoringNode", "GridAuthoringNode"]);
+
+const retiredLayoutDefaults = new Set([
   "LayoutAuthoringNode",
   "LayoutRuntimeNode",
   "SectionAuthoringNode",
   "SectionRuntimeNode",
+  "builtInLayoutAuthoringViewRegistry",
+  "builtInLayoutRuntimeViewRegistry",
 ]);
+
+function forbiddenImport(repositoryPath, name) {
+  const isBuiltInLookup =
+    /^builtIn(?:Block|Layout|Surface).*(?:Registry|ViewMap|ChromeResolver)$/.test(name);
+  return (
+    retiredLayoutDefaults.has(name) ||
+    ((isBuiltInLookup || testFixtureAliases.has(name)) &&
+      !allowedBuiltInImports.get(repositoryPath)?.has(name))
+  );
+}
+
+test("former Layout construction owners cannot import default capabilities", () => {
+  const root = "packages/core/src/editor/arrangements/layout";
+  const retiredImports = [
+    ["authoring/layout-nodes.tsx", "builtInBlockRegistry"],
+    ["authoring/layout-nodes.tsx", "builtInLayoutAuthoringViewRegistry"],
+    ["authoring/layout-nodes.tsx", "builtInLayoutRegistry"],
+    ["authoring/built-in-layout-views.ts", "builtInLayoutRegistry"],
+    ["runtime/layout-nodes.ts", "builtInLayoutRegistry"],
+    ["runtime/layout-nodes.ts", "builtInLayoutRuntimeViewRegistry"],
+    ["runtime/built-in-layout-views.ts", "builtInLayoutRegistry"],
+  ];
+  for (const [file, name] of retiredImports) {
+    assert.equal(forbiddenImport(`${root}/${file}`, name), true, name);
+  }
+  for (const name of retiredLayoutDefaults) {
+    assert.equal(forbiddenImport(`${root}/authoring/layout-nodes.tsx`, name), true, name);
+  }
+  assert.equal(
+    forbiddenImport("packages/core/src/format/artifact.ts", "builtInSurfaceVariantRegistry"),
+    false,
+  );
+});
 
 test("mounted Core consumers do not import built-in capability fallbacks", async () => {
   const violations = [];
 
   for (const file of await listProductionTypeScriptFiles(sourceRoot)) {
     const repositoryPath = relative(repositoryRoot, file).split(sep).join("/");
-    const allowed = allowedBuiltInImports.get(repositoryPath) ?? new Set();
     const source = await readFile(file, "utf8");
     const sourceFile = ts.createSourceFile(
       file,
@@ -72,18 +85,21 @@ test("mounted Core consumers do not import built-in capability fallbacks", async
     );
 
     for (const statement of sourceFile.statements) {
+      if (ts.isVariableStatement(statement)) {
+        for (const { name } of statement.declarationList.declarations) {
+          if (ts.isIdentifier(name) && retiredLayoutDefaults.has(name.text)) {
+            const { line } = sourceFile.getLineAndCharacterOfPosition(name.getStart(sourceFile));
+            violations.push(`${repositoryPath}:${line + 1} declares retired default ${name.text}`);
+          }
+        }
+      }
       if (!ts.isImportDeclaration(statement)) continue;
       const bindings = statement.importClause?.namedBindings;
       if (!bindings || !ts.isNamedImports(bindings)) continue;
 
       for (const element of bindings.elements) {
         const importedName = element.propertyName?.text ?? element.name.text;
-        const isBuiltInLookup =
-          /^builtIn(?:Block|Layout|Surface).*(?:Registry|ViewMap|ChromeResolver)$/.test(
-            importedName,
-          );
-        const isTestFixtureAlias = testFixtureAliases.has(importedName);
-        if ((!isBuiltInLookup && !isTestFixtureAlias) || allowed.has(importedName)) continue;
+        if (!forbiddenImport(repositoryPath, importedName)) continue;
 
         const { line } = sourceFile.getLineAndCharacterOfPosition(element.getStart(sourceFile));
         violations.push(`${repositoryPath}:${line + 1} imports ${importedName}`);

@@ -1,3 +1,4 @@
+import { requirePresent } from "../foundation/testing/require-present";
 import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import type { Editor as TiptapEditor, JSONContent } from "@tiptap/core";
 import { render as renderBrowserReact } from "vitest-browser-react";
@@ -48,7 +49,7 @@ afterEach(() => {
 
 describe("mounted semantic target interaction runtime", () => {
   it("reaches stateful and scroll-owned targets without authoring or learner side effects", async () => {
-    let editor: TiptapEditor | null = null;
+    const editor: { current: TiptapEditor | null } = { current: null };
     const save = vi.fn<LearnerActivityPort["save"]>(async ({ record }) => ({
       ...record,
       updatedAt: "2026-08-24T20:00:00Z",
@@ -82,9 +83,8 @@ describe("mounted semantic target interaction runtime", () => {
                   composition={runtimeComposition}
                   initialContent={runtimeDocument()}
                   onReady={(readyEditor) => {
-                    editor = readyEditor;
+                    editor.current = readyEditor;
                   }}
-                  productAccess={{ scaffoldPlusAuthorized: false }}
                   visibleSurfaceId={IDS.surface}
                 />
               </LearnerActivityReadinessGate>
@@ -95,8 +95,8 @@ describe("mounted semantic target interaction runtime", () => {
     );
 
     try {
-      await expect.poll(() => editor).not.toBeNull();
-      const mountedEditor = editor!;
+      await expect.poll(() => editor.current).not.toBeNull();
+      const mountedEditor = requirePresent(editor.current);
       const environment = getSemanticTargetInteractionEnvironmentForEditor(mountedEditor);
       await expect
         .poll(() =>
@@ -161,6 +161,8 @@ describe("mounted semantic target interaction runtime", () => {
       ).resolves.toEqual({ kind: "reached", requestedId: IDS.secondTimelineEntry });
 
       expect(timelineScroll).toHaveBeenCalledWith({ behavior: "smooth", left: 260 });
+      expect(timelineTrack.scrollLeft).toBe(260);
+      expect(targetTimelineEntry.getBoundingClientRect().left).toBe(80);
       expect(mountedEditor.getJSON()).toEqual(authoredDocument);
       expect(mountedEditor.state.selection.toJSON()).toEqual(selection);
       expect(dispatch).not.toHaveBeenCalled();
@@ -291,7 +293,15 @@ function timelineEntry(entryId: EmbeddedNodeId): HTMLElement {
 }
 
 function installHorizontalRevealGeometry(track: HTMLElement, target: HTMLElement) {
-  Object.defineProperty(track, "clientWidth", { configurable: true, value: 200 });
+  // The controller settles on the nearest entry. Model both entries and the
+  // scroll range together so native layout cannot clamp the simulated offset.
+  Object.defineProperties(track, {
+    clientWidth: { configurable: true, value: 200 },
+    scrollWidth: { configurable: true, value: 460 },
+    scrollLeft: { configurable: true, writable: true, value: 0 },
+  });
+  timelineEntry(IDS.firstTimelineEntry).getBoundingClientRect = () =>
+    DOMRect.fromRect({ height: 80, width: 80, x: 80 - track.scrollLeft, y: 50 });
   track.getBoundingClientRect = () => DOMRect.fromRect({ height: 160, width: 200, x: 20, y: 20 });
   target.getBoundingClientRect = () =>
     DOMRect.fromRect({ height: 80, width: 80, x: 340 - track.scrollLeft, y: 50 });

@@ -1,3 +1,4 @@
+import { requirePresent } from "../../require-present.test-helper";
 import { describe, expect, expectTypeOf, it } from "vite-plus/test";
 
 import {
@@ -20,12 +21,12 @@ describe("createCoordinateSpaceSnapshot", () => {
     });
 
     expect(snapshot).not.toBeNull();
-    expect(snapshot?.clientPointToLocal(createClientPoint(376, 224)!)).toEqual({
+    expect(snapshot?.clientPointToLocal(requirePresent(createClientPoint(376, 224)))).toEqual({
       space: "local",
       x: 512,
       y: 288,
     });
-    expect(snapshot?.clientDeltaToLocal(createClientDelta(64, -32)!)).toEqual({
+    expect(snapshot?.clientDeltaToLocal(requirePresent(createClientDelta(64, -32)))).toEqual({
       space: "local-delta",
       x: 128,
       y: -64,
@@ -50,8 +51,8 @@ describe("createCoordinateSpaceSnapshot", () => {
 
     for (const snapshot of snapshots) {
       expect(snapshot).not.toBeNull();
-      const clientPoint = createClientPoint(220, 170)!;
-      const clientDelta = createClientDelta(-30, 45)!;
+      const clientPoint = requirePresent(createClientPoint(220, 170));
+      const clientDelta = requirePresent(createClientDelta(-30, 45));
 
       expect(snapshot?.localPointToClient(snapshot.clientPointToLocal(clientPoint))).toEqual(
         clientPoint,
@@ -106,13 +107,15 @@ describe("createCoordinateSpaceSnapshot", () => {
   });
 
   it("returns deeply immutable value and snapshot shells", () => {
-    const point = createLocalPoint(10, 20)!;
-    const snapshot = createCoordinateSpaceSnapshot({
-      kind: "viewport",
-      revision: 0,
-      clientRect: { left: 0, top: 0, width: 100, height: 80 },
-      localSize: { width: 100, height: 80 },
-    })!;
+    const point = requirePresent(createLocalPoint(10, 20));
+    const snapshot = requirePresent(
+      createCoordinateSpaceSnapshot({
+        kind: "viewport",
+        revision: 0,
+        clientRect: { left: 0, top: 0, width: 100, height: 80 },
+        localSize: { width: 100, height: 80 },
+      }),
+    );
 
     expect(Object.isFrozen(point)).toBe(true);
     expect(Object.isFrozen(snapshot)).toBe(true);

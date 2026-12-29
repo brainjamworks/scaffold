@@ -7,4 +7,54 @@
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
+
+  .sc-course-assessment-request-feedback {
+    box-sizing: border-box;
+    display: flex;
+    flex: 1 0 100%;
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--sc-course-state-error-border, currentColor);
+    border-radius: var(--radius-3, 0.5rem);
+    background: var(--sc-course-state-error-background, transparent);
+    color: var(--sc-course-state-error-text, inherit);
+    font-size: var(--font-size-2, 0.875rem);
+    font-weight: var(--font-weight-medium, 500);
+    line-height: var(--line-height-2, 1.4);
+  }
+
+  .sc-course-assessment-request-feedback[data-course-state="info"] {
+    border-color: var(--sc-course-state-info-border, currentColor);
+    background: var(--sc-course-state-info-background, transparent);
+    color: var(--sc-course-state-info-text, inherit);
+  }
+
+  .sc-course-assessment-request-feedback__message {
+    margin: 0;
+    min-width: 0;
+    flex: 1 1 12rem;
+    overflow-wrap: anywhere;
+  }
+
+  .sc-course-assessment-request-feedback__retry {
+    flex: 0 0 auto;
+    max-width: 100%;
+  }
+
+  @media (forced-colors: active) {
+    .sc-course-assessment-request-feedback {
+      border-color: CanvasText;
+      background: Canvas;
+      color: CanvasText;
+    }
+  }
+}
+
+.sc-course-assessment-request-feedback__retry {
+  min-height: 2.75rem;
 }

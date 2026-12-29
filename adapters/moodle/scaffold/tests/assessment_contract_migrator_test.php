@@ -18,7 +18,6 @@ namespace mod_scaffold;
 
 use mod_scaffold\local\assessment_contract_migrator;
 
-
 /**
  * Verifies pure assessment contract migration before the v2 cutover activates it.
  *
@@ -84,11 +83,11 @@ final class assessment_contract_migrator_test extends \advanced_testcase {
         [$v2targets, $v2groups] = self::definitions(2, null);
         [$futuretargets, $futuregroups] = self::definitions(3);
 
-        $missingtargetversion = self::copy($v1targets);
+        [$missingtargetversion] = self::definitions(1);
         unset($missingtargetversion[0]->schemaVersion);
-        $missinggroupversion = self::copy($v1groups);
+        [, $missinggroupversion] = self::definitions(1);
         unset($missinggroupversion[0]->schemaVersion);
-        $v1withpassing = self::copy($v1groups);
+        [, $v1withpassing] = self::definitions(1);
         $v1withpassing[0]->settings->passingScore = null;
 
         return [
@@ -236,7 +235,7 @@ final class assessment_contract_migrator_test extends \advanced_testcase {
                     'startedAt' => '2026-07-20T10:00:00.000000Z',
                     'finishedAt' => '2026-07-20T10:05:00.000000Z',
                     'expiresAt' => null,
-                    'score' => ['scaled' => 0.5, 'raw' => 1, 'min' => 0, 'max' => 2],
+                    'score' => (object) ['scaled' => 0.5, 'raw' => 1, 'min' => 0, 'max' => 2],
                     'resultsByTargetId' => (object) [],
                     'answerReviewAuthorized' => true,
                 ],
@@ -254,15 +253,5 @@ final class assessment_contract_migrator_test extends \advanced_testcase {
                 ],
             ],
         ];
-    }
-
-    /**
-     * Deep copies JSON-shaped values.
-     *
-     * @param mixed $value Value.
-     * @return mixed
-     */
-    private static function copy(mixed $value): mixed {
-        return unserialize(serialize($value));
     }
 }

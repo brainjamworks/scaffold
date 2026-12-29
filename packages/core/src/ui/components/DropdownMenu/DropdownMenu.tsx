@@ -70,7 +70,9 @@ export const Content = forwardRef<
       {...(resolvedCollisionBoundary === undefined
         ? {}
         : { collisionBoundary: resolvedCollisionBoundary })}
-      style={{ ...dropdownMenuGeometryStyle, ...style }}
+      // Radix focuses the menu on mount, while Popper still positions it offscreen.
+      // Keep it focusable during measurement and let the shared CSS gate pointer input.
+      style={{ ...dropdownMenuGeometryStyle, visibility: "inherit", ...style }}
       {...props}
     />
   );

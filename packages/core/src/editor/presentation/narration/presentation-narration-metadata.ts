@@ -3,6 +3,12 @@ import { Result, type Result as ResultType } from "better-result";
 
 import type { MediaPort } from "@/host/ports/media";
 
+export type NarrationMetadataAudio = Pick<
+  HTMLAudioElement,
+  "duration" | "preload" | "src" | "load" | "removeAttribute"
+> &
+  Pick<EventTarget, "addEventListener" | "removeEventListener">;
+
 export interface PresentationNarrationMetadata {
   readonly label: string;
   readonly durationMs: number;
@@ -28,13 +34,13 @@ export function resolvePresentationNarrationMetadata({
 }: {
   readonly source: MediaSource;
   readonly mediaPort: MediaPort | null;
-  readonly createAudioElement: () => HTMLAudioElement;
+  readonly createAudioElement: () => NarrationMetadataAudio;
   readonly onResult: (
     result: ResultType<PresentationNarrationMetadata, PresentationNarrationMetadataError>,
   ) => void;
 }): () => void {
   let active = true;
-  let audio: HTMLAudioElement | undefined;
+  let audio: NarrationMetadataAudio | undefined;
   let removeAudioListeners = () => undefined;
 
   const finish = (
@@ -148,5 +154,11 @@ export function fallbackNarrationLabel(source: MediaSource): string {
 
 function labelFromUrl(url: string): string {
   const name = new URL(url).pathname.split("/").filter(Boolean).at(-1);
-  return name ? decodeURIComponent(name) : "Narration audio";
+  if (!name) return "Narration audio";
+  try {
+    return decodeURIComponent(name);
+  } catch (error) {
+    if (!(error instanceof URIError)) throw error;
+    return name;
+  }
 }

@@ -29,7 +29,6 @@ use mod_scaffold\external\start_quiz_attempt;
 use mod_scaffold\external\submit_quiz_question;
 use mod_scaffold\event\statement_received;
 
-
 /**
  * Tests Moodle external-function declarations, context, and outcomes.
  *
@@ -102,7 +101,7 @@ final class external_api_test extends \advanced_testcase {
             512,
             JSON_THROW_ON_ERROR,
         );
-        $this->assertSame('https://w3id.org/xapi/verbs/progressed', $statement->verb->id);
+        $this->assertSame('http://adlnet.gov/expapi/verbs/progressed', $statement->verb->id);
         $this->assertSame('choice-a', $statement->result->response);
         $this->assertSame(
             'core',
@@ -118,7 +117,7 @@ final class external_api_test extends \advanced_testcase {
         $this->resetAfterTest(true);
         [$cmid] = $this->create_activity('after_each_answer', false);
         $this->setUser(null);
-        $this->expectException(\required_capability_exception::class);
+        $this->expectException(\core\exception\require_login_exception::class);
         accept_learning_event::execute($cmid, $this->learning_event($cmid));
     }
 
@@ -247,7 +246,7 @@ final class external_api_test extends \advanced_testcase {
         [$cmid, $user, $scaffoldid] = $this->create_activity('after_each_answer', true);
         $this->setUser($user);
 
-        $started = start_quiz_attempt::execute($cmid, 'quiz-1');
+        $started = start_quiz_attempt::execute($cmid, 'quiz-0000001');
         $this->assertTrue($started['success']);
         $startedoutcome = $this->decode($started['outcomeJson']);
         $attemptid = $startedoutcome->quizAttempt->attemptId;
@@ -257,9 +256,9 @@ final class external_api_test extends \advanced_testcase {
         $submitted = submit_quiz_question::execute(
             $cmid,
             $attemptid,
-            'quiz-1',
-            'question-1',
-            '{"kind":"single-select","optionId":"option-b"}',
+            'quiz-0000001',
+            'question-001',
+            '{"kind":"single-select","optionId":"option-b-001"}',
             0,
         );
         $this->assertTrue($submitted['success']);
@@ -267,13 +266,13 @@ final class external_api_test extends \advanced_testcase {
         $this->assertSame('completed', $submittedoutcome->quizAttempt->status);
         $this->assertSame(
             1,
-            $submittedoutcome->problemsByTargetId->{'question-1'}->attemptNumber,
+            $submittedoutcome->problemsByTargetId->{'question-001'}->attemptNumber,
         );
 
         $revealed = reveal_quiz_answers::execute(
             $cmid,
             $attemptid,
-            'quiz-1',
+            'quiz-0000001',
         );
         $revealedoutcome = $this->decode($revealed['outcomeJson']);
         $this->assertTrue($revealedoutcome->quizAttempt->answerReviewAuthorized);
@@ -291,24 +290,24 @@ final class external_api_test extends \advanced_testcase {
         $this->resetAfterTest(true);
         [$cmid, $user] = $this->create_activity('after_quiz', true);
         $this->setUser($user);
-        $started = start_quiz_attempt::execute($cmid, 'quiz-1');
+        $started = start_quiz_attempt::execute($cmid, 'quiz-0000001');
         $attemptid = $this->decode($started['outcomeJson'])->quizAttempt->attemptId;
 
         $finished = finish_quiz_attempt::execute(
             $cmid,
             $attemptid,
-            'quiz-1',
-            '{"question-1":{"kind":"single-select","optionId":"option-b"}}',
+            'quiz-0000001',
+            '{"question-001":{"kind":"single-select","optionId":"option-b-001"}}',
         );
         $this->assertTrue($finished['success']);
         $outcome = $this->decode($finished['outcomeJson']);
         $this->assertSame('completed', $outcome->quizAttempt->status);
         $this->assertSame(
-            ['question-1'],
+            ['question-001'],
             array_keys(get_object_vars($outcome->problemsByTargetId)),
         );
 
-        $revealed = reveal_quiz_answers::execute($cmid, $attemptid, 'quiz-1');
+        $revealed = reveal_quiz_answers::execute($cmid, $attemptid, 'quiz-0000001');
         $this->assertTrue(
             $this->decode($revealed['outcomeJson'])
                 ->quizAttempt
@@ -323,8 +322,8 @@ final class external_api_test extends \advanced_testcase {
 
         $result = reveal_hint::execute(
             $cmid,
-            'artifact:moodle-cm-' . $cmid . '/block:question-1',
-            'question-1',
+            'artifact:moodle-cm-' . $cmid . '/block:question-001',
+            'question-001',
             'single-select',
             1,
         );
@@ -352,38 +351,39 @@ final class external_api_test extends \advanced_testcase {
         $this->assertSame([], get_object_vars($empty->activities));
 
         $checklistjson = '{"activityKind":"checklist","data":{'
-            . '"0":"zero","1":"one"},"completed":false}';
+            . '"checked":{"0":true,"1":false},"total":2},"completed":false}';
         $flashcardjson = '{"activityKind":"flashcard","data":{'
-            . '"nestedNumericKeys":{"0":{"0":"deep-zero","1":"deep-one"},"1":"nested-one"},'
-            . '"genuineArray":["array-zero",{"0":"object-zero","1":"object-one"}],'
-            . '"emptyObject":{}},"completed":true}';
+            . '"currentCardId":"card-1",'
+            . '"flipped":{"0":true,"1":false},'
+            . '"mastery":{},'
+            . '"order":["card-1","card-2"],'
+            . '"total":2},"completed":true}';
         $checklist = $this->decode(save_learner_activity::execute(
             $cmid,
             $artifactid,
-            'checklist-1',
+            'chklblk00001',
             $checklistjson,
         )['recordJson']);
         $flashcard = $this->decode(save_learner_activity::execute(
             $cmid,
             $artifactid,
-            'flashcard-1',
+            'flshblk00001',
             $flashcardjson,
         )['recordJson']);
 
-        $this->assertSame('zero', $checklist->data->{'0'});
-        $this->assertSame('one', $checklist->data->{'1'});
-        $this->assertSame('deep-zero', $flashcard->data->nestedNumericKeys->{'0'}->{'0'});
-        $this->assertSame('deep-one', $flashcard->data->nestedNumericKeys->{'0'}->{'1'});
-        $this->assertSame('nested-one', $flashcard->data->nestedNumericKeys->{'1'});
-        $this->assertIsArray($flashcard->data->genuineArray);
-        $this->assertInstanceOf(\stdClass::class, $flashcard->data->genuineArray[1]);
-        $this->assertInstanceOf(\stdClass::class, $flashcard->data->emptyObject);
+        $this->assertTrue($checklist->data->checked->{'0'});
+        $this->assertFalse($checklist->data->checked->{'1'});
+        $this->assertTrue($flashcard->data->flipped->{'0'});
+        $this->assertFalse($flashcard->data->flipped->{'1'});
+        $this->assertIsArray($flashcard->data->order);
+        $this->assertSame(['card-1', 'card-2'], $flashcard->data->order);
+        $this->assertInstanceOf(\stdClass::class, $flashcard->data->mastery);
         $this->assertTrue($flashcard->completed);
 
         $loadedjson = load_learner_activity::execute($cmid, $artifactid)['snapshotJson'];
         $loaded = $this->decode($loadedjson);
-        $this->assertEquals($checklist, $loaded->activities->{'checklist-1'});
-        $this->assertEquals($flashcard, $loaded->activities->{'flashcard-1'});
+        $this->assertEquals($checklist, $loaded->activities->{'chklblk00001'});
+        $this->assertEquals($flashcard, $loaded->activities->{'flshblk00001'});
         $this->assertSame(1, $DB->count_records('scaffold_learner_activity', [
             'scaffoldid' => $scaffoldid,
             'userid' => $learner->id,
@@ -455,43 +455,43 @@ final class external_api_test extends \advanced_testcase {
             static fn(): array => save_learner_activity::execute(
                 $cmid,
                 $artifactid,
-                'checklist-1',
+                'chklblk00001',
                 '{"activityKind":"flashcard","data":{},"completed":false}',
             ),
             static fn(): array => save_learner_activity::execute(
                 $cmid,
                 $artifactid,
-                'checklist-1',
+                'chklblk00001',
                 '{bad json',
             ),
             static fn(): array => save_learner_activity::execute(
                 $cmid,
                 $artifactid,
-                'checklist-1',
+                'chklblk00001',
                 '[]',
             ),
             static fn(): array => save_learner_activity::execute(
                 $cmid,
                 $artifactid,
-                'checklist-1',
+                'chklblk00001',
                 '{"activityKind":"checklist","data":{},"completed":false,"updatedAt":null}',
             ),
             static fn(): array => save_learner_activity::execute(
                 $cmid,
                 $artifactid,
-                'checklist-1',
+                'chklblk00001',
                 '{"activityKind":"checklist","data":{},"completed":false,"unexpected":true}',
             ),
             static fn(): array => save_learner_activity::execute(
                 $cmid,
                 $artifactid,
-                'checklist-1',
+                'chklblk00001',
                 '{"activityKind":"   ","data":{},"completed":false}',
             ),
             static fn(): array => save_learner_activity::execute(
                 $cmid,
                 $artifactid,
-                'checklist-1',
+                'chklblk00001',
                 str_repeat('x', 262145),
             ),
             ] as $operation
@@ -564,9 +564,9 @@ final class external_api_test extends \advanced_testcase {
         $artifact['title'] = 'Explicitly published title';
 
         $saved = save_content::execute($cmid, json_encode($artifact, JSON_THROW_ON_ERROR));
-        $afterSave = $DB->get_record('scaffold', ['id' => $scaffoldid], '*', MUST_EXIST);
-        $this->assertSame('External API fixture', $afterSave->name);
-        $this->assertSame($stored->learnercontentjson, $afterSave->learnercontentjson);
+        $aftersave = $DB->get_record('scaffold', ['id' => $scaffoldid], '*', MUST_EXIST);
+        $this->assertSame('External API fixture', $aftersave->name);
+        $this->assertSame($stored->learnercontentjson, $aftersave->learnercontentjson);
 
         $published = publish_content::execute(
             $cmid,
@@ -575,16 +575,15 @@ final class external_api_test extends \advanced_testcase {
                 'id' => 'moodle-cm-' . $cmid,
                 'title' => 'Explicitly published title',
                 'mode' => 'page',
-                'requiresScaffoldPlus' => false,
             ], JSON_THROW_ON_ERROR),
             json_encode($this->learner_content(), JSON_THROW_ON_ERROR),
-            $afterSave->assessmenttargetsjson,
-            $afterSave->assessmentgroupsjson,
+            $aftersave->assessmenttargetsjson,
+            $aftersave->assessmentgroupsjson,
         );
         $status = $this->decode($published['publicationStatusJson']);
         $this->assertSame($saved['artifactRevision'], $status->publishedArtifactRevision);
-        $afterPublish = $DB->get_record('scaffold', ['id' => $scaffoldid], '*', MUST_EXIST);
-        $this->assertSame('Explicitly published title', $afterPublish->name);
+        $afterpublish = $DB->get_record('scaffold', ['id' => $scaffoldid], '*', MUST_EXIST);
+        $this->assertSame('Explicitly published title', $afterpublish->name);
 
         $this->setUser($learner);
         $this->expectException(\required_capability_exception::class);
@@ -605,7 +604,7 @@ final class external_api_test extends \advanced_testcase {
         try {
             \core_external\external_api::validate_parameters(
                 start_quiz_attempt::execute_parameters(),
-                ['cmid' => [], 'groupid' => 'quiz-1'],
+                ['cmid' => [], 'groupid' => 'quiz-0000001'],
             );
             $this->fail('Invalid external parameter type was accepted');
         } catch (\invalid_parameter_exception) {
@@ -616,7 +615,7 @@ final class external_api_test extends \advanced_testcase {
         $this->enrol_as($teacher, $course, 'teacher');
         $this->setUser($teacher);
         $this->expectException(\required_capability_exception::class);
-        start_quiz_attempt::execute($cmid, 'quiz-1');
+        start_quiz_attempt::execute($cmid, 'quiz-0000001');
     }
 
     public function test_invalid_quiz_json_failure_propagates_without_state_change(): void {
@@ -625,7 +624,7 @@ final class external_api_test extends \advanced_testcase {
         $this->resetAfterTest(true);
         [$cmid, $user, $scaffoldid] = $this->create_activity('after_quiz', true);
         $this->setUser($user);
-        $started = start_quiz_attempt::execute($cmid, 'quiz-1');
+        $started = start_quiz_attempt::execute($cmid, 'quiz-0000001');
         $attemptid = $this->decode($started['outcomeJson'])->quizAttempt->attemptId;
         $before = $DB->get_record('scaffold_assessment_state', [
             'scaffoldid' => $scaffoldid,
@@ -633,7 +632,7 @@ final class external_api_test extends \advanced_testcase {
         ], '*', MUST_EXIST);
 
         try {
-            finish_quiz_attempt::execute($cmid, $attemptid, 'quiz-1', '[]');
+            finish_quiz_attempt::execute($cmid, $attemptid, 'quiz-0000001', '[]');
             $this->fail('List-shaped quiz response map was accepted');
         } catch (\invalid_parameter_exception) {
             $this->addToAssertionCount(1);
@@ -707,14 +706,13 @@ final class external_api_test extends \advanced_testcase {
             ['id' => $scaffoldid],
         );
         $publication = [
-            'publicationVersion' => 1,
+            'publicationVersion' => 2,
             'sourceArtifactRevision' => 'published-revision',
             'publishedAt' => '2026-08-09T10:00:00Z',
             'artifact' => [
                 'id' => 'moodle-cm-' . $cmid,
                 'title' => 'External API fixture',
                 'mode' => 'page',
-                'requiresScaffoldPlus' => false,
             ],
             'learnerContent' => $this->learner_content(),
         ];
@@ -822,12 +820,12 @@ final class external_api_test extends \advanced_testcase {
             'id' => '550e8400-e29b-41d4-a716-446655440100',
             'timestamp' => '2026-07-25T10:15:30.123Z',
             'verb' => [
-                'id' => 'https://w3id.org/xapi/verbs/progressed',
+                'id' => 'http://adlnet.gov/expapi/verbs/progressed',
                 'display' => ['en' => 'progressed'],
             ],
             'object' => [
                 'objectType' => 'Activity',
-                'id' => 'https://learning.example.test/artifacts/artifact-1/questions/question-1',
+                'id' => 'https://learning.example.test/artifacts/artifact-1/questions/question-001',
             ],
         ], $overrides), JSON_THROW_ON_ERROR);
     }
@@ -840,16 +838,16 @@ final class external_api_test extends \advanced_testcase {
     private function target(): array {
         return [
             'schemaVersion' => 2,
-            'targetId' => 'question-1',
-            'blockId' => 'question-1',
+            'targetId' => 'question-001',
+            'blockId' => 'question-001',
             'blockType' => 'mcq',
             'interaction' => [
                 'kind' => 'single-select',
-                'options' => [['id' => 'option-a'], ['id' => 'option-b']],
+                'options' => [['id' => 'option-a-001'], ['id' => 'option-b-001']],
             ],
             'assessment' => [
                 'kind' => 'single-select',
-                'correctOptionId' => 'option-b',
+                'correctOptionId' => 'option-b-001',
                 'feedbackByOptionId' => (object) [],
             ],
             'settings' => [
@@ -872,8 +870,8 @@ final class external_api_test extends \advanced_testcase {
         return [
             'schemaVersion' => 2,
             'kind' => 'quiz',
-            'groupId' => 'quiz-1',
-            'targetIds' => ['question-1'],
+            'groupId' => 'quiz-0000001',
+            'targetIds' => ['question-001'],
             'settings' => [
                 'allowBacktracking' => false,
                 'reviewTiming' => $reviewtiming,
@@ -898,23 +896,22 @@ final class external_api_test extends \advanced_testcase {
                 'type' => 'courseDocument',
                 'attrs' => [
                     'mode' => 'page',
-                    'schemaVersion' => 4,
-                    'requiresScaffoldPlus' => false,
+                    'schemaVersion' => 6,
                 ],
                 'content' => [[
                     'type' => 'surface',
                     'content' => [
                         [
                             'type' => 'checklist',
-                            'attrs' => ['id' => 'checklist-1'],
+                            'attrs' => ['id' => 'chklblk00001'],
                         ],
                         [
                             'type' => 'flashcard',
-                            'attrs' => ['id' => 'flashcard-1'],
+                            'attrs' => ['id' => 'flshblk00001'],
                         ],
                         [
                             'type' => 'mcq',
-                            'attrs' => ['id' => 'question-1'],
+                            'attrs' => ['id' => 'question-001'],
                             'content' => [['type' => 'assessment_hint']],
                         ],
                     ],

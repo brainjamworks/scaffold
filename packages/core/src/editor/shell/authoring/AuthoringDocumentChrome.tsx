@@ -8,6 +8,7 @@ import { BlockStrip } from "@/editor/shell/chrome/BlockStrip";
 import { SURFACE_FLOATING_AUTHORING_CONTROLS } from "@/editor/surfaces/authoring/chrome/surface-floating-controls";
 import type { SurfaceAuthoringChromeResolver } from "@/editor/surfaces/authoring/surface-authoring-view-registry";
 import { SurfaceTemplatePicker } from "@/editor/surfaces/authoring/SurfaceTemplatePickerHost";
+import type { CourseThemeRegistries } from "@/theme/course/registries";
 import type { ScaffoldColorMode } from "@/theme/state/color-mode";
 
 import { AuthoringContentChrome } from "./AuthoringContentChrome";
@@ -15,6 +16,7 @@ import { AuthoringContentChrome } from "./AuthoringContentChrome";
 export interface AuthoringDocumentChromeProps {
   children: ReactNode;
   courseAppearance?: ScaffoldColorMode;
+  courseThemes?: CourseThemeRegistries;
   editable: boolean;
   editor: Editor;
   overlayCollisionBoundary?: Element | null;
@@ -40,9 +42,11 @@ export function AuthoringDocumentBlockStrip({ editor }: { editor: Editor }) {
 
 export function AuthoringDocumentSurfaceTemplatePickerHost({
   courseAppearance = "light",
+  courseThemes,
   editor,
 }: {
   courseAppearance?: ScaffoldColorMode;
+  courseThemes?: CourseThemeRegistries;
   editor: Editor;
 }) {
   const { surfaceCreation } = getScaffoldAuthoringCataloguesForEditor(editor);
@@ -51,6 +55,7 @@ export function AuthoringDocumentSurfaceTemplatePickerHost({
   return (
     <SurfaceTemplatePicker
       courseAppearance={courseAppearance}
+      {...(courseThemes ? { courseThemes } : {})}
       editor={editor}
       surfaceCreationCatalog={surfaceCreation}
       surfaceVariants={surfaces.registry}
@@ -61,6 +66,7 @@ export function AuthoringDocumentSurfaceTemplatePickerHost({
 export function AuthoringDocumentChrome({
   children,
   courseAppearance = "light",
+  courseThemes,
   editable,
   editor,
   overlayCollisionBoundary,
@@ -89,6 +95,7 @@ export function AuthoringDocumentChrome({
       {canShowAuthoringChrome ? (
         <AuthoringDocumentSurfaceTemplatePickerHost
           courseAppearance={courseAppearance}
+          {...(courseThemes ? { courseThemes } : {})}
           editor={editor}
         />
       ) : null}

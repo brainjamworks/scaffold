@@ -1,11 +1,14 @@
+import { z } from "zod";
 import { describe, expect, expectTypeOf, it, vi } from "vite-plus/test";
 import scoreConformance from "../../../../contracts/fixtures/score-transport-conformance.json" with { type: "json" };
 import conformance from "../../../fixtures/learning-event-conformance.json" with { type: "json" };
 
 import {
+  LearningEventDraftSchema,
   LearningEventIriSchema,
   LearningEventSchema,
   type LearningEvent,
+  type LearningEventDraft,
   type LearningEventPort,
 } from "./learning-events";
 
@@ -44,18 +47,31 @@ interface ScoreProgrammaticConformanceCase {
 }
 
 const conformanceCases = conformance.cases as readonly LearningEventConformanceCase[];
-const scalarConformanceCases = Object.entries(conformance.scalarCases).flatMap(([family, cases]) =>
-  (cases as readonly LearningEventScalarConformanceCase[]).map((testCase) => ({
-    family: family as LearningEventScalarFamily,
-    ...testCase,
-  })),
+const scalarFamilies: readonly LearningEventScalarFamily[] = [
+  "uuid",
+  "duration",
+  "languageTag",
+  "iri",
+];
+const scalarConformanceCases = scalarFamilies.flatMap((family) =>
+  conformance.scalarCases[family].map(
+    (
+      testCase,
+    ): LearningEventScalarConformanceCase & {
+      family: LearningEventScalarFamily;
+    } => ({ family, ...testCase }),
+  ),
 );
 const jsonDepthConformanceCases =
   conformance.jsonDepthCases as readonly LearningEventJsonDepthConformanceCase[];
 const scoreTransportConformanceCases =
   scoreConformance.transportCases as readonly ScoreTransportConformanceCase[];
-const scoreProgrammaticConformanceCases =
-  scoreConformance.programmaticCases as readonly ScoreProgrammaticConformanceCase[];
+const scoreProgrammaticConformanceCases: readonly ScoreProgrammaticConformanceCase[] =
+  scoreConformance.programmaticCases.map((testCase) => ({
+    name: testCase.name,
+    field: z.enum(["scaled", "raw", "min", "max"]).parse(testCase.field),
+    value: z.enum(["nan", "positiveInfinity", "negativeInfinity"]).parse(testCase.value),
+  }));
 
 const programmaticNumbers = {
   nan: Number.NaN,
@@ -302,3 +318,95 @@ describe("Learning Event contract", () => {
     });
   });
 });
+
+describe.each([
+  { name: "draft", schema: LearningEventDraftSchema, fixture: validDraft },
+  { name: "event", schema: LearningEventSchema, fixture: validEvent },
+])("Learning Event $name explicit undefined policy", ({ schema, fixture }) => {
+  it.each([true, false])(
+    "rejects an explicitly undefined context (enumerable: %s)",
+    (enumerable) => {
+      const event: Record<string, unknown> = { ...fixture() };
+      Object.defineProperty(event, "context", { value: undefined, enumerable });
+
+      const parsed = schema.safeParse(event);
+      if (parsed.success) throw new Error("Expected an invalid context.");
+      expect(parsed.error.issues).toMatchObject(
+        enumerable
+          ? [{ code: "invalid_type", expected: "object", received: "symbol", path: [] }]
+          : [
+              {
+                code: "custom",
+                message: "Learning Events must omit fields with undefined values.",
+                path: [],
+              },
+            ],
+      );
+    },
+  );
+
+  it.each([true, false])(
+    "rejects undefined in a nested Activity component (enumerable: %s)",
+    (enumerable) => {
+      const component = { id: "choice-a" };
+      Object.defineProperty(component, "description", { value: undefined, enumerable });
+      const event = fixture();
+      const parsed = schema.safeParse({
+        ...event,
+        object: { ...event.object, definition: { choices: [component] } },
+      });
+
+      if (parsed.success) throw new Error("Expected an invalid Activity component.");
+      expect(parsed.error.issues).toMatchObject([
+        { code: enumerable ? "invalid_type" : "custom", path: [] },
+      ]);
+    },
+  );
+
+  it("keeps the issue for an invalid nested duration alongside a nonenumerable undefined context", () => {
+    const event: Record<string, unknown> = { ...fixture(), result: { duration: "45s" } };
+    Object.defineProperty(event, "context", { value: undefined, enumerable: false });
+
+    const parsed = schema.safeParse(event);
+    if (parsed.success) throw new Error("Expected an invalid duration.");
+    expect(parsed.error.issues).toMatchObject([
+      {
+        code: "custom",
+        path: ["result", "duration"],
+        message: "Must be an xAPI-compatible ISO 8601 duration",
+      },
+    ]);
+  });
+
+  it("keeps parsing fields with defined nonenumerable values and ignores hidden unknown fields", () => {
+    const event = fixture();
+    const input = { ...event };
+    Object.defineProperty(input, "context", { value: event.context, enumerable: false });
+    Object.defineProperty(input, "unrecognised", { value: undefined, enumerable: false });
+
+    expect(schema.safeParse(input)).toStrictEqual({ success: true, data: event });
+  });
+
+  it("accepts omitted optional fields", () => {
+    const { context: _omittedContext, result: _omittedResult, ...event } = fixture();
+    expect(schema.safeParse(event)).toStrictEqual({ success: true, data: event });
+  });
+
+  it("rejects undefined inside extension arrays", () => {
+    const event = {
+      ...fixture(),
+      result: { extensions: { "https://scaffold.example/xapi/extensions/value": [undefined] } },
+    };
+    const parsed = schema.safeParse(event);
+    if (parsed.success) throw new Error("Expected an invalid extension value.");
+    expect(parsed.error.issues).toMatchObject([
+      { code: "invalid_type", expected: "object", received: "symbol", path: [] },
+    ]);
+  });
+});
+
+function validDraft(): LearningEventDraft {
+  const { id: _omittedId, timestamp: _omittedTimestamp, ...draft } = validEvent();
+  expectTypeOf(LearningEventDraftSchema.parse(draft)).toEqualTypeOf<LearningEventDraft>();
+  return draft;
+}

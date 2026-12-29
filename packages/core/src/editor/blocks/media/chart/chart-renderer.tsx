@@ -2,6 +2,7 @@ import { BarChart, HeatmapChart, LineChart, PieChart, ScatterChart } from "echar
 import {
   AriaComponent,
   DataZoomComponent,
+  GraphicComponent,
   GridComponent,
   LegendComponent,
   TitleComponent,
@@ -35,6 +36,7 @@ registerEChartsModules([
   ScatterChart,
   HeatmapChart,
   AriaComponent,
+  GraphicComponent,
   GridComponent,
   LegendComponent,
   TitleComponent,
@@ -48,10 +50,8 @@ interface ChartRendererProps {
   option: Record<string, unknown>;
   ariaLabel: string;
   chartType?: ChartType | undefined;
+  hideVisual?: boolean;
 }
-
-/** Floor below which ECharts struggles to render axes / pie radius cleanly. */
-const MIN_CHART_HEIGHT = 256;
 
 /**
  * Thin wrapper around an ECharts instance. The renderer owns
@@ -59,7 +59,7 @@ const MIN_CHART_HEIGHT = 256;
  * layout decisions live on each profile's `responsive()` method, not
  * here — see `chart-profiles/*.ts`. The renderer only dispatches.
  */
-export function ChartRenderer({ option, ariaLabel, chartType }: ChartRendererProps) {
+export function ChartRenderer({ option, ariaLabel, chartType, hideVisual }: ChartRendererProps) {
   const courseTheme = useCourseTheme();
   const courseThemeRevision = [
     courseTheme.design.id,
@@ -97,27 +97,17 @@ export function ChartRenderer({ option, ariaLabel, chartType }: ChartRendererPro
     latestAriaLabelRef.current = ariaLabel;
   }, [ariaLabel]);
 
-  useEffect(
-    () => () => {
-      if (errorFrameRef.current !== null) {
-        cancelAnimationFrame(errorFrameRef.current);
-      }
-    },
-    [],
-  );
-
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return undefined;
 
     let disposed = false;
-    let resizeObserver: ResizeObserver | null = null;
-    let frame = 0;
+    let mountAttempted = false;
 
     const publishViewport = () => {
       const width = container.clientWidth;
       if (!Number.isFinite(width) || width <= 0) return;
-      const nextHeight = Math.max(container.clientHeight, MIN_CHART_HEIGHT);
+      const nextHeight = container.clientHeight;
       setViewport((current) =>
         current?.width === width && current.height === nextHeight
           ? current
@@ -144,36 +134,43 @@ export function ChartRenderer({ option, ariaLabel, chartType }: ChartRendererPro
         instanceRef.current = null;
         publishRenderError("Chart could not be rendered.");
       }
-
-      return instance;
     };
 
-    const mountWhenMeasured = () => {
-      if (disposed || instanceRef.current) return;
-      if (container.clientWidth === 0 || container.clientHeight === 0) {
-        frame = requestAnimationFrame(mountWhenMeasured);
-        return;
-      }
+    const measure = () => {
+      if (disposed || container.clientWidth <= 0 || container.clientHeight <= 0) return;
 
       publishViewport();
-      mountChart();
-
-      resizeObserver =
-        typeof ResizeObserver === "undefined"
-          ? null
-          : new ResizeObserver(() => {
-              publishViewport();
-              instanceRef.current?.resize();
-            });
-      resizeObserver?.observe(container);
+      if (!mountAttempted) {
+        mountAttempted = true;
+        mountChart();
+      } else {
+        instanceRef.current?.resize();
+      }
     };
 
-    frame = requestAnimationFrame(mountWhenMeasured);
+    const resizeObserver =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    if (resizeObserver) {
+      resizeObserver.observe(container);
+    } else {
+      window.addEventListener("resize", measure);
+    }
+    const frame = requestAnimationFrame(() => {
+      if (!mountAttempted) measure();
+    });
 
     return () => {
       disposed = true;
       cancelAnimationFrame(frame);
-      resizeObserver?.disconnect();
+      if (resizeObserver) {
+        resizeObserver.disconnect();
+      } else {
+        window.removeEventListener("resize", measure);
+      }
+      if (errorFrameRef.current !== null) {
+        cancelAnimationFrame(errorFrameRef.current);
+        errorFrameRef.current = null;
+      }
       instanceRef.current?.dispose();
       instanceRef.current = null;
     };
@@ -201,7 +198,7 @@ export function ChartRenderer({ option, ariaLabel, chartType }: ChartRendererPro
         ref={containerRef}
         role="img"
         aria-label={ariaLabel}
-        style={{ height: "100%", minHeight: `${MIN_CHART_HEIGHT}px` }}
+        aria-hidden={hideVisual}
         className="sc-course-chart__visual"
       />
       {error && (
@@ -234,21 +231,21 @@ export function applyChartCourseTypography(
   option: Record<string, unknown>,
   bodyFont: string,
 ): Record<string, unknown> {
-  return replaceChartFontRoles(option, bodyFont) as Record<string, unknown>;
+  return requireChartOption(replaceChartFontRoles(option, bodyFont));
 }
 
 export function applyChartCourseColours(
   option: Record<string, unknown>,
   colours: Pick<ChartTokens, "background" | "ink" | "muted">,
 ): Record<string, unknown> {
-  return replaceChartColourRoles(option, colours) as Record<string, unknown>;
+  return requireChartOption(replaceChartColourRoles(option, colours));
 }
 
 export function applyChartCourseGeometry(
   option: Record<string, unknown>,
   geometry: Pick<ChartTokens, "radiusBar">,
 ): Record<string, unknown> {
-  return replaceChartGeometryRoles(option, geometry) as Record<string, unknown>;
+  return requireChartOption(replaceChartGeometryRoles(option, geometry));
 }
 
 export function applyChartAccessibility(
@@ -333,4 +330,9 @@ function replaceChartGeometryRoles(
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function requireChartOption(value: unknown): Record<string, unknown> {
+  if (!isRecord(value)) throw new Error("Expected a chart option record");
+  return value;
 }

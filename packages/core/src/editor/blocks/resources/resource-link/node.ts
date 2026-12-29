@@ -47,13 +47,7 @@ export function createResourceLinkNode(options: ResourceLinkNodeOptions = {}) {
       return ["aside", mergeAttributes(HTMLAttributes, { "data-node": "resource_link" }), 0];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }
 

@@ -1,3 +1,4 @@
+import { safeGetPos } from "@/editor/prosemirror/position/node-view-position";
 import { Node, mergeAttributes } from "@tiptap/core";
 import {
   NodeViewContent,
@@ -21,6 +22,7 @@ import {
 
 export function ChecklistItemRuntimeNodeView(props: NodeViewProps) {
   const itemId = readNodeId(props.node);
+  const label = props.node.textBetween(0, props.node.content.size, " ", " ").trim();
   const blockId = readParentBlockId(props);
   const siblingIds = readSiblingIds(props);
 
@@ -76,7 +78,7 @@ export function ChecklistItemRuntimeNodeView(props: NodeViewProps) {
             onCheckedChange={handleToggle}
             onMouseDown={(event) => event.preventDefault()}
             className="sc-course-checklist__checkbox"
-            aria-label={checked ? "Mark item as not complete" : "Mark item as complete"}
+            aria-label={label || "Checklist item"}
           />
         </span>
         <div className="sc-course-checklist__item-text">
@@ -111,11 +113,7 @@ export const ChecklistItemRuntimeNode = Node.create({
 });
 
 function readNodePos(props: NodeViewProps): number | undefined {
-  try {
-    return props.getPos();
-  } catch {
-    return undefined;
-  }
+  return safeGetPos(props.getPos);
 }
 
 function readParentBlockId(props: NodeViewProps): string | null {

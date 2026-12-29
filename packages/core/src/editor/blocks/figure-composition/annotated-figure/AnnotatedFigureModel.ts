@@ -34,38 +34,36 @@ export function useResolvedAnnotatedFigureSource(
   data: AnnotatedFigureData,
   mediaPort: AnnotatedFigureMediaPort | null,
 ): ResolvedAnnotatedFigureSource {
-  const [resolved, setResolved] = useState<AnnotatedFigureResolvedSource | null>(null);
-  const [error, setError] = useState<{
-    mediaId: string;
-    message: string;
+  const mediaId = data.source?.mode === "managed" ? data.source.mediaId : null;
+  const [request, setRequest] = useState({ mediaId, mediaPort });
+  if (request.mediaId !== mediaId || request.mediaPort !== mediaPort) {
+    setRequest({ mediaId, mediaPort });
+  }
+
+  const [result, setResult] = useState<{
+    request: typeof request;
+    url: string | null;
+    errorMessage: string | null;
   } | null>(null);
-  const managedMediaId = data.source?.mode === "managed" ? data.source.mediaId : null;
 
   useEffect(() => {
-    if (!managedMediaId) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setResolved(null);
-      setError(null);
-      return undefined;
-    }
+    if (!request.mediaId) return;
+    const id = request.mediaId;
 
     let cancelled = false;
     void (async () => {
       try {
-        if (!mediaPort) {
+        if (!request.mediaPort) {
           throw new Error("No media port configured.");
         }
-        const url = await mediaPort.resolve(managedMediaId);
+        const url = await request.mediaPort.resolve(id);
+        if (!cancelled) setResult({ request, url, errorMessage: null });
+      } catch (error) {
         if (!cancelled) {
-          setResolved({ mediaId: managedMediaId, url });
-          setError(null);
-        }
-      } catch (error_) {
-        if (!cancelled) setResolved(null);
-        if (!cancelled) {
-          setError({
-            mediaId: managedMediaId,
-            message: error_ instanceof Error ? error_.message : mediaUnavailableMessage("image"),
+          setResult({
+            request,
+            url: null,
+            errorMessage: error instanceof Error ? error.message : mediaUnavailableMessage("image"),
           });
         }
       }
@@ -74,13 +72,11 @@ export function useResolvedAnnotatedFigureSource(
     return () => {
       cancelled = true;
     };
-  }, [managedMediaId, mediaPort]);
+  }, [request]);
 
-  const resolvedUrl = resolveAnnotatedFigureUrl({ data, resolved });
-  const errorMessage =
-    data.source?.mode === "managed" && error?.mediaId === data.source.mediaId
-      ? error.message
-      : null;
-
-  return { errorMessage, resolvedUrl };
+  const currentResult = result?.request === request ? result : null;
+  return {
+    errorMessage: currentResult?.errorMessage ?? null,
+    resolvedUrl: data.source?.mode === "external" ? data.source.src : (currentResult?.url ?? null),
+  };
 }

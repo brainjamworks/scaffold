@@ -11,4 +11,3 @@ export type {
   ScaffoldLearnerPublicationIssue,
   ScaffoldUnavailableContentRef,
 } from "./learner-host";
-export type { RequiresScaffoldPlusResult, ScaffoldProductAccess } from "./product-access";

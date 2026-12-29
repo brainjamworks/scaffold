@@ -208,6 +208,34 @@ describe("EditorBottomPanel", () => {
     expect(handle).toHaveAttribute("aria-valuenow", "480");
   });
 
+  it("keeps the size control focused while collapsing and restoring the preferred height", () => {
+    const key = "test-bottom-size-choice";
+    const mounted = setup("timeline", { heightStorageKey: key });
+    const size = screen.getByRole("combobox", { name: "Bottom workspace size" });
+    const handle = screen.getByRole("separator", { name: "Resize bottom workspace" });
+    size.focus();
+
+    fireEvent.change(size, { target: { value: "large" } });
+    expect(handle).toHaveAttribute("aria-valuenow", "480");
+    fireEvent.change(size, { target: { value: "collapsed" } });
+    expect(handle).toHaveAttribute("aria-valuenow", "0");
+    expect(size).toHaveFocus();
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Close workspace" })).toBeNull();
+    expect(window.sessionStorage.getItem(key)).toBe("480");
+
+    fireEvent.change(size, { target: { value: "restore" } });
+    expect(handle).toHaveAttribute("aria-valuenow", "480");
+    expect(size).toHaveFocus();
+    expect(screen.getByRole("tabpanel")).toBeVisible();
+
+    fireEvent.change(size, { target: { value: "default" } });
+    expect(handle).toHaveAttribute("aria-valuenow", "240");
+    expect(window.sessionStorage.getItem(key)).toBe("240");
+    mounted.unmount();
+    window.sessionStorage.removeItem(key);
+  });
+
   it("restores the stored height on mount and falls back when invalid", () => {
     window.sessionStorage.setItem("test-bottom-height", "300");
     const first = setup("timeline", { heightStorageKey: "test-bottom-height" });

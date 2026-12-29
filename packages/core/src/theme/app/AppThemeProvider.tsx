@@ -1,4 +1,4 @@
-import { Theme } from "@radix-ui/themes";
+import { Theme } from "@/ui/components/Theme/Theme";
 import type { ReactNode } from "react";
 
 import type { ScaffoldColorMode } from "@/theme/state/color-mode";

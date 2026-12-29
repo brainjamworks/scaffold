@@ -1,12 +1,4 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import type { InteractionCoordinateSpace } from "../model/coordinate-space";
 import { useOverlayBoundary } from "@/ui/overlays/portal-host-context";
@@ -19,7 +11,7 @@ export interface ReadyInteractionDragEnvironment {
   readonly overlayHost: HTMLElement;
   readonly collisionBoundary: HTMLElement;
   readonly ownerDocument: Document;
-  readonly ownerWindow: Window;
+  readonly ownerWindow: Window & typeof globalThis;
   readonly positionStrategy: "fixed";
 }
 
@@ -51,66 +43,61 @@ export function InteractionDragEnvironmentProvider({
   coordinateSpace,
 }: InteractionDragEnvironmentProviderProps) {
   const overlayBoundary = useOverlayBoundary();
-  const [coordinateRevision, setCoordinateRevision] = useState(0);
-  const readyEnvironmentRef = useRef<ReadyInteractionDragEnvironment | null>(null);
-
-  const resolution = useMemo<InteractionDragEnvironmentResolution>(() => {
-    // Coordinate-space invalidation is the signal to remeasure this otherwise stable resolution.
-    void coordinateRevision;
-    if (!coordinateRoot || !coordinateSpace) return pendingRootResolution;
-    if (overlayBoundary.status !== "ready") return pendingOverlayResolution;
-
+  const [, setCoordinateRevision] = useState(0);
+  const overlay = overlayBoundary.status === "ready" ? overlayBoundary.environment : null;
+  const overlayHost = overlay?.host;
+  const collisionBoundary = overlay?.collisionBoundary;
+  const environment = useMemo<ReadyInteractionDragEnvironment | null>(() => {
+    if (!coordinateRoot || !coordinateSpace || !overlayHost) return null;
     const ownerDocument = coordinateRoot.ownerDocument;
     const ownerWindow = ownerDocument.defaultView;
-    const { environment: overlay } = overlayBoundary;
-    const collisionBoundary = overlay.collisionBoundary;
+    if (!ownerWindow || !(collisionBoundary instanceof ownerWindow.HTMLElement)) return null;
+    return Object.freeze({
+      coordinateSpace,
+      coordinateRoot,
+      overlayHost,
+      collisionBoundary,
+      ownerDocument,
+      ownerWindow,
+      positionStrategy: "fixed",
+    });
+  }, [coordinateRoot, coordinateSpace, overlayHost, collisionBoundary]);
+
+  const resolution = resolveEnvironment();
+
+  function resolveEnvironment(): InteractionDragEnvironmentResolution {
+    if (!coordinateRoot || !coordinateSpace) return pendingRootResolution;
+    if (!overlay) return pendingOverlayResolution;
+    if (!environment) return pendingInvalidResolution;
+
+    const { ownerDocument, ownerWindow, overlayHost, collisionBoundary } = environment;
     if (
-      !ownerWindow ||
       !coordinateRoot.isConnected ||
-      !isHTMLElementInWindow(coordinateRoot, ownerWindow) ||
-      !isHTMLElementInWindow(overlay.host, ownerWindow) ||
-      !isHTMLElementInWindow(collisionBoundary, ownerWindow) ||
-      !overlay.host.isConnected ||
+      !(coordinateRoot instanceof ownerWindow.HTMLElement) ||
+      !(overlayHost instanceof ownerWindow.HTMLElement) ||
+      !(collisionBoundary instanceof ownerWindow.HTMLElement) ||
+      !overlayHost.isConnected ||
       !collisionBoundary.isConnected ||
       overlay.ownerDocument !== ownerDocument ||
       overlay.ownerWindow !== ownerWindow ||
-      overlay.host.ownerDocument !== ownerDocument ||
+      overlayHost.ownerDocument !== ownerDocument ||
       collisionBoundary.ownerDocument !== ownerDocument ||
       !coordinateSpaceMatchesRoot(coordinateSpace, coordinateRoot) ||
       coordinateSpace.measure() === null ||
-      (coordinateSpace.kind === "scaled-canvas" && coordinateRoot.contains(overlay.host))
+      (coordinateSpace.kind === "scaled-canvas" && coordinateRoot.contains(overlayHost))
     ) {
-      readyEnvironmentRef.current = null;
       return pendingInvalidResolution;
     }
-
-    const cachedEnvironment = readyEnvironmentRef.current;
-    const environment =
-      cachedEnvironment &&
-      cachedEnvironment.coordinateSpace === coordinateSpace &&
-      cachedEnvironment.coordinateRoot === coordinateRoot &&
-      cachedEnvironment.overlayHost === overlay.host &&
-      cachedEnvironment.collisionBoundary === collisionBoundary
-        ? cachedEnvironment
-        : Object.freeze({
-            coordinateSpace,
-            coordinateRoot,
-            overlayHost: overlay.host,
-            collisionBoundary,
-            ownerDocument,
-            ownerWindow,
-            positionStrategy: "fixed" as const,
-          });
-    readyEnvironmentRef.current = environment;
-    return Object.freeze({
-      status: "ready",
-      environment,
-    });
-  }, [coordinateRevision, coordinateRoot, coordinateSpace, overlayBoundary]);
+    return Object.freeze({ status: "ready", environment });
+  }
 
   useEffect(() => {
     if (!coordinateSpace) return;
-    return coordinateSpace.subscribe(() => setCoordinateRevision((revision) => revision + 1));
+    const invalidate = () => setCoordinateRevision((revision) => revision + 1);
+    const unsubscribe = coordinateSpace.subscribe(invalidate);
+    // Geometry can change during commit before the subscription is installed.
+    invalidate();
+    return unsubscribe;
   }, [coordinateSpace]);
 
   useEffect(() => {
@@ -146,22 +133,18 @@ export function useReadyInteractionDragEnvironment(): ReadyInteractionDragEnviro
   return resolution.status === "ready" ? resolution.environment : null;
 }
 
-function isHTMLElementInWindow(value: Element | null, ownerWindow: Window): value is HTMLElement {
-  const OwnerHTMLElement = (ownerWindow as Window & typeof globalThis).HTMLElement;
-  return value !== null && value instanceof OwnerHTMLElement;
-}
-
 function coordinateSpaceMatchesRoot(
   coordinateSpace: InteractionCoordinateSpace,
   coordinateRoot: HTMLElement,
 ): boolean {
-  const domSpace = coordinateSpace as InteractionCoordinateSpace & {
-    readonly ownerDocument?: Document;
-    getRoot?: () => HTMLElement | null;
-  };
+  if (
+    "ownerDocument" in coordinateSpace &&
+    coordinateSpace.ownerDocument !== undefined &&
+    coordinateSpace.ownerDocument !== coordinateRoot.ownerDocument
+  )
+    return false;
+  if (!("getRoot" in coordinateSpace) || coordinateSpace.getRoot === undefined) return true;
   return (
-    (domSpace.ownerDocument === undefined ||
-      domSpace.ownerDocument === coordinateRoot.ownerDocument) &&
-    (domSpace.getRoot === undefined || domSpace.getRoot() === coordinateRoot)
+    typeof coordinateSpace.getRoot === "function" && coordinateSpace.getRoot() === coordinateRoot
   );
 }

@@ -1,19 +1,17 @@
-import {
-  EmbeddedNodeIdSchema,
-  ResourceLinkDataSchema,
-  isHttpOrHttpsUrl,
-  type EmbeddedNodeId,
-} from "@scaffold/contracts";
+import { ResourceLinkDataSchema, isHttpOrHttpsUrl, type EmbeddedNodeId } from "@scaffold/contracts";
 import type { Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 
-import {
-  tryGetControlBindingRegistryForEditor,
-  type ControlBinding,
-  type ControlEvent,
-  type ControlEventListener,
+import type {
+  ControlBinding,
+  ControlEvent,
+  ControlEventListener,
 } from "@/document/control-binding";
+import {
+  isControlOwnerPublicInEditor,
+  usePublicControlBindingRegistry,
+} from "@/document/control-binding/use-public-control-binding-registry";
 
 interface CreateResourceLinkControlBindingControllerInput {
   readonly ownerId: EmbeddedNodeId;
@@ -90,17 +88,18 @@ export function useResourceLinkControlBinding(
   input: UseResourceLinkControlBindingInput,
 ): () => void {
   const { editor } = input;
-  const registry = tryGetControlBindingRegistryForEditor(editor);
-  const parsedOwnerId = EmbeddedNodeIdSchema.safeParse(input.node.attrs["id"]);
-  const ownerId = parsedOwnerId.success ? parsedOwnerId.data : null;
+  const { ownerId, registry } = usePublicControlBindingRegistry(editor, input.node.attrs["id"]);
   const parsedData = ResourceLinkDataSchema.safeParse(input.node.attrs["data"]);
   const eligible = parsedData.success && isHttpOrHttpsUrl(parsedData.data.url);
   const behaviorRef = useRef(input);
-  behaviorRef.current = input;
+  useLayoutEffect(() => {
+    behaviorRef.current = input;
+  }, [input]);
   const controllerRef = useRef<ResourceLinkControlBindingController | null>(null);
 
   useEffect(() => {
     if (!eligible || !ownerId || !registry) return;
+    if (!isControlOwnerPublicInEditor(editor, ownerId)) return;
     requireCurrentResourceLinkOwner(behaviorRef.current, ownerId);
     const controller = createResourceLinkControlBindingController({
       ownerId,

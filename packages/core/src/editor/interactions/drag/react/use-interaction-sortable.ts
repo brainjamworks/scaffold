@@ -1,11 +1,13 @@
 import { useSortable } from "@dnd-kit/react/sortable";
-import { useEffect, useId, useMemo } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo } from "react";
 
 import {
   createInteractionDragData,
   useInteractionDragSession,
   type InteractionDragRegistrationData,
 } from "./InteractionDragSession";
+
+import { useInteractionFeedbackSourceRef } from "./use-interaction-feedback-source-ref";
 
 export interface InteractionSortableRegistration<Data> {
   readonly data: Data;
@@ -31,6 +33,7 @@ export function useInteractionSortable<Data>({
   label,
 }: InteractionSortableRegistration<Data>): InteractionSortableResult {
   const session = useInteractionDragSession();
+  const sourcePresentationSettled = session.sourcePresentationSettled;
   const sourceRemoved = session.sourceRemoved;
   const fallbackId = useId();
   const valid = id.trim().length > 0 && label.trim().length > 0 && Number.isInteger(index);
@@ -52,6 +55,11 @@ export function useInteractionSortable<Data>({
       console.error("Interaction sortables require non-empty id and label values and an index.");
     }
   }, [valid]);
+  useLayoutEffect(() => {
+    if (valid && !sortable.isDragSource) {
+      sourcePresentationSettled(id);
+    }
+  }, [id, sortable.isDragSource, sourcePresentationSettled, valid]);
   useEffect(
     () => () => {
       if (valid) sourceRemoved(id);
@@ -59,11 +67,13 @@ export function useInteractionSortable<Data>({
     [id, sourceRemoved, valid],
   );
 
+  const sourceRef = useInteractionFeedbackSourceRef(sortable.ref);
+
   return {
     handleRef: sortable.handleRef,
     isDragging: sortable.isDragging,
     isDropTarget: sortable.isDropTarget,
     isPlaceholder: sortable.isDragSource,
-    sourceRef: sortable.ref,
+    sourceRef,
   };
 }

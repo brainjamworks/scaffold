@@ -14,12 +14,12 @@ import {
   isLayerCompositionFillOccupant,
   type LayerBlockDefinitionLookup,
 } from "./layer-composition-policy";
-import type { LayoutRegistry } from "@/editor/arrangements/layout/model/layout-registry";
 import type {
   LayerContextDiagnostic,
   LayerIdentityDiagnostic,
   LayerNodePath,
 } from "./layer-diagnostics";
+import type { LayerLayoutDefinitionLookup } from "./layer-layout-definition-lookup";
 
 export {
   layerContextDiagnosticPath,
@@ -63,7 +63,7 @@ interface CompositionSlotLocation {
 export interface ValidateLayerContextInput {
   readonly document: ProseMirrorNode;
   readonly blockDefinitions: LayerBlockDefinitionLookup;
-  readonly layoutDefinitions: Pick<LayoutRegistry, "getForNode">;
+  readonly layoutDefinitions: LayerLayoutDefinitionLookup;
 }
 
 export function validateLayerIdentities(
@@ -188,7 +188,7 @@ export function validateLayerContext({
 function validateSection(
   location: NodeLocation,
   blockDefinitions: LayerBlockDefinitionLookup,
-  layoutDefinitions: Pick<LayoutRegistry, "getForNode">,
+  layoutDefinitions: LayerLayoutDefinitionLookup,
   ownedLayerPaths: Set<string>,
   diagnostics: LayerContextDiagnostic[],
 ): void {
@@ -307,7 +307,8 @@ function validateSection(
     return;
   }
 
-  const match = matches[0]!;
+  const match = matches[0];
+  if (!match) throw new Error("The matched Section slot child is missing.");
   validateCompositionSlot(
     {
       owner: section,
@@ -325,7 +326,7 @@ function validateSection(
 function validateCompositionSlot(
   location: CompositionSlotLocation,
   blockDefinitions: LayerBlockDefinitionLookup,
-  layoutDefinitions: Pick<LayoutRegistry, "getForNode">,
+  layoutDefinitions: LayerLayoutDefinitionLookup,
   ownedLayerPaths: Set<string>,
   diagnostics: LayerContextDiagnostic[],
 ): void {
@@ -379,7 +380,7 @@ function validateLayerContent(
   owner: ProseMirrorNode,
   ownerType: CompositionSlotLocation["ownerType"],
   blockDefinitions: LayerBlockDefinitionLookup,
-  layoutDefinitions: Pick<LayoutRegistry, "getForNode">,
+  layoutDefinitions: LayerLayoutDefinitionLookup,
   diagnostics: LayerContextDiagnostic[],
 ): void {
   const fillOccupants: { readonly node: ProseMirrorNode; readonly path: readonly number[] }[] = [];
@@ -441,7 +442,7 @@ function sectionFacts(
 function isEligibleLayerContent(
   node: ProseMirrorNode,
   blockDefinitions: LayerBlockDefinitionLookup,
-  layoutDefinitions: Pick<LayoutRegistry, "getForNode">,
+  layoutDefinitions: LayerLayoutDefinitionLookup,
 ): boolean {
   if (node.type.name === "paragraph") return true;
   if (node.type.isInGroup(TEXT_CONTENT)) return true;

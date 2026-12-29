@@ -1,4 +1,4 @@
-import { scrollTimelineEventIntoView } from "./timeline-components";
+import { scrollTimelineEventIntoView } from "./timeline-event-scroll";
 
 export type TimelineCurrentOrigin =
   | "learner"
@@ -41,9 +41,7 @@ export interface TimelineRuntimeController {
 
 const SETTLEMENT_QUIET_MS = 80;
 
-export function createTimelineRuntimeController(
-  getTrackElement: () => HTMLElement | null,
-): TimelineRuntimeController {
+export function createTimelineRuntimeController(): TimelineRuntimeController {
   let attachedTrack: HTMLElement | null = null;
   let currentEntryId: string | null = null;
   let pending: PendingSettlement | null = null;
@@ -73,7 +71,7 @@ export function createTimelineRuntimeController(
   };
   const settle = () => {
     clearSettlementTimer();
-    const track = attachedTrack ?? getTrackElement();
+    const track = attachedTrack;
     if (!track) {
       closePending("unavailable");
       return;
@@ -142,7 +140,7 @@ export function createTimelineRuntimeController(
     targetId,
   }) => {
     if (signal?.aborted) return Promise.resolve("cancelled");
-    const track = attachedTrack ?? getTrackElement();
+    const track = attachedTrack;
     const target = track ? timelineEventById(track, targetId) : null;
     if (!track || !target) return Promise.resolve("unavailable");
     if (currentEntryId === targetId && nearestTimelineEntryId(track) === targetId) {
@@ -182,7 +180,7 @@ export function createTimelineRuntimeController(
     });
   };
   const reconcile: TimelineRuntimeController["reconcile"] = () => {
-    const track = attachedTrack ?? getTrackElement();
+    const track = attachedTrack;
     if (!track) return;
     if (pending?.targetId && !timelineEventById(track, pending.targetId)) {
       closePending("unavailable");

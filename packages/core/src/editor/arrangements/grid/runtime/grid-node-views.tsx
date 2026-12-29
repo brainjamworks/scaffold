@@ -1,10 +1,20 @@
 import { NodeViewContent, NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
 import type { CSSProperties } from "react";
 
+import { tryGetScaffoldCapabilitiesForEditor } from "@/composition/extensions/scaffold-capabilities-storage";
+import {
+  mayHaveBoundedContainerParentForNodeView,
+  resolveActiveBoundedPlacementForNodeView,
+} from "@/editor/bounded-containers/model/bounded-container-placement";
 import { BoundedScrollHint } from "@/editor/bounded-containers/view/bounded-scroll";
-import { boundedPlacementAttributes } from "@/editor/frame/model/bounded-placement";
+import {
+  boundedPlacementAttributes,
+  type BoundedPlacement,
+} from "@/editor/frame/model/bounded-placement";
+import { runtimeFrameAttributes } from "@/editor/frame/runtime/frame-projection";
 
 import "@/editor/bounded-containers/view/bounded-container.css";
+import "@/editor/frame/view/bounded-placement.css";
 import "../view/grid.css";
 
 import {
@@ -19,6 +29,7 @@ export function GridRuntimeNodeView(props: NodeViewProps) {
     parseColumnWidths(props.node.attrs.columnWidths),
     props.node.childCount,
   );
+  const boundedPlacement = resolveGridBoundedPlacement(props);
   const style: CSSProperties | undefined = columnWidths.length
     ? {
         gridTemplateColumns: columnWidths.map((width) => `minmax(0, ${width}fr)`).join(" "),
@@ -29,7 +40,8 @@ export function GridRuntimeNodeView(props: NodeViewProps) {
     <NodeViewWrapper
       data-node="grid"
       data-definition="grid"
-      {...boundedPlacementAttributes("fill")}
+      {...boundedPlacementAttributes(boundedPlacement)}
+      {...runtimeFrameAttributes("grid")}
       data-id={props.node.attrs.id || undefined}
       className="sc-grid"
       style={style}
@@ -47,6 +59,7 @@ export function CellRuntimeNodeView(props: NodeViewProps) {
     <NodeViewWrapper
       data-node="cell"
       data-definition="cell"
+      {...runtimeFrameAttributes("cell")}
       data-id={props.node.attrs.id || undefined}
       data-empty={isEmpty ? "true" : undefined}
       data-vertical-content-position={verticalPosition}
@@ -58,6 +71,28 @@ export function CellRuntimeNodeView(props: NodeViewProps) {
       </div>
     </NodeViewWrapper>
   );
+}
+
+function resolveGridBoundedPlacement(props: NodeViewProps): BoundedPlacement | undefined {
+  if (
+    !mayHaveBoundedContainerParentForNodeView({
+      doc: props.editor.state.doc,
+      getPos: props.getPos,
+    })
+  ) {
+    return "fill";
+  }
+
+  const capabilities = tryGetScaffoldCapabilitiesForEditor(props.editor);
+  if (!capabilities) return "fill";
+
+  return resolveActiveBoundedPlacementForNodeView({
+    blockDefinitions: capabilities.blocks.registry,
+    capability: "fill",
+    doc: props.editor.state.doc,
+    getPos: props.getPos,
+    layoutDefinitions: capabilities.layouts.registry,
+  });
 }
 
 function parseColumnWidths(value: unknown): number[] {

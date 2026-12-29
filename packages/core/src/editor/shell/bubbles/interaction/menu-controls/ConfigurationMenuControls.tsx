@@ -9,6 +9,7 @@ import type {
   QuickControlDescriptor,
   QuickMenuDefinition,
 } from "@/editor/configuration/quick-menu";
+import { isConfigurationControlVisible } from "@/editor/configuration/visibility";
 import { useAuthoringNodeTarget } from "@/editor/prosemirror/authoring-target";
 
 import { MenuControls } from "./MenuControls";
@@ -49,6 +50,10 @@ export function ConfigurationMenuControls({
   } satisfies ConfigurationAccessDefinition;
   const resolved = target?.read() ?? null;
   const value = resolved ? toRecord(readConfigurationDraft({ definition, target: resolved })) : {};
+  const visibleControls = controls.filter((control) =>
+    isConfigurationControlVisible(control.visibleWhen, value),
+  );
+  if (visibleControls.length === 0) return null;
   const updateName = (name: string, next: unknown) => {
     if (!target) return false;
 
@@ -73,7 +78,7 @@ export function ConfigurationMenuControls({
   };
   return (
     <MenuControls
-      controls={controls}
+      controls={visibleControls}
       value={value}
       disabled={resolved === null}
       onValueChange={updateName}

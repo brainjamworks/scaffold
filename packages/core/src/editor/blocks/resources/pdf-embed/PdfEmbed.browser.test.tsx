@@ -2,6 +2,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { useEffect, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { userEvent } from "vite-plus/test/browser/context";
+
 import "@/editor/frame/view/bounded-placement.css";
 
 import { emptyPdfEmbedData } from "./content";
@@ -168,6 +170,7 @@ describe("PDF bounded geometry", () => {
   it("contains the lazy-loading fallback inside a short bounded frame", () => {
     const host = document.createElement("div");
     host.style.width = "640px";
+    host.className = "sc-region";
     host.style.height = "180px";
 
     const frame = document.createElement("div");
@@ -237,6 +240,39 @@ describe("PDF bounded geometry", () => {
   });
 });
 
+it("moves keyboard focus to the available control when a PDF endpoint disables its button", async () => {
+  const { frame } = await mountPdf({ bounded: false, kind: "runtime" });
+  const button = (name: string) =>
+    requiredElement<HTMLButtonElement>(frame, `[aria-label="${name}"]`);
+  const next = button("Next page");
+  const previous = button("Previous page");
+
+  next.focus();
+  await userEvent.keyboard("{Enter}{Enter}");
+  await waitForCondition(() => next.disabled);
+  expect(document.activeElement).toBe(previous);
+
+  await userEvent.keyboard("{Enter}{Enter}");
+  await waitForCondition(() => previous.disabled);
+  expect(document.activeElement).toBe(next);
+
+  const zoomIn = button("Zoom in");
+  const zoomOut = button("Zoom out");
+  zoomIn.focus();
+  for (let step = 0; step < 8 && !zoomIn.disabled; step += 1) {
+    await userEvent.keyboard("{Enter}");
+  }
+  expect(document.activeElement).toBe(zoomOut);
+
+  for (let step = 0; step < 8 && !zoomOut.disabled; step += 1) {
+    await userEvent.keyboard("{Enter}");
+  }
+  expect(document.activeElement).toBe(button("Zoom 50%. Reset to fit"));
+  await userEvent.keyboard("{Enter}");
+  await waitForCondition(() => button("PDF zoom set to fit").disabled);
+  expect(document.activeElement).toBe(zoomOut);
+});
+
 async function mountPdf(input: {
   bounded: boolean;
   kind: RendererKind;
@@ -244,7 +280,10 @@ async function mountPdf(input: {
 }): Promise<MountedPdf> {
   const host = document.createElement("div");
   host.style.width = `${input.width ?? 640}px`;
-  if (input.bounded) host.style.height = "300px";
+  if (input.bounded) {
+    host.className = "sc-region";
+    host.style.height = "300px";
+  }
 
   const frame = document.createElement("div");
   frame.className = "sc-course-pdf-embed";

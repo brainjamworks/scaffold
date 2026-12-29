@@ -19,7 +19,6 @@ namespace mod_scaffold;
 use mod_scaffold\local\activity_access;
 use mod_scaffold\local\content_service;
 
-
 /**
  * Tests content projection and persistence against Moodle DML.
  *
@@ -44,7 +43,10 @@ final class content_service_test extends \advanced_testcase {
         $access = json_decode($payload['artifactAccessJson'], false, 512, JSON_THROW_ON_ERROR);
 
         $this->assertSame('supported', $access->status);
-        $this->assertSame('author-only', $artifact->content->content[0]->attrs->audience);
+        $this->assertSame(
+            'author-only',
+            $artifact->content->content[0]->content[0]->content[0]->content[0]->text,
+        );
         $this->assertSame('null', $payload['assessmentSnapshotJson']);
         $status = json_decode($payload['publicationStatusJson'], false, 512, JSON_THROW_ON_ERROR);
         $this->assertNotSame('', $status->currentArtifactRevision);
@@ -77,7 +79,7 @@ final class content_service_test extends \advanced_testcase {
         $this->assertSame('supported', $publication->status);
         $this->assertSame(
             'learner-safe',
-            $publication->learnerContent->content[0]->attrs->audience,
+            $publication->learnerContent->content[0]->content[0]->content[0]->content[0]->text,
         );
         $this->assertStringNotContainsString('author-only', $payload['learnerPublicationJson']);
         $this->assertNotSame('null', $payload['assessmentSnapshotJson']);
@@ -127,37 +129,38 @@ final class content_service_test extends \advanced_testcase {
         $this->assertStringNotContainsString('author-only', json_encode($payload, JSON_THROW_ON_ERROR));
     }
 
-    public function test_payload_withholds_plus_required_authoring_content(): void {
+    public function test_payload_withholds_legacy_flagged_authoring_content(): void {
         $this->resetAfterTest();
         [$course, $activity] = $this->create_activity_with_content();
         $author = $this->getDataGenerator()->create_user();
         $this->enrol_as($author, $course, 'editingteacher');
         $this->setUser($author);
-        $scope = activity_access::require($activity->cmid, 'mod/scaffold:editcontent');
-        $this->set_course_requirement($activity, 4, true);
+        $this->set_course_document_attrs($activity, 6, ['requiresScaffoldPlus' => true]);
 
+        $scope = activity_access::require($activity->cmid, 'mod/scaffold:editcontent');
         $payload = (new content_service())->payload($scope, 'authoring');
         $access = json_decode($payload['artifactAccessJson'], false, 512, JSON_THROW_ON_ERROR);
 
-        $this->assertSame('requires-scaffold-plus', $access->status);
+        $this->assertSame('invalid', $access->status);
         $this->assertSame('moodle-cm-' . $activity->cmid, $access->artifact->id);
         $this->assertSame('Scaffold test activity', $access->artifact->title);
         $this->assertSame('page', $access->artifact->mode);
         $this->assertSame('null', $payload['artifactJson']);
         $this->assertSame('null', $payload['assessmentSnapshotJson']);
+        $this->assertSame('null', $payload['publicationStatusJson']);
         $this->assertArrayNotHasKey('learnerPublicationJson', $payload);
         $this->assertArrayNotHasKey('learnerActivitySnapshotJson', $payload);
         $this->assertStringNotContainsString('author-only', json_encode($payload, JSON_THROW_ON_ERROR));
     }
 
-    public function test_saved_plus_required_draft_does_not_change_active_learner_publication(): void {
+    public function test_unsupported_draft_does_not_change_active_learner_publication(): void {
         $this->resetAfterTest();
         [$course, $activity] = $this->create_activity_with_content();
         $learner = $this->getDataGenerator()->create_user();
         $this->enrol_as($learner, $course, 'student');
         $this->setUser($learner);
+        $this->set_course_document_attrs($activity, 5, ['requiresScaffoldPlus' => true]);
         $scope = activity_access::require($activity->cmid, 'mod/scaffold:view');
-        $this->set_course_requirement($activity, 4, true);
 
         $payload = (new content_service())->payload($scope, 'learner');
         $access = json_decode($payload['artifactAccessJson'], false, 512, JSON_THROW_ON_ERROR);
@@ -178,42 +181,294 @@ final class content_service_test extends \advanced_testcase {
         $this->assertStringContainsString('learner-safe', $encoded);
     }
 
-    public function test_payload_preserves_format_precedence_before_product_access(): void {
+    public function test_payload_enforces_v6_format_and_rejects_legacy_flags(): void {
+        $this->resetAfterTest();
+        [$course, $activity] = $this->create_activity_with_content();
+        $author = $this->getDataGenerator()->create_user();
+        $this->enrol_as($author, $course, 'editingteacher');
+        $this->setUser($author);
+        $service = new content_service();
+
+        $this->set_course_document_attrs($activity, 7, ['requiresScaffoldPlus' => true]);
+        $scope = activity_access::require($activity->cmid, 'mod/scaffold:editcontent');
+        $future = json_decode(
+            $service->payload($scope, 'authoring')['artifactAccessJson'],
+            false,
+            512,
+            JSON_THROW_ON_ERROR,
+        );
+        $this->assertSame('unsupported-core-format', $future->status);
+        $this->assertSame(7, $future->documentVersion);
+        $this->assertSame(6, $future->supportedVersion);
+
+        foreach ([false, true] as $legacyflag) {
+            $this->set_course_document_attrs($activity, 6, ['requiresScaffoldPlus' => $legacyflag]);
+            $scope = activity_access::require($activity->cmid, 'mod/scaffold:editcontent');
+            $invalid = json_decode(
+                $service->payload($scope, 'authoring')['artifactAccessJson'],
+                false,
+                512,
+                JSON_THROW_ON_ERROR,
+            );
+            $this->assertSame('invalid', $invalid->status);
+        }
+
+        foreach ([5, 4, 3] as $oldversion) {
+            $this->set_course_document_attrs($activity, $oldversion, ['requiresScaffoldPlus' => false]);
+            $scope = activity_access::require($activity->cmid, 'mod/scaffold:editcontent');
+            $older = json_decode(
+                $service->payload($scope, 'authoring')['artifactAccessJson'],
+                false,
+                512,
+                JSON_THROW_ON_ERROR,
+            );
+            $this->assertSame('unsupported-core-format', $older->status);
+            $this->assertSame($oldversion, $older->documentVersion);
+            $this->assertSame(6, $older->supportedVersion);
+        }
+    }
+
+    /**
+     * Tests that learner payloads refuse older, future, and historical v1 publication envelopes safely.
+     */
+    public function test_learner_payload_refuses_older_future_and_v1_publications_under_alpha_policy(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        [$course, $activity] = $this->create_activity_with_content();
+        $learner = $this->getDataGenerator()->create_user();
+        $this->enrol_as($learner, $course, 'student');
+        $this->setUser($learner);
+
+        foreach ([5 => 'older', 7 => 'newer'] as $version => $age) {
+            $learnercontent = $this->learner_content('learner-safe');
+            $learnercontent['content'][0]['attrs']['schemaVersion'] = $version;
+            $publication = [
+                'publicationVersion' => 2,
+                'sourceArtifactRevision' => 'published-revision-' . $version,
+                'publishedAt' => '2026-10-05T10:00:00Z',
+                'artifact' => [
+                    'id' => 'moodle-cm-' . $activity->cmid,
+                    'title' => 'Scaffold test activity',
+                    'mode' => 'page',
+                ],
+                'learnerContent' => $learnercontent,
+            ];
+            $DB->set_field(
+                'scaffold',
+                'learnercontentjson',
+                json_encode($publication, JSON_THROW_ON_ERROR),
+                ['id' => $activity->id],
+            );
+            $scope = activity_access::require($activity->cmid, 'mod/scaffold:view');
+            $payload = (new content_service())->payload($scope, 'learner');
+            $access = json_decode($payload['artifactAccessJson'], false, 512, JSON_THROW_ON_ERROR);
+            $refusal = json_decode(
+                $payload['learnerPublicationJson'],
+                false,
+                512,
+                JSON_THROW_ON_ERROR,
+            );
+
+            $this->assertSame('unsupported-core-format', $access->status);
+            $this->assertSame($version, $access->documentVersion);
+            $this->assertSame(6, $access->supportedVersion);
+            $this->assertSame('unsupported-core-format', $refusal->status);
+            $this->assertSame(
+                sprintf('Scaffold document format v%d is %s than this runtime supports.', $version, $age),
+                $refusal->message,
+            );
+            $this->assertSame('null', $payload['artifactJson']);
+            $this->assertSame('null', $payload['assessmentSnapshotJson']);
+            $this->assertArrayNotHasKey('learnerActivitySnapshotJson', $payload);
+        }
+
+        // Historical publicationVersion 1 envelopes (both false and true flags) fail closed without leaking snapshots.
+        foreach ([false, true] as $legacyflag) {
+            $v1learner = $this->learner_content('learner-safe');
+            $v1learner['content'][0]['attrs']['schemaVersion'] = 5;
+            $v1learner['content'][0]['attrs']['requiresScaffoldPlus'] = $legacyflag;
+            $DB->set_field(
+                'scaffold',
+                'learnercontentjson',
+                json_encode([
+                    'publicationVersion' => 1,
+                    'sourceArtifactRevision' => 'published-revision-v1',
+                    'publishedAt' => '2026-10-05T10:00:00Z',
+                    'artifact' => [
+                        'id' => 'moodle-cm-' . $activity->cmid,
+                        'title' => 'Scaffold test activity',
+                        'mode' => 'page',
+                        'requiresScaffoldPlus' => $legacyflag,
+                    ],
+                    'learnerContent' => $v1learner,
+                ], JSON_THROW_ON_ERROR),
+                ['id' => $activity->id],
+            );
+            $scope = activity_access::require($activity->cmid, 'mod/scaffold:view');
+            $payload = (new content_service())->payload($scope, 'learner');
+            $access = json_decode($payload['artifactAccessJson'], false, 512, JSON_THROW_ON_ERROR);
+            $refusal = json_decode(
+                $payload['learnerPublicationJson'],
+                false,
+                512,
+                JSON_THROW_ON_ERROR,
+            );
+            $this->assertSame('invalid', $access->status);
+            $this->assertSame('invalid', $refusal->status);
+            $this->assertSame('null', $payload['artifactJson']);
+            $this->assertSame('null', $payload['assessmentSnapshotJson']);
+            $this->assertArrayNotHasKey('learnerActivitySnapshotJson', $payload);
+        }
+    }
+
+    /**
+     * Tests that save and publish reject older, future, and stale-v5 canonical drafts while accepting v6 Layers.
+     */
+    public function test_save_and_publish_enforce_v6_alpha_policy_and_accept_layer_bearing_document(): void {
         $this->resetAfterTest();
         [$course, $activity] = $this->create_activity_with_content();
         $author = $this->getDataGenerator()->create_user();
         $this->enrol_as($author, $course, 'editingteacher');
         $this->setUser($author);
         $scope = activity_access::require($activity->cmid, 'mod/scaffold:editcontent');
+        $service = new content_service();
 
-        $this->set_course_requirement($activity, 5, true);
-        $future = json_decode(
-            (new content_service())->payload($scope, 'authoring')['artifactAccessJson'],
-            false,
-            512,
-            JSON_THROW_ON_ERROR,
-        );
-        $this->assertSame('unsupported-core-format', $future->status);
-        $this->assertSame(5, $future->documentVersion);
-        $this->assertSame(4, $future->supportedVersion);
+        foreach ([4, 5, 7] as $badversion) {
+            $badartifact = json_decode($this->save_bundle($activity->cmid, 'Bad version'), true, 512, JSON_THROW_ON_ERROR);
+            $badartifact['content']['content'][0]['attrs']['schemaVersion'] = $badversion;
+            try {
+                $service->save($scope, json_encode($badartifact, JSON_THROW_ON_ERROR));
+                $this->fail('Expected unsupported document version ' . $badversion . ' to be rejected');
+            } catch (\invalid_parameter_exception $exception) {
+                $this->assertStringContainsString('not supported', $exception->getMessage());
+            }
+        }
 
-        $this->set_course_requirement($activity, 4, null);
-        $invalid = json_decode(
-            (new content_service())->payload($scope, 'authoring')['artifactAccessJson'],
-            false,
-            512,
-            JSON_THROW_ON_ERROR,
-        );
-        $this->assertSame('invalid', $invalid->status);
+        // Stale v5 canonical draft in DB must not be publishable even with v6 learnerContent.
+        $this->set_course_document_attrs($activity, 5, ['requiresScaffoldPlus' => true]);
+        $stalev5revision = hash('sha256', $activity->artifactjson);
+        try {
+            $service->publish(
+                $scope,
+                $stalev5revision,
+                json_encode([
+                    'id' => 'moodle-cm-' . $activity->cmid,
+                    'title' => 'Scaffold test activity',
+                    'mode' => 'page',
+                ], JSON_THROW_ON_ERROR),
+                json_encode($this->learner_content('learner-safe'), JSON_THROW_ON_ERROR),
+                '[]',
+                '[]',
+            );
+            $this->fail('Expected publish from stale v5 canonical draft to be rejected');
+        } catch (\invalid_parameter_exception $exception) {
+            $this->assertStringContainsString('not supported', $exception->getMessage());
+        }
 
-        $this->set_course_requirement($activity, 3, null);
-        $migratable = json_decode(
-            (new content_service())->payload($scope, 'authoring')['artifactAccessJson'],
-            false,
-            512,
-            JSON_THROW_ON_ERROR,
+        // Real v6 Layer-bearing slideshow document with active & inactive Layers saves and publishes cleanly.
+        $v6layercontent = [
+            'type' => 'doc',
+            'content' => [[
+                'type' => 'courseDocument',
+                'attrs' => [
+                    'id' => 'v5course0001',
+                    'mode' => 'slideshow',
+                    'schemaVersion' => 6,
+                    'surfaceSize' => '16x9',
+                    'overflowMode' => 'clip',
+                    'presentation' => [
+                        'schemaVersion' => 1,
+                        'autoAdvance' => false,
+                        'allowPrevious' => true,
+                        'surfaces' => [[
+                            'surfaceId' => 'v5surface001',
+                            'durationMs' => 6000,
+                            'narration' => [
+                                'source' => ['mode' => 'managed', 'mediaId' => 'v5-narration.mp3'],
+                            ],
+                            'layerTracks' => [[
+                                'ownerId' => 'v5regionpr01',
+                                'initialLayerId' => 'v5layeract01',
+                                'switches' => [[
+                                    'id' => 'v5switch0001',
+                                    'atMs' => 3000,
+                                    'layerId' => 'v5layerhid01',
+                                ]],
+                            ]],
+                            'actions' => [],
+                        ]],
+                    ],
+                ],
+                'content' => [
+                    ['type' => 'courseSection', 'attrs' => ['id' => 'v5section001', 'title' => 'Layers']],
+                    [
+                        'type' => 'surface',
+                        'attrs' => ['id' => 'v5surface001', 'variant' => 'slide-two-columns'],
+                        'content' => [
+                            ['type' => 'slide_title', 'attrs' => ['id' => 'v5slidetit01']],
+                            [
+                                'type' => 'region',
+                                'attrs' => ['id' => 'v5regionpr01', 'role' => 'primary'],
+                                'content' => [
+                                    [
+                                        'type' => 'layer',
+                                        'attrs' => ['id' => 'v5layeract01'],
+                                        'content' => [[
+                                            'type' => 'checklist',
+                                            'attrs' => ['id' => 'v5chkact0001'],
+                                        ]],
+                                    ],
+                                    [
+                                        'type' => 'layer',
+                                        'attrs' => ['id' => 'v5layerhid01'],
+                                        'content' => [[
+                                            'type' => 'grid',
+                                            'attrs' => ['id' => 'v5gridhid001', 'columnWidths' => [1]],
+                                            'content' => [[
+                                                'type' => 'cell',
+                                                'attrs' => ['id' => 'v5cellhid001', 'verticalPosition' => 'top'],
+                                                'content' => [[
+                                                    'type' => 'layer',
+                                                    'attrs' => ['id' => 'v5laycel0001'],
+                                                    'content' => [[
+                                                        'type' => 'mcq',
+                                                        'attrs' => ['id' => 'v5mcqhid0001'],
+                                                        'content' => [['type' => 'assessment_hint']],
+                                                    ]],
+                                                ]],
+                                            ]],
+                                        ]],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ]],
+        ];
+        $saved = $service->save(
+            $scope,
+            json_encode([
+                'id' => 'moodle-cm-' . $activity->cmid,
+                'title' => 'V6 Layer Lesson',
+                'mode' => 'slideshow',
+                'content' => $v6layercontent,
+            ], JSON_THROW_ON_ERROR),
         );
-        $this->assertSame('supported', $migratable->status);
+        $published = $service->publish(
+            $scope,
+            $saved['artifactRevision'],
+            json_encode([
+                'id' => 'moodle-cm-' . $activity->cmid,
+                'title' => 'V6 Layer Lesson',
+                'mode' => 'slideshow',
+            ], JSON_THROW_ON_ERROR),
+            json_encode($v6layercontent, JSON_THROW_ON_ERROR),
+            '[]',
+            '[]',
+        );
+        $this->assertSame($saved['artifactRevision'], $published['status']['publishedArtifactRevision']);
     }
 
     public function test_payload_rejects_purpose_not_proved_by_scope(): void {
@@ -241,8 +496,8 @@ final class content_service_test extends \advanced_testcase {
         $payload = (new content_service())->payload($scope, 'authoring');
         $artifact = json_decode($payload['artifactJson'], false, 512, JSON_THROW_ON_ERROR);
 
-        $this->assertInstanceOf(\stdClass::class, $artifact->content->content[0]->attrs->settings);
-        $this->assertSame([], get_object_vars($artifact->content->content[0]->attrs->settings));
+        $this->assertInstanceOf(\stdClass::class, $artifact->content->content[0]->attrs->theme->overrides);
+        $this->assertSame([], get_object_vars($artifact->content->content[0]->attrs->theme->overrides));
     }
 
     public function test_project_artifact_uses_canonical_metadata_and_nullable_content(): void {
@@ -294,31 +549,82 @@ final class content_service_test extends \advanced_testcase {
         ];
         $projection = $service->project_artifact($uninitialized, 73, true);
         $this->assertSame('moodle-cm-73', $projection['id']);
-        $this->assertSame('Uninitialized activity', $projection['title']);
+        $this->assertSame('Scaffold', $projection['title']);
         $this->assertNull($projection['content']);
     }
 
-    public function test_save_rolls_back_coherent_bundle_when_content_dml_fails(): void {
+    public function test_save_rolls_back_canonical_draft_when_content_dml_fails(): void {
         global $DB;
 
+        $this->preventResetByRollback();
         $this->resetAfterTest();
         [$course, $activity] = $this->create_activity_with_content();
         $author = $this->getDataGenerator()->create_user();
         $this->enrol_as($author, $course, 'editingteacher');
         $this->setUser($author);
         $scope = activity_access::require($activity->cmid, 'mod/scaffold:editcontent');
-        $artifactjson = $this->save_bundle($activity->cmid, str_repeat('x', 300));
+        $artifactjson = $this->save_bundle($activity->cmid, 'Draft to roll back');
+        $before = $DB->get_record('scaffold', ['id' => $activity->id], '*', MUST_EXIST);
+        $this->assertNotSame($before->artifactjson, $artifactjson);
+
+        $database = $DB;
+        $failure = new \dml_exception('dmlwriteexception');
+        $DB = new class ($database, $failure) {
+            /**
+             * Creates a proxy that simulates a failure after the draft update.
+             *
+             * @param \moodle_database $database Moodle database.
+             * @param \dml_exception $failure Failure to report after writing.
+             */
+            public function __construct(
+                /** @var \moodle_database Moodle database. */
+                private readonly \moodle_database $database,
+                /** @var \dml_exception Failure to report after the write. */
+                private readonly \dml_exception $failure,
+            ) {
+            }
+
+            /**
+             * Supplies the database prefix for Moodle's test table tracking.
+             *
+             * @return string
+             */
+            public function get_prefix(): string {
+                return $this->database->get_prefix();
+            }
+
+            /**
+             * Starts a real delegated transaction.
+             *
+             * @return \moodle_transaction
+             */
+            public function start_delegated_transaction(): \moodle_transaction {
+                return $this->database->start_delegated_transaction();
+            }
+
+            /**
+             * Writes the draft inside the transaction before reporting a failure.
+             *
+             * @param string $table Table name.
+             * @param \stdClass $record Update record.
+             */
+            public function update_record(string $table, \stdClass $record): void {
+                $this->database->update_record($table, $record);
+                throw $this->failure;
+            }
+        };
 
         try {
             (new content_service())->save($scope, $artifactjson);
-            $this->fail('Expected the oversized database value to fail');
-        } catch (\dml_exception) {
-            $stored = $DB->get_record('scaffold', ['id' => $activity->id], '*', MUST_EXIST);
-            $this->assertSame('Scaffold test activity', $stored->name);
-            $this->assertStringContainsString('author-only', $stored->artifactjson);
-            $this->assertSame('[]', $stored->assessmenttargetsjson);
-            $this->assertSame('[]', $stored->assessmentgroupsjson);
+            $this->fail('Expected the draft write to fail');
+        } catch (\dml_exception $exception) {
+            $this->assertSame($failure, $exception);
+        } finally {
+            $DB = $database;
         }
+
+        $stored = $DB->get_record('scaffold', ['id' => $activity->id], '*', MUST_EXIST);
+        $this->assertSame((array) $before, (array) $stored);
     }
 
     public function test_save_changes_only_the_private_canonical_draft(): void {
@@ -374,7 +680,6 @@ final class content_service_test extends \advanced_testcase {
                 'id' => 'moodle-cm-' . $activity->cmid,
                 'title' => 'Published title',
                 'mode' => 'page',
-                'requiresScaffoldPlus' => false,
             ], JSON_THROW_ON_ERROR),
             json_encode($learnercontent, JSON_THROW_ON_ERROR),
             '[]',
@@ -384,10 +689,10 @@ final class content_service_test extends \advanced_testcase {
         $stored = $DB->get_record('scaffold', ['id' => $activity->id], '*', MUST_EXIST);
         $envelope = json_decode($stored->learnercontentjson, false, 512, JSON_THROW_ON_ERROR);
         $this->assertSame('Published title', $stored->name);
-        $this->assertSame(1, $envelope->publicationVersion);
+        $this->assertSame(2, $envelope->publicationVersion);
         $this->assertSame($saved['artifactRevision'], $envelope->sourceArtifactRevision);
         $this->assertSame('Published title', $envelope->artifact->title);
-        $this->assertSame('new-learner-safe', $envelope->learnerContent->content[0]->attrs->audience);
+        $this->assertStringContainsString('new-learner-safe', json_encode($envelope->learnerContent, JSON_THROW_ON_ERROR));
         $this->assertSame('[]', $stored->assessmenttargetsjson);
         $this->assertSame('[]', $stored->assessmentgroupsjson);
         $this->assertSame($saved['artifactRevision'], $result['status']['publishedArtifactRevision']);
@@ -423,7 +728,7 @@ final class content_service_test extends \advanced_testcase {
         );
 
         $moodledb = $DB;
-        $databaseproxy = new class($moodledb, $stalerecord) {
+        $databaseproxy = new class ($moodledb, $stalerecord) {
             /** @var \stdClass|null Last update supplied by Publish. */
             public ?\stdClass $updatedrecord = null;
             /** @var \moodle_database Real Moodle database. */
@@ -464,6 +769,15 @@ final class content_service_test extends \advanced_testcase {
             }
 
             /**
+             * Supplies the database prefix for Moodle's test table tracking.
+             *
+             * @return string
+             */
+            public function get_prefix(): string {
+                return $this->database->get_prefix();
+            }
+
+            /**
              * Starts a real delegated transaction.
              *
              * @return mixed
@@ -493,7 +807,6 @@ final class content_service_test extends \advanced_testcase {
                     'id' => 'moodle-cm-' . $activity->cmid,
                     'title' => 'Scaffold test activity',
                     'mode' => 'page',
-                    'requiresScaffoldPlus' => false,
                 ], JSON_THROW_ON_ERROR),
                 json_encode($this->learner_content('published-from-stale-read'), JSON_THROW_ON_ERROR),
                 '[]',
@@ -534,14 +847,13 @@ final class content_service_test extends \advanced_testcase {
         $newerpublication = $DB->get_record('scaffold', ['id' => $activity->id], '*', MUST_EXIST);
         $newerpublication->name = 'Newer published title';
         $newerpublication->learnercontentjson = json_encode([
-            'publicationVersion' => 1,
+            'publicationVersion' => 2,
             'sourceArtifactRevision' => 'newer-published-revision',
             'publishedAt' => '2026-08-11T09:00:00Z',
             'artifact' => [
                 'id' => 'moodle-cm-' . $activity->cmid,
                 'title' => 'Newer published title',
                 'mode' => 'page',
-                'requiresScaffoldPlus' => false,
             ],
             'learnerContent' => $this->learner_content('newer-learner-safe'),
         ], JSON_THROW_ON_ERROR);
@@ -559,7 +871,7 @@ final class content_service_test extends \advanced_testcase {
         $before = $DB->get_record('scaffold', ['id' => $activity->id], '*', MUST_EXIST);
 
         $moodledb = $DB;
-        $databaseproxy = new class($moodledb) {
+        $databaseproxy = new class ($moodledb) {
             /** @var \stdClass|null Last update supplied by Save. */
             public ?\stdClass $updatedrecord = null;
             /** @var \moodle_database Real Moodle database. */
@@ -572,6 +884,15 @@ final class content_service_test extends \advanced_testcase {
              */
             public function __construct(\moodle_database $database) {
                 $this->database = $database;
+            }
+
+            /**
+             * Supplies the database prefix for Moodle's test table tracking.
+             *
+             * @return string
+             */
+            public function get_prefix(): string {
+                return $this->database->get_prefix();
             }
 
             /**
@@ -608,7 +929,8 @@ final class content_service_test extends \advanced_testcase {
         $stored = $DB->get_record('scaffold', ['id' => $activity->id], '*', MUST_EXIST);
         $this->assertSame('New canonical draft', json_decode($stored->artifactjson)->title);
         $this->assertNotSame('', $result['artifactRevision']);
-        foreach ([
+        foreach (
+            [
             'name',
             'learnercontentjson',
             'assessmenttargetsjson',
@@ -621,7 +943,8 @@ final class content_service_test extends \advanced_testcase {
             'gradeitemretrycount',
             'gradeitemretryafter',
             'gradeitemtimemodified',
-        ] as $field) {
+            ] as $field
+        ) {
             $this->assertSame($before->{$field}, $stored->{$field}, $field);
         }
         $this->assertInstanceOf(\stdClass::class, $databaseproxy->updatedrecord);
@@ -661,7 +984,6 @@ final class content_service_test extends \advanced_testcase {
                     'id' => 'moodle-cm-' . $activity->cmid,
                     'title' => 'Scaffold test activity',
                     'mode' => 'page',
-                    'requiresScaffoldPlus' => false,
                 ], JSON_THROW_ON_ERROR),
                 json_encode($this->learner_content('must-not-publish'), JSON_THROW_ON_ERROR),
                 '[]',
@@ -678,7 +1000,7 @@ final class content_service_test extends \advanced_testcase {
         $this->assertSame($before->assessmentgroupsjson, $after->assessmentgroupsjson);
     }
 
-    public function test_save_rejects_plus_required_artifact_in_free_moodle(): void {
+    public function test_save_rejects_legacy_flagged_artifacts(): void {
         global $DB;
 
         $this->resetAfterTest();
@@ -687,19 +1009,22 @@ final class content_service_test extends \advanced_testcase {
         $this->enrol_as($author, $course, 'editingteacher');
         $this->setUser($author);
         $scope = activity_access::require($activity->cmid, 'mod/scaffold:editcontent');
-        $artifact = json_decode(
-            $this->save_bundle($activity->cmid, 'Must not save'),
-            true,
-            512,
-            JSON_THROW_ON_ERROR,
-        );
-        $artifact['content']['content'][0]['attrs']['requiresScaffoldPlus'] = true;
 
-        try {
-            (new content_service())->save($scope, json_encode($artifact, JSON_THROW_ON_ERROR));
-            $this->fail('Expected a Plus-required artifact to be rejected');
-        } catch (\invalid_parameter_exception $exception) {
-            $this->assertStringContainsString('requires Scaffold Plus', $exception->getMessage());
+        foreach ([false, true] as $legacyflag) {
+            $artifact = json_decode(
+                $this->save_bundle($activity->cmid, 'Must not save'),
+                true,
+                512,
+                JSON_THROW_ON_ERROR,
+            );
+            $artifact['content']['content'][0]['attrs']['requiresScaffoldPlus'] = $legacyflag;
+
+            try {
+                (new content_service())->save($scope, json_encode($artifact, JSON_THROW_ON_ERROR));
+                $this->fail('Expected a legacy-flagged artifact to be rejected');
+            } catch (\invalid_parameter_exception $exception) {
+                $this->assertStringContainsString('not supported', $exception->getMessage());
+            }
         }
 
         $stored = $DB->get_record('scaffold', ['id' => $activity->id], '*', MUST_EXIST);
@@ -760,25 +1085,34 @@ final class content_service_test extends \advanced_testcase {
                     'type' => 'courseDocument',
                     'attrs' => [
                         'mode' => 'page',
-                        'schemaVersion' => 4,
-                        'requiresScaffoldPlus' => false,
-                        'audience' => 'author-only',
-                        'settings' => (object) [],
+                        'schemaVersion' => 6,
+                        'theme' => [
+                            'schemaVersion' => 1,
+                            'design' => ['id' => 'editorial', 'revision' => '1'],
+                            'colourSystem' => ['id' => 'studio', 'revision' => '1'],
+                            'overrides' => (object) [],
+                        ],
                     ],
-                    'content' => [],
+                    'content' => [[
+                        'type' => 'surface',
+                        'attrs' => ['id' => 'surf00000001', 'variant' => 'page-default'],
+                        'content' => [[
+                            'type' => 'paragraph',
+                            'content' => [['type' => 'text', 'text' => 'author-only']],
+                        ]],
+                    ]],
                 ]],
             ],
         ];
         $learnercontent = $this->learner_content('learner-safe');
         $publication = [
-            'publicationVersion' => 1,
+            'publicationVersion' => 2,
             'sourceArtifactRevision' => 'published-revision',
             'publishedAt' => '2026-08-09T10:00:00Z',
             'artifact' => [
                 'id' => 'moodle-cm-' . $cmid,
                 'title' => 'Scaffold test activity',
                 'mode' => 'page',
-                'requiresScaffoldPlus' => false,
             ],
             'learnerContent' => $learnercontent,
         ];
@@ -808,11 +1142,16 @@ final class content_service_test extends \advanced_testcase {
                 'type' => 'courseDocument',
                 'attrs' => [
                     'mode' => 'page',
-                    'schemaVersion' => 4,
-                    'requiresScaffoldPlus' => false,
-                    'audience' => $audience,
+                    'schemaVersion' => 6,
                 ],
-                'content' => [],
+                'content' => [[
+                    'type' => 'surface',
+                    'attrs' => ['id' => 'surf00000001', 'variant' => 'page-default'],
+                    'content' => [[
+                        'type' => 'paragraph',
+                        'content' => [['type' => 'text', 'text' => $audience]],
+                    ]],
+                ]],
             ]],
         ];
     }
@@ -835,8 +1174,7 @@ final class content_service_test extends \advanced_testcase {
                     'type' => 'courseDocument',
                     'attrs' => [
                         'mode' => 'page',
-                        'schemaVersion' => 4,
-                        'requiresScaffoldPlus' => false,
+                        'schemaVersion' => 6,
                     ],
                     'content' => [],
                 ]],
@@ -846,26 +1184,25 @@ final class content_service_test extends \advanced_testcase {
     }
 
     /**
-     * Sets the stored canonical document format and product requirement.
+     * Sets the stored canonical document format version and optional extra attrs.
      *
      * @param \stdClass $activity Activity.
-     * @param int $schemaVersion Schema version.
-     * @param bool|null $requiresScaffoldPlus Requirement, or null to omit it.
+     * @param int $schemaversion Schema version.
+     * @param array $extraattrs Additional attrs to merge onto courseDocument.
      */
-    private function set_course_requirement(
+    private function set_course_document_attrs(
         \stdClass $activity,
-        int $schemaVersion,
-        ?bool $requiresScaffoldPlus,
+        int $schemaversion,
+        array $extraattrs = [],
     ): void {
         global $DB;
 
-        $artifact = json_decode($activity->artifactjson, true, 512, JSON_THROW_ON_ERROR);
-        $attrs = &$artifact['content']['content'][0]['attrs'];
-        $attrs['schemaVersion'] = $schemaVersion;
-        if ($requiresScaffoldPlus === null) {
-            unset($attrs['requiresScaffoldPlus']);
-        } else {
-            $attrs['requiresScaffoldPlus'] = $requiresScaffoldPlus;
+        $artifact = json_decode($activity->artifactjson, false, 512, JSON_THROW_ON_ERROR);
+        $attrs = $artifact->content->content[0]->attrs;
+        $attrs->schemaVersion = $schemaversion;
+        unset($attrs->requiresScaffoldPlus);
+        foreach ($extraattrs as $key => $value) {
+            $attrs->{$key} = $value;
         }
         $encoded = json_encode($artifact, JSON_THROW_ON_ERROR);
         $DB->set_field('scaffold', 'artifactjson', $encoded, ['id' => $activity->id]);

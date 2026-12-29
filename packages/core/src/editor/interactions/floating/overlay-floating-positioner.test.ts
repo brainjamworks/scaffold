@@ -27,7 +27,16 @@ const floatingUiMock = vi.hoisted(() => ({
   hide: vi.fn((options: unknown) => ({ name: "hide", options })),
   offset: vi.fn((value: unknown) => ({ name: "offset", options: value })),
   shift: vi.fn((options: unknown) => ({ name: "shift", options })),
-  size: vi.fn((options: unknown) => ({ name: "size", options })),
+  size: vi.fn(
+    (options: {
+      apply?: (input: {
+        availableHeight: number;
+        availableWidth: number;
+        elements: { floating: HTMLElement };
+        rects: { reference: { height: number; width: number } };
+      }) => void;
+    }) => ({ name: "size", options }),
+  ),
 }));
 
 vi.mock("@floating-ui/dom", () => floatingUiMock);
@@ -101,16 +110,7 @@ describe("createOverlayFloatingPositioner", () => {
       padding: 8,
       strategy: "referenceHidden",
     });
-    const sizeOptions = floatingUiMock.size.mock.calls[0]?.[0] as
-      | {
-          apply?: (input: {
-            availableHeight: number;
-            availableWidth: number;
-            elements: { floating: HTMLElement };
-            rects: { reference: { height: number; width: number } };
-          }) => void;
-        }
-      | undefined;
+    const sizeOptions = floatingUiMock.size.mock.calls[0]?.[0];
     sizeOptions?.apply?.({
       availableHeight: 160,
       availableWidth: 220,

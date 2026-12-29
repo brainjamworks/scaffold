@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
+import { requirePresent } from "../../testing/require-present.test-helper";
 
-import type { EmbeddedNodeId } from "@scaffold/contracts";
+import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import { Editor, Node } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { cleanup, render, waitFor } from "@testing-library/react";
@@ -16,11 +17,7 @@ import {
   createAssessmentStore,
   scopeAssessmentProblemId,
 } from "@/runtime/assessment/assessment-store";
-import type {
-  AssessmentCommittedOperationListener,
-  AssessmentRegistrationInput,
-  AssessmentStoreApi,
-} from "@/runtime/assessment/types";
+import type { AssessmentRegistrationInput } from "@/runtime/assessment/types";
 import { z } from "zod";
 
 import { assessmentControlDefinition } from "../model/assessment-control-definition";
@@ -29,7 +26,7 @@ import {
   useAssessmentControlBinding,
 } from "./assessment-control-binding";
 
-const OWNER_ID = "assess000001" as EmbeddedNodeId;
+const OWNER_ID = EmbeddedNodeIdSchema.parse("assess000001");
 const PROBLEM_ID = scopeAssessmentProblemId("artifact-one", OWNER_ID);
 const editors: Editor[] = [];
 
@@ -62,7 +59,7 @@ describe("Assessment Control Binding", () => {
         problems: {
           ...state.durable.problems,
           [PROBLEM_ID]: {
-            ...state.durable.problems[PROBLEM_ID]!,
+            ...requirePresent(state.durable.problems[PROBLEM_ID]),
             checkResult: result(false),
           },
         },
@@ -77,7 +74,7 @@ describe("Assessment Control Binding", () => {
         problems: {
           ...state.durable.problems,
           [PROBLEM_ID]: {
-            ...state.durable.problems[PROBLEM_ID]!,
+            ...requirePresent(state.durable.problems[PROBLEM_ID]),
             submitted: true,
             submissionResult: result(true),
           },
@@ -89,7 +86,10 @@ describe("Assessment Control Binding", () => {
     expect(requireMounted).toHaveBeenCalledTimes(7);
 
     expect(() =>
-      binding.stateReader?.read({ targetId: "foreign00001" as EmbeddedNodeId, key: "phase" }),
+      binding.stateReader?.read({
+        targetId: EmbeddedNodeIdSchema.parse("foreign00001"),
+        key: "phase",
+      }),
     ).toThrow(`Assessment Control Binding target "foreign00001" is not owner "${OWNER_ID}".`);
     expect(() => binding.stateReader?.read({ targetId: OWNER_ID, key: "response" })).toThrow(
       'Unsupported Assessment Control state "response".',
@@ -149,13 +149,16 @@ describe("Assessment Control Binding", () => {
   });
 
   it("rejects an unknown problem commit instead of misreporting a submission", () => {
-    let publish: AssessmentCommittedOperationListener = () => undefined;
-    const store = {
-      subscribeToCommittedOperations(listener: AssessmentCommittedOperationListener) {
+    type ControlStore = Parameters<typeof createAssessmentControlBinding>[0]["store"];
+    type Listener = Parameters<ControlStore["subscribeToCommittedOperations"]>[0];
+    let publish: Listener | null = null;
+    const store: ControlStore = {
+      getState: createStore().getState,
+      subscribeToCommittedOperations(listener) {
         publish = listener;
         return () => undefined;
       },
-    } as AssessmentStoreApi;
+    };
     const listener = vi.fn();
     const binding = createAssessmentControlBinding({
       ownerId: OWNER_ID,
@@ -165,7 +168,7 @@ describe("Assessment Control Binding", () => {
     });
     binding.eventSource?.subscribe(listener);
 
-    expect(() => publish({ operation: "reset", problemId: PROBLEM_ID } as never)).toThrow(
+    expect(() => requirePresent(publish)({ operation: "reset", problemId: PROBLEM_ID })).toThrow(
       'Unsupported Assessment committed operation "reset".',
     );
     expect(listener).not.toHaveBeenCalled();
@@ -174,7 +177,7 @@ describe("Assessment Control Binding", () => {
   it("mounts only an enabled current standalone owner and unregisters on teardown", async () => {
     const store = createStore();
     const editor = createEditor();
-    const node = editor.state.doc.firstChild!;
+    const node = requirePresent(editor.state.doc.firstChild);
     const view = render(<Harness editor={editor} enabled={false} node={node} store={store} />);
 
     expect(getControlBindingRegistryForEditor(editor).get(OWNER_ID)).toBeUndefined();
@@ -183,9 +186,9 @@ describe("Assessment Control Binding", () => {
       expect(getControlBindingRegistryForEditor(editor).get(OWNER_ID)).toBeDefined(),
     );
 
-    const binding = getControlBindingRegistryForEditor(editor).get(OWNER_ID)!;
+    const binding = requirePresent(getControlBindingRegistryForEditor(editor).get(OWNER_ID));
     editor.commands.updateAttributes("mcq", { revision: 1 });
-    const revisedNode = editor.state.doc.firstChild!;
+    const revisedNode = requirePresent(editor.state.doc.firstChild);
     view.rerender(<Harness editor={editor} enabled node={revisedNode} store={store} />);
     expect(getControlBindingRegistryForEditor(editor).get(OWNER_ID)).toBe(binding);
     expect(binding.stateReader?.read({ targetId: OWNER_ID, key: "phase" })).toBe("unanswered");
@@ -204,7 +207,7 @@ describe("Assessment Control Binding", () => {
       type: "doc",
       content: [{ type: "mcq", attrs: { id: OWNER_ID, revision: 2 } }],
     });
-    const privateQuizNode = editor.state.doc.firstChild!;
+    const privateQuizNode = requirePresent(editor.state.doc.firstChild);
     const privateQuizStore = createStore();
     privateQuizStore.getState().registerQuiz({
       groupId: "quiz00000001",
@@ -223,7 +226,9 @@ describe("Assessment Control Binding", () => {
     expect(getControlBindingRegistryForEditor(editor).get(OWNER_ID)).toBeUndefined();
 
     const initiallyPrivateEditor = createEditor(true);
-    const initiallyPrivateNode = initiallyPrivateEditor.state.doc.firstChild!.firstChild!;
+    const initiallyPrivateNode = requirePresent(
+      requirePresent(initiallyPrivateEditor.state.doc.firstChild).firstChild,
+    );
     render(
       <Harness
         editor={initiallyPrivateEditor}
@@ -268,7 +273,7 @@ function createEditor(privateQuizChild = false): Editor {
     requireOwnerControlDefinition: () => assessmentControlDefinition,
     requireOwnedTargetCapabilities: (ownerId, targetId) => {
       if (ownerId !== OWNER_ID || targetId !== OWNER_ID) throw new Error("foreign target");
-      return assessmentControlDefinition.owner!;
+      return requirePresent(assessmentControlDefinition.owner);
     },
   });
   const AssessmentNode = Node.create({

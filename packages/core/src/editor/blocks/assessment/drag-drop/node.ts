@@ -1,8 +1,5 @@
 import { Node, mergeAttributes, type NodeViewRenderer } from "@tiptap/core";
-import {
-  DragDropPrivateAssessmentSchema,
-  DragDropSettingsSchema,
-} from "@scaffold/contracts";
+import { DragDropPrivateAssessmentSchema, DragDropSettingsSchema } from "@scaffold/contracts";
 
 import {
   ASSESSMENT_QUESTION_CONTENT,
@@ -49,13 +46,7 @@ export function createDragDropNode(options: DragDropNodeOptions = {}) {
       return ["div", mergeAttributes(HTMLAttributes, { "data-node": DRAG_DROP_NODE_TYPE }), 0];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView } : {}),
   });
 }
 

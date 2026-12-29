@@ -980,6 +980,32 @@ for (const mode of modes) {
       ]);
     });
 
+    it("uses the Layer lookup for both direct Section slots and fill placement", () => {
+      const f = fixture(schema);
+      const layout = f.layout("tabs", [f.section([f.layer(f.paragraph())])]);
+      const layer = f.layer(f.paragraph(), layout);
+      const region = f.node("region", [layer]);
+
+      expect(() => region.check()).not.toThrow();
+      expect(
+        validateContext(region, mode.composition.capabilities.blocks.registry, {
+          getForNode: (node) =>
+            node === layout
+              ? { boundedPlacement: "fill", section: { compositionSlot: { kind: "direct" } } }
+              : undefined,
+        }),
+      ).toEqual([
+        {
+          reason: "layer-content-incompatible",
+          ownerId: region.attrs["id"],
+          layerId: layer.attrs["id"],
+          contentPath: [0, 1],
+          contentType: "layout",
+          rule: "fill-occupant-must-be-exclusive",
+        },
+      ]);
+    });
+
     it("diagnoses direct Grid-in-Cell and mixed fill siblings independently", () => {
       const f = fixture(schema);
       const directGrid = f.grid([

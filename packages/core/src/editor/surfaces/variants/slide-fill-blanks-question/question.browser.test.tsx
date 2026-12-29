@@ -1,3 +1,4 @@
+import { requireSurfaceFixtureValue } from "../../testing/surface-fixture-values";
 import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import type { JSONContent } from "@tiptap/core";
 import { createRoot, type Root } from "react-dom/client";
@@ -23,7 +24,6 @@ import "@/theme/course/designs/scaffold-flow/v1/theme.css";
 
 const mountedRoots: Root[] = [];
 const runtimeComposition = createCoreScaffoldRuntimeComposition();
-const coreProductAccess = { scaffoldPlusAuthorized: false } as const;
 
 afterEach(() => {
   for (const root of mountedRoots.splice(0)) root.unmount();
@@ -68,7 +68,7 @@ describe("full-slide Fill in Blanks runtime geometry", () => {
         Math.abs(actions.getBoundingClientRect().bottom - surface.getBoundingClientRect().bottom),
       ).toBeLessThan(2);
 
-      inputs[0]!.focus({ preventScroll: true });
+      requireSurfaceFixtureValue(inputs[0]).focus({ preventScroll: true });
       expect(inputs[0]).toHaveFocus();
       await userEvent.keyboard("{Tab}");
       expect(inputs[1]).toHaveFocus();
@@ -106,12 +106,17 @@ describe("full-slide Fill in Blanks runtime geometry", () => {
 
       expect(rows.length).toBeGreaterThan(1);
       const renderedScale =
-        inputs[0]!.getBoundingClientRect().height /
-        Number.parseFloat(getComputedStyle(inputs[0]!).height);
+        requireSurfaceFixtureValue(inputs[0]).getBoundingClientRect().height /
+        Number.parseFloat(getComputedStyle(requireSurfaceFixtureValue(inputs[0])).height);
       for (const [index, nextRowTop] of rows.slice(1).entries()) {
         const previousRowBottom = Math.max(
           ...inputs
-            .filter((input) => Math.abs(input.getBoundingClientRect().top - rows[index]!) < 2)
+            .filter(
+              (input) =>
+                Math.abs(
+                  input.getBoundingClientRect().top - requireSurfaceFixtureValue(rows[index]),
+                ) < 2,
+            )
             .map((input) => input.getBoundingClientRect().bottom),
         );
         expect((nextRowTop - previousRowBottom) / renderedScale).toBeGreaterThanOrEqual(7);
@@ -177,8 +182,8 @@ describe("full-slide Fill in Blanks runtime geometry", () => {
     );
     const group = requiredElement<HTMLElement>(surface, '[role="group"]');
     const inputs = Array.from(group.querySelectorAll<HTMLInputElement>('input[type="text"]'));
-    const first = inputs[0]!;
-    const second = inputs[1]!;
+    const first = requireSurfaceFixtureValue(inputs[0]);
+    const second = requireSurfaceFixtureValue(inputs[1]);
     const emptyPrompt = requiredElement<HTMLElement>(
       surface,
       '[data-slot="assessment-prompt"][data-assessment-prompt-empty="true"]',
@@ -206,21 +211,33 @@ describe("full-slide Fill in Blanks runtime geometry", () => {
     expect(first).toHaveValue("東京");
   });
 
-  it("keeps forced-colour and reduced-motion rules explicit in both Course themes", () => {
+  it("keeps forced-colour and reduced-motion rules explicit in both Course themes", async () => {
+    await page.viewport(1100, 700);
+    const { host: flowHost } = mountRuntimeSlide({ design: "scaffold-flow", blankCount: 4 });
+    const { host: atlasHost } = mountRuntimeSlide({ design: "pocket-atlas", blankCount: 4 });
+    await waitForCondition(() => flowHost.querySelector(".sc-course-fill-blank__input") !== null);
+    const flowInput = requiredElement<HTMLElement>(flowHost, ".sc-course-fill-blank__input");
+    await waitForCondition(
+      () => atlasHost.querySelector(".sc-course-fill-blanks__scroll") !== null,
+    );
+    const atlasScroll = requiredElement<HTMLElement>(atlasHost, ".sc-course-fill-blanks__scroll");
+    await waitForCondition(() => atlasHost.querySelector(".sc-course-fill-blank__input") !== null);
+    const atlasInput = requiredElement<HTMLElement>(atlasHost, ".sc-course-fill-blank__input");
+
     const flowForced = requiredStyleRule(
-      '.sc-course.sc-course-theme-scaffold-flow-v1 [data-full-slide-question-family="fill-blanks"] .sc-course-fill-blank__input',
+      ':where(.sc-course).sc-course-theme-scaffold-flow-v1 [data-full-slide-question-family="fill-blanks"] .sc-course-fill-blank__input',
       "(forced-colors: active)",
     );
     const flowMotion = requiredStyleRule(
-      '.sc-course.sc-course-theme-scaffold-flow-v1 [data-full-slide-question-family="fill-blanks"] .sc-course-fill-blank__input',
+      ':where(.sc-course).sc-course-theme-scaffold-flow-v1 [data-full-slide-question-family="fill-blanks"] .sc-course-fill-blank__input',
       "(prefers-reduced-motion: reduce)",
     );
     const atlasForced = requiredStyleRule(
-      '.sc-course.sc-course-theme-pocket-atlas-v1 [data-full-slide-question-family="fill-blanks"] .sc-course-fill-blanks__scroll',
+      ':where(.sc-course).sc-course-theme-pocket-atlas-v1 [data-full-slide-question-family="fill-blanks"] .sc-course-fill-blanks__scroll',
       "(forced-colors: active)",
     );
     const atlasMotion = requiredStyleRule(
-      '.sc-course.sc-course-theme-pocket-atlas-v1 [data-full-slide-question-family="fill-blanks"] .sc-course-fill-blank__input',
+      ':where(.sc-course).sc-course-theme-pocket-atlas-v1 [data-full-slide-question-family="fill-blanks"] .sc-course-fill-blank__input',
       "(prefers-reduced-motion: reduce)",
     );
 
@@ -228,6 +245,10 @@ describe("full-slide Fill in Blanks runtime geometry", () => {
     expect(flowMotion.style.transition).toBe("none");
     expect(atlasForced.style.boxShadow).toBe("none");
     expect(atlasMotion.style.transition).toBe("none");
+    expect(flowInput.matches(flowForced.selectorText)).toBe(true);
+    expect(flowInput.matches(flowMotion.selectorText)).toBe(true);
+    expect(atlasScroll.matches(atlasForced.selectorText)).toBe(true);
+    expect(atlasInput.matches(atlasMotion.selectorText)).toBe(true);
   });
 });
 
@@ -265,7 +286,7 @@ function mountRuntimeSlide({
     longPrompt,
     paragraphCount,
   });
-  const readiness = checkRuntimeDocumentReadiness(content, runtimeComposition, coreProductAccess);
+  const readiness = checkRuntimeDocumentReadiness(content, runtimeComposition);
   if (readiness.status !== "supported") {
     throw new Error(`Expected supported Fill in Blanks fixture: ${JSON.stringify(readiness)}`);
   }
@@ -446,7 +467,7 @@ function normalizeRuntimeFixtureIds(content: JSONContent): void {
   const seen = new Set<string>();
   const stack = [content];
   while (stack.length > 0) {
-    const node = stack.pop()!;
+    const node = requireSurfaceFixtureValue(stack.pop());
     if (node.type !== "doc" && node.type !== "text") {
       const id = node.attrs?.id;
       if (!EmbeddedNodeIdSchema.safeParse(id).success || seen.has(String(id))) {
@@ -482,13 +503,13 @@ function requiredStyleRule(selector: string, media: string): CSSStyleRule {
 
 function findStyleRule(rule: CSSRule, selector: string, media: string): CSSStyleRule | null {
   if (rule instanceof CSSMediaRule) {
-    if (!rule.conditionText.includes(media)) return null;
+    if (rule.conditionText !== media) return null;
     for (const nested of Array.from(rule.cssRules)) {
       if (nested instanceof CSSStyleRule && nested.selectorText === selector) return nested;
     }
   }
-  if ("cssRules" in rule) {
-    for (const nested of Array.from((rule as CSSGroupingRule).cssRules)) {
+  if (rule instanceof CSSGroupingRule) {
+    for (const nested of Array.from(rule.cssRules)) {
       const found = findStyleRule(nested, selector, media);
       if (found) return found;
     }

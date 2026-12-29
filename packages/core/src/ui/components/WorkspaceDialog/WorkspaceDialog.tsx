@@ -1,13 +1,8 @@
 import { XIcon as X } from "@phosphor-icons/react";
 import { FocusScope } from "@radix-ui/react-focus-scope";
 import { IconButton as RadixIconButton, TextField as RadixTextField } from "@radix-ui/themes";
-import { inertOthers } from "aria-hidden";
 import {
   forwardRef,
-  useCallback,
-  useLayoutEffect,
-  useRef,
-  useState,
   type CSSProperties,
   type ComponentPropsWithoutRef,
   type ComponentRef,
@@ -20,6 +15,7 @@ import { cn } from "@/lib/cn";
 import { zIndex } from "@/ui/overlays/z-index";
 import * as Dialog from "../Dialog/Dialog";
 import { IconButton, type IconButtonProps } from "../IconButton/IconButton";
+import { useScopedModalContent } from "@/ui/components/use-scoped-modal-content";
 import { OverlayBoundary } from "@/ui/overlays/OverlayBoundary";
 import * as ToolbarPrimitive from "../Toolbar/Toolbar";
 import * as Tooltip from "../Tooltip/Tooltip";
@@ -74,39 +70,16 @@ interface WorkspaceDialogContentProps extends Omit<
 const Content = forwardRef<ComponentRef<typeof Dialog.Content>, WorkspaceDialogContentProps>(
   function Content({ children, className, size = "medium", style, ...rest }, ref) {
     const presentationStyle = getWorkspaceDialogPresentationStyle(size);
-    const openerRef = useRef<HTMLElement | null>(null);
-    const [overlayElement, setOverlayElement] = useState<HTMLDivElement | null>(null);
-    const [contentElement, setContentElement] = useState<ComponentRef<
-      typeof Dialog.Content
-    > | null>(null);
-    const contentRef = useCallback(
-      (element: ComponentRef<typeof Dialog.Content> | null) => {
-        setContentElement(element);
-        if (typeof ref === "function") ref(element);
-        else if (ref) ref.current = element;
-      },
-      [ref],
+    const { contentElement, contentRef, overlayRef, focusHandlers } = useScopedModalContent(
+      ref,
+      "data-sc-workspace-inert",
+      rest,
     );
-
-    useLayoutEffect(() => {
-      if (contentElement === null || overlayElement === null) {
-        return;
-      }
-      const portalHost = contentElement.parentElement;
-      if (portalHost === null || overlayElement.parentElement !== portalHost) return;
-      const isolationRoot = portalHost.parentElement;
-      if (isolationRoot === null) return;
-      return inertOthers(
-        [overlayElement, contentElement],
-        isolationRoot,
-        "data-sc-workspace-inert",
-      );
-    }, [contentElement, overlayElement]);
 
     return (
       <Dialog.Portal>
         <div
-          ref={setOverlayElement}
+          ref={overlayRef}
           aria-hidden="true"
           className="sc-workspace-dialog-overlay"
           data-state="open"
@@ -119,27 +92,7 @@ const Content = forwardRef<ComponentRef<typeof Dialog.Content>, WorkspaceDialogC
               ref={contentRef}
               className={cn("sc-workspace-dialog-content", className)}
               data-size={size}
-              onCloseAutoFocus={(event) => {
-                rest.onCloseAutoFocus?.(event);
-                if (event.defaultPrevented) return;
-                event.preventDefault();
-                const opener = openerRef.current;
-                if (opener?.isConnected) opener.focus({ preventScroll: true });
-                openerRef.current = null;
-              }}
-              onFocusOutside={(event) => {
-                rest.onFocusOutside?.(event);
-                if (!event.defaultPrevented) event.preventDefault();
-              }}
-              onOpenAutoFocus={(event) => {
-                const ownerDocument = contentElement?.ownerDocument;
-                const activeElement = ownerDocument?.activeElement;
-                openerRef.current =
-                  activeElement instanceof HTMLElement && activeElement !== ownerDocument?.body
-                    ? activeElement
-                    : null;
-                rest.onOpenAutoFocus?.(event);
-              }}
+              {...focusHandlers}
               style={{ ...presentationStyle, ...style, zIndex: zIndex.modalContent }}
             >
               <OverlayBoundary

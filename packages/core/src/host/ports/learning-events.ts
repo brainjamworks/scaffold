@@ -292,7 +292,7 @@ const invalidJsonObject = Symbol("invalid Learning Event JSON object");
 const invalidLearningEventTree = Symbol("invalid Learning Event tree");
 const LEARNING_EVENT_JSON_MAX_DEPTH = 32;
 
-function requireNonEmptyPlainObject(value: unknown): unknown {
+function requireNonEmptyPlainObject(value: unknown): object | typeof invalidJsonObject {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return invalidJsonObject;
   }
@@ -316,14 +316,14 @@ function containsUndefined(value: unknown): boolean {
     if (current === undefined) {
       break;
     }
-    if (current.leaving) {
-      active.delete(current.value as object);
-      continue;
-    }
     if (current.value === undefined) {
       return true;
     }
     if (typeof current.value !== "object" || current.value === null) {
+      continue;
+    }
+    if (current.leaving) {
+      active.delete(current.value);
       continue;
     }
     if (active.has(current.value)) {
@@ -364,7 +364,7 @@ function requireBoundedLearningEventExtensions(value: unknown): unknown {
     return extensions;
   }
 
-  const pending = Object.values(extensions as Record<string, unknown>).map((extensionValue) => ({
+  const pending = Object.values(extensions).map((extensionValue) => ({
     value: extensionValue,
     depth: 0,
   }));
@@ -487,13 +487,38 @@ const LearningEventDraftShape = {
   context: LearningEventContextSchema.optional(),
 };
 
+// Zod optionals permit explicit undefined in their output type. The event
+// boundary rejects it, including inside arrays and extension objects.
+type DefinedEventTree<T> = T extends LearningEventJsonValue
+  ? T
+  : T extends object
+    ? { [K in keyof T]: DefinedEventTree<Exclude<T[K], undefined>> }
+    : T;
+
+function hasDefinedEventTree<T>(value: T): value is T & DefinedEventTree<T> {
+  return !containsUndefined(value);
+}
+
+function requireParsedLearningEventTree<T>(
+  value: T,
+  context: z.RefinementCtx,
+): DefinedEventTree<T> {
+  if (!hasDefinedEventTree(value)) {
+    // Zod can read declared fields that were not enumerable on the input.
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Learning Events must omit fields with undefined values.",
+    });
+    return z.NEVER;
+  }
+  return value;
+}
+
 const LearningEventDraftValueSchema = z.object(LearningEventDraftShape).strict();
 
 export const LearningEventDraftSchema: z.ZodType<LearningEventDraft, z.ZodTypeDef, unknown> = z
   .preprocess(requireDefinedLearningEventTree, LearningEventDraftValueSchema)
-  // The preprocessor rejects explicit undefined recursively, narrowing Zod's
-  // exact-optional output to the public interface.
-  .transform((value): LearningEventDraft => value as LearningEventDraft);
+  .transform(requireParsedLearningEventTree);
 
 const LearningEventValueSchema = z
   .object({
@@ -505,6 +530,4 @@ const LearningEventValueSchema = z
 
 export const LearningEventSchema: z.ZodType<LearningEvent, z.ZodTypeDef, unknown> = z
   .preprocess(requireDefinedLearningEventTree, LearningEventValueSchema)
-  // The preprocessor rejects explicit undefined recursively, narrowing Zod's
-  // exact-optional output to the public interface.
-  .transform((value): LearningEvent => value as LearningEvent);
+  .transform(requireParsedLearningEventTree);

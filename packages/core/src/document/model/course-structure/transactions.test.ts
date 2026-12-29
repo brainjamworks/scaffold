@@ -2,6 +2,8 @@
 
 import {
   EmbeddedDataIdSchema,
+  LearnerInteractionConfigurationV1Schema,
+  PresentationConfigurationV1Schema,
   EmbeddedNodeIdSchema,
   type EmbeddedNodeId,
   type LearnerInteractionConfigurationV1,
@@ -41,6 +43,7 @@ import { createDefaultPersistedCourseTheme } from "@/theme/course/default-course
 
 import { checkCourseSectionDeletion } from "./course-section-deletion";
 import type { CourseStructureCommand } from "./index";
+import { renameSectionWithMalformedIdentity } from "./malformed-section-command.mjs";
 
 const COURSE_ID = EmbeddedNodeIdSchema.parse("course000001");
 const SURFACE_1 = EmbeddedNodeIdSchema.parse("surface00001");
@@ -134,6 +137,129 @@ describe("Course Structure Tiptap commands", () => {
       expect.objectContaining({ stepType: "attr", pos: 1, attr: "title" }),
     ]);
     expect(editor.state.selection.anchor).toBe(4);
+  });
+
+  it.each([
+    ["a malformed ID", "malformed!", undefined],
+    ["the Course Document ID", COURSE_ID, `Duplicate document identity "${COURSE_ID}".`],
+    ["a nested Region ID", "region000001", 'Duplicate document identity "region000001".'],
+  ])("keeps an existing chain intact when Section creation allocates %s", (_, id, error) => {
+    const editor = makeLayeredEditor(
+      [
+        section(SECTION_1, "One"),
+        layeredSurface(SURFACE_1, "region000001", "layer0000001", "Alpha"),
+      ],
+      [id, SECTION_2],
+    );
+    const before = editor.getJSON();
+    const chain = editor.chain().applyCourseStructureCommand({
+      type: "course-section.rename",
+      courseSectionId: SECTION_1,
+      title: "Renamed",
+    });
+    function observeChain() {
+      let observed: Transaction | undefined;
+      chain.command(({ tr }) => {
+        observed = tr;
+        return true;
+      });
+      if (!observed) throw new Error("Expected a chain transaction.");
+      return observed;
+    }
+    const tr = observeChain();
+    tr.setMeta("test-chain", "kept");
+    const doc = tr.doc;
+    const selection = tr.selection;
+    const steps = [...tr.steps];
+    const authorization = tr.getMeta("sc-layer-editing-operation") as unknown;
+    const create = { type: "course-section.create", placement: "end" } as const;
+
+    expect(() => chain.applyCourseStructureCommand(create)).toThrow(error);
+
+    expect(tr.doc).toBe(doc);
+    expect(tr.selection).toBe(selection);
+    expect(tr.steps).toEqual(steps);
+    expect(tr.getMeta("test-chain")).toBe("kept");
+    expect(tr.getMeta("sc-layer-editing-operation")).toBe(authorization);
+    expect(chain.applyCourseStructureCommand(create).run()).toBe(true);
+    expect(childIdentity(editor)).toEqual([SECTION_1, SURFACE_1, SECTION_2]);
+    expect(courseChildren(editor)[0]?.attrs?.["title"]).toBe("Renamed");
+    expect(tr.getMeta("sc-layer-editing-operation")).toEqual([
+      { kind: "explicit-structural-steps", fromStep: 0, toStep: 1, rootIds: [SECTION_1] },
+      { kind: "explicit-structural-steps", fromStep: 1, toStep: 2, rootIds: [SECTION_2] },
+    ]);
+    expect(editor.commands.undo()).toBe(true);
+    expect(editor.getJSON()).toEqual(before);
+  });
+
+  it.each([
+    "source identity",
+    "inserted identity",
+    "affected identity",
+    "presentation configuration",
+    "learner interaction configuration",
+    "authorization metadata",
+  ] as const)("keeps failed %s validation out of the caller transaction", (failure) => {
+    const malformedId = "malformed!";
+    const editor = makeEditor(
+      [
+        section(SECTION_1, "One"),
+        surface(SURFACE_1, paragraph("Alpha")),
+        section(SECTION_2, "Two"),
+        surface(SURFACE_2),
+      ],
+      "slideshow",
+      [SECTION_3],
+      [],
+      failure === "presentation configuration"
+        ? { schemaVersion: -1 }
+        : presentation([timeline(SURFACE_1, 1_000), timeline(SURFACE_2, 2_000)]),
+      failure === "learner interaction configuration" ? { schemaVersion: -1 } : null,
+    );
+
+    const chain = editor.chain();
+    let caller: Transaction | undefined;
+    chain.command(({ tr }) => {
+      caller = tr;
+      return true;
+    });
+    if (!caller) throw new Error("Expected a chain transaction.");
+    const tr = caller;
+    const sectionPos = directChildPosition(editor, "courseSection", SECTION_1);
+    if (failure === "source identity" || failure === "affected identity") {
+      tr.setNodeAttribute(sectionPos, "id", malformedId);
+    }
+    if (failure === "authorization metadata") {
+      tr.setMeta("sc-layer-editing-operation", "invalid");
+    }
+    const deleteSurface: CourseStructureCommand = { type: "surface.delete", surfaceId: SURFACE_2 };
+    let command: CourseStructureCommand = deleteSurface;
+    if (failure === "inserted identity") {
+      command = {
+        type: "surface.insert",
+        surface: editor.schema.nodeFromJSON({
+          ...surface(SURFACE_3),
+          attrs: { ...surface(SURFACE_3).attrs, id: malformedId },
+        }),
+        destination: { afterSurfaceId: SURFACE_2 },
+      };
+    }
+
+    const doc = tr.doc;
+    const steps = [...tr.steps];
+    const selection = tr.selection;
+    const authorization = tr.getMeta("sc-layer-editing-operation") as unknown;
+    expect(() => {
+      if (failure === "source identity") {
+        renameSectionWithMalformedIdentity(chain, malformedId);
+      } else {
+        chain.applyCourseStructureCommand(command);
+      }
+    }).toThrow();
+    expect(tr.doc).toBe(doc);
+    expect(tr.steps).toEqual(steps);
+    expect(tr.selection).toBe(selection);
+    expect(tr.getMeta("sc-layer-editing-operation")).toBe(authorization);
   });
 
   it("appends a genuinely empty Course Section with the next default title", () => {
@@ -947,7 +1073,7 @@ describe("Course Structure Presentation lifecycle", () => {
       "slideshow",
       [],
       EMPTY_BLOCK_CAPABILITIES,
-      { schemaVersion: 2 } as unknown as PresentationConfigurationV1,
+      { schemaVersion: 2 },
     );
 
     expect(() =>
@@ -1177,7 +1303,7 @@ describe("Course Structure Learner Interaction lifecycle", () => {
       [],
       EMPTY_BLOCK_CAPABILITIES,
       null,
-      { schemaVersion: 2 } as unknown as LearnerInteractionConfigurationV1,
+      { schemaVersion: 2 },
     );
 
     expect(() =>
@@ -1196,8 +1322,8 @@ function makeEditor(
   mode: "page" | "slideshow",
   ids: string[],
   blockCapabilities: readonly ResolvableBlockCapability[] = [],
-  presentationConfiguration: PresentationConfigurationV1 | null = null,
-  learnerInteractionConfiguration: LearnerInteractionConfigurationV1 | null = null,
+  presentationConfiguration: { readonly schemaVersion: number } | null = null,
+  learnerInteractionConfiguration: { readonly schemaVersion: number } | null = null,
   layerBoundary?: Readonly<{
     openLayerByOwnerId: ReadonlyMap<EmbeddedNodeId, EmbeddedNodeId>;
   }>,
@@ -1310,7 +1436,7 @@ function selectedSurfaceId(editor: Editor): string | null {
   const { $anchor } = editor.state.selection;
   for (let depth = $anchor.depth; depth >= 0; depth -= 1) {
     const node = $anchor.node(depth);
-    if (node.type.name === "surface") return node.attrs["id"] as string;
+    if (node.type.name === "surface") return EmbeddedNodeIdSchema.parse(node.attrs["id"]);
   }
   return null;
 }
@@ -1318,8 +1444,8 @@ function selectedSurfaceId(editor: Editor): string | null {
 function document(
   mode: "page" | "slideshow",
   content: JSONContent[],
-  presentationConfiguration: PresentationConfigurationV1 | null,
-  learnerInteractionConfiguration: LearnerInteractionConfigurationV1 | null,
+  presentationConfiguration: { readonly schemaVersion: number } | null,
+  learnerInteractionConfiguration: { readonly schemaVersion: number } | null,
 ): JSONContent {
   return {
     type: "doc",
@@ -1378,7 +1504,7 @@ function timeline(
 
 function readPresentation(editor: Editor): PresentationConfigurationV1 | null {
   const value = editor.getJSON().content?.[0]?.attrs?.["presentation"];
-  return (value ?? null) as PresentationConfigurationV1 | null;
+  return PresentationConfigurationV1Schema.nullable().parse(value ?? null);
 }
 
 function learnerInteractions(
@@ -1402,7 +1528,7 @@ function rule(
 
 function readLearnerInteractions(editor: Editor): LearnerInteractionConfigurationV1 | null {
   const value = editor.getJSON().content?.[0]?.attrs?.["learnerInteractions"];
-  return (value ?? null) as LearnerInteractionConfigurationV1 | null;
+  return LearnerInteractionConfigurationV1Schema.nullable().parse(value ?? null);
 }
 
 function section(id: string, title: string): JSONContent {

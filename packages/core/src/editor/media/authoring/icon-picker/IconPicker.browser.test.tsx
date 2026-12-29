@@ -1,3 +1,4 @@
+import { requirePresent } from "@/document/authoring/testing/require-present";
 import type { Editor, JSONContent } from "@tiptap/core";
 import { render as renderBrowserReact } from "vitest-browser-react";
 import { expect, it } from "vite-plus/test";
@@ -103,7 +104,7 @@ it("keeps the managed-image picker open inside a Callout NodeView and selects an
         JSON.stringify(selectedCalloutIcon(editor)) ===
           JSON.stringify(mediaIconValue("logo-media-id")),
     );
-    expect(selectedCalloutIcon(editor!)).toEqual(mediaIconValue("logo-media-id"));
+    expect(selectedCalloutIcon(requirePresent(editor))).toEqual(mediaIconValue("logo-media-id"));
   } finally {
     await rendered.unmount();
     (editor as Editor | null)?.destroy();

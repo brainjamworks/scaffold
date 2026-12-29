@@ -22,6 +22,7 @@ import {
   createMovementTarget,
   type MovementTargetRect,
 } from "../model/movement-target";
+import { keyboardSlotCenter } from "./authoring-contained-reorder-projection";
 import {
   deriveContainedMovementCandidate,
   deriveMovementCandidate,
@@ -93,7 +94,7 @@ export interface MovementTargetIndexControllerOptions {
   readonly resolveSource: () => MovementTargetQuerySource | null;
   readonly resolveKeyboardOrigin?: () => Readonly<{ x: number; y: number }> | null;
   readonly subscribeDocumentStructure?: (listener: () => void) => () => void;
-  readonly view: EditorView;
+  readonly view: Pick<EditorView, "dom" | "state" | "nodeDOM" | "posAtCoords">;
 }
 
 export interface MovementTargetIndexController {
@@ -370,7 +371,7 @@ export function createMovementTargetIndexController(
     if (keyboardSpatialTargetKey) {
       const descriptor = descriptors.find((item) => item.key === keyboardSpatialTargetKey);
       const rect = descriptor ? clientRectForElement(descriptor.element) : null;
-      if (rect) return rectCenter(rect);
+      if (rect && descriptor) return keyboardSlotCenter(descriptor.element, rect);
     }
     return options.resolveKeyboardOrigin?.() ?? null;
   }
@@ -382,6 +383,23 @@ export function createMovementTargetIndexController(
     | "source"
     | null {
     if (!source || source.kind !== "contained") return null;
+    // Cross-list rows normally represent insertion before that row. The final
+    // row also owns the trailing slot, reached before leaving the list.
+    const current = descriptors.find((item) => item.key === keyboardSpatialTargetKey);
+    if (
+      current &&
+      current.context.nodeType === source.context.nodeType &&
+      current.context.parentPos !== source.context.parentPos &&
+      current.context.parent?.childCount === current.context.index + 1 &&
+      current.axis === "vertical"
+    ) {
+      if (direction === "down" && keyboardSpatialPlacement === "before") {
+        return { descriptor: current, placement: "after" };
+      }
+      if (direction === "up" && keyboardSpatialPlacement === "after") {
+        return { descriptor: current, placement: "before" };
+      }
+    }
     const origin = spatialOrigin();
     const sourceOrigin = options.resolveKeyboardOrigin?.() ?? null;
     if (!origin || !sourceOrigin) return null;
@@ -404,8 +422,7 @@ export function createMovementTargetIndexController(
       }
     }
 
-    const currentContext =
-      descriptors.find((item) => item.key === keyboardSpatialTargetKey)?.context ?? source.context;
+    const currentContext = current?.context ?? source.context;
     for (const descriptor of descriptors) {
       if (descriptor.kind !== "contained" || descriptor.key === keyboardSpatialTargetKey) continue;
       if (
@@ -421,7 +438,11 @@ export function createMovementTargetIndexController(
       }
       const rect = clientRectForElement(descriptor.element);
       if (!rect) continue;
-      const delta = directionalDelta(origin, rectCenter(rect), direction);
+      const delta = directionalDelta(
+        origin,
+        keyboardSlotCenter(descriptor.element, rect),
+        direction,
+      );
       if (!delta) continue;
       choices.push({
         descriptor,
@@ -571,30 +592,33 @@ export function createMovementTargetIndexController(
       }
       const total = source.context.parent.childCount;
       const currentIndex = keyboardDestinationIndex ?? source.context.index;
-      const destinationIndex = currentIndex + (direction === "backward" ? -1 : 1);
-      if (destinationIndex < 0 || destinationIndex >= total) {
-        return { candidate, changed: false, destinationIndex: currentIndex, total };
+      const step = direction === "backward" ? -1 : 1;
+      for (
+        let destinationIndex = currentIndex + step;
+        destinationIndex >= 0 && destinationIndex < total;
+        destinationIndex += step
+      ) {
+        if (destinationIndex === source.context.index) {
+          keyboardDestinationIndex = destinationIndex;
+          return {
+            candidate: publishCandidate(null),
+            changed: true,
+            destinationIndex,
+            total,
+          };
+        }
+        const nextCandidate = keyboardCandidateAt(destinationIndex);
+        if (nextCandidate) {
+          keyboardDestinationIndex = destinationIndex;
+          return {
+            candidate: publishCandidate(nextCandidate),
+            changed: true,
+            destinationIndex,
+            total,
+          };
+        }
       }
-      if (destinationIndex === source.context.index) {
-        keyboardDestinationIndex = destinationIndex;
-        return {
-          candidate: publishCandidate(null),
-          changed: true,
-          destinationIndex,
-          total,
-        };
-      }
-      const nextCandidate = keyboardCandidateAt(destinationIndex);
-      if (!nextCandidate) {
-        return { candidate, changed: false, destinationIndex: currentIndex, total };
-      }
-      keyboardDestinationIndex = destinationIndex;
-      return {
-        candidate: publishCandidate(nextCandidate),
-        changed: true,
-        destinationIndex,
-        total,
-      };
+      return { candidate, changed: false, destinationIndex: currentIndex, total };
     },
     moveKeyboardSpatial(direction) {
       if (disposed || !started || !environmentIsValid()) return null;
@@ -752,13 +776,6 @@ function clientRectForElement(element: Element): MovementTargetRect | null {
     right: rect.right,
     top: rect.top,
     width: rect.width,
-  });
-}
-
-function rectCenter(rect: MovementTargetRect): Readonly<{ x: number; y: number }> {
-  return Object.freeze({
-    x: rect.left + rect.width / 2,
-    y: rect.top + rect.height / 2,
   });
 }
 

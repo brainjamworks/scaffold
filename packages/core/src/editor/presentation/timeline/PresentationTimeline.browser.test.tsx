@@ -1,9 +1,15 @@
-import type {
-  EmbeddedDataId,
-  EmbeddedNodeId,
-  PresentationConfigurationV1,
-  TimelineActionV1,
+import { tabToControl, usesMacWebKitNavigation } from "@/editor/testing/tab-to-control";
+import { page, userEvent } from "vite-plus/test/browser/context";
+import {
+  EmbeddedDataIdSchema,
+  EmbeddedNodeIdSchema,
+  PresentationConfigurationV1Schema,
+  type EmbeddedDataId,
+  type EmbeddedNodeId,
+  type PresentationConfigurationV1,
+  type TimelineActionV1,
 } from "@scaffold/contracts";
+import { requirePresent } from "@/document/authoring/testing/require-present";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { UndoRedo } from "@tiptap/extensions";
 import { Result } from "better-result";
@@ -40,6 +46,13 @@ describe("PresentationTimeline browser layout", () => {
         ".sc-editor-bottom-panel-header-actions",
       );
       const zoom = requiredElement<HTMLElement>(mounted.host, '[aria-label="Zoom in"]');
+      const fit = requiredElement<HTMLElement>(
+        controls,
+        ".sc-presentation-timeline-zoom-controls .sc-button",
+      );
+      expect(fit.getBoundingClientRect().height).toBeGreaterThanOrEqual(28);
+      expect(zoom.getBoundingClientRect().width).toBeGreaterThanOrEqual(24);
+      expect(zoom.getBoundingClientRect().height).toBeGreaterThanOrEqual(24);
       expect(controls.scrollWidth).toBeLessThanOrEqual(controls.clientWidth + 1);
       expect(zoom.getBoundingClientRect().right).toBeLessThanOrEqual(
         panel.getBoundingClientRect().right,
@@ -66,6 +79,246 @@ describe("PresentationTimeline browser layout", () => {
       mounted.destroy();
     }
   });
+  it("opens dense and point actions at Fit and minimum zoom with the keyboard and pointer", async () => {
+    const actions = denseActions();
+    const mounted = mountTimeline(1_200, 20_000, true, false, true, 440, actions);
+    try {
+      const { host, controller, previewPort } = mounted;
+      await nextLayout();
+      await userEvent.click(page.getByRole("button", { name: "All targets" }));
+      const disclosure = page.getByRole("button", { name: "Collapse Surface" });
+      const disclosureBounds = disclosure.element().getBoundingClientRect();
+      expect(disclosureBounds.width).toBeGreaterThanOrEqual(24);
+      expect(disclosureBounds.height).toBeGreaterThanOrEqual(24);
+      const target = page.getByRole("button", { name: "Select Surface", exact: true }).element();
+      expect(disclosureBounds.right).toBeLessThanOrEqual(target.getBoundingClientRect().left);
+      const chooser = requiredElement<HTMLElement>(
+        host,
+        ".sc-presentation-timeline-action-chooser summary",
+      );
+      const viewport = requiredElement<HTMLElement>(
+        host,
+        ".sc-presentation-timeline-time-viewport",
+      );
+      for (const zoom of ["Fit", "Minimum"]) {
+        if (zoom === "Fit")
+          await userEvent.click(page.getByRole("button", { name: "Fit timeline" }));
+        else {
+          const zoomOut = page.getByRole("button", { name: "Zoom out" });
+          for (let index = 0; index < 16; index++) await userEvent.click(zoomOut);
+          expect(controller.getSnapshot().pixelsPerSecond).toBe(10);
+        }
+        const [first, second] = host.querySelectorAll<HTMLElement>(
+          '.sc-presentation-timeline-action[data-point="false"]',
+        );
+        expect(requirePresent(first).getBoundingClientRect().right).toBeGreaterThan(
+          requirePresent(second).getBoundingClientRect().left,
+        );
+        const originalScrollLeft = viewport.scrollLeft;
+        chooser.focus();
+        await userEvent.keyboard("{Enter}");
+        const options = host.querySelectorAll<HTMLButtonElement>(
+          ".sc-presentation-timeline-action-chooser button",
+        );
+        expect(options).toHaveLength(actions.length);
+        expect(new Set(Array.from(options, (button) => button.textContent)).size).toBe(
+          actions.length,
+        );
+        for (const option of options) {
+          const bounds = option.getBoundingClientRect();
+          expect(bounds.width).toBeGreaterThanOrEqual(24);
+          expect(bounds.height).toBeGreaterThanOrEqual(24);
+        }
+
+        await tabToControl();
+        expect(document.activeElement).toBe(options[0]);
+        await userEvent.keyboard("{Enter}");
+        expect(controller.getSnapshot().selectedActionId).toBe(actions[0]?.id);
+        expect(previewPort?.seekCalls.at(-1)).toBe(250);
+        expect(viewport.scrollLeft).toBe(originalScrollLeft);
+        expect(document.activeElement).toBe(chooser);
+
+        for (const action of actions.slice(1)) {
+          await userEvent.click(chooser);
+          await userEvent.click(
+            page.getByRole("button", { name: new RegExp(`at ${action.atMs} ms on Target 1`) }),
+          );
+          expect(controller.getSnapshot().selectedActionId).toBe(action.id);
+        }
+      }
+
+      flushSync(() =>
+        controller.zoomAtPointer({
+          durationMs: 20_000,
+          viewportWidthPx: viewport.clientWidth,
+          pointerX: 0,
+          requestedPixelsPerSecond: 20,
+        }),
+      );
+      const ruler = page.getByRole("slider", { name: "Timeline playhead" });
+      await userEvent.click(ruler, { position: { x: 5, y: 10 } });
+      expect(previewPort?.seekCalls.at(-1)).toBe(250);
+      expect(ruler.element().getAttribute("aria-valuetext")).toBe("0.25 seconds of 20 seconds");
+    } finally {
+      mounted.destroy();
+    }
+  });
+
+  it.each(
+    [[], denseActions().filter(({ atMs }) => atMs !== 250)].map((actions) => ({
+      actions,
+      description: actions.length ? "with other actions" : "with no actions",
+    })),
+  )("seeks to arbitrary exact times $description", async ({ actions }) => {
+    const mounted = mountTimeline(1_200, 20_000, true, false, true, 440, actions);
+    const form = document.createElement("form");
+    const submissions: Event[] = [];
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      submissions.push(event);
+    });
+    document.body.append(form);
+    form.append(mounted.host);
+    try {
+      const { controller, editor, previewPort } = mounted;
+      const originalDoc = requirePresent(editor).state.doc;
+      const field = page.getByRole("spinbutton", { name: "Playhead time (ms)" });
+      const input = requiredElement<HTMLInputElement>(mounted.host, 'input[name="playheadTimeMs"]');
+      const seek = page.getByRole("button", { name: "Seek to time" });
+      expect(input.value).toBe("0");
+      expect(actions.some(({ atMs }) => atMs === 250 || atMs === 731)).toBe(false);
+      await userEvent.fill(field, "");
+      await userEvent.keyboard("250");
+      expect(document.activeElement).toBe(input);
+      expect(previewPort?.seekCalls).toEqual([]);
+      await userEvent.keyboard("{Enter}");
+      expect(document.activeElement).toBe(input);
+      expect(controller.getSnapshot().playheadDraftMs).toBe(250);
+
+      for (const value of ["", "-1", "20001", "250.5", "2e"]) {
+        await userEvent.fill(field, "");
+        if (value) await userEvent.keyboard(value);
+        expect(input.validity.valid, value).toBe(false);
+        await userEvent.keyboard("{Enter}");
+        expect(document.activeElement).toBe(input);
+        expect(controller.getSnapshot().playheadDraftMs).toBe(250);
+        expect(previewPort?.seekCalls).toEqual([250]);
+      }
+
+      await userEvent.fill(field, "731");
+      await tabToControl();
+      expect(document.activeElement).toBe(seek.element());
+      await userEvent.keyboard("{Space}");
+      expect(document.activeElement).toBe(seek.element());
+      expect(controller.getSnapshot().playheadDraftMs).toBe(731);
+      expect(previewPort?.seekCalls).toEqual([250, 731]);
+      expect(requirePresent(editor).state.doc).toBe(originalDoc);
+      expect(submissions).toEqual([]);
+    } finally {
+      mounted.destroy();
+      form.remove();
+    }
+  });
+
+  it("clears an uncommitted time when the Surface changes", async () => {
+    const mounted = mountTimeline(1_200, 20_000);
+    try {
+      const field = page.getByRole("spinbutton", { name: "Playhead time (ms)" });
+      await userEvent.fill(field, "731");
+      mounted.replaceSurface(nodeId("otherSurface"));
+      await expect.element(field).toHaveValue(0);
+      expect(mounted.controller.getSnapshot().playheadDraftMs).toBe(0);
+    } finally {
+      mounted.destroy();
+    }
+  });
+
+  it.each([
+    [16, 240],
+    [32, 240],
+    [32, 440],
+  ])(
+    "reflows Timeline controls and retains editing focus at 320px and %ipx root text in a %ipx panel",
+    async (fontSize, panelHeight) => {
+      const previousFontSize = document.documentElement.style.fontSize;
+      document.documentElement.style.fontSize = `${fontSize}px`;
+      const { innerWidth, innerHeight } = window;
+      await page.viewport(320, 720);
+      const actions = denseActions();
+      const mounted = mountTimeline(320, 20_000, true, false, true, panelHeight, actions);
+      try {
+        await nextLayout();
+        const { host, controller, editor } = mounted;
+        const timeline = requiredElement<HTMLElement>(host, ".sc-presentation-timeline");
+        const exactTime = page.getByRole("spinbutton", { name: "Playhead time (ms)" });
+        await userEvent.fill(exactTime, "731");
+        await userEvent.keyboard("{Enter}");
+        expect(controller.getSnapshot().playheadDraftMs).toBe(731);
+        expect(document.activeElement).toBe(exactTime.element());
+        const chooser = requiredElement<HTMLElement>(
+          host,
+          ".sc-presentation-timeline-action-chooser summary",
+        );
+        await userEvent.click(chooser);
+        await userEvent.click(page.getByRole("button", { name: /at 5000 ms on Target 1/ }));
+        const start = requiredElement<HTMLInputElement>(host, 'input[name="atMs"]');
+        await userEvent.fill(start, "4999");
+        const save = page.getByRole("button", { name: "Save action" });
+        // Clicking a button in macOS WebKit does not give it keyboard focus.
+        if (usesMacWebKitNavigation()) {
+          await tabToControl();
+          expect(document.activeElement).toBe(save.element());
+          await userEvent.keyboard("{Enter}");
+        } else {
+          await userEvent.click(save);
+        }
+        expect(
+          presentationActions(requirePresent(editor)).find(({ id }) => id === actions[1]?.id)?.atMs,
+        ).toBe(4999);
+        expect(document.activeElement).toBe(save.element());
+
+        const duration = requiredElement<HTMLInputElement>(host, 'input[name="surfaceDurationMs"]');
+        await userEvent.fill(duration, "1");
+        await userEvent.click(page.getByRole("button", { name: "Set duration" }));
+        expect(page.getByRole("alert").element().textContent).toBeTruthy();
+        const overflowSelectors = [
+          ".sc-presentation-timeline-seek-control",
+          ".sc-presentation-timeline-toolbar-controls",
+          ".sc-presentation-timeline-track-tools",
+          ".sc-presentation-action-editor",
+          ".sc-presentation-action-editor-fields",
+          '[role="alert"]',
+        ];
+        for (const selector of overflowSelectors) {
+          const element = requiredElement<HTMLElement>(host, selector);
+          expect(element.scrollWidth, selector).toBeLessThanOrEqual(element.clientWidth + 1);
+        }
+        expect(timeline.scrollWidth).toBeLessThanOrEqual(timeline.clientWidth + 1);
+        expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+        const viewport = requiredElement<HTMLElement>(
+          host,
+          ".sc-presentation-timeline-time-viewport",
+        );
+        expect(viewport.clientWidth).toBeGreaterThan(0);
+        expect(viewport.scrollWidth).toBeGreaterThan(viewport.clientWidth);
+        const more = requiredElement<HTMLElement>(
+          host,
+          ".sc-presentation-action-editor-more summary",
+        );
+        await userEvent.click(more);
+        await userEvent.click(page.getByRole("button", { name: "Delete action" }));
+        expect(controller.getSnapshot().selectedActionId).toBeNull();
+        expect(document.activeElement).toBe(
+          page.getByRole("button", { name: "Select Target 1", exact: true }).element(),
+        );
+      } finally {
+        mounted.destroy();
+        document.documentElement.style.fontSize = previousFontSize;
+        await page.viewport(innerWidth, innerHeight);
+      }
+    },
+  );
+
   it.each([
     ["short standard", 1_200, 2_000, false],
     ["long standard", 1_200, 120_000, true],
@@ -237,7 +490,7 @@ describe("PresentationTimeline browser layout", () => {
     try {
       await nextLayout();
       let documentWrites = 0;
-      mounted.editor!.on("transaction", ({ transaction }) => {
+      requirePresent(mounted.editor).on("transaction", ({ transaction }) => {
         if (transaction.docChanged) documentWrites += 1;
       });
       const action = requiredElement<HTMLButtonElement>(
@@ -279,11 +532,17 @@ describe("PresentationTimeline browser layout", () => {
       const applyError = mounted.host.querySelector<HTMLElement>('[role="alert"]');
       if (applyError) throw new Error(`Action Apply failed: ${applyError.textContent}`);
       expect(documentWrites).toBe(1);
-      expect(emphasizeEffect(presentationActions(mounted.editor!)[0]!)).toBe("pulse");
-      expect(mounted.editor!.commands.undo()).toBe(true);
-      expect(emphasizeEffect(presentationActions(mounted.editor!)[0]!)).toBe("outline");
-      expect(mounted.editor!.commands.redo()).toBe(true);
-      expect(emphasizeEffect(presentationActions(mounted.editor!)[0]!)).toBe("pulse");
+      expect(
+        emphasizeEffect(requirePresent(presentationActions(requirePresent(mounted.editor))[0])),
+      ).toBe("pulse");
+      expect(requirePresent(mounted.editor).commands.undo()).toBe(true);
+      expect(
+        emphasizeEffect(requirePresent(presentationActions(requirePresent(mounted.editor))[0])),
+      ).toBe("outline");
+      expect(requirePresent(mounted.editor).commands.redo()).toBe(true);
+      expect(
+        emphasizeEffect(requirePresent(presentationActions(requirePresent(mounted.editor))[0])),
+      ).toBe("pulse");
       expect(mounted.previewPort?.playCalls).toBe(0);
     } finally {
       mounted.destroy();
@@ -303,7 +562,7 @@ describe("PresentationTimeline browser layout", () => {
       await nextLayout();
       expect(mounted.controller.getSnapshot().selectedActionId).not.toBeNull();
       let presentationWrites = 0;
-      mounted.editor!.on("transaction", ({ transaction }) => {
+      requirePresent(mounted.editor).on("transaction", ({ transaction }) => {
         const currentActions = presentationActionsFromDoc(transaction.doc.toJSON());
         if (currentActions[0]?.atMs !== 60_000) presentationWrites += 1;
       });
@@ -339,7 +598,7 @@ describe("PresentationTimeline browser layout", () => {
       expect(
         mounted.host.querySelectorAll(".sc-presentation-timeline-overlap-indicator"),
       ).toHaveLength(0);
-      expect(presentationActions(mounted.editor!)[0]?.atMs).toBe(60_000);
+      expect(presentationActions(requirePresent(mounted.editor))[0]?.atMs).toBe(60_000);
 
       action.dispatchEvent(
         new PointerEvent("pointerup", {
@@ -349,51 +608,89 @@ describe("PresentationTimeline browser layout", () => {
         }),
       );
       expect(mounted.controller.getSnapshot().editDraft).toBeNull();
-      expect(presentationActions(mounted.editor!)[0]?.atMs).toBe(70_000);
+      expect(presentationActions(requirePresent(mounted.editor))[0]?.atMs).toBe(70_000);
       expect(presentationWrites).toBe(1);
     } finally {
       mounted.destroy();
     }
   });
 
-  it("cancels a resize draft, then commits one resize on pointer end", async () => {
+  it("keeps resize drafts with their captured pointer and clears them on tab exit", async () => {
     const mounted = mountTimeline(1_200, 120_000, true);
+    const editor = requirePresent(mounted.editor);
+    let writes = 0;
+    editor.on("transaction", ({ transaction }) => {
+      if (
+        transaction.before.firstChild?.attrs["presentation"] !==
+        transaction.doc.firstChild?.attrs["presentation"]
+      ) {
+        writes += 1;
+      }
+    });
 
     try {
       await nextLayout();
-      const action = requiredElement<HTMLButtonElement>(
+      const resizeGesture = () => {
+        const action = requiredElement<HTMLButtonElement>(
+          mounted.host,
+          '.sc-presentation-timeline-action[aria-label^="Emphasize"]',
+        );
+        action.setPointerCapture = () => undefined;
+        action.releasePointerCapture = () => undefined;
+        const bounds = action.getBoundingClientRect();
+        return (type: string, pointerId = 9) => {
+          action.dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              button: 0,
+              clientX: bounds.right + (type === "pointerdown" ? -1 : 10),
+              pointerId,
+            }),
+          );
+        };
+      };
+      requiredElement<HTMLButtonElement>(
         mounted.host,
         '.sc-presentation-timeline-action[aria-label^="Emphasize"]',
-      );
-      action.click();
+      ).click();
       await nextLayout();
-      action.setPointerCapture = () => undefined;
-      action.releasePointerCapture = () => undefined;
-      const bounds = action.getBoundingClientRect();
-      const resize = (type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel") =>
-        action.dispatchEvent(
-          new PointerEvent(type, {
-            bubbles: true,
-            ...(type === "pointerdown" ? { button: 0 } : {}),
-            clientX: bounds.right + (type === "pointerdown" ? -1 : 10),
-            pointerId: 9,
-          }),
-        );
+      const resize = resizeGesture();
+      const draft = () => mounted.controller.getSnapshot().editDraft;
 
       resize("pointerdown");
       resize("pointermove");
-      expect(mounted.controller.getSnapshot().editDraft).toMatchObject({
-        kind: "resize-action",
-        durationMs: 2_100,
-      });
-      resize("pointercancel");
-      expect(mounted.controller.getSnapshot().editDraft).toBeNull();
-      expect(actionDuration(presentationActions(mounted.editor!)[0]!)).toBe(1_000);
-
-      resize("pointerdown");
-      resize("pointermove");
+      expect(draft()).toMatchObject({ kind: "resize-action", durationMs: 2_100 });
+      resize("pointercancel", 10);
+      expect(draft()).not.toBeNull();
+      resize("pointerdown", 10);
+      resize("lostpointercapture");
+      expect(draft()).toBeNull();
       resize("pointerup");
-      expect(actionDuration(presentationActions(mounted.editor!)[0]!)).toBe(2_100);
+      resize("pointerup", 10);
+
+      resize("pointerdown");
+      resize("pointermove");
+      resize("pointercancel");
+      expect(draft()).toBeNull();
+      resize("pointerup");
+
+      resize("pointerdown");
+      resize("pointermove");
+      mounted.hideTimeline();
+      expect(draft()).toBeNull();
+      expect(writes).toBe(0);
+
+      mounted.showTimeline();
+      await nextLayout();
+      expect(draft()).toBeNull();
+      const resumed = resizeGesture();
+      resumed("pointerup");
+      expect(writes).toBe(0);
+      resumed("pointerdown");
+      resumed("pointermove");
+      resumed("pointerup");
+      expect(writes).toBe(1);
+      expect(actionDuration(requirePresent(presentationActions(editor)[0]))).toBe(2_100);
     } finally {
       mounted.destroy();
     }
@@ -412,11 +709,13 @@ describe("PresentationTimeline browser layout", () => {
       await nextLayout();
 
       action.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "ArrowRight" }));
-      expect(presentationActions(mounted.editor!)[0]?.atMs).toBe(60_100);
+      expect(presentationActions(requirePresent(mounted.editor))[0]?.atMs).toBe(60_100);
       action.dispatchEvent(
         new KeyboardEvent("keydown", { bubbles: true, key: "ArrowRight", altKey: true }),
       );
-      expect(actionDuration(presentationActions(mounted.editor!)[0]!)).toBe(1_100);
+      expect(
+        actionDuration(requirePresent(presentationActions(requirePresent(mounted.editor))[0])),
+      ).toBe(1_100);
     } finally {
       mounted.destroy();
     }
@@ -491,64 +790,106 @@ function mountTimeline(
   withFeedbackAction = false,
   withPreview = false,
   panelHeight = 240,
+  fixtureActions?: readonly TimelineActionV1[],
 ) {
   const host = document.createElement("div");
   host.style.width = `${hostWidth}px`;
   host.style.height = "640px";
   document.body.append(host);
   const currentProjection = projection(durationMs, 14, withFeedbackAction);
+  function withFixtureActions(
+    actions: readonly TimelineActionV1[],
+  ): PresentationTimelineProjection {
+    return {
+      ...currentProjection,
+      orderedActionIds: actions.map(({ id }) => id),
+      rows: currentProjection.rows.map((row) => ({
+        ...row,
+        actions: actions.filter(
+          (action) => (action.kind === "animate" ? action.targetId : SURFACE_ID) === row.targetId,
+        ),
+      })),
+    };
+  }
   const controller = new PresentationTimelineController({
-    initialProjection: currentProjection,
+    initialProjection: fixtureActions ? withFixtureActions(fixtureActions) : currentProjection,
     initialSelectedTargetId: SELECTED_TARGET_ID,
     initialViewport: { durationMs, viewportWidthPx: 500 },
     zoomBounds: { minPixelsPerSecond: 10, maxPixelsPerSecond: 200 },
   });
-  const editor = authoring ? createAuthoringEditor(durationMs, withFeedbackAction) : null;
+  const editor = authoring
+    ? createAuthoringEditor(durationMs, withFeedbackAction, fixtureActions)
+    : null;
   const previewPort = withPreview ? new BrowserPreviewPort(durationMs) : null;
   const root = createRoot(host);
 
-  flushSync(() => {
-    root.render(
-      <EditorShell
-        style={{ height: "100%" }}
-        leftNavigatorDock={<aside style={{ width: 160 }}>Document Outline</aside>}
-        dock={<aside style={{ width: 160 }}>Agent</aside>}
-        stage={<main>Stage</main>}
-        bottomWorkspace={
-          <EditorBottomPanel
-            initialHeightPx={panelHeight}
-            tabsLabel="Surface workspace"
-            activeTabId="timeline"
-            onTabChange={() => undefined}
-            onClose={() => undefined}
-            tabs={[
-              {
-                id: "timeline",
-                label: "Timeline",
-                content: (
-                  <PresentationTimeline
-                    controller={controller}
-                    {...(previewPort
-                      ? { preview: { transport: previewPort, surfaceId: SURFACE_ID } }
-                      : {})}
-                    projection={currentProjection}
-                    {...(editor ? { editor } : {})}
-                  />
-                ),
-              },
-            ]}
-          />
-        }
-      />,
-    );
-  });
+  const renderPanel = (activeTabId: string, replacement?: PresentationTimelineProjection) =>
+    flushSync(() => {
+      root.render(
+        <EditorShell
+          style={{ height: "100%" }}
+          {...(hostWidth > 600
+            ? {
+                leftNavigatorDock: <aside style={{ width: 160 }}>Document Outline</aside>,
+                dock: <aside style={{ width: 160 }}>Agent</aside>,
+              }
+            : {})}
+          stage={<main>Stage</main>}
+          bottomWorkspace={
+            <EditorBottomPanel
+              initialHeightPx={panelHeight}
+              tabsLabel="Surface workspace"
+              activeTabId={activeTabId}
+              onTabChange={() => undefined}
+              onClose={() => undefined}
+              tabs={[
+                { id: "other", label: "Other", content: <div /> },
+                {
+                  id: "timeline",
+                  label: "Timeline",
+                  content: (
+                    <PresentationTimeline
+                      controller={controller}
+                      {...(previewPort
+                        ? { preview: { transport: previewPort, surfaceId: SURFACE_ID } }
+                        : {})}
+                      projection={
+                        replacement ??
+                        (editor && fixtureActions
+                          ? withFixtureActions(presentationActions(editor))
+                          : currentProjection)
+                      }
+                      {...(editor ? { editor } : {})}
+                    />
+                  ),
+                },
+              ]}
+            />
+          }
+        />,
+      );
+    });
 
+  renderPanel("timeline");
+  let active = true;
+  if (fixtureActions) {
+    editor?.on("update", () =>
+      queueMicrotask(() => {
+        if (active) renderPanel("timeline");
+      }),
+    );
+  }
   return {
+    hideTimeline: () => renderPanel("other"),
+    showTimeline: () => renderPanel("timeline"),
+    replaceSurface: (surfaceId: EmbeddedNodeId) =>
+      renderPanel("timeline", { ...withFixtureActions([]), surfaceId, rows: [] }),
     host,
     controller,
     editor,
     previewPort,
     destroy() {
+      active = false;
       flushSync(() => root.unmount());
       controller.destroy();
       editor?.destroy();
@@ -602,7 +943,11 @@ class BrowserPreviewPort implements AuthorPreviewTransport {
   }
 }
 
-function createAuthoringEditor(durationMs: number, withFeedbackAction: boolean): Editor {
+function createAuthoringEditor(
+  durationMs: number,
+  withFeedbackAction: boolean,
+  fixtureActions?: readonly TimelineActionV1[],
+): Editor {
   const composition = createCoreScaffoldAuthoringComposition();
   return new Editor({
     editable: true,
@@ -610,11 +955,15 @@ function createAuthoringEditor(durationMs: number, withFeedbackAction: boolean):
       ...createCourseDocumentAuthoringExtensions({ editable: true, composition }),
       UndoRedo,
     ],
-    content: authoringDocument(durationMs, withFeedbackAction),
+    content: authoringDocument(durationMs, withFeedbackAction, fixtureActions),
   });
 }
 
-function authoringDocument(durationMs: number, withFeedbackAction: boolean): JSONContent {
+function authoringDocument(
+  durationMs: number,
+  withFeedbackAction: boolean,
+  fixtureActions?: readonly TimelineActionV1[],
+): JSONContent {
   const surface = slideContentSurfaceDefinition.createSurface({ surfaceId: SURFACE_ID });
   const region = surface.content?.[1];
   if (!region) throw new Error("Expected the slide content main Region.");
@@ -632,6 +981,7 @@ function authoringDocument(durationMs: number, withFeedbackAction: boolean): JSO
       {
         type: "courseDocument",
         attrs: {
+          id: nodeId("course"),
           mode: "slideshow",
           surfaceSize: "16x9",
           overflowMode: "fit",
@@ -644,10 +994,9 @@ function authoringDocument(durationMs: number, withFeedbackAction: boolean): JSO
                 surfaceId: SURFACE_ID,
                 durationMs,
                 layerTracks: [],
-                actions: [
-                  animateAction(durationMs),
-                  ...(withFeedbackAction ? [feedbackAction()] : []),
-                ],
+                actions: fixtureActions
+                  ? [...fixtureActions]
+                  : [animateAction(durationMs), ...(withFeedbackAction ? [feedbackAction()] : [])],
               },
             ],
           } satisfies PresentationConfigurationV1,
@@ -664,7 +1013,7 @@ function authoringDocument(durationMs: number, withFeedbackAction: boolean): JSO
 function assignMissingNodeIds(root: JSONContent): void {
   const stack = [root];
   while (stack.length > 0) {
-    const node = stack.pop()!;
+    const node = requirePresent(stack.pop());
     if (node.type !== "doc" && node.type !== "text") {
       node.attrs = { ...node.attrs, id: node.attrs?.["id"] ?? createEmbeddedNodeId() };
     }
@@ -677,9 +1026,8 @@ function presentationActions(editor: Editor): readonly TimelineActionV1[] {
 }
 
 function presentationActionsFromDoc(document: JSONContent): readonly TimelineActionV1[] {
-  const presentation = document.content?.[0]?.attrs?.["presentation"] as
-    | PresentationConfigurationV1
-    | undefined;
+  const value: unknown = document.content?.[0]?.attrs?.["presentation"];
+  const presentation = value == null ? null : PresentationConfigurationV1Schema.parse(value);
   return presentation?.surfaces[0]?.actions ?? [];
 }
 
@@ -765,6 +1113,33 @@ function animateAction(durationMs: number): TimelineActionV1 {
   };
 }
 
+function denseActions(): readonly TimelineActionV1[] {
+  const emphasize = (id: string, atMs: number): TimelineActionV1 => ({
+    kind: "animate",
+    id: dataId(id),
+    targetId: SELECTED_TARGET_ID,
+    isEnabled: true,
+    atMs,
+    visual: {
+      kind: "emphasize",
+      durationMs: 25,
+      easing: { kind: "preset", preset: "linear" },
+      effect: "outline",
+    },
+  });
+  return [
+    {
+      kind: "manual-wait",
+      id: dataId("wait"),
+      isEnabled: true,
+      atMs: 250,
+      boundary: "before-actions",
+    },
+    emphasize("first", 5000),
+    emphasize("second", 5050),
+  ];
+}
+
 function feedbackAction(): TimelineActionV1 {
   return {
     kind: "animate",
@@ -794,9 +1169,9 @@ function requiredElement<T extends Element>(container: ParentNode, selector: str
 }
 
 function nodeId(value: string): EmbeddedNodeId {
-  return value.padEnd(12, "0").slice(0, 12) as EmbeddedNodeId;
+  return EmbeddedNodeIdSchema.parse(value.padEnd(12, "0").slice(0, 12));
 }
 
 function dataId(value: string): EmbeddedDataId {
-  return value.padEnd(12, "0").slice(0, 12) as EmbeddedDataId;
+  return EmbeddedDataIdSchema.parse(value.padEnd(12, "0").slice(0, 12));
 }

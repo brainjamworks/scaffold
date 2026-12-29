@@ -47,13 +47,7 @@ export function createComparisonNode(options: ComparisonNodeOptions = {}) {
       return ["figure", mergeAttributes(HTMLAttributes, { "data-node": "comparison" }), 0];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }
 

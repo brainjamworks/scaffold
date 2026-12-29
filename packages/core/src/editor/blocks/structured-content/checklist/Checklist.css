@@ -57,15 +57,11 @@
   }
 
   .sc-course-checklist__item-text {
-    padding-block-start: max(
-      0px,
-      calc((var(--sc-course-checklist-row-control-size) - 1lh) / 2)
-    );
+    padding-block-start: max(0px, calc((var(--sc-course-checklist-row-control-size) - 1lh) / 2));
   }
 }
 
-.sc-course-checklist__checkbox {
-  /* Radix's unlayered button reset is later in the production bundle. */
-  min-width: var(--sc-course-checklist-row-control-size) !important;
-  min-height: var(--sc-course-checklist-row-control-size) !important;
+.sc-course-checklist .sc-course-checklist__checkbox {
+  min-width: var(--sc-course-checklist-row-control-size);
+  min-height: var(--sc-course-checklist-row-control-size);
 }

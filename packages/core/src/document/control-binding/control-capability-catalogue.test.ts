@@ -1,4 +1,4 @@
-import type { EmbeddedNodeId } from "@scaffold/contracts";
+import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import type {
@@ -15,18 +15,18 @@ import { normalizeControlDefinition, type ControlDefinition } from "./control-de
 import { createControlCapabilityCatalogue } from "./control-capability-catalogue";
 
 const IDS = {
-  surfaceAlpha: id("surfaceAlpha1"),
-  surfaceBeta: id("surfaceBeta01"),
-  region: id("regionAlpha01"),
-  layoutAlpha: id("layoutAlpha01"),
-  layoutBeta: id("layoutBeta001"),
-  sectionAlpha: id("sectionAlpha1"),
-  sectionBeta: id("sectionBeta01"),
-  block: id("blockControl1"),
-  blockItem: id("blockItem0001"),
-  passiveBlock: id("blockPassive1"),
-  passiveItem: id("privatePublic1"),
-  missing: id("missingTarget1"),
+  surfaceAlpha: EmbeddedNodeIdSchema.parse("surfAlpha001"),
+  surfaceBeta: EmbeddedNodeIdSchema.parse("surfaceBeta1"),
+  region: EmbeddedNodeIdSchema.parse("regionAlpha1"),
+  layoutAlpha: EmbeddedNodeIdSchema.parse("layoutAlpha1"),
+  layoutBeta: EmbeddedNodeIdSchema.parse("layoutBeta01"),
+  sectionAlpha: EmbeddedNodeIdSchema.parse("sectAlpha001"),
+  sectionBeta: EmbeddedNodeIdSchema.parse("sectionBeta1"),
+  block: EmbeddedNodeIdSchema.parse("blockCtrl001"),
+  blockItem: EmbeddedNodeIdSchema.parse("blockItem001"),
+  passiveBlock: EmbeddedNodeIdSchema.parse("blockPass001"),
+  passiveItem: EmbeddedNodeIdSchema.parse("privPublic01"),
+  missing: EmbeddedNodeIdSchema.parse("missingTgt01"),
 } as const;
 
 const SURFACE_ALPHA_CONTROL = control({
@@ -88,31 +88,31 @@ describe("createControlCapabilityCatalogue", () => {
       name: "an event-only Surface owner root",
       targetId: IDS.surfaceAlpha,
       ownerId: IDS.surfaceAlpha,
-      capabilities: SURFACE_ALPHA_CONTROL.owner!,
+      capabilities: requirePresent(SURFACE_ALPHA_CONTROL.owner),
     },
     {
       name: "a state-only Surface semantic child",
       targetId: IDS.region,
       ownerId: IDS.surfaceAlpha,
-      capabilities: SURFACE_ALPHA_CONTROL.semanticChildren!["region"]!,
+      capabilities: requirePresent(SURFACE_ALPHA_CONTROL.semanticChildren?.["region"]),
     },
     {
       name: "a command-only Surface owner root",
       targetId: IDS.surfaceBeta,
       ownerId: IDS.surfaceBeta,
-      capabilities: SURFACE_BETA_CONTROL.owner!,
+      capabilities: requirePresent(SURFACE_BETA_CONTROL.owner),
     },
     {
       name: "a command-only Block owner root",
       targetId: IDS.block,
       ownerId: IDS.block,
-      capabilities: BLOCK_CONTROL.owner!,
+      capabilities: requirePresent(BLOCK_CONTROL.owner),
     },
     {
       name: "an event-only Block semantic child",
       targetId: IDS.blockItem,
       ownerId: IDS.block,
-      capabilities: BLOCK_CONTROL.semanticChildren!["block_item"]!,
+      capabilities: requirePresent(BLOCK_CONTROL.semanticChildren?.["block_item"]),
     },
   ])("resolves $name through its exact semantic owner", ({ targetId, ownerId, capabilities }) => {
     const fixture = createFixture(1);
@@ -149,17 +149,17 @@ describe("createControlCapabilityCatalogue", () => {
     expectResolved(catalogue.resolve(IDS.surfaceBeta), {
       targetId: IDS.surfaceBeta,
       ownerId: IDS.surfaceBeta,
-      capabilities: SURFACE_BETA_CONTROL.owner!,
+      capabilities: requirePresent(SURFACE_BETA_CONTROL.owner),
     });
     expectResolved(catalogue.resolve(IDS.layoutBeta), {
       targetId: IDS.layoutBeta,
       ownerId: IDS.layoutBeta,
-      capabilities: LAYOUT_BETA_CONTROL.owner!,
+      capabilities: requirePresent(LAYOUT_BETA_CONTROL.owner),
     });
     expectResolved(catalogue.resolve(IDS.sectionBeta), {
       targetId: IDS.sectionBeta,
       ownerId: IDS.layoutBeta,
-      capabilities: LAYOUT_BETA_CONTROL.semanticChildren!["section"]!,
+      capabilities: requirePresent(LAYOUT_BETA_CONTROL.semanticChildren?.["section"]),
     });
   });
 
@@ -173,12 +173,12 @@ describe("createControlCapabilityCatalogue", () => {
     expectResolved(catalogue.resolve(IDS.sectionAlpha), {
       targetId: IDS.sectionAlpha,
       ownerId: IDS.layoutAlpha,
-      capabilities: LAYOUT_ALPHA_CONTROL.semanticChildren!["section"]!,
+      capabilities: requirePresent(LAYOUT_ALPHA_CONTROL.semanticChildren?.["section"]),
     });
     expectResolved(catalogue.resolve(IDS.blockItem), {
       targetId: IDS.blockItem,
       ownerId: IDS.block,
-      capabilities: BLOCK_CONTROL.semanticChildren!["block_item"]!,
+      capabilities: requirePresent(BLOCK_CONTROL.semanticChildren?.["block_item"]),
     });
 
     const passiveChild = catalogue.resolve(IDS.passiveItem);
@@ -246,14 +246,15 @@ describe("createControlCapabilityCatalogue", () => {
 
     expect(result.isOk()).toBe(true);
     if (result.isErr()) return;
+    const command = requirePresent(
+      LAYOUT_ALPHA_CONTROL.semanticChildren?.["section"]?.commands?.[0],
+    );
     expect(result.value).toEqual({
       targetId: IDS.sectionAlpha,
       ownerId: IDS.layoutAlpha,
-      command: LAYOUT_ALPHA_CONTROL.semanticChildren!["section"]!.commands![0],
+      command,
     });
-    expect(result.value.command).toBe(
-      LAYOUT_ALPHA_CONTROL.semanticChildren!["section"]!.commands![0],
-    );
+    expect(result.value.command).toBe(command);
     expect(result.value).not.toHaveProperty("definitionId");
     expect(result.value).not.toHaveProperty("nodeType");
     expect(Object.isFrozen(result.value)).toBe(true);
@@ -268,7 +269,7 @@ describe("createControlCapabilityCatalogue", () => {
 
     expect(catalogue.requireOwnerControlDefinition(IDS.layoutAlpha)).toBe(LAYOUT_ALPHA_CONTROL);
     expect(catalogue.requireOwnedTargetCapabilities(IDS.layoutAlpha, IDS.sectionAlpha)).toBe(
-      LAYOUT_ALPHA_CONTROL.semanticChildren!["section"],
+      requirePresent(LAYOUT_ALPHA_CONTROL.semanticChildren?.["section"]),
     );
     expect(() =>
       catalogue.requireOwnedTargetCapabilities(IDS.layoutBeta, IDS.sectionAlpha),
@@ -305,8 +306,12 @@ describe("createControlCapabilityCatalogue", () => {
     expect(firstTarget.isOk()).toBe(true);
     expect(secondTarget.isOk()).toBe(true);
     if (firstTarget.isErr() || secondTarget.isErr()) return;
-    expect(firstTarget.value.capabilities).toBe(LAYOUT_ALPHA_CONTROL.semanticChildren!["section"]);
-    expect(secondTarget.value.capabilities).toBe(LAYOUT_BETA_CONTROL.semanticChildren!["section"]);
+    expect(firstTarget.value.capabilities).toBe(
+      requirePresent(LAYOUT_ALPHA_CONTROL.semanticChildren?.["section"]),
+    );
+    expect(secondTarget.value.capabilities).toBe(
+      requirePresent(LAYOUT_BETA_CONTROL.semanticChildren?.["section"]),
+    );
     expect(firstTarget.value).not.toBe(secondTarget.value);
     expect(Object.isFrozen(first)).toBe(true);
     expect(Object.isFrozen(second)).toBe(true);
@@ -336,7 +341,7 @@ describe("createControlCapabilityCatalogue", () => {
         definitions: createDefinitions(),
       }),
     ).toThrow(
-      'Semantic owner "layoutAlpha01" references missing Layout definition "missing-layout".',
+      `Semantic owner "${IDS.layoutAlpha}" references missing Layout definition "missing-layout".`,
     );
   });
 });
@@ -482,10 +487,6 @@ function control(definition: ControlDefinition): ControlDefinition {
   return normalized;
 }
 
-function id(value: string): EmbeddedNodeId {
-  return value as EmbeddedNodeId;
-}
-
 function expectResolved(
   result: ReturnType<ReturnType<typeof createControlCapabilityCatalogue>["resolve"]>,
   expected: {
@@ -499,4 +500,10 @@ function expectResolved(
   expect(result.value).toEqual(expected);
   expect(result.value.capabilities).toBe(expected.capabilities);
   expect(Object.isFrozen(result.value)).toBe(true);
+}
+
+function requirePresent<T>(value: T): NonNullable<T> {
+  if (value === undefined || value === null)
+    throw new Error("Expected fixture value to be present");
+  return value;
 }

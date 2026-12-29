@@ -1,4 +1,4 @@
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
   [data-full-slide-question-stage]
   .sc-course-selectable-choice-interaction__legend {
   color: var(--gray-11);
@@ -8,13 +8,13 @@
   line-height: var(--line-height-1);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
   [data-full-slide-question-stage]
   .sc-course-selectable-choice-interaction__viewport {
   scrollbar-color: var(--gray-a7) transparent;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
   [data-full-slide-question-stage]
   :is(
     .sc-course-selectable-choice-interaction__guidance,
@@ -26,21 +26,29 @@
   line-height: var(--line-height-1);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
   [data-full-slide-question-stage]
   .sc-course-selectable-choice-interaction__limit-status {
   color: var(--accent-11);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+/* Keep selected and disabled paint from the choice recipe before grading. */
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
   [data-full-slide-question-stage]
-  .sc-course-assessment-choice {
-  padding-block: var(--space-3);
+  .sc-course-assessment-choice:where(
+    :not(:is([data-selected], [data-disabled]):not([data-course-state]))
+  ) {
   border-color: var(--gray-a7);
   background: var(--gray-1);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  :where([data-full-slide-question-stage])
+  .sc-course-assessment-choice {
+  padding-block: var(--space-3);
+}
+
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
   [data-full-slide-question-stage]
   .sc-course-selectable-choice-interaction__ordinal {
   border: var(--sc-course-author-stroke-width) solid var(--gray-a7);
@@ -53,23 +61,16 @@
   line-height: 1;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1
-  [data-full-slide-question-stage]
-  .sc-course-assessment-choice[data-selected]:not([data-course-state])
-  .sc-course-selectable-choice-interaction__ordinal {
-  border-color: var(--accent-a8);
-  background: var(--accent-a3);
-  color: var(--accent-11);
-}
-
 @media (forced-colors: active) {
-  .sc-course.sc-course-theme-scaffold-flow-v1
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
     [data-full-slide-question-stage]
-    .sc-course-assessment-choice {
+    .sc-course-assessment-choice:where(
+      :not(:is([data-selected], [data-disabled]):not([data-course-state]))
+    ) {
     border-color: CanvasText;
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
     [data-full-slide-question-stage]
     .sc-course-selectable-choice-interaction__ordinal {
     border-color: CanvasText;
@@ -78,8 +79,17 @@
   }
 }
 
+:where(.sc-course.sc-course-theme-scaffold-flow-v1)
+  :where([data-full-slide-question-stage])
+  .sc-course-assessment-choice[data-selected]:where(:not([data-course-state]))
+  .sc-course-selectable-choice-interaction__ordinal {
+  border-color: var(--accent-a8);
+  background: var(--accent-a3);
+  color: var(--accent-11);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .sc-course.sc-course-theme-scaffold-flow-v1
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
     [data-full-slide-question-stage]
     .sc-course-assessment-choice {
     transition: none;

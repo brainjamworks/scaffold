@@ -4,7 +4,7 @@ import { Editor, Node, type JSONContent } from "@tiptap/core";
 import UniqueID from "@tiptap/extension-unique-id";
 import StarterKit from "@tiptap/starter-kit";
 import { Fragment } from "@tiptap/pm/model";
-import { describe, expect, it } from "vite-plus/test";
+import { assert, describe, expect, it } from "vite-plus/test";
 
 import { SCAFFOLD_DOCUMENT_FORMAT_VERSION } from "@/schemas/course-document";
 import { createDefaultPersistedCourseTheme } from "@/theme/course/default-course-theme";
@@ -118,12 +118,12 @@ describe("course document nodes", () => {
     expect(courseDocument?.type).toBe("courseDocument");
     expect(courseDocument?.attrs).toMatchObject({
       schemaVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION,
-      requiresScaffoldPlus: false,
       mode: "page",
       surfaceSize: "fluid",
       overflowMode: "grow",
       theme: createDefaultPersistedCourseTheme(),
     });
+    expect(courseDocument?.attrs).not.toHaveProperty("requiresScaffoldPlus");
 
     editor.destroy();
   });
@@ -134,18 +134,17 @@ describe("course document nodes", () => {
     const courseDocumentType = schema.nodes.courseDocument;
     const docType = schema.nodes.doc;
 
-    expect(courseDocumentType).toBeDefined();
-    expect(docType).toBeDefined();
+    assert.exists(courseDocumentType);
+    assert.exists(docType);
 
-    const courseDocument = courseDocumentType!.createAndFill({
+    const courseDocument = courseDocumentType.createAndFill({
       mode: "page",
     });
 
     expect(courseDocument).not.toBeNull();
-    expect(docType!.validContent(Fragment.from(courseDocument!))).toBe(true);
-    expect(docType!.validContent(Fragment.fromArray([courseDocument!, courseDocument!]))).toBe(
-      false,
-    );
+    assert.exists(courseDocument);
+    expect(docType.validContent(Fragment.from(courseDocument))).toBe(true);
+    expect(docType.validContent(Fragment.fromArray([courseDocument, courseDocument]))).toBe(false);
 
     editor.destroy();
   });
@@ -153,10 +152,14 @@ describe("course document nodes", () => {
   it("accepts only Page Surfaces or empty-capable Course Section partitions", () => {
     const editor = makeEditor();
     const { schema } = editor;
-    const courseDocumentType = schema.nodes.courseDocument!;
-    const courseSectionType = schema.nodes[COURSE_SECTION_NODE_TYPE]!;
-    const surfaceType = schema.nodes.surface!;
-    const paragraphType = schema.nodes.paragraph!;
+    const courseDocumentType = schema.nodes.courseDocument;
+    assert.exists(courseDocumentType);
+    const courseSectionType = schema.nodes[COURSE_SECTION_NODE_TYPE];
+    assert.exists(courseSectionType);
+    const surfaceType = schema.nodes["surface"];
+    assert.exists(surfaceType);
+    const paragraphType = schema.nodes["paragraph"];
+    assert.exists(paragraphType);
     const firstSurface = surfaceType.createChecked(
       { id: "surface00001", variant: "slide-content" },
       paragraphType.create(),
@@ -215,14 +218,14 @@ describe("course document nodes", () => {
     const paragraphType = schema.nodes.paragraph;
     const surfaceType = schema.nodes.surface;
 
-    expect(paragraphType).toBeDefined();
-    expect(surfaceType).toBeDefined();
+    assert.exists(paragraphType);
+    assert.exists(surfaceType);
 
-    const paragraph = paragraphType!.create();
+    const paragraph = paragraphType.create();
     const text = schema.text("inline text");
 
-    expect(surfaceType!.validContent(Fragment.from(paragraph))).toBe(true);
-    expect(surfaceType!.validContent(Fragment.from(text))).toBe(false);
+    expect(surfaceType.validContent(Fragment.from(paragraph))).toBe(true);
+    expect(surfaceType.validContent(Fragment.from(text))).toBe(false);
 
     editor.destroy();
   });
@@ -233,12 +236,12 @@ describe("course document nodes", () => {
     const surfaceType = schema.nodes.surface;
     const paragraphType = schema.nodes.paragraph;
 
-    expect(surfaceType).toBeDefined();
-    expect(paragraphType).toBeDefined();
-    expect(surfaceType!.spec.content).toBe("(block | assessment_question | arrangement | region)+");
-    expect(surfaceType!.contentMatch.defaultType).toBe(paragraphType);
-    expect(surfaceType!.validContent(Fragment.empty)).toBe(false);
-    expect(surfaceType!.validContent(Fragment.from(paragraphType!.create()))).toBe(true);
+    assert.exists(surfaceType);
+    assert.exists(paragraphType);
+    expect(surfaceType.spec.content).toBe("(block | assessment_question | arrangement | region)+");
+    expect(surfaceType.contentMatch.defaultType).toBe(paragraphType);
+    expect(surfaceType.validContent(Fragment.empty)).toBe(false);
+    expect(surfaceType.validContent(Fragment.from(paragraphType.create()))).toBe(true);
 
     editor.destroy();
   });
@@ -251,15 +254,15 @@ describe("course document nodes", () => {
     const layerType = schema.nodes.layer;
     const paragraphType = schema.nodes.paragraph;
 
-    expect(surfaceType).toBeDefined();
-    expect(regionType).toBeDefined();
-    expect(layerType).toBeDefined();
-    expect(paragraphType).toBeDefined();
-    expect(regionType!.spec.content).toBe("layer+");
+    assert.exists(surfaceType);
+    assert.exists(regionType);
+    assert.exists(layerType);
+    assert.exists(paragraphType);
+    expect(regionType.spec.content).toBe("layer+");
 
-    const layer = layerType!.create(null, [paragraphType!.create()]);
-    const region = regionType!.create(null, [layer]);
-    expect(surfaceType!.validContent(Fragment.from(region))).toBe(true);
+    const layer = layerType.create(null, [paragraphType.create()]);
+    const region = regionType.create(null, [layer]);
+    expect(surfaceType.validContent(Fragment.from(region))).toBe(true);
 
     editor.destroy();
   });
@@ -332,7 +335,8 @@ describe("course document nodes", () => {
       overrides: {},
     };
     const content = courseDocumentContent();
-    const courseDocument = content.content![0]!;
+    const courseDocument = content.content?.[0];
+    assert.exists(courseDocument);
     courseDocument.attrs = {
       ...courseDocument.attrs,
       theme,
@@ -364,7 +368,8 @@ describe("course document nodes", () => {
     expect(ordinaryEditor.getHTML()).not.toContain("data-course-presentation");
 
     const content = courseDocumentContent();
-    const courseDocument = content.content![0]!;
+    const courseDocument = content.content?.[0];
+    assert.exists(courseDocument);
     const presentation = {
       schemaVersion: 1,
       autoAdvance: false,
@@ -392,7 +397,8 @@ describe("course document nodes", () => {
     expect(ordinaryEditor.getHTML()).not.toContain("data-course-learner-interactions");
 
     const content = courseDocumentContent();
-    const courseDocument = content.content![0]!;
+    const courseDocument = content.content?.[0];
+    assert.exists(courseDocument);
     const learnerInteractions = {
       schemaVersion: 1,
       surfaces: [

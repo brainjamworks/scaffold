@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { EmbeddedDataIdSchema } from "@scaffold/contracts";
+import { requirePresent } from "./require-present.test-helper";
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -40,7 +42,7 @@ afterEach(() => {
 
 describe("Drag and Drop authoring", () => {
   it("treats a settled click on empty canvas as a deselect, not a creation", async () => {
-    const onCreateMarker = vi.fn(() => "marker000009" as never);
+    const onCreateMarker = vi.fn(() => EmbeddedDataIdSchema.parse("marker000009"));
     const { container } = renderCanvas({ onCreateMarker });
     await prepareImage(container);
 
@@ -54,7 +56,7 @@ describe("Drag and Drop authoring", () => {
   });
 
   it("draws the acceptance zone by dragging on empty canvas", async () => {
-    const onCreateMarker = vi.fn(() => "marker000010" as never);
+    const onCreateMarker = vi.fn(() => EmbeddedDataIdSchema.parse("marker000010"));
     const { container } = renderCanvas({ onCreateMarker });
     await prepareImage(container);
 
@@ -71,7 +73,11 @@ describe("Drag and Drop authoring", () => {
   });
 
   it("renders acceptance zones in the image coordinate system, separate from marker controls", async () => {
-    const marker = { id: "marker000001" as never, label: "London", visualOverride: null };
+    const marker = {
+      id: EmbeddedDataIdSchema.parse("marker000001"),
+      label: "London",
+      visualOverride: null,
+    };
     const { container } = renderCanvas({ markers: [marker] });
     await prepareImage(container);
 
@@ -96,16 +102,20 @@ describe("Drag and Drop authoring", () => {
     expect(markerPaint).not.toBeNull();
     expect(markerButton?.style.getPropertyValue("--sc-drag-drop-marker-x")).toBe("0%");
     expect(markerButton?.style.getPropertyValue("--sc-drag-drop-marker-y")).toBe("50%");
-    expect(getComputedStyle(markerButton!).left).toBe("22px");
-    expect(getComputedStyle(markerButton!).width).toBe("44px");
+    expect(getComputedStyle(requirePresent(markerButton)).left).toBe("22px");
+    expect(getComputedStyle(requirePresent(markerButton)).width).toBe("44px");
     expect(markerPaint?.style.getPropertyValue("--sc-drag-drop-marker-x")).toBe("0%");
     expect(markerPaint?.style.getPropertyValue("--sc-drag-drop-marker-y")).toBe("50%");
-    expect(getComputedStyle(markerPaint!).left).toBe("0px");
+    expect(getComputedStyle(requirePresent(markerPaint)).left).toBe("0px");
     expect(markerPaint?.querySelector('[data-marker-preset="dot"] svg')).not.toBeNull();
   });
 
   it("moves a marker by dragging it past the threshold and commits on release", async () => {
-    const marker = { id: "marker000001" as never, label: "London", visualOverride: null };
+    const marker = {
+      id: EmbeddedDataIdSchema.parse("marker000001"),
+      label: "London",
+      visualOverride: null,
+    };
     const onSetCorrectPlacement = vi.fn();
     const { container } = renderCanvas({ markers: [marker], onSetCorrectPlacement });
     await prepareImage(container);
@@ -114,7 +124,12 @@ describe("Drag and Drop authoring", () => {
     const markerButton = container.querySelector<HTMLElement>("[data-authoring-marker-id]");
     expect(markerButton).not.toBeNull();
     // Real pointer streams bubble from the marker to the surface handler.
-    fireEvent.pointerDown(markerButton!, { button: 0, clientX: 100, clientY: 150, pointerId: 1 });
+    fireEvent.pointerDown(requirePresent(markerButton), {
+      button: 0,
+      clientX: 100,
+      clientY: 150,
+      pointerId: 1,
+    });
     fireEvent.pointerMove(surface, { clientX: 300, clientY: 150, pointerId: 1 });
     fireEvent.pointerUp(surface, { clientX: 300, clientY: 150, pointerId: 1 });
 
@@ -127,27 +142,35 @@ describe("Drag and Drop authoring", () => {
   });
 
   it("selects a marker with a settled click and resizes via the ring handle", async () => {
-    const marker = { id: "marker000001" as never, label: "London", visualOverride: null };
+    const marker = {
+      id: EmbeddedDataIdSchema.parse("marker000001"),
+      label: "London",
+      visualOverride: null,
+    };
     const onSetCorrectPlacement = vi.fn();
     const { container } = renderCanvas({ markers: [marker], onSetCorrectPlacement });
     await prepareImage(container);
 
     const surface = spatialSurface(container);
-    const markerButton = container.querySelector<HTMLElement>("[data-authoring-marker-id]")!;
+    const markerButton = requirePresent(
+      container.querySelector<HTMLElement>("[data-authoring-marker-id]"),
+    );
     fireEvent.pointerDown(markerButton, { button: 0, clientX: 100, clientY: 150, pointerId: 1 });
     fireEvent.pointerUp(surface, { clientX: 100, clientY: 150, pointerId: 1 });
 
     const handle = await waitFor(() => {
       const found = container.querySelector<HTMLElement>("[data-authoring-resize-handle]");
       expect(found).not.toBeNull();
-      return found!;
+      return requirePresent(found);
     });
 
-    const markerPaint = container.querySelector<HTMLElement>("[data-authoring-marker-paint-id]")!;
+    const markerPaint = requirePresent(
+      container.querySelector<HTMLElement>("[data-authoring-marker-paint-id]"),
+    );
     const markerVisual = markerPaint.querySelector<HTMLElement>(".sc-app-drag-drop-marker__visual");
     const markerNumber = markerPaint.querySelector<HTMLElement>(".sc-app-drag-drop-marker__number");
-    expect(getComputedStyle(markerVisual!).filter).not.toBe("none");
-    expect(getComputedStyle(markerNumber!).boxShadow).not.toBe("none");
+    expect(getComputedStyle(requirePresent(markerVisual)).filter).not.toBe("none");
+    expect(getComputedStyle(requirePresent(markerNumber)).boxShadow).not.toBe("none");
     expect(Number.parseFloat(getComputedStyle(handle, "::before").width)).toBeGreaterThanOrEqual(9);
     expect(Number.parseFloat(getComputedStyle(handle, "::before").borderTopWidth)).toBeGreaterThan(
       0,
@@ -166,13 +189,19 @@ describe("Drag and Drop authoring", () => {
   });
 
   it("discards an interrupted resize instead of committing a stale draft", async () => {
-    const marker = { id: "marker000001" as never, label: "London", visualOverride: null };
+    const marker = {
+      id: EmbeddedDataIdSchema.parse("marker000001"),
+      label: "London",
+      visualOverride: null,
+    };
     const onSetCorrectPlacement = vi.fn();
     const { container } = renderCanvas({ markers: [marker], onSetCorrectPlacement });
     await prepareImage(container);
 
     const surface = spatialSurface(container);
-    const markerButton = container.querySelector<HTMLElement>("[data-authoring-marker-id]")!;
+    const markerButton = requirePresent(
+      container.querySelector<HTMLElement>("[data-authoring-marker-id]"),
+    );
     fireEvent.pointerDown(markerButton, { button: 0, clientX: 100, clientY: 150, pointerId: 1 });
     fireEvent.pointerUp(surface, { clientX: 100, clientY: 150, pointerId: 1 });
     const handle = await waitFor(() =>
@@ -192,7 +221,7 @@ describe("Drag and Drop authoring", () => {
   it("edits default and marker appearance from the workspace inspector", async () => {
     const user = userEvent.setup();
     const marker = {
-      id: "marker000001" as never,
+      id: EmbeddedDataIdSchema.parse("marker000001"),
       label: "London",
       visualOverride: { kind: "preset", preset: "pin" } as const,
     };
@@ -233,7 +262,11 @@ describe("Drag and Drop authoring", () => {
   });
 
   it("keeps inspector label and tolerance edits transient until a valid commit", () => {
-    const marker = { id: "marker000001" as never, label: "London", visualOverride: null };
+    const marker = {
+      id: EmbeddedDataIdSchema.parse("marker000001"),
+      label: "London",
+      visualOverride: null,
+    };
     const onUpdateMarker = vi.fn();
     const onSetCorrectPlacement = vi.fn();
     renderCanvas({
@@ -270,7 +303,7 @@ describe("Drag and Drop authoring", () => {
   it("reorders and deletes markers from the inspector row actions", async () => {
     const user = userEvent.setup();
     const markers = Array.from({ length: 12 }, (_, index) => ({
-      id: `marker${String(index + 1).padStart(6, "0")}` as never,
+      id: EmbeddedDataIdSchema.parse(`marker${String(index + 1).padStart(6, "0")}`),
       label: `Marker ${index + 1}`,
       visualOverride:
         index === 0
@@ -287,12 +320,12 @@ describe("Drag and Drop authoring", () => {
     await user.click(screen.getByRole("button", { name: "Select marker 2: Marker 2" }));
     await user.click(screen.getByRole("button", { name: "Move marker 2 earlier" }));
     expect(onReorderMarkers).toHaveBeenCalledWith([
-      markers[1]!.id,
-      markers[0]!.id,
+      requirePresent(markers[1]).id,
+      requirePresent(markers[0]).id,
       ...markers.slice(2).map(({ id }) => id),
     ]);
     await user.click(screen.getByRole("button", { name: "Delete marker 2" }));
-    expect(onDeleteMarker).toHaveBeenCalledWith(markers[1]!.id);
+    expect(onDeleteMarker).toHaveBeenCalledWith(requirePresent(markers[1]).id);
   });
 
   it("shows the empty state with a single add-image action before a background is ready", async () => {
@@ -334,7 +367,7 @@ describe("Drag and Drop authoring", () => {
   it("rehydrates each persisted managed custom icon after a fresh mount", async () => {
     const markers = [
       {
-        id: "marker000001" as never,
+        id: EmbeddedDataIdSchema.parse("marker000001"),
         label: "London",
         visualOverride: {
           kind: "custom" as const,
@@ -342,7 +375,7 @@ describe("Drag and Drop authoring", () => {
         },
       },
       {
-        id: "marker000002" as never,
+        id: EmbeddedDataIdSchema.parse("marker000002"),
         label: "Paris",
         visualOverride: {
           kind: "custom" as const,
@@ -357,8 +390,9 @@ describe("Drag and Drop authoring", () => {
         source: { mode: "managed", mediaId: "marker-icon" },
       },
     };
+    const cause = new Error("not found");
     const resolve = vi.fn(async (mediaId: string) => {
-      if (mediaId === "missing-icon") throw new Error("not found");
+      if (mediaId === "missing-icon") throw cause;
       return "data:image/png;base64,custom-icon";
     });
     const media = {
@@ -373,8 +407,17 @@ describe("Drag and Drop authoring", () => {
     const remount = await resolveDragDropCustomIconSources(mediaIds, media);
 
     expect(mediaIds).toEqual(["marker-icon", "missing-icon"]);
-    expect(firstMount).toEqual({ "marker-icon": "data:image/png;base64,custom-icon" });
+    expect(firstMount).toEqual({
+      sources: { "marker-icon": "data:image/png;base64,custom-icon" },
+      issues: [{ code: "drag_drop_icon_resolve_failed", mediaId: "missing-icon", cause }],
+    });
+    const [failure] = firstMount.issues;
+    expect(failure?.code === "drag_drop_icon_resolve_failed" && failure.cause).toBe(cause);
     expect(remount).toEqual(firstMount);
+    await expect(resolveDragDropCustomIconSources(["marker-icon"], null)).resolves.toEqual({
+      sources: {},
+      issues: [{ code: "drag_drop_icon_port_unavailable", mediaId: "marker-icon" }],
+    });
     expect(resolve).toHaveBeenCalledTimes(4);
   });
 
@@ -386,10 +429,14 @@ describe("Drag and Drop authoring", () => {
 
   it("preserves reason-specific checked outcomes and rejects foreign invariant defects", () => {
     const issue = {
-      code: "missing_authoring_target",
-      message: "The authoring target no longer exists.",
+      code: "missing_drag_drop_marker",
+      message: 'Drag and Drop marker "marker000001" no longer exists.',
+      ownerId: "owner0000001",
+      markerId: "marker000001",
     };
-    expect(expectedAuthoringIssue(issue)).toBe(issue);
+    const presentation = expectedAuthoringIssue(issue);
+    expect(presentation.issue).toBe(issue);
+    expect(presentation.message).toBe("This marker is no longer available. Choose another marker.");
     expect(() =>
       expectedAuthoringIssue({ code: "foreign_owner_issue", message: "Wrong mutation owner." }),
     ).toThrow(/unexpected Drag and Drop authoring issue/i);
@@ -397,7 +444,7 @@ describe("Drag and Drop authoring", () => {
 
   it("contains the stage and keeps the floating toolbar above it", async () => {
     const markers = Array.from({ length: 12 }, (_, index) => ({
-      id: `marker${String(index + 1).padStart(6, "0")}` as never,
+      id: EmbeddedDataIdSchema.parse(`marker${String(index + 1).padStart(6, "0")}`),
       label: `Marker ${index + 1}`,
       visualOverride: null,
     }));
@@ -408,9 +455,9 @@ describe("Drag and Drop authoring", () => {
     const stage = container.querySelector<HTMLElement>(".sc-course-drag-drop-authoring-fit-stage");
     const toolbar = container.querySelector<HTMLElement>(".sc-app-drag-drop-canvas-toolbar");
     expect(shell).not.toBeNull();
-    expect(getComputedStyle(stage!).overflow).toBe("hidden");
+    expect(getComputedStyle(requirePresent(stage)).overflow).toBe("hidden");
     expect(toolbar).not.toBeNull();
-    expect(getComputedStyle(toolbar!).position).toBe("absolute");
+    expect(getComputedStyle(requirePresent(toolbar)).position).toBe("absolute");
     expect(container.querySelectorAll("[data-authoring-marker-id]")).toHaveLength(12);
   });
 

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { createStore } from "zustand/vanilla";
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 
 import type { ArtifactRevision, LearnerPublicationPort } from "@/host/ports";
 
@@ -45,7 +46,12 @@ export function useAuthoringPublication({
   publication,
   saving,
 }: UseAuthoringPublicationInput): AuthoringPublicationBinding {
-  const [ownerState, setOwnerState] = useState<PublicationOwnerState | null>(null);
+  const ownerStore = useMemo(() => createStore<PublicationOwnerState | null>(() => null), []);
+  const ownerState = useSyncExternalStore(
+    ownerStore.subscribe,
+    ownerStore.getState,
+    ownerStore.getInitialState,
+  );
   const controller =
     saving &&
     ownerState?.document === document &&
@@ -67,7 +73,7 @@ export function useAuthoringPublication({
       prepareLearnerContent,
       buildCompilationSnapshot,
     });
-    setOwnerState({
+    ownerStore.setState({
       document,
       saving,
       publication,
@@ -77,7 +83,10 @@ export function useAuthoringPublication({
       controller: nextController,
     });
     void nextController.loadStatus();
-    return () => nextController.dispose();
+    return () => {
+      ownerStore.setState(null);
+      nextController.dispose();
+    };
   }, [
     buildCompilationSnapshot,
     document,
@@ -85,6 +94,7 @@ export function useAuthoringPublication({
     prepareLearnerContent,
     publication,
     saving,
+    ownerStore,
   ]);
 
   const subscribe = useCallback(

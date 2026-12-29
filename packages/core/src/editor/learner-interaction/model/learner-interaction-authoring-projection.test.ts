@@ -1,3 +1,4 @@
+import { requirePresent } from "@/document/authoring/testing/require-present";
 import {
   EmbeddedDataIdSchema,
   EmbeddedNodeIdSchema,
@@ -16,7 +17,7 @@ import type { ControlCapabilitySetDefinition } from "@/document/control-binding/
 import type { ProjectedSlideshowCourseStructure } from "@/document/model/course-structure";
 import type { DocumentTreeSnapshot, DocumentTreeItem } from "@/document/model/document-tree";
 
-import { projectLearnerInteractionAuthoring } from "./learner-interaction-authoring-projection";
+import { projectLearnerInteractionAuthoring } from "@/learner-interaction/model/learner-interaction-configuration-projection";
 
 const SURFACE_ID = EmbeddedNodeIdSchema.parse("surface00001");
 const OTHER_SURFACE_ID = EmbeddedNodeIdSchema.parse("surface00002");
@@ -193,7 +194,7 @@ describe("projectLearnerInteractionAuthoring", () => {
       semanticSnapshot: semanticSnapshot(),
       controlCapabilities: controlCapabilities(),
     });
-    const projectedRule = projection.rules[0]!;
+    const projectedRule = requirePresent(projection.rules[0]);
 
     expect(projectedRule.rule.isEnabled).toBe(false);
     expect(projectedRule.diagnostics.map(({ reason }) => reason)).toEqual([

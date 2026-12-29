@@ -97,7 +97,7 @@ export const ImageHotspotPayloadSchema = z
   })
   .strict()
   .superRefine((payload, context) => {
-    const owners = new Set(payload.canvas.hotspots.map((hotspot) => hotspot.id));
+    const owners = new Set<string>(payload.canvas.hotspots.map((hotspot) => hotspot.id));
     payload.assessment.correctHotspotIds.forEach((hotspotId, hotspotIndex) => {
       if (!owners.has(hotspotId)) {
         context.addIssue({
@@ -108,7 +108,7 @@ export const ImageHotspotPayloadSchema = z
       }
     });
     Object.keys(payload.assessment.feedbackByHotspotId).forEach((hotspotId) => {
-      if (!owners.has(hotspotId as ImageHotspotId)) {
+      if (!owners.has(hotspotId)) {
         context.addIssue({
           code: "custom",
           message: `feedback key references missing hotspot "${hotspotId}"`,

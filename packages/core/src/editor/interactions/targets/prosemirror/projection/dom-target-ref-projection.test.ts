@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { projectInvalidAuthoringFrame } from "../../../malformed-interaction-cases.mjs";
 import { Editor, Node, type JSONContent } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { describe, expect, it } from "vite-plus/test";
@@ -312,12 +313,7 @@ describe("projectInteractionTargetRefFromAuthoringFrame", () => {
     ).toBeNull();
 
     expect(
-      projectInteractionTargetRefFromAuthoringFrame(editor.state, {
-        definition: null,
-        frameKind: "field" as never,
-        id: "block-a",
-        nodeType: null,
-      }),
+      projectInvalidAuthoringFrame(projectInteractionTargetRefFromAuthoringFrame, editor.state),
     ).toBeNull();
 
     editor.destroy();

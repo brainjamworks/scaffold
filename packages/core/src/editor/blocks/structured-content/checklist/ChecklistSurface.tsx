@@ -46,7 +46,16 @@ export function ChecklistSection({
               size="compact"
               emphasis="quiet"
               className="sc-course-checklist__reset"
-              onClick={resetAction.onClick}
+              onClick={(event) => {
+                const button = event.currentTarget;
+                if (button.ownerDocument.activeElement === button) {
+                  button
+                    .closest("section")
+                    ?.querySelector<HTMLElement>(".sc-course-checklist__checkbox:not(:disabled)")
+                    ?.focus();
+                }
+                resetAction.onClick();
+              }}
               aria-label={resetAction.label}
             >
               {resetAction.text}

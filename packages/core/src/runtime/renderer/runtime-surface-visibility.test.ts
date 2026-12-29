@@ -71,8 +71,9 @@ describe("runtime Surface visibility", () => {
     expect(() => assertSingleRuntimeSurfaceAuthority({ a: "outgoing", b: "hidden" })).toThrow(
       /exactly one outgoing with one incoming/,
     );
-    expect(() => assertSingleRuntimeSurfaceAuthority({ a: "outgoing", b: "incoming", c: "hidden" }))
-      .not.toThrow();
+    expect(() =>
+      assertSingleRuntimeSurfaceAuthority({ a: "outgoing", b: "incoming", c: "hidden" }),
+    ).not.toThrow();
     expect(() => assertSingleRuntimeSurfaceAuthority({ a: "current", b: "next" })).not.toThrow();
   });
 });

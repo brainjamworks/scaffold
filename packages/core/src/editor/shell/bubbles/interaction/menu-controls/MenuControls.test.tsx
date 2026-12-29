@@ -21,31 +21,32 @@ beforeEach(() => {
       y: 48,
     }),
   );
-  vi.spyOn(Element.prototype, "getClientRects").mockImplementation(
-    function mockClientRects(this: Element) {
-      return [this.getBoundingClientRect()] as unknown as DOMRectList;
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(
-    function clientWidth(this: HTMLElement) {
-      return this === document.documentElement || this === document.body ? 1024 : 96;
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(
-    function clientHeight(this: HTMLElement) {
-      return this === document.documentElement || this === document.body ? 768 : 32;
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(
-    function scrollWidth(this: HTMLElement) {
-      return this.clientWidth;
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(
-    function scrollHeight(this: HTMLElement) {
-      return this.clientHeight;
-    },
-  );
+  vi.spyOn(Element.prototype, "getClientRects").mockImplementation(function mockClientRects(
+    this: Element,
+  ) {
+    const rect = this.getBoundingClientRect();
+    return Object.assign([rect], { item: (index: number) => (index === 0 ? rect : null) });
+  });
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function clientWidth(
+    this: HTMLElement,
+  ) {
+    return this === document.documentElement || this === document.body ? 1024 : 96;
+  });
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function clientHeight(
+    this: HTMLElement,
+  ) {
+    return this === document.documentElement || this === document.body ? 768 : 32;
+  });
+  vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function scrollWidth(
+    this: HTMLElement,
+  ) {
+    return this.clientWidth;
+  });
+  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function scrollHeight(
+    this: HTMLElement,
+  ) {
+    return this.clientHeight;
+  });
 });
 
 afterEach(() => {

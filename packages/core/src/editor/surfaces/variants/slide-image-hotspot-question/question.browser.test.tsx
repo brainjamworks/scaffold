@@ -1,3 +1,4 @@
+import { requireSurfaceFixtureValue } from "../../testing/surface-fixture-values";
 import type { JSONContent } from "@tiptap/core";
 import { fireEvent } from "@testing-library/react";
 import { createRoot, type Root } from "react-dom/client";
@@ -26,7 +27,6 @@ import "@/theme/course/designs/pocket-atlas/v1/theme.css";
 
 const mountedRoots: Root[] = [];
 const runtimeComposition = createCoreScaffoldRuntimeComposition();
-const coreProductAccess = { scaffoldPlusAuthorized: false } as const;
 
 afterEach(() => {
   for (const root of mountedRoots.splice(0)) root.unmount();
@@ -213,20 +213,64 @@ describe("full-slide Image Hotspot runtime geometry", () => {
     expect(interaction.scrollHeight).toBeLessThanOrEqual(interaction.clientHeight + 1);
   });
 
-  it("keeps forced-colour and reduced-motion rules explicit in both Course themes", () => {
+  it("keeps forced-colour and reduced-motion rules explicit in both Course themes", async () => {
+    await page.viewport(1100, 700);
+    const { host: flowHost } = mountRuntimeSlide({
+      design: "scaffold-flow",
+      width: 1024,
+      height: 576,
+    });
+    const { host: atlasHost } = mountRuntimeSlide({
+      design: "pocket-atlas",
+      width: 1024,
+      height: 576,
+    });
+    await waitForCondition(
+      () => flowHost.querySelector('[data-image-hotspot-canvas-surface="runtime"]') !== null,
+    );
+    const flowCanvasElement = requiredElement<HTMLElement>(
+      flowHost,
+      '[data-image-hotspot-canvas-surface="runtime"]',
+    );
+    await waitForCondition(() => flowHost.querySelector('button[data-intent="edit"]') !== null);
+    const flowActionElement = requiredElement<HTMLElement>(flowHost, 'button[data-intent="edit"]');
+    await waitForCondition(
+      () => atlasHost.querySelector('[data-image-hotspot-canvas-surface="runtime"]') !== null,
+    );
+    const atlasCanvas = requiredElement<HTMLElement>(
+      atlasHost,
+      '[data-image-hotspot-canvas-surface="runtime"]',
+    );
+    await waitForCondition(() => atlasHost.querySelector('button[data-intent="edit"]') !== null);
+    const atlasActionElement = requiredElement<HTMLElement>(
+      atlasHost,
+      'button[data-intent="edit"]',
+    );
+    await waitForCondition(
+      () => requiredElement<HTMLImageElement>(atlasCanvas, "img").naturalWidth > 0,
+    );
+    atlasCanvas.focus();
+    await userEvent.keyboard("{ArrowRight}{Enter}");
+    await waitForCondition(() => atlasHost.querySelector("[data-hotspot-marker-id]") !== null);
+    const atlasMarkerElement = requiredElement<HTMLElement>(atlasHost, "[data-hotspot-marker-id]");
+
     const flowCanvas = requiredStyleRule(
-      ".sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-image-hotspot-canvas",
+      flowCanvasElement,
+      ":where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-image-hotspot-canvas",
       "(forced-colors: active)",
     );
     const flowAction = requiredStyleRule(
-      ".sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-image-hotspot__icon-action",
+      flowActionElement,
+      ":where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-image-hotspot__icon-action",
       "(prefers-reduced-motion: reduce)",
     );
     const atlasMarker = requiredStyleRule(
+      atlasMarkerElement,
       ".sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-image-hotspot-marker",
       "(forced-colors: active)",
     );
     const atlasAction = requiredStyleRule(
+      atlasActionElement,
       ".sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-image-hotspot__icon-action",
       "(prefers-reduced-motion: reduce)",
     );
@@ -260,7 +304,7 @@ function mountRuntimeSlide({
   const root = createRoot(host);
   mountedRoots.push(root);
   const content = imageHotspotQuestionDocument({ longPrompt, portrait });
-  const readiness = checkRuntimeDocumentReadiness(content, runtimeComposition, coreProductAccess);
+  const readiness = checkRuntimeDocumentReadiness(content, runtimeComposition);
   if (readiness.status !== "supported") {
     throw new Error(`Expected supported Image Hotspot fixture: ${JSON.stringify(readiness)}`);
   }
@@ -411,7 +455,7 @@ function normalizeRuntimeFixtureIds(content: JSONContent): void {
   const seen = new Set<string>();
   const stack = [content];
   while (stack.length > 0) {
-    const node = stack.pop()!;
+    const node = requireSurfaceFixtureValue(stack.pop());
     if (node.type !== "doc" && node.type !== "text") {
       const id = node.attrs?.id;
       if (!EmbeddedNodeIdSchema.safeParse(id).success || seen.has(String(id))) {
@@ -445,10 +489,17 @@ async function waitForCondition(condition: () => boolean): Promise<void> {
   throw new Error("Timed out waiting for full-slide Image Hotspot render.");
 }
 
-function requiredStyleRule(selector: string, mediaCondition: string): CSSStyleRule {
+function requiredStyleRule(
+  element: Element,
+  selector: string,
+  mediaCondition: string,
+): CSSStyleRule {
   for (const sheet of Array.from(document.styleSheets)) {
     const rule = findStyleRule(sheet.cssRules, selector, mediaCondition);
-    if (rule) return rule;
+    if (rule) {
+      expect(element.matches(selector), selector).toBe(true);
+      return rule;
+    }
   }
   throw new Error(`Expected ${selector} in ${mediaCondition}.`);
 }
@@ -473,8 +524,8 @@ function findStyleRule(
       }
       continue;
     }
-    if ("cssRules" in rule) {
-      const nested = findStyleRule((rule as CSSGroupingRule).cssRules, selector, mediaCondition);
+    if (rule instanceof CSSGroupingRule) {
+      const nested = findStyleRule(rule.cssRules, selector, mediaCondition);
       if (nested) return nested;
     }
   }

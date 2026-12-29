@@ -12,13 +12,18 @@ import { AuthoringColorModeButton } from "@/editor/shell/chrome/AuthoringColorMo
 import { AuthoringPublishAction } from "@/editor/shell/chrome/AuthoringPublishAction";
 import type { ScaffoldColorMode } from "@/theme/state/color-mode";
 import { CourseThemePanel } from "@/theme/authoring/CourseThemePanel";
-import { builtInCourseColourSystemRegistry } from "@/theme/course/colour-systems/registry";
-import { builtInCourseDesignThemeRegistry } from "@/theme/course/designs/registry";
+import {
+  builtInCourseThemeRegistries,
+  type CourseThemeRegistries,
+} from "@/theme/course/registries";
 import type { PersistedCourseTheme } from "@/schemas/course-document";
 import { iconSm } from "@/ui/tokens/icon-sizes";
 
 import type { AuthorPreviewFailure } from "./author-preview-session-controller";
-import type { ScaffoldAuthoringPublishState } from "./authoring-publication-controller";
+import type {
+  AuthoringPublicationSnapshot,
+  ScaffoldAuthoringPublishState,
+} from "./authoring-publication-controller";
 import type { AuthoringSaveResult } from "./authoring-save-controller";
 
 export type ScaffoldAuthoringSaveState = "idle" | "saving" | "saved" | "error";
@@ -43,7 +48,10 @@ export interface AuthoringHeaderActionsProps {
     readonly course: PersistedCourseTheme | null;
     readonly editor: TiptapEditor | null;
     readonly colorMode: ScaffoldColorMode;
+    readonly registries?: CourseThemeRegistries;
   };
+  readonly publication?: AuthoringPublicationSnapshot | null | undefined;
+  readonly publishOwner?: object | null | undefined;
   readonly status: {
     readonly save: ScaffoldAuthoringSaveState;
     readonly publish: ScaffoldAuthoringPublishState;
@@ -63,8 +71,10 @@ export interface AuthoringHeaderActionsProps {
     readonly toggleAgent: () => void;
     readonly togglePreview: () => void;
     readonly publish: () => void | Promise<boolean>;
+    readonly retryPublicationStatus: () => void;
   };
   readonly outlineToggleRef: RefObject<HTMLButtonElement | null>;
+  readonly agentToggleRef?: RefObject<HTMLButtonElement | null>;
   readonly hostHeaderActions?: (
     context: ScaffoldAuthoringHostActionsContext,
   ) => ScaffoldAuthoringHostActionSlots;
@@ -73,10 +83,13 @@ export interface AuthoringHeaderActionsProps {
 /** Renders the header's actions from owner snapshots and narrow UI operations. */
 export function AuthoringHeaderActions({
   title,
+  publication,
+  publishOwner,
   theme,
   status,
   actions,
   outlineToggleRef,
+  agentToggleRef,
   hostHeaderActions,
 }: AuthoringHeaderActionsProps) {
   const hostActionSlots = hostHeaderActions?.({
@@ -107,8 +120,8 @@ export function AuthoringHeaderActions({
         {theme.course ? (
           <CourseThemePanel
             editor={theme.editor}
-            designs={builtInCourseDesignThemeRegistry}
-            colourSystems={builtInCourseColourSystemRegistry}
+            designs={(theme.registries ?? builtInCourseThemeRegistries).designs}
+            colourSystems={(theme.registries ?? builtInCourseThemeRegistries).colourSystems}
             theme={theme.course}
             onThemeChange={actions.changeTheme}
           />
@@ -137,6 +150,7 @@ export function AuthoringHeaderActions({
             <span className="sc-scaffold-authoring-action-label">Outline</span>
           </button>
           <button
+            ref={agentToggleRef}
             type="button"
             onClick={actions.toggleAgent}
             aria-pressed={status.agentOpen}
@@ -192,7 +206,13 @@ export function AuthoringHeaderActions({
           </button>
         ) : null}
         {hostActionSlots?.beforePublish}
-        <AuthoringPublishAction onPublish={actions.publish} publishState={status.publish} />
+        <AuthoringPublishAction
+          onPublish={actions.publish}
+          onRetryStatus={actions.retryPublicationStatus}
+          publication={publication}
+          publishOwner={publishOwner}
+          publishState={status.publish}
+        />
         {hostActionSlots?.afterPublish}
       </div>
       {status.previewFailure ? (
@@ -216,11 +236,11 @@ function formatUnavailablePreviewMessage(
 }
 
 function presentAuthorPreviewFailure(failure: AuthorPreviewFailure): string {
-  if (failure.reason === "preview-requires-scaffold-plus") {
-    return "Preview requires Scaffold Plus.";
-  }
   if (failure.reason === "preview-unavailable-content") {
     return formatUnavailablePreviewMessage(failure.unavailableContent);
+  }
+  if (failure.reason === "preview-unknown-destination") {
+    return "Preview destination capabilities are unknown.";
   }
   return "Preview could not be prepared. Try again.";
 }

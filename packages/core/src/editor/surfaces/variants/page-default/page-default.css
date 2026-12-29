@@ -2,13 +2,13 @@
 
 @layer sc-components {
   .scaffold-authoring-surface-view[data-surface-size="fluid"]
-    [data-surface].sc-page-default-surface-view {
+    :where([data-surface]).sc-page-default-surface-view {
     max-width: 48rem;
   }
 
-  .scaffold-authoring-surface-view[data-course-mode="page"]
-    [data-surface].sc-page-default-surface-authoring-view
-    [data-resize-container]:has(> [data-authoring-frame-wrapper-active]) {
+  :where(.scaffold-authoring-surface-view)[data-course-mode="page"]
+    :where([data-surface]).sc-page-default-surface-authoring-view
+    :where([data-resize-container]):has(> [data-authoring-frame-wrapper-active]) {
     --sc-authoring-node-flow-gap: calc(var(--sc-surface-flow-gap) + 2rem);
   }
 }

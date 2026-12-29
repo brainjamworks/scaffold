@@ -1,3 +1,4 @@
+import { requirePresent } from "@/document/authoring/testing/require-present";
 // @vitest-environment happy-dom
 
 import { Editor, type Content } from "@tiptap/core";
@@ -61,8 +62,12 @@ describe("Scaffold text alignment", () => {
       ],
     });
 
-    expect(readTextBlockHorizontalAlignment(editor.state.doc.nodeAt(0)!)).toBe("justify");
-    expect(readTextBlockHorizontalAlignment(editor.state.doc.nodeAt(2)!)).toBe("center");
+    expect(readTextBlockHorizontalAlignment(requirePresent(editor.state.doc.nodeAt(0)))).toBe(
+      "justify",
+    );
+    expect(readTextBlockHorizontalAlignment(requirePresent(editor.state.doc.nodeAt(2)))).toBe(
+      "center",
+    );
     editor.destroy();
   });
 
@@ -92,11 +97,9 @@ describe("Scaffold text alignment", () => {
 
     expect(setTextBlockHorizontalAlignmentInTransaction(editor.state.tr, -1, "center")).toBeNull();
     expect(setTextBlockHorizontalAlignmentInTransaction(editor.state.tr, 0, "center")).toBeNull();
-    expect(
-      setTextBlockHorizontalAlignmentInTransaction(editor.state.tr, 1, "top" as "left"),
-    ).toBeNull();
+    expect(setTextBlockHorizontalAlignmentInTransaction(editor.state.tr, 1, "top")).toBeNull();
     expect(setTextBlockHorizontalAlignmentInTransaction(editor.state.tr, 1, "left")).toBeNull();
-    expect(readTextBlockHorizontalAlignment(editor.state.doc.nodeAt(0)!)).toBeNull();
+    expect(readTextBlockHorizontalAlignment(requirePresent(editor.state.doc.nodeAt(0)))).toBeNull();
     editor.destroy();
   });
 });

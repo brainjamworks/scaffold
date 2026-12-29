@@ -9,11 +9,12 @@ import type {
 } from "@/runtime/presentation/presentation-playback-session";
 
 import { createPresentationWaitSurfaceExitGuard } from "./presentation-wait-surface-exit-guard";
+import { fixtureDataId, fixtureNodeId } from "./slideshow-test-fixtures";
 
-const SURFACE_ONE = "surface00001" as SurfaceId;
-const SURFACE_TWO = "surface00002" as SurfaceId;
-const FIRST_WAIT = "first-wait01" as PresentationWaitId;
-const SECOND_WAIT = "second-wait1" as PresentationWaitId;
+const SURFACE_ONE = fixtureNodeId("surface00001");
+const SURFACE_TWO = fixtureNodeId("surface00002");
+const FIRST_WAIT = fixtureDataId("first-wait01");
+const SECOND_WAIT = fixtureDataId("second-wait1");
 
 describe("Presentation Wait Surface Exit Guard", () => {
   it("projects the current outstanding Wait through one stable frozen blocker", () => {

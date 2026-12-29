@@ -1,6 +1,7 @@
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 
+import { ExtensionViewErrorBoundary } from "@/editor/frame/shared/ExtensionViewErrorBoundary";
 import { isFieldContentEmpty } from "@/document/model/content-model/is-field-content-empty";
 import type { RegisteredSurfaceVariantDefinition } from "@/editor/surfaces/model/surface-variant-definition";
 import type { SurfaceVariantRegistry } from "@/editor/surfaces/model/surface-variant-registry";
@@ -10,7 +11,10 @@ import {
   type SurfaceRuntimeViewMap,
 } from "@/editor/surfaces/runtime/surface-runtime-view-registry";
 import { type RegisteredSurfaceRuntimeView } from "../../shared/surface-view-props";
-import { surfaceRuntimeRendererAttrs } from "@/editor/surfaces/runtime/views/SurfaceRuntimeFrame";
+import {
+  SurfaceRuntimeFrame,
+  surfaceRuntimeRendererAttrs,
+} from "@/editor/surfaces/runtime/views/SurfaceRuntimeFrame";
 
 import "../../view/region.css";
 
@@ -64,14 +68,23 @@ export function createSurfaceRuntimeNode({
     const { variant, definition, runtimeView } = resolveNode(props.node);
     const Component = runtimeView.component;
 
+    const viewProps = {
+      ...props,
+      runtimeView,
+      definition,
+      isEmpty: isFieldContentEmpty(props.node),
+      variant,
+    };
     return (
-      <Component
-        {...props}
-        definition={definition}
-        runtimeView={runtimeView}
-        isEmpty={isFieldContentEmpty(props.node)}
-        variant={variant}
-      />
+      <ExtensionViewErrorBoundary
+        key={variant}
+        kind="surface"
+        renderFallback={(message) => (
+          <SurfaceRuntimeFrame {...viewProps}>{message}</SurfaceRuntimeFrame>
+        )}
+      >
+        <Component {...viewProps} />
+      </ExtensionViewErrorBoundary>
     );
   }
 

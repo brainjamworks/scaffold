@@ -5,7 +5,7 @@
     container: sc-course-dropdown / inline-size;
   }
 
-  .sc-assessment-node-view[data-bounded-placement="fill"]
+  :where(.sc-assessment-node-view)[data-bounded-placement="fill"]
     > .sc-course-dropdown
     [data-slot="dropdown-choices-group"] {
     position: relative;
@@ -17,17 +17,17 @@
     justify-self: stretch;
   }
 
-  .sc-assessment-node-view[data-bounded-placement="fill"]
+  :where(.sc-assessment-node-view)[data-bounded-placement="fill"]
     > .sc-course-dropdown[data-editable="false"]
-    [data-slot="dropdown-choices-group"] {
+    :where([data-slot="dropdown-choices-group"]) {
     display: grid;
     min-height: 0;
     place-items: center;
   }
 
-  .sc-assessment-node-view[data-bounded-placement="fill"]
+  :where(.sc-assessment-node-view)[data-bounded-placement="fill"]
     > .sc-course-dropdown[data-editable="false"]
-    [data-slot="assessment-actions-group"] {
+    :where([data-slot="assessment-actions-group"]) {
     grid-row: 4;
     align-self: end;
   }

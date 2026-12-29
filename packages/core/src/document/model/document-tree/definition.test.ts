@@ -1,7 +1,7 @@
-import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { Schema } from "@tiptap/pm/model";
 import { describe, expect, expectTypeOf, it } from "vite-plus/test";
 
-import type { EmbeddedNodeId } from "@scaffold/contracts";
+import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import "./definition";
 import "./definition-lookup";
 import type {
@@ -59,11 +59,12 @@ describe("document tree definition contracts", () => {
   });
 
   it("keeps description and child projection owner-bounded and owner-relative", () => {
-    const owner = {} as ProseMirrorNode;
-    const ownerId = "owner-node-1" as EmbeddedNodeId;
+    const schema = new Schema({ nodes: { doc: {}, text: {} } });
+    const owner = schema.node("doc");
+    const ownerId = EmbeddedNodeIdSchema.parse("owner-node-1");
     const activation = Object.freeze({
       ownerId,
-      childId: "child-node-1" as EmbeddedNodeId,
+      childId: EmbeddedNodeIdSchema.parse("child-node-1"),
       ownerKind: "block" as const,
     }) satisfies DocumentItemActivation;
     const child = Object.freeze({

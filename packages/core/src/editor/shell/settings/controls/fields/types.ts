@@ -1,9 +1,14 @@
+import type { Transaction } from "@tiptap/pm/state";
 import type { SettingsSheetFieldDescriptor } from "@/editor/configuration/settings-sheet";
 
 export interface SettingsFieldDocumentTarget {
   editor: import("@tiptap/core").Editor;
   readField: (name: string) => unknown;
-  writeField: (name: string, value: unknown) => boolean;
+  writeField: (
+    name: string,
+    value: unknown,
+    dispatch?: (transaction: Transaction) => void,
+  ) => boolean;
 }
 
 export type SettingsFieldDescriptor = SettingsSheetFieldDescriptor;

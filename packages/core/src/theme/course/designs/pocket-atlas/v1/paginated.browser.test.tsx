@@ -45,6 +45,17 @@ describe("Pocket Atlas paginated layout", () => {
       expect(previousStyle.backgroundColor).not.toBe(nextStyle.backgroundColor);
       expect(previousStyle.boxShadow).toBe("none");
       expect(previousStyle.cursor).toBe("default");
+      host.style.width = "360px";
+      for (const step of [previous, next]) {
+        const bounds = step.getBoundingClientRect();
+        const icon = requiredElement<HTMLElement>(step, ".sc-course-paginated__chevron");
+        const glyph = icon.getBoundingClientRect();
+        expect(bounds.left).toBeGreaterThanOrEqual(host.getBoundingClientRect().left);
+        expect(bounds.right).toBeLessThanOrEqual(host.getBoundingClientRect().right);
+        expect(glyph.width).toBeGreaterThan(0);
+        expect(glyph.left).toBeGreaterThanOrEqual(bounds.left);
+        expect(glyph.right).toBeLessThanOrEqual(bounds.right);
+      }
     },
   );
 
@@ -132,7 +143,9 @@ function mountPaginated(appearance: "light" | "dark") {
                 disabled
                 type="button"
               >
-                Previous
+                <span className="sc-course-paginated__chevron" aria-hidden>
+                  ‹
+                </span>
               </button>
               <div className="sc-course-paginated__lane">
                 <ol className="sc-course-paginated__pages">
@@ -173,7 +186,9 @@ function mountPaginated(appearance: "light" | "dark") {
                 data-testid="next"
                 type="button"
               >
-                Next
+                <span className="sc-course-paginated__chevron" aria-hidden>
+                  ›
+                </span>
               </button>
               <span className="sc-course-paginated__count">1/2</span>
             </nav>

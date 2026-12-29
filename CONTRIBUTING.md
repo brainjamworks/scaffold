@@ -103,12 +103,14 @@ Common commands:
 ```sh
 vp run verify:docs          # Markdown and documentation formatting
 vp run verify:static        # formatting, Oxlint, and TypeScript
+vp run check:guards         # compare policy and diagnostics with the trusted base
 vp run verify:architecture  # JavaScript/TypeScript dependency graph
 vp run verify:artifacts     # generated schema and vendored artifact drift
 vp run verify:tooling       # resolver, metadata, and generator tests
 vp run verify:unit          # package and adapter tests
 vp run verify:build         # package and app builds
-vp run verify:release       # all six focused commands
+vp run verify:assets        # production build and frontend byte budgets
+vp run verify:release       # combined release checks
 ```
 
 Focused examples:
@@ -121,10 +123,35 @@ vp run @scaffold/adapter-xblock#build
 
 CI classifies changed paths before starting package work. Documentation-only
 changes run `verify:docs` without building packages or installing Chromium.
-Code changes build once, then run static analysis, boundary checks, artifact
+Code changes build the workspace and check [frontend asset budgets](./documentation/engineering/asset-budgets.md)
+against isolated consumer builds before packaging. CI then runs static analysis, boundary checks, artifact
 checks, tooling tests, sharded Core unit tests, Core browser tests, and the
 remaining workspace tests in parallel. The final `Required CI` job reports one
-stable result across jobs that ran or were intentionally skipped.
+stable result. A missing or skipped job fails that check when the change
+classification requires it. Code pull requests also require the independent
+review metadata job.
+
+Read the [guard review instructions](./documentation/engineering/guard-check.md)
+before changing checks, selecting tests or reviewing an exception. Use
+`vp run check:guards --report` for an inventory while preparing the initial
+review. Report mode does not authorize an exception or satisfy the strict gate.
+
+The [Core component matrix](./packages/core/browser-matrix/README.md) runs
+on Chromium, Firefox and WebKit. Follow its visual review process when
+changing expected colours, dimensions, typography or motion.
+
+The first Chromium shard also exercises production bundles with local host
+fixtures. Run these checks from the repository root after `vp run verify:build`
+with the workspace Chromium installed.
+
+```sh
+node --test scripts/lms-learner-bundle.browser.test.mjs
+node --test scripts/lms-authoring-bundle.browser.test.mjs scripts/playground-bundle.browser.test.mjs
+```
+
+The LMS fixtures simulate host services and persistence acknowledgements.
+Playground uses a fresh browser context with local IndexedDB records. Record
+installed Moodle and Open edX results separately.
 
 Before an adapter release, run `vp run verify:release` and review the public
 API, adapter, authored-content, and XBlock boundary requirements described in
@@ -135,6 +162,22 @@ not replace PHP or Python adapter checks. Oxlint, TypeScript, Vitest, structured
 metadata tests, artifact checks, and native adapter tests remain the evidence
 owners for their respective concerns. The architecture graph currently has
 zero accepted dependency debt and no known-violations file.
+
+### Interpreting skipped tests
+
+Core's ordinary Chromium run skips the movement performance budget unless
+`SCAFFOLD_DRAG_PERF=1`. Run the [drag budget](./packages/core/benchmarks/README.md#existing-drag-budget)
+on a stable foreground runner. The Page, Timeline and lifetime benchmarks use
+separate configurations. `RIZ695_PROFILE` adds theme diagnostics without
+changing which tests run.
+
+Local XBlock discovery can skip two Page Activity checks without the XBlock
+runtime, the distribution resource check without Python's `build` package,
+and document-format parity outside a monorepo checkout. For full coverage,
+use the runtime and packaging versions in the [CI matrix](./.github/workflows/ci.yml)
+from a complete checkout. Both matrix rows fail on any skip in either the
+runtime or supplemental selection. Report missing prerequisites alongside
+the test count when sharing local results.
 
 ## Repo Hygiene
 
@@ -151,6 +194,9 @@ vp run @scaffold/adapter-moodle#build
 ```
 
 ## Pull Requests
+
+Follow the [change review workflow](./documentation/engineering/change-review.md)
+for bounded edits by contributors and agents.
 
 Keep PRs focused. Include:
 

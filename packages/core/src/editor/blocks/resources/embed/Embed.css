@@ -22,6 +22,10 @@
     container: sc-course-embed / inline-size;
   }
 
+  .sc-course-embed__open {
+    align-self: flex-start;
+  }
+
   .sc-course-embed__frame {
     position: relative;
     width: 100%;

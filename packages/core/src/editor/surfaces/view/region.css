@@ -50,18 +50,20 @@
     grid-template-rows: minmax(0, 1fr);
   }
 
-  .sc-region__content:has(
-    > .react-renderer > .sc-layer[data-layer-state="active"][data-layer-composition="fill"]
+  .sc-region__content:where(
+    :has(> .react-renderer > .sc-layer[data-layer-state="active"][data-layer-composition="fill"])
   ),
-  .sc-region__content:has(
-    > [data-node-view-content-react]
-      > .react-renderer
-      > .sc-layer[data-layer-state="active"][data-layer-composition="fill"]
+  .sc-region__content:where(
+    :has(
+      > [data-node-view-content-react]
+        > .react-renderer
+        > .sc-layer[data-layer-state="active"][data-layer-composition="fill"]
+    )
   ),
   .sc-region__content:has(> [data-bounded-placement="fill"]),
   .sc-region__content:has(> .react-renderer > [data-bounded-placement="fill"]),
-  .sc-region__content:has(
-    > [data-node-view-content-react] > .react-renderer > [data-bounded-placement="fill"]
+  .sc-region__content:where(
+    :has(> [data-node-view-content-react] > .react-renderer > [data-bounded-placement="fill"])
   ) {
     height: 100%;
     grid-template-rows: minmax(0, 1fr);
@@ -77,64 +79,96 @@
 
   .sc-region:has(> [data-bounded-placement="fill"]),
   .sc-region:has(> .react-renderer > [data-bounded-placement="fill"]),
-  .sc-region:has(> [data-node-view-content] > .react-renderer > [data-bounded-placement="fill"]),
-  .sc-region:has(
-    > [data-node-view-content] > [data-node-view-content-react] > [data-bounded-placement="fill"]
+  .sc-region:where(
+    :has(> [data-node-view-content] > .react-renderer > [data-bounded-placement="fill"])
   ),
-  .sc-region:has(
-    > [data-node-view-content]
-      > [data-node-view-content-react]
-      > .react-renderer
-      > [data-bounded-placement="fill"]
+  .sc-region:where(
+    :has(
+      > [data-node-view-content] > [data-node-view-content-react] > [data-bounded-placement="fill"]
+    )
   ),
-  .sc-region:has(
-    > [data-node-view-content-react] > .react-renderer > [data-bounded-placement="fill"]
+  .sc-region:where(
+    :has(
+      > [data-node-view-content]
+        > [data-node-view-content-react]
+        > .react-renderer
+        > [data-bounded-placement="fill"]
+    )
   ),
-  .sc-region:has(
-    > [data-bounded-scroll-frame] > [data-bounded-scroll] > [data-bounded-placement="fill"]
+  .sc-region:where(
+    :has(> [data-node-view-content-react] > .react-renderer > [data-bounded-placement="fill"])
   ),
-  .sc-region:has(
-    > [data-bounded-scroll-frame]
-      > [data-bounded-scroll]
-      > .react-renderer
-      > [data-bounded-placement="fill"]
+  .sc-region:where(
+    :has(> [data-bounded-scroll-frame] > [data-bounded-scroll] > [data-bounded-placement="fill"])
   ),
-  .sc-region:has(
-    > [data-bounded-scroll-frame]
-      > [data-bounded-scroll]
-      > [data-node-view-content-react]
-      > .react-renderer
-      > [data-bounded-placement="fill"]
+  .sc-region:where(
+    :has(
+      > [data-bounded-scroll-frame]
+        > [data-bounded-scroll]
+        > .react-renderer
+        > [data-bounded-placement="fill"]
+    )
   ),
-  .sc-region:has(
-    > [data-bounded-scroll-frame]
-      > [data-bounded-scroll]
-      > .react-renderer
-      > .sc-layer[data-layer-state="active"][data-layer-composition="fill"]
+  .sc-region:where(
+    :has(
+      > [data-bounded-scroll-frame]
+        > [data-bounded-scroll]
+        > [data-node-view-content-react]
+        > .react-renderer
+        > [data-bounded-placement="fill"]
+    )
   ),
-  .sc-region:has(
-    > [data-bounded-scroll-frame]
-      > [data-bounded-scroll]
-      > [data-node-view-content-react]
-      > .react-renderer
-      > .sc-layer[data-layer-state="active"][data-layer-composition="fill"]
+  .sc-region:where(
+    :has(
+      > [data-bounded-scroll-frame]
+        > [data-bounded-scroll]
+        > .react-renderer
+        > .sc-layer[data-layer-state="active"][data-layer-composition="fill"]
+    )
+  ),
+  .sc-region:where(
+    :has(
+      > [data-bounded-scroll-frame]
+        > [data-bounded-scroll]
+        > [data-node-view-content-react]
+        > .react-renderer
+        > .sc-layer[data-layer-state="active"][data-layer-composition="fill"]
+    )
   ) {
     align-content: stretch;
     grid-template-rows: minmax(0, 1fr);
   }
 
-  [data-node="region"] > *,
-  [data-node="region"] > [data-node-view-content] > *,
-  [data-node="region"] > [data-node-view-content-react] > *,
-  [data-node="region"] > [data-node-view-content] > .react-renderer > [data-authoring-frame],
-  [data-node="region"] > [data-node-view-content] > .react-renderer > [data-runtime-frame],
-  [data-node="region"] > [data-node-view-content] > .react-renderer > [data-resize-container],
-  [data-node="region"] > [data-node-view-content-react] > .react-renderer > [data-authoring-frame],
-  [data-node="region"] > [data-node-view-content-react] > .react-renderer > [data-runtime-frame],
-  [data-node="region"] > [data-node-view-content-react] > .react-renderer > [data-resize-container],
-  [data-node="region"] > .react-renderer > [data-authoring-frame],
-  [data-node="region"] > .react-renderer > [data-runtime-frame],
-  [data-node="region"] > .react-renderer > [data-resize-container] {
+  :where(.sc-region)[data-node="region"] > *,
+  :where(.sc-region)[data-node="region"] > [data-node-view-content] > *,
+  :where(.sc-region)[data-node="region"] > [data-node-view-content-react] > *,
+  :where(.sc-region):where([data-node="region"])
+    > [data-node-view-content]
+    > .react-renderer
+    > [data-authoring-frame],
+  :where(.sc-region):where([data-node="region"])
+    > [data-node-view-content]
+    > .react-renderer
+    > [data-runtime-frame],
+  :where(.sc-region):where([data-node="region"])
+    > [data-node-view-content]
+    > .react-renderer
+    > [data-resize-container],
+  :where(.sc-region):where([data-node="region"])
+    > [data-node-view-content-react]
+    > .react-renderer
+    > [data-authoring-frame],
+  :where(.sc-region):where([data-node="region"])
+    > [data-node-view-content-react]
+    > .react-renderer
+    > [data-runtime-frame],
+  :where(.sc-region):where([data-node="region"])
+    > [data-node-view-content-react]
+    > .react-renderer
+    > [data-resize-container],
+  :where(.sc-region)[data-node="region"] > .react-renderer > [data-authoring-frame],
+  :where(.sc-region)[data-node="region"] > .react-renderer > [data-runtime-frame],
+  :where(.sc-region)[data-node="region"] > .react-renderer > [data-resize-container] {
     box-sizing: border-box;
     min-width: 0;
     min-height: 0;

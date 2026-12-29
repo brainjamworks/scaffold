@@ -1,4 +1,4 @@
-import type { EmbeddedNodeId } from "@scaffold/contracts";
+import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -239,13 +239,15 @@ function requireOnlyNodeOfType(
   }> = [];
   doc.descendants((node, pos) => {
     if (node.type.name === nodeType) {
-      matches.push({ id: node.attrs["id"] as EmbeddedNodeId, node, pos });
+      matches.push({ id: EmbeddedNodeIdSchema.parse(node.attrs["id"]), node, pos });
     }
     return true;
   });
   if (matches.length !== 1)
     throw new Error(`Expected one ${nodeType}, received ${matches.length}.`);
-  return matches[0]!;
+  const [match] = matches;
+  if (!match) throw new Error("Missing fixture node match.");
+  return match;
 }
 
 function countNodesOfType(doc: ProseMirrorNode, nodeType: string): number {

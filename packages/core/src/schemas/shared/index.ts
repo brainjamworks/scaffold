@@ -1,4 +1,8 @@
-export { SelectableChoiceAttrsSchema, type SelectableChoiceAttrs } from "./selectable-choice";
+export {
+  parseSelectableChoiceMedia,
+  SelectableChoiceAttrsSchema,
+  type SelectableChoiceAttrs,
+} from "./selectable-choice";
 
 export {
   CHART_TYPES,

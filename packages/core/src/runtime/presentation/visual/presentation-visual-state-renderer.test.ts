@@ -5,6 +5,12 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { PresentationTargetSceneState, PresentationVisualScene } from "@/presentation/model";
 
+import {
+  createPresentationLayerRuntime,
+  PRESENTATION_LAYER_OWNER_ID_ATTRIBUTE,
+} from "@/runtime/presentation/presentation-layer-runtime";
+import { createSemanticActivationRegistry } from "@/document/semantic-target-interaction";
+
 import { createPresentationVisualStateRenderer } from "./presentation-visual-state-renderer";
 import type { VisualAnimationDriver, VisualAnimationHandle } from "./visual-animation-driver";
 import type { VisualTargetResolver } from "./visual-target-resolver";
@@ -34,6 +40,8 @@ describe("PresentationVisualStateRenderer", () => {
     };
     const layerApplication = {
       applySelection: vi.fn(() => order.push("apply-layers")),
+      clear: vi.fn(() => order.push("clear-layers")),
+      dispose: vi.fn(() => order.push("dispose-layers")),
     };
     const renderer = createPresentationVisualStateRenderer({
       resolver: targetResolver,
@@ -48,6 +56,159 @@ describe("PresentationVisualStateRenderer", () => {
     expect(layerApplication.applySelection).toHaveBeenCalledWith(
       expect.objectContaining({ selectedLayerByOwnerId }),
     );
+
+    renderer.dispose();
+    renderer.dispose();
+    expect(layerApplication.clear).toHaveBeenCalledOnce();
+    expect(layerApplication.dispose).toHaveBeenCalledOnce();
+  });
+
+  it("clears Layer selection before restoring target baselines so withheld outgoing content is never exposed", async () => {
+    const secondLayerId = EmbeddedNodeIdSchema.parse("layer0000002");
+    const surface = document.createElement("section");
+    const layerA = document.createElement("div");
+    layerA.dataset["node"] = "layer";
+    layerA.dataset["layerId"] = LAYER_ID;
+    layerA.setAttribute(PRESENTATION_LAYER_OWNER_ID_ATTRIBUTE, OWNER_ID);
+    layerA.dataset["layerState"] = "active";
+    const layerB = document.createElement("div");
+    layerB.dataset["node"] = "layer";
+    layerB.dataset["layerId"] = secondLayerId;
+    layerB.setAttribute(PRESENTATION_LAYER_OWNER_ID_ATTRIBUTE, OWNER_ID);
+    layerB.dataset["layerState"] = "inactive";
+    layerB.hidden = true;
+    layerB.setAttribute("inert", "");
+    layerB.setAttribute("aria-hidden", "true");
+    const targetB = document.createElement("div");
+    layerB.append(targetB);
+    surface.append(layerA, layerB);
+    document.body.append(surface);
+
+    const registry = createSemanticActivationRegistry();
+    const layerRuntime = createPresentationLayerRuntime({
+      activationRegistry: registry,
+      getSemantics: () =>
+        Object.freeze({
+          revision: 0,
+          mode: "slideshow" as const,
+          roots: Object.freeze([]),
+          itemById: new Map(),
+          parentById: new Map(),
+          locationById: new Map(),
+          diagnostics: Object.freeze([]),
+        }),
+      getInitialLayerId: () => LAYER_ID,
+    });
+    const renderer = createPresentationVisualStateRenderer({
+      resolver: resolver(new Map([[TARGET_ID, targetB]])),
+      driver: recordingDriver().driver,
+      layerApplication: layerRuntime.createApplicationPort(surface),
+    });
+
+    renderer.apply(scene(withheldState(), new Map(), new Map([[OWNER_ID, secondLayerId]])));
+    expect(layerB.dataset["layerState"]).toBe("active");
+    expect(targetB).toHaveAttribute("data-presentation-availability", "withheld");
+
+    let exposedWhileLayerBActive = false;
+    const observer = new MutationObserver(() => {
+      const layerBActive = layerB.getAttribute("data-layer-state") === "active" && !layerB.hidden;
+      const targetRestored = !targetB.hasAttribute("data-presentation-availability");
+      if (layerBActive && targetRestored) exposedWhileLayerBActive = true;
+    });
+    observer.observe(surface, { attributes: true, subtree: true });
+
+    renderer.dispose();
+    await Promise.resolve();
+    observer.disconnect();
+
+    expect(exposedWhileLayerBActive).toBe(false);
+    expect(layerRuntime.getSelectedLayerId(SURFACE_ID, OWNER_ID)).toBeUndefined();
+    expect(layerA.dataset["layerState"]).toBe("active");
+    expect(layerA.hidden).toBe(false);
+    expect(layerB.dataset["layerState"]).toBe("inactive");
+    expect(layerB.hidden).toBe(true);
+    expect(targetB).not.toHaveAttribute("data-presentation-availability");
+    layerRuntime.dispose();
+    registry.dispose();
+  });
+
+  it("applies initial selection on a remounted root and ignores stale renderer disposal", () => {
+    const secondLayerId = EmbeddedNodeIdSchema.parse("layer0000002");
+    const createSurfaceRoot = (activeLayerId: string) => {
+      const root = document.createElement("section");
+      const first = document.createElement("div");
+      first.dataset["node"] = "layer";
+      first.dataset["layerId"] = LAYER_ID;
+      first.setAttribute(PRESENTATION_LAYER_OWNER_ID_ATTRIBUTE, OWNER_ID);
+      const second = document.createElement("div");
+      second.dataset["node"] = "layer";
+      second.dataset["layerId"] = secondLayerId;
+      second.setAttribute(PRESENTATION_LAYER_OWNER_ID_ATTRIBUTE, OWNER_ID);
+      for (const [el, id] of [
+        [first, LAYER_ID],
+        [second, secondLayerId],
+      ] as const) {
+        const active = id === activeLayerId;
+        el.toggleAttribute("data-layer-active", active);
+        el.dataset["layerState"] = active ? "active" : "inactive";
+        el.hidden = !active;
+        el.toggleAttribute("inert", !active);
+        if (!active) el.setAttribute("aria-hidden", "true");
+      }
+      root.append(first, second);
+      document.body.append(root);
+      return { root, first, second };
+    };
+
+    const registry = createSemanticActivationRegistry();
+    const layerRuntime = createPresentationLayerRuntime({
+      activationRegistry: registry,
+      getSemantics: () =>
+        Object.freeze({
+          revision: 0,
+          mode: "slideshow" as const,
+          roots: Object.freeze([]),
+          itemById: new Map(),
+          parentById: new Map(),
+          locationById: new Map(),
+          diagnostics: Object.freeze([]),
+        }),
+      getInitialLayerId: () => LAYER_ID,
+    });
+
+    const firstMount = createSurfaceRoot(LAYER_ID);
+    const firstRenderer = createPresentationVisualStateRenderer({
+      resolver: resolver(new Map()),
+      driver: recordingDriver().driver,
+      layerApplication: layerRuntime.createApplicationPort(firstMount.root),
+    });
+    firstRenderer.apply(
+      scene(settledState(TARGET_ID), new Map(), new Map([[OWNER_ID, secondLayerId]])),
+    );
+    expect(firstMount.second.dataset["layerState"]).toBe("active");
+
+    const remount = createSurfaceRoot(secondLayerId);
+    const remountedRenderer = createPresentationVisualStateRenderer({
+      resolver: resolver(new Map()),
+      driver: recordingDriver().driver,
+      layerApplication: layerRuntime.createApplicationPort(remount.root),
+    });
+    remountedRenderer.apply(
+      scene(settledState(TARGET_ID), new Map(), new Map([[OWNER_ID, LAYER_ID]])),
+    );
+    expect(remount.first.dataset["layerState"]).toBe("active");
+    expect(remount.second.dataset["layerState"]).toBe("inactive");
+
+    // Stale disposal of the earlier mount must not clear or mutate the newer mount.
+    firstRenderer.dispose();
+    expect(layerRuntime.getSelectedLayerId(SURFACE_ID, OWNER_ID)).toBe(LAYER_ID);
+    expect(remount.first.dataset["layerState"]).toBe("active");
+    expect(remount.second.dataset["layerState"]).toBe("inactive");
+
+    remountedRenderer.dispose();
+    expect(layerRuntime.getSelectedLayerId(SURFACE_ID, OWNER_ID)).toBeUndefined();
+    layerRuntime.dispose();
+    registry.dispose();
   });
 
   it("keeps a missing Layer application port observable", () => {

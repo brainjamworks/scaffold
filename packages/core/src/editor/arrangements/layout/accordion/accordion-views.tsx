@@ -107,7 +107,7 @@ export function AccordionLayoutView(props: LayoutComponentProps) {
 
 export function AccordionSectionView(props: SectionComponentProps) {
   const sectionId = resolveSectionId(props);
-  const state = resolveAccordionSectionState(props);
+  const state = useAccordionSectionState(props);
   const getPresentationElement = useCallback(
     () =>
       resolveAccordionAuthoringSectionElement(
@@ -161,7 +161,7 @@ export function accordionSectionFrame(_props: SectionComponentProps): SectionFra
   };
 }
 
-function resolveAccordionSectionState(props: SectionComponentProps): "open" | "closed" {
+function useAccordionSectionState(props: SectionComponentProps): "open" | "closed" {
   const sections = props.layoutNode ? readAccordionSections(props.layoutNode) : [];
   const sectionId = resolveSectionId(props);
   const layoutId = resolveSectionLayoutId(props);

@@ -6,6 +6,12 @@ import { test } from "node:test";
 
 import { parse as parseYaml } from "yaml";
 
+import {
+  assertWorkspaceBootstrap,
+  assertWorkspaceDoctor,
+  assertWorkspaceToolVersions,
+} from "./workflow-toolchain-assertions.mjs";
+
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const WORKFLOW_PATH = resolve(REPOSITORY_ROOT, ".github/workflows/release.yml");
 const APPROVAL_WORKFLOW_PATH = resolve(REPOSITORY_ROOT, ".github/workflows/approve-release.yml");
@@ -62,6 +68,34 @@ test("release workflow is tag-selected, retryable, and candidate-only", () => {
   assert.doesNotMatch(source, /pypi|marketplace|--draft=false/i);
 });
 
+test("release packaging provisions the pinned workspace toolchain and installs once", () => {
+  const { workflow } = loadWorkflow();
+  assertWorkspaceBootstrap(workflow, ["package"]);
+  assertWorkspaceDoctor(workflow.jobs.package);
+  assertWorkspaceToolVersions();
+});
+
+test("release rejects a workspace install outside the repository root", () => {
+  const { workflow } = loadWorkflow();
+  const install = workflow.jobs.package.steps.find(
+    (step) => step.run === "vp install --frozen-lockfile",
+  );
+  install["working-directory"] = "packages/core";
+  assert.throws(
+    () => assertWorkspaceBootstrap(workflow, ["package"]),
+    /package: install at the workspace root/,
+  );
+});
+
+test("release rejects a second install wrapped in a shell command", () => {
+  const { workflow } = loadWorkflow();
+  workflow.jobs.package.steps.push({ run: "bash -lc 'pnpm install --frozen-lockfile'" });
+  assert.throws(
+    () => assertWorkspaceBootstrap(workflow, ["package"]),
+    /package: exactly one explicit workspace install/,
+  );
+});
+
 test("release workflow pins its build environment and revalidates tag identity", () => {
   const { source, workflow } = loadWorkflow();
 
@@ -74,7 +108,7 @@ test("release workflow pins its build environment and revalidates tag identity",
   const setupPython = workflow.jobs.package.steps.find((step) =>
     step.uses?.startsWith("actions/setup-python@"),
   );
-  assert.equal(setupVp.with["node-version"], "24.18.0");
+  assert.equal(setupVp.with["node-version"], "24.24.0");
   assert.equal(setupPython.with["python-version"], "3.12.10");
 
   const checkout = workflow.jobs.gate.steps.find((step) => step.name === "Checkout tagged source");

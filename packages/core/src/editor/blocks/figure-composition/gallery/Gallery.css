@@ -66,6 +66,19 @@
 
   .sc-course-gallery__empty,
   .sc-course-gallery__empty-text,
+  .sc-course-gallery[data-bounded-placement="fill"] .sc-course-gallery__image-region {
+    height: 100%;
+    min-height: 0;
+  }
+
+  .sc-course-gallery__lightbox-image-region {
+    display: flex;
+    justify-content: center;
+    min-height: 0;
+    min-width: 0;
+    max-width: 100%;
+  }
+
   .sc-course-gallery__media-state {
     min-width: 0;
   }
@@ -147,6 +160,24 @@
     align-items: center;
     justify-content: center;
     flex-direction: column;
+  }
+
+  .sc-course-gallery__media-state--error {
+    justify-content: safe center;
+    overflow: auto;
+  }
+
+  .sc-course-gallery__media-state--error button {
+    max-inline-size: 100%;
+    white-space: normal;
+  }
+
+  .sc-course-gallery__lightbox-image-region .sc-course-gallery__media-state {
+    display: flex;
+    align-items: center;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3);
   }
 
   .sc-course-gallery__media-state {

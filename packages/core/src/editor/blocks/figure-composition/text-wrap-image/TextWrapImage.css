@@ -95,4 +95,23 @@
   .sc-course-text-wrap-image__shell:not([data-shape="circle"]) .sc-course-text-wrap-image__empty {
     aspect-ratio: 4 / 3;
   }
+
+  .sc-course-text-wrap-image__shell .sc-course-text-wrap-image__media[data-image-error] {
+    aspect-ratio: auto;
+    overflow: visible;
+    shape-outside: none;
+    border-radius: 0;
+  }
+
+  :where(.sc-course-text-wrap-image__shell)
+    .sc-course-text-wrap-image__media[data-image-error]
+    .sc-course-text-wrap-image__empty {
+    aspect-ratio: auto;
+    flex-direction: column;
+  }
+
+  .sc-course-text-wrap-image__media[data-image-error] button {
+    max-inline-size: 100%;
+    white-space: normal;
+  }
 }

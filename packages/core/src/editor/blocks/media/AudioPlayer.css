@@ -42,17 +42,7 @@
   .sc-course-audio-player__play,
   .sc-course-audio-player__rate,
   .sc-course-audio-player__mute {
-    /* Radix ships unlayered resets and fixed sizes; these interaction invariants must survive them. */
-    min-width: 2.75rem !important;
-    min-height: 2.75rem !important;
-    flex: none !important;
     cursor: pointer;
-  }
-
-  .sc-course-audio-player__play,
-  .sc-course-audio-player__mute {
-    width: 2.75rem !important;
-    height: 2.75rem !important;
   }
 
   .sc-course-audio-player__time {
@@ -60,15 +50,7 @@
   }
 
   .sc-course-audio-player__volume {
-    width: 3.5rem !important;
-    flex: 0 0 3.5rem !important;
     cursor: pointer;
-  }
-
-  :is(.sc-course-audio-player__progress, .sc-course-audio-player__volume) .rt-SliderThumb::before {
-    /* Keep the pointer target independent from each Course theme's visible thumb recipe. */
-    width: 2.75rem !important;
-    height: 2.75rem !important;
   }
 }
 
@@ -88,4 +70,30 @@
   .sc-course-audio-player__time {
     display: none;
   }
+}
+
+.sc-course-audio-player .sc-course-audio-player__play,
+.sc-course-audio-player .sc-course-audio-player__rate,
+.sc-course-audio-player .sc-course-audio-player__mute {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  flex: none;
+}
+
+.sc-course-audio-player .sc-course-audio-player__play,
+.sc-course-audio-player .sc-course-audio-player__mute {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+.sc-course-audio-player .sc-course-audio-player__volume {
+  width: 3.5rem;
+  flex: 0 0 3.5rem;
+}
+
+.sc-course-audio-player
+  :is(.sc-course-audio-player__progress, .sc-course-audio-player__volume)
+  .rt-SliderThumb::before {
+  width: 2.75rem;
+  height: 2.75rem;
 }

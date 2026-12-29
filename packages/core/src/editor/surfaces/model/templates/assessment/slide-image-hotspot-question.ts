@@ -85,12 +85,13 @@ function resolveImageHotspotQuestion(surface: JSONContent): JSONContent {
     surface,
     SLIDE_IMAGE_HOTSPOT_QUESTION_FIXED_CHILDREN,
   );
-  if (!result.exact) {
+  const child = result.exact ? result.children[0] : undefined;
+  if (!child) {
     throw new Error(
       `Surface "${SLIDE_IMAGE_HOTSPOT_QUESTION_VARIANT_ID}" must contain exactly one image-hotspot question.`,
     );
   }
-  return result.children[0]!;
+  return child;
 }
 
 export const slideImageHotspotQuestionSurfaceDefinition = {

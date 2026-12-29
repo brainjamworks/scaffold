@@ -6,7 +6,6 @@ import type { XBlockInnerBridge } from "./xblock-inner-bridge";
 import { createXBlockLearnerHostServices } from "./ports";
 
 const runtimeComposition = createCoreScaffoldRuntimeComposition();
-const freeProductAccess = Object.freeze({ scaffoldPlusAuthorized: false });
 
 interface XBlockStudentAppProps {
   data: ScaffoldXBlockInnerInitPayload;
@@ -33,8 +32,8 @@ export function XBlockStudentApp({ data, bridge }: XBlockStudentAppProps) {
   return (
     <div className="sc-xblock-root sc-xblock-student-shell">
       <ScaffoldLearnerApp
+        uiLocale={data.uiLocale ?? "en"}
         composition={runtimeComposition}
-        productAccess={freeProductAccess}
         bootstrap={{
           artifactId: artifact.id,
           title: artifact.title,

@@ -15,8 +15,6 @@ import { withInsidePan } from "./zoom";
 const ROTATE_LABEL_BAND = 40;
 /** Band width below which inside-pan engages and a density chip renders. */
 const DENSE_BAND = 24;
-/** Maximum categories shown when inside-pan is engaged. */
-const VISIBLE_CATEGORY_BUDGET = 8;
 
 export interface AxisChromeFlags {
   showAxisNames: boolean;
@@ -150,8 +148,8 @@ export function applyCategoryDensity(
     next = withAxisLabelRotate(next, category.axis, 35);
   }
   if (band < DENSE_BAND) {
-    next = withInsidePan(next, true);
-    next = withDensityChip(next, Math.min(total, VISIBLE_CATEGORY_BUDGET), total);
+    const pannable = withInsidePan(next, true);
+    if (pannable !== next) next = withDensityChip(pannable);
   }
   return next;
 }
@@ -177,12 +175,7 @@ function withAxisLabelRotate(
  * Discoverability for inside-pan: without it, users don't realise
  * there's more data than what's visible.
  */
-function withDensityChip(
-  option: Record<string, unknown>,
-  visible: number,
-  total: number,
-): Record<string, unknown> {
-  if (visible >= total) return option;
+function withDensityChip(option: Record<string, unknown>): Record<string, unknown> {
   const existing = Array.isArray(option["graphic"]) ? option["graphic"] : [];
   return {
     ...option,
@@ -195,7 +188,7 @@ function withDensityChip(
         z: 100,
         silent: true,
         style: {
-          text: `Showing ${visible} of ${total} — scroll`,
+          text: "Scroll to see more",
           fontFamily: CHART_BODY_FONT_ROLE,
           fontSize: 10,
           fill: CHART_MUTED_COLOUR_ROLE,

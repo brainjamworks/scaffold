@@ -18,7 +18,6 @@ namespace mod_scaffold;
 
 use mod_scaffold\local\activity_scope;
 
-
 /**
  * Tests Moodle module callbacks against core records, contexts, and files.
  *

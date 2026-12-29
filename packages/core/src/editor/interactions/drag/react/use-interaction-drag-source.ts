@@ -1,5 +1,5 @@
 import { useDraggable } from "@dnd-kit/react";
-import { useEffect, useId, useMemo } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo } from "react";
 
 import type { DragKeyboardAxis } from "../model/interaction-drag-event";
 
@@ -8,6 +8,8 @@ import {
   useInteractionDragSession,
   type InteractionDragRegistrationData,
 } from "./InteractionDragSession";
+
+import { useInteractionFeedbackSourceRef } from "./use-interaction-feedback-source-ref";
 
 export interface InteractionDragSourceRegistration<Data> {
   readonly data: Data;
@@ -32,6 +34,7 @@ export function useInteractionDragSource<Data>({
   label,
 }: InteractionDragSourceRegistration<Data>): InteractionDragSourceResult {
   const session = useInteractionDragSession();
+  const sourcePresentationSettled = session.sourcePresentationSettled;
   const sourceRemoved = session.sourceRemoved;
   const fallbackId = useId();
   const valid = id.trim().length > 0 && label.trim().length > 0;
@@ -56,6 +59,11 @@ export function useInteractionDragSource<Data>({
       console.error("Interaction drag sources require non-empty id and label values.");
     }
   }, [valid]);
+  useLayoutEffect(() => {
+    if (valid && !draggable.isDragSource) {
+      sourcePresentationSettled(id);
+    }
+  }, [draggable.isDragSource, id, sourcePresentationSettled, valid]);
   useEffect(
     () => () => {
       if (valid) sourceRemoved(id);
@@ -63,10 +71,12 @@ export function useInteractionDragSource<Data>({
     [id, sourceRemoved, valid],
   );
 
+  const sourceRef = useInteractionFeedbackSourceRef(draggable.ref);
+
   return {
     handleRef: draggable.handleRef,
     isDragging: draggable.isDragging,
     isPlaceholder: draggable.isDragSource,
-    sourceRef: draggable.ref,
+    sourceRef,
   };
 }

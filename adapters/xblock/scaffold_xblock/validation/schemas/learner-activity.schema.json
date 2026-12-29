@@ -1,8 +1,156 @@
 {
-  "$comment": "This bundle is generated from the strict v1 Zod contract and carries its portable learner activity invariants.",
+  "$comment": "This bundle is generated from the strict v1 Zod learner activity contract. Installed activity kinds and bounded per-kind state schemas are declared in definitions and x-scaffold-learner-activities.",
   "$id": "https://scaffold.ac/schemas/learner-activity.schema.json",
   "$schema": "http://json-schema.org/draft-07/schema#",
   "definitions": {
+    "ChecklistLearnerActivityData": {
+      "additionalProperties": false,
+      "properties": {
+        "checked": {
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "maxProperties": 200,
+          "propertyNames": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "type": "object"
+        },
+        "total": {
+          "maximum": 200,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "ChecklistLearnerActivityRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "activityKind": {
+          "const": "checklist",
+          "type": "string"
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "data": {
+          "$ref": "#/definitions/ChecklistLearnerActivityData"
+        },
+        "updatedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "pattern": "^(?!0000)\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": ["activityKind", "data", "completed", "updatedAt"],
+      "type": "object"
+    },
+    "FlashcardLearnerActivityData": {
+      "additionalProperties": false,
+      "properties": {
+        "currentCardId": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "flipped": {
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "maxProperties": 200,
+          "propertyNames": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "type": "object"
+        },
+        "mastery": {
+          "additionalProperties": {
+            "enum": ["gotIt", "notYet"],
+            "type": "string"
+          },
+          "maxProperties": 200,
+          "propertyNames": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "type": "object"
+        },
+        "order": {
+          "items": {
+            "$ref": "#/definitions/FlashcardLearnerActivityData/properties/currentCardId/anyOf/0"
+          },
+          "maxItems": 200,
+          "type": "array"
+        },
+        "total": {
+          "maximum": 200,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "FlashcardLearnerActivityRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "activityKind": {
+          "const": "flashcard",
+          "type": "string"
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "data": {
+          "$ref": "#/definitions/FlashcardLearnerActivityData"
+        },
+        "updatedAt": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ChecklistLearnerActivityRecord/properties/updatedAt/anyOf/0"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": ["activityKind", "data", "completed", "updatedAt"],
+      "type": "object"
+    },
+    "InstalledLearnerActivityData": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/ChecklistLearnerActivityData"
+        },
+        {
+          "$ref": "#/definitions/FlashcardLearnerActivityData"
+        },
+        {
+          "$ref": "#/definitions/RevealReflectLearnerActivityData"
+        }
+      ]
+    },
     "LearnerActivityData": {
       "additionalProperties": {
         "$ref": "#/definitions/LearnerActivityJsonValue"
@@ -41,34 +189,22 @@
         }
       ]
     },
+    "LearnerActivityKind": {
+      "enum": ["checklist", "flashcard", "reveal_reflect"],
+      "type": "string"
+    },
     "LearnerActivityRecord": {
-      "additionalProperties": false,
-      "properties": {
-        "activityKind": {
-          "pattern": "\\S",
-          "type": "string"
+      "anyOf": [
+        {
+          "$ref": "#/definitions/ChecklistLearnerActivityRecord"
         },
-        "completed": {
-          "type": "boolean"
+        {
+          "$ref": "#/definitions/FlashcardLearnerActivityRecord"
         },
-        "data": {
-          "$ref": "#/definitions/LearnerActivityData"
-        },
-        "updatedAt": {
-          "anyOf": [
-            {
-              "format": "date-time",
-              "pattern": "^(?!0000)\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)$",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
+        {
+          "$ref": "#/definitions/RevealReflectLearnerActivityRecord"
         }
-      },
-      "required": ["activityKind", "data", "completed", "updatedAt"],
-      "type": "object"
+      ]
     },
     "LearnerActivitySnapshot": {
       "additionalProperties": false,
@@ -83,7 +219,8 @@
           "type": "object"
         },
         "artifactId": {
-          "$ref": "#/definitions/LearnerActivityRecord/properties/activityKind"
+          "pattern": "\\S",
+          "type": "string"
         },
         "snapshotVersion": {
           "const": 1,
@@ -92,7 +229,65 @@
       },
       "required": ["snapshotVersion", "artifactId", "activities"],
       "type": "object"
+    },
+    "RevealReflectLearnerActivityData": {
+      "additionalProperties": false,
+      "properties": {
+        "reflection": {
+          "maxLength": 4000,
+          "type": "string"
+        },
+        "revealed": {
+          "type": "boolean"
+        }
+      },
+      "required": ["reflection", "revealed"],
+      "type": "object"
+    },
+    "RevealReflectLearnerActivityRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "activityKind": {
+          "const": "reveal_reflect",
+          "type": "string"
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "data": {
+          "$ref": "#/definitions/RevealReflectLearnerActivityData"
+        },
+        "updatedAt": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ChecklistLearnerActivityRecord/properties/updatedAt/anyOf/0"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": ["activityKind", "data", "completed", "updatedAt"],
+      "type": "object"
     }
   },
-  "title": "Scaffold learner activity contracts"
+  "title": "Scaffold learner activity contracts",
+  "x-scaffold-learner-activities": {
+    "checklist": {
+      "dataDefinition": "ChecklistLearnerActivityData",
+      "nodeType": "checklist",
+      "recordDefinition": "ChecklistLearnerActivityRecord"
+    },
+    "flashcard": {
+      "dataDefinition": "FlashcardLearnerActivityData",
+      "nodeType": "flashcard",
+      "recordDefinition": "FlashcardLearnerActivityRecord"
+    },
+    "reveal_reflect": {
+      "dataDefinition": "RevealReflectLearnerActivityData",
+      "nodeType": "reveal_reflect",
+      "recordDefinition": "RevealReflectLearnerActivityRecord"
+    }
+  }
 }

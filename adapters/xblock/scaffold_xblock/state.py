@@ -33,6 +33,8 @@ class PublicationStorageValidationError(ValueError):
     pass
 
 
+PUBLICATION_VERSION = 2
+
 ASSESSMENT_GRADE_DELIVERY_KEYS = {
     "projection",
     "deliveryStatus",
@@ -143,7 +145,7 @@ def learner_publication_envelope_from_json(raw):
         raise PublicationStorageValidationError(
             "learner publication envelope has invalid fields",
         )
-    if publication["publicationVersion"] != 1:
+    if publication["publicationVersion"] != PUBLICATION_VERSION:
         raise PublicationStorageValidationError(
             "learner publication envelope version is not supported",
         )
@@ -159,7 +161,6 @@ def learner_publication_envelope_from_json(raw):
         "id",
         "title",
         "mode",
-        "requiresScaffoldPlus",
     }:
         raise PublicationStorageValidationError(
             "learner publication artifact metadata is invalid",
@@ -170,7 +171,6 @@ def learner_publication_envelope_from_json(raw):
         or not isinstance(artifact["title"], str)
         or not artifact["title"].strip()
         or artifact["mode"] not in {"page", "slideshow", "branching"}
-        or not isinstance(artifact["requiresScaffoldPlus"], bool)
         or not isinstance(publication["learnerContent"], dict)
     ):
         raise PublicationStorageValidationError(

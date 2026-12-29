@@ -1,3 +1,4 @@
+import { requireFigureFixture } from "../testing/figure-fixture";
 import type { Editor as TiptapEditor, JSONContent } from "@tiptap/core";
 import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import { createRoot, type Root } from "react-dom/client";
@@ -209,14 +210,16 @@ describe("Annotated Figure image geometry", () => {
       });
       expect(fullyVisibleRows.length).toBeGreaterThanOrEqual(3);
       expect(fullyVisibleRows.length).toBeLessThanOrEqual(4);
-      expect(rows[0]!.getBoundingClientRect().top).toBeGreaterThan(legendRect.top);
+      expect(requireFigureFixture(rows[0]).getBoundingClientRect().top).toBeGreaterThan(
+        legendRect.top,
+      );
       expect(sample.legend).toHaveAttribute("data-bounded-scroll-overflow", "");
       expect(sample.legend).not.toHaveAttribute("data-bounded-scroll-end");
 
       sample.legend.scrollTop = sample.legend.scrollHeight;
       sample.legend.dispatchEvent(new Event("scroll"));
       await waitForCondition(() => sample.legend.hasAttribute("data-bounded-scroll-end"));
-      const finalRowRect = rows.at(-1)!.getBoundingClientRect();
+      const finalRowRect = requireFigureFixture(rows.at(-1)).getBoundingClientRect();
       expect(finalRowRect.top).toBeGreaterThan(legendRect.top);
       expect(finalRowRect.bottom).toBeLessThan(legendRect.bottom);
       expect(sample.legend).toHaveAttribute("data-bounded-scroll-overflow", "");
@@ -527,7 +530,7 @@ async function mountBoundedPair(
           <ScaffoldServicesProvider ports={ports}>
             <CourseDocumentEditor
               composition={coreAuthoringComposition}
-              source={{ mode: "document", content: cloneJSON(initialContent) }}
+              source={{ mode: "document", content: structuredClone(initialContent) }}
               editable
               onReady={(editor) => {
                 authoringEditor = editor;
@@ -548,8 +551,7 @@ async function mountBoundedPair(
           <ScaffoldServicesProvider ports={ports}>
             <CourseDocumentRuntimeRenderer
               composition={coreRuntimeComposition}
-              initialContent={cloneJSON(initialContent)}
-              productAccess={{ scaffoldPlusAuthorized: false }}
+              initialContent={structuredClone(initialContent)}
               visibleSurfaceId="annotsurf001"
               onReady={(editor) => {
                 runtimeEditor = editor;
@@ -772,8 +774,4 @@ function twoToOneImageUrl(): string {
 
 function oneToTwoImageUrl(): string {
   return "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='400'%3E%3Crect width='200' height='400' fill='%23212b58'/%3E%3C/svg%3E";
-}
-
-function cloneJSON<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T;
 }

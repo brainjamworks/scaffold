@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, expectTypeOf, it } from "vite-plus/test";
 
 import * as authoring from "@scaffold/core/authoring";
@@ -7,6 +9,8 @@ import type { ScaffoldRuntimeComposition } from "@scaffold/core/authoring";
 import type { UnavailableContentNodeView } from "@scaffold/core/authoring";
 // @ts-expect-error The raw editor component is a Core-internal trust boundary.
 import type { CourseDocumentEditorProps } from "@scaffold/core/authoring";
+// @ts-expect-error Product-access types were removed in RIZ-675.
+import type { ScaffoldProductAccess } from "@scaffold/core/authoring";
 import type {
   AuthoringSaveFailure,
   AuthoringSaveResult,
@@ -22,7 +26,6 @@ import type {
   ScaffoldLearnerHostServices,
   ScaffoldLearnerPreviewContent,
   ScaffoldPreviewServicesFactory,
-  ScaffoldProductAccess,
   UnavailableContentRef,
 } from "@scaffold/core/authoring";
 
@@ -33,6 +36,7 @@ type AuthoringTypeSurface = {
   compatibilityPresentationViolation: UnavailableContentNodeView;
   composition: ScaffoldAuthoringComposition;
   editorSurfaceViolation: CourseDocumentEditorProps;
+  productAccessViolation: ScaffoldProductAccess;
   unavailableContent: UnavailableContentRef;
   artifact: ScaffoldAuthoringArtifact;
   entryHostServices: ScaffoldAuthoringEntryHostServices;
@@ -43,7 +47,6 @@ type AuthoringTypeSurface = {
   learnerHostServices: ScaffoldLearnerHostServices;
   learnerPreviewContent: ScaffoldLearnerPreviewContent;
   previewServicesFactory: ScaffoldPreviewServicesFactory;
-  productAccess: ScaffoldProductAccess;
   saveState: ScaffoldAuthoringSaveState;
   savedAuthoringRevision: SavedAuthoringRevision;
 };
@@ -67,7 +70,7 @@ describe("@scaffold/core/authoring", () => {
       {} extends Pick<ScaffoldAuthoringEntryProps, "application"> ? true : false
     >().toEqualTypeOf<false>();
     expectTypeOf<
-      {} extends Pick<ScaffoldAuthoringEntryProps, "productAccess"> ? true : false
+      "productAccess" extends keyof ScaffoldAuthoringEntryProps ? true : false
     >().toEqualTypeOf<false>();
     expectTypeOf<
       "onEditorReady" extends keyof ScaffoldAuthoringEntryProps ? true : false
@@ -98,5 +101,30 @@ describe("@scaffold/core/authoring", () => {
         ? true
         : false
     >().toEqualTypeOf<false>();
+  });
+
+  it("emits built package declarations free of product-access symbols and private backend imports", () => {
+    const repoRoot = resolve(import.meta.dirname, "../../../..");
+    const distRoots = [
+      resolve(repoRoot, "packages/contracts/dist"),
+      resolve(repoRoot, "packages/grading/dist"),
+      resolve(repoRoot, "packages/core/dist"),
+    ];
+    const forbiddenPattern =
+      /\b(?:ScaffoldProductAccess|RequiresScaffoldPlusResult|scaffoldPlusAuthorized|requiresScaffoldPlus|requires-scaffold-plus|preview-requires-scaffold-plus|productAccess|Scaffold Plus)\b|@scaffold\/(?:plus|cloud|billing|entitlements|server|backend|auth|hosted)|@openfga\/|["'](?:openfga|effect|stripe)(?:\/[^"']*)?["']/i;
+
+    const declarationFiles = distRoots.flatMap((distRoot) =>
+      readdirSync(distRoot)
+        .filter((entry) => /\.d\.[cm]?ts$/.test(entry))
+        .map((entry) => resolve(distRoot, entry)),
+    );
+
+    expect(declarationFiles.length).toBeGreaterThanOrEqual(8);
+    const matches = declarationFiles.flatMap((filePath) => {
+      const content = readFileSync(filePath, "utf8");
+      const match = forbiddenPattern.exec(content);
+      return match ? [`${filePath}: ${match[0]}`] : [];
+    });
+    expect(matches).toEqual([]);
   });
 });

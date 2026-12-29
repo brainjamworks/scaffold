@@ -1,9 +1,13 @@
+import { requirePresent } from "../require-present.test-helper";
 import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import { Schema, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { EditorState, NodeSelection, type Transaction } from "@tiptap/pm/state";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { createDocumentAuthoringLifecycle, type DocumentAuthoringLifecycle } from "@/document/authoring/document-authoring-lifecycle";
+import {
+  createDocumentAuthoringLifecycle,
+  type DocumentAuthoringLifecycle,
+} from "@/document/authoring/document-authoring-lifecycle";
 import type {
   EditorNavigationEditor,
   EditorNavigationEnvironment,
@@ -266,7 +270,10 @@ describe("Roadmap document semantics", () => {
     lifecycle = createDocumentAuthoringLifecycle(state, definitions());
     lifecycle.editorNavigation.setEditor(navigationEditor);
     lifecycle.editorNavigation.setEnvironment(environment);
-    const roadmapLocation = lifecycle.documentTree.getSnapshot().locationById.get(roadmapId)!;
+    const roadmapLocation = requirePresent(
+      lifecycle.documentTree.getSnapshot().locationById.get(roadmapId),
+      "lifecycle.documentTree.getSnapshot().locationById.get(roadmapId)",
+    );
     const activationLookup = vi.spyOn(lifecycle.targetInteractions.registry, "resolve");
     lifecycle.targetInteractions.registry.register({
       ownerId: roadmapId,
@@ -282,7 +289,10 @@ describe("Roadmap document semantics", () => {
     ).resolves.toEqual({ kind: "reached", id: secondMilestoneId });
 
     expect(state.selection).toBeInstanceOf(NodeSelection);
-    expect((state.selection as NodeSelection).node.attrs["id"]).toBe(roadmapId);
+    const selection = state.selection;
+    expect(selection).toBeInstanceOf(NodeSelection);
+    if (!(selection instanceof NodeSelection)) throw new Error("Expected node selection");
+    expect(selection.node.attrs["id"]).toBe(roadmapId);
     expect(lifecycle.editorNavigation.getSelectionSnapshot()).toMatchObject({
       selectedId: secondMilestoneId,
       selectionOrigin: "document-outline",
@@ -426,9 +436,7 @@ function definitions(): DocumentTreeDefinitionLookup {
           ? {
               id: definition.id,
               title: definition.title,
-              ...(definition.documentTree
-                ? { documentTree: definition.documentTree }
-                : {}),
+              ...(definition.documentTree ? { documentTree: definition.documentTree } : {}),
             }
           : undefined;
       },

@@ -1,12 +1,10 @@
 import { expect, it } from "vite-plus/test";
 
-import type { SurfaceId } from "@/document/model/course-structure";
-import type { PresentationWaitId } from "@/runtime/presentation/compiled-presentation-program";
-
 import type { SurfaceExitBlocker } from "./surface-exit-environment";
 import { getSurfaceExitGuidance } from "./surface-exit-guidance";
+import { fixtureDataId, fixtureNodeId } from "./slideshow-test-fixtures";
 
-const SURFACE_ID = "surface00001" as SurfaceId;
+const SURFACE_ID = fixtureNodeId("surface00001");
 
 it.each([
   {
@@ -42,6 +40,6 @@ function presentationBlocker(): SurfaceExitBlocker {
     reason: "presentation-learner-wait",
     ownerId: "presentation-one",
     surfaceId: SURFACE_ID,
-    waitId: "learner-wait" as PresentationWaitId,
+    waitId: fixtureDataId("learner-wait"),
   });
 }

@@ -2,6 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 import { z } from "zod";
 import {
   EmbeddedNodeIdSchema,
+  ImageBlockAttrsSchema,
   McqPrivateAssessmentSchema,
   SingleSelectAssessmentSchema,
   SingleSelectInteractionSchema,
@@ -86,7 +87,7 @@ function projectSelectableChoiceEntries(node: JSONContent): Array<{ id: string; 
   for (const choice of childrenOfType(group, "selectable_choice")) {
     const id = readStringChoiceId(choice);
     if (!id) continue;
-    const label = childText(choice, "selectable_choice_body");
+    const label = childText(choice, "selectable_choice_body") || readChoiceMediaAlt(choice);
     out.push({
       id,
       ...(label ? { label } : {}),
@@ -94,6 +95,11 @@ function projectSelectableChoiceEntries(node: JSONContent): Array<{ id: string; 
   }
 
   return out;
+}
+
+function readChoiceMediaAlt(choice: JSONContent): string {
+  const parsed = ImageBlockAttrsSchema.safeParse(readAttrs(choice)["media"]);
+  return parsed.success && typeof parsed.data.alt === "string" ? parsed.data.alt.trim() : "";
 }
 
 function readStringChoiceId(choice: JSONContent): string {

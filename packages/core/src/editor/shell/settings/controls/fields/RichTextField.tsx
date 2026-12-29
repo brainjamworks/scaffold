@@ -1,3 +1,4 @@
+import type { Transaction } from "@tiptap/pm/state";
 import { useCallback, useEffect, useId, useMemo } from "react";
 import { useFormContext, useWatch, type FieldValues } from "react-hook-form";
 
@@ -91,8 +92,8 @@ export function ControlledRichTextField({
     () => ({
       kind: "attr" as const,
       read: () => readRichTextDocument(documentTarget.readField(descriptor.name)),
-      write: (next: ScaffoldRichTextDocument) => {
-        if (!documentTarget.writeField(descriptor.name, next)) return;
+      write: (next: ScaffoldRichTextDocument, dispatch: (transaction: Transaction) => void) => {
+        if (!documentTarget.writeField(descriptor.name, next, dispatch)) return;
         onCommitted?.(next);
       },
     }),

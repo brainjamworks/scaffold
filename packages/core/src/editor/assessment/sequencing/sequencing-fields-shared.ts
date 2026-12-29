@@ -56,12 +56,16 @@ export function deterministicShuffle<T>(input: readonly T[], seed: string): T[] 
     hash = (hash * 1664525 + 1013904223) >>> 0;
     return hash / 0x100000000;
   };
-  const shuffled = input.slice();
+  const shuffled = input.map((value) => ({ value }));
   for (let index = shuffled.length - 1; index > 0; index -= 1) {
     const swapIndex = Math.floor(random() * (index + 1));
-    [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex]!, shuffled[index]!];
+    const current = shuffled[index];
+    const swapped = shuffled[swapIndex];
+    if (current === undefined || swapped === undefined) throw new Error("Invalid shuffle index.");
+    shuffled[index] = swapped;
+    shuffled[swapIndex] = current;
   }
-  return shuffled;
+  return shuffled.map(({ value }) => value);
 }
 
 export function describeSequencingItemAccessibilityState({
@@ -82,6 +86,7 @@ export function describeSequencingItemAccessibilityState({
   } else if (submitted && correct === false) {
     parts.push("Submitted position, incorrect");
   } else {
+    if (correct !== null) parts.push(correct ? "Correct position" : "Incorrect position");
     parts.push(canReorder ? "Reorderable" : "Reordering locked");
   }
 
@@ -214,13 +219,7 @@ export function createSequencingItemNode(options: SequencingItemNodeOptions = {}
       return ["li", mergeAttributes(HTMLAttributes, { "data-node": "sequencing-item" }), 0];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }
 
@@ -252,13 +251,7 @@ export function createSequencingItemsGroupNode(options: SequencingItemsGroupNode
       ];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }
 

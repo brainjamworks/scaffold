@@ -4,7 +4,7 @@
   .sc-editor-header {
     container: sc-editor-header / inline-size;
     position: sticky;
-    z-index: var(--z-drag-overlay, 30);
+    z-index: 160;
     top: 0;
     border-bottom: 1px solid var(--color-border);
     background: var(--color-background);
@@ -12,39 +12,57 @@
 
   .sc-editor-header-inner {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 1rem;
-    padding: 0.625rem 1rem;
+    column-gap: min(1rem, 16px);
+    row-gap: min(0.5rem, 8px);
+    padding: min(0.625rem, 10px) min(1rem, 16px);
   }
 
   .sc-editor-header-brand,
   .sc-editor-header-actions {
     display: flex;
-    flex-shrink: 0;
     align-items: center;
   }
 
   .sc-editor-header-brand {
-    gap: 0.75rem;
+    flex-shrink: 0;
+    gap: min(0.75rem, 12px);
   }
 
   .sc-editor-header-actions {
-    gap: 0.5rem;
+    min-width: 0;
+    max-width: 100%;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    margin-left: auto;
+    gap: min(0.5rem, 8px);
   }
 
   @container sc-editor-header (max-width: 32rem) {
     .sc-editor-header-inner {
-      gap: 0.5rem;
-      padding-inline: 0.75rem;
+      column-gap: min(0.5rem, 8px);
+      row-gap: min(0.25rem, 4px);
+      padding: min(0.375rem, 6px) min(0.75rem, 12px);
+    }
+
+    .sc-editor-header-divider {
+      display: none;
     }
 
     .sc-editor-header-title {
-      display: none;
+      flex: 1 1 min(8rem, 128px);
+      min-height: min(2.75rem, 44px);
+      font-size: 1rem;
     }
 
     .sc-editor-header-actions {
       min-width: 0;
       margin-left: auto;
+    }
+
+    .sc-editor-header-save-pill {
+      white-space: normal;
     }
   }
 
@@ -57,9 +75,12 @@
 
   .sc-editor-header-title {
     min-width: 0;
-    flex: 1 1 auto;
+    max-width: 100%;
+    flex: 1 1 min(6rem, 96px);
     border: 0;
+    border-radius: var(--radius-sm);
     outline: 0;
+    padding-inline: min(0.25rem, 4px);
     background: transparent;
     color: var(--color-foreground);
     font: inherit;
@@ -74,11 +95,13 @@
   }
 
   .sc-editor-header-title:focus-visible {
-    outline: none;
+    outline: 2px solid var(--color-focus-outline);
+    outline-offset: 2px;
   }
 
   .sc-editor-header-save-pill {
     flex-shrink: 0;
+    max-width: 100%;
   }
 
   .sc-editor-header-save-dot {

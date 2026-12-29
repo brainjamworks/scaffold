@@ -3,12 +3,12 @@ import {
   useCallback,
   useLayoutEffect,
   useMemo,
-  useRef,
   useState,
   type CSSProperties,
-  type ForwardedRef,
+  type SyntheticEvent,
   type HTMLAttributes,
   type ReactNode,
+  type Ref,
   type RefObject,
 } from "react";
 
@@ -75,29 +75,41 @@ export const SpatialImageSurface = forwardRef<HTMLDivElement, SpatialImageSurfac
       src,
       surfaceProps,
     },
-    forwardedRef,
+    forwardedRef: Ref<HTMLDivElement>,
   ) {
-    const surfaceRef = useRef<HTMLDivElement | null>(null);
-    const imageRef = useRef<HTMLImageElement | null>(null);
-    const [status, setStatus] = useState<SpatialImagePresentationStatus>(
-      src ? "loading" : "empty",
-    );
+    const [surface, setSurface] = useState<HTMLDivElement | null>(null);
+    const [imageElement, setImageElement] = useState<HTMLImageElement | null>(null);
+    const [previousSrc, setPreviousSrc] = useState(src);
+    const [status, setStatus] = useState<SpatialImagePresentationStatus>(src ? "loading" : "empty");
     const [naturalSize, setNaturalSize] = useState<SpatialImageNaturalSize | null>(null);
     const [fitSize, setFitSize] = useState<MediaFitSize | null>(null);
 
     const setSurfaceRef = useCallback(
       (element: HTMLDivElement | null) => {
-        surfaceRef.current = element;
-        assignRef(forwardedRef, element);
+        setSurface(element);
+        if (typeof forwardedRef === "function") {
+          const cleanup = forwardedRef(element);
+          if (typeof cleanup === "function") {
+            return () => {
+              setSurface(null);
+              cleanup();
+            };
+          }
+        } else if (forwardedRef) {
+          forwardedRef.current = element;
+        }
+        return undefined;
       },
       [forwardedRef],
     );
 
-    useLayoutEffect(() => {
+    if (src !== previousSrc) {
+      setPreviousSrc(src);
+      setImageElement(null);
       setNaturalSize(null);
       setFitSize(null);
       setStatus(src ? "loading" : "empty");
-    }, [src]);
+    }
 
     const pointFromClient = useCallback(
       (point: SpatialImagePoint): SpatialImagePoint | null => {
@@ -105,14 +117,14 @@ export const SpatialImageSurface = forwardRef<HTMLDivElement, SpatialImageSurfac
           status !== "ready" ||
           !Number.isFinite(point.x) ||
           !Number.isFinite(point.y) ||
-          !surfaceRef.current
+          !surface
         ) {
           return null;
         }
-        const rect = surfaceRef.current.getBoundingClientRect();
+        const rect = surface.getBoundingClientRect();
         return clientPointToNormalizedImagePoint(point, rect);
       },
-      [status],
+      [status, surface],
     );
 
     const state = useMemo<SpatialImageSurfaceState>(() => {
@@ -121,13 +133,12 @@ export const SpatialImageSurface = forwardRef<HTMLDivElement, SpatialImageSurfac
         status,
         naturalSize,
         aspectRatio,
-        imageElement: status === "ready" ? imageRef.current : null,
+        imageElement: status === "ready" ? imageElement : null,
         pointFromClient,
       };
-    }, [naturalSize, pointFromClient, status]);
+    }, [imageElement, naturalSize, pointFromClient, status]);
 
     useLayoutEffect(() => {
-      const surface = surfaceRef.current;
       const fitContainer = fitContainerRef?.current ?? surface?.parentElement;
       if (!surface || !fitContainer || status !== "ready" || !naturalSize) {
         setFitSize(null);
@@ -136,8 +147,10 @@ export const SpatialImageSurface = forwardRef<HTMLDivElement, SpatialImageSurfac
 
       const updateFitSize = () => {
         const style = getComputedStyle(fitContainer);
-        const horizontalPadding = finiteCssLength(style.paddingLeft) + finiteCssLength(style.paddingRight);
-        const verticalPadding = finiteCssLength(style.paddingTop) + finiteCssLength(style.paddingBottom);
+        const horizontalPadding =
+          finiteCssLength(style.paddingLeft) + finiteCssLength(style.paddingRight);
+        const verticalPadding =
+          finiteCssLength(style.paddingTop) + finiteCssLength(style.paddingBottom);
         const nextSize = resolveMediaFitSize({
           availableHeight: Math.max(0, fitContainer.clientHeight - verticalPadding),
           availableWidth: Math.max(0, fitContainer.clientWidth - horizontalPadding),
@@ -153,11 +166,10 @@ export const SpatialImageSurface = forwardRef<HTMLDivElement, SpatialImageSurfac
       const observer = new ResizeObserver(updateFitSize);
       observer.observe(fitContainer);
       return () => observer.disconnect();
-    }, [fitContainerRef, fitStrategy, naturalSize, status]);
+    }, [fitContainerRef, fitStrategy, naturalSize, status, surface]);
 
-    const handleImageLoad = () => {
-      const image = imageRef.current;
-      if (!image) return;
+    const handleImageLoad = (event: SyntheticEvent<HTMLImageElement>) => {
+      const image = event.currentTarget;
       const nextNaturalSize = {
         width: image.naturalWidth,
         height: image.naturalHeight,
@@ -168,6 +180,7 @@ export const SpatialImageSurface = forwardRef<HTMLDivElement, SpatialImageSurfac
         onImageError?.();
         return;
       }
+      setImageElement(image);
       setNaturalSize(nextNaturalSize);
       setStatus("ready");
       onImageLoad?.(nextNaturalSize);
@@ -180,9 +193,7 @@ export const SpatialImageSurface = forwardRef<HTMLDivElement, SpatialImageSurfac
     };
 
     const surfaceStyle = {
-      ...(aspectRatioCssProperty
-        ? { [aspectRatioCssProperty]: String(state.aspectRatio) }
-        : {}),
+      ...(aspectRatioCssProperty ? { [aspectRatioCssProperty]: String(state.aspectRatio) } : {}),
       aspectRatio: state.aspectRatio,
       overflow: overlayOverflow,
       position: "relative",
@@ -207,7 +218,6 @@ export const SpatialImageSurface = forwardRef<HTMLDivElement, SpatialImageSurfac
       >
         {src ? (
           <img
-            ref={imageRef}
             src={src}
             alt={alt}
             className={imageClassName}
@@ -262,11 +272,6 @@ export function clientPointToNormalizedImagePoint(
   };
 }
 
-function assignRef<T>(ref: ForwardedRef<T>, value: T | null) {
-  if (typeof ref === "function") ref(value);
-  else if (ref) ref.current = value;
-}
-
 function finiteCssLength(value: string): number {
   const parsed = Number.parseFloat(value);
   return Number.isFinite(parsed) ? parsed : 0;
@@ -276,9 +281,9 @@ function sameFitSize(current: MediaFitSize | null, next: MediaFitSize | null): b
   if (current === next) return true;
   return Boolean(
     current &&
-      next &&
-      Math.abs(current.width - next.width) < 0.5 &&
-      Math.abs(current.height - next.height) < 0.5,
+    next &&
+    Math.abs(current.width - next.width) < 0.5 &&
+    Math.abs(current.height - next.height) < 0.5,
   );
 }
 

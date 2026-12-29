@@ -297,7 +297,7 @@ const wikipedia: EmbedProvider = {
 };
 
 /** Generic fallback keeps unsupported URLs editable but never iframes them. */
-const generic: EmbedProvider = {
+export const genericEmbedProvider: EmbedProvider = {
   id: "generic",
   title: "Supported URL",
   icon: Globe,
@@ -317,7 +317,7 @@ export const EMBED_PROVIDERS: readonly EmbedProvider[] = [
   codepen,
   githubGist,
   wikipedia,
-  generic,
+  genericEmbedProvider,
 ];
 
 const PROVIDERS_BY_ID = new Map(
@@ -329,7 +329,7 @@ export function getEmbedProvider(id: string): EmbedProvider | null {
 }
 
 export function resolveEmbedFrame(data: EmbedData): EmbedProviderFrame {
-  const provider = getEmbedProvider(data.provider) ?? generic;
+  const provider = getEmbedProvider(data.provider) ?? genericEmbedProvider;
   const providerFrame = provider.resolveFrame?.(data.url) ?? provider.frame;
   if (data.sizingMode === "aspect-ratio") {
     return { kind: "aspect-ratio", aspectRatio: data.aspectRatio };

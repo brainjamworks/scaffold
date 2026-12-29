@@ -23,7 +23,7 @@ export default defineConfig({
     outDir: "scaffold_xblock/public",
     emptyOutDir: true,
     assetsInlineLimit: 0,
-    cssCodeSplit: false,
+    cssCodeSplit: true,
     rollupOptions: {
       preserveEntrySignatures: "exports-only",
       input: {

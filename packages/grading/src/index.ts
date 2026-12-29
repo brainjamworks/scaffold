@@ -14,7 +14,8 @@ export function gradeAssessment(
   if (!target) throw new Error("gradeAssessment target is required");
   if (!response) throw new Error("gradeAssessment response is required");
 
-  switch (target.assessment.kind) {
+  const kind = target.assessment.kind;
+  switch (kind) {
     case "single-select":
       if (response.kind !== "single-select" || !hasTargetKind(target, "single-select")) {
         throwIncompatibleKinds(target, response);
@@ -55,11 +56,8 @@ export function gradeAssessment(
         throwIncompatibleKinds(target, response);
       }
       return gradeSpatialPlacement(target, response);
-    default: {
-      const unsupportedKind = (target as unknown as { assessment: { kind: unknown } }).assessment
-        .kind;
-      throw new Error(`gradeAssessment unsupported assessment kind: ${String(unsupportedKind)}`);
-    }
+    default:
+      throw new Error(`gradeAssessment unsupported assessment kind: ${String(kind)}`);
   }
 }
 

@@ -11,12 +11,12 @@ import {
 import { SlideCompositionSurfaceRuntimeView } from "../variants/slide-composition/runtime";
 
 describe("surface runtime view map", () => {
-  it("covers the exact built-in 28-variant set", () => {
+  it("covers the exact built-in 29-variant set", () => {
     expect(
       builtInSurfaceVariantRegistry.definitions.filter((definition) =>
         builtInSurfaceRuntimeViewMap.get(definition.id),
       ),
-    ).toHaveLength(28);
+    ).toHaveLength(29);
     expect(builtInSurfaceRuntimeViewBindings.map(({ variantId }) => variantId)).toEqual(
       builtInSurfaceVariantRegistry.definitions.map(({ id }) => id),
     );

@@ -1,3 +1,4 @@
+import { requirePresent } from "../require-present.test-helper";
 import { fireEvent } from "@testing-library/react";
 import { useState } from "react";
 import { render as renderBrowserReact, type RenderResult } from "vitest-browser-react";
@@ -31,7 +32,7 @@ const mounted: FilmstripHarness[] = [];
 
 afterEach(async () => {
   while (mounted.length > 0) {
-    const harness = mounted.pop()!;
+    const harness = requirePresent(mounted.pop(), "mounted.pop()");
     await harness.rendered.unmount();
     harness.host.remove();
   }

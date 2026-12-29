@@ -1,15 +1,14 @@
-export type BridgeHandlerResponse = {
-  success?: boolean;
-  error?: string;
-  [key: string]: unknown;
-};
+import { isRecord } from "../bridge/protocol";
+
+export function readXBlockHandlerResponse(response: unknown): Record<string, unknown> {
+  if (!isRecord(response)) {
+    throw new Error("XBlock handler returned an invalid response", { cause: response });
+  }
+  return response;
+}
 
 export function unwrapXBlockHandlerResponse(response: unknown): Record<string, unknown> {
-  if (!response || typeof response !== "object" || Array.isArray(response)) {
-    throw new Error("XBlock assessment handler returned an invalid response");
-  }
-
-  const handlerResponse = response as BridgeHandlerResponse;
+  const handlerResponse = readXBlockHandlerResponse(response);
   if (handlerResponse.success === false) {
     throw new Error(
       typeof handlerResponse.error === "string"

@@ -1,3 +1,4 @@
+import { requirePresent } from "../require-present.test-helper";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser/context";
@@ -127,8 +128,12 @@ describe("Glossary presentation", () => {
     const terms = host.querySelectorAll<HTMLElement>(".sc-course-glossary__term");
     const deletes = host.querySelectorAll<HTMLElement>(".sc-app-glossary-delete");
 
-    expect(getComputedStyle(terms[0]!).color).not.toBe(getComputedStyle(terms[1]!).color);
-    expect(getComputedStyle(deletes[0]!).color).toBe(getComputedStyle(deletes[1]!).color);
+    expect(getComputedStyle(requirePresent(terms[0], "terms[0]")).color).not.toBe(
+      getComputedStyle(requirePresent(terms[1], "terms[1]")).color,
+    );
+    expect(getComputedStyle(requirePresent(deletes[0], "deletes[0]")).color).toBe(
+      getComputedStyle(requirePresent(deletes[1], "deletes[1]")).color,
+    );
   });
 });
 

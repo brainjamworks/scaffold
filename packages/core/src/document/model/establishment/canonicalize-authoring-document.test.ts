@@ -1,4 +1,5 @@
-import { z } from "zod";
+import type { JSONContent } from "@tiptap/core";
+import { createTestCapabilities, requireFixture } from "./test-fixtures";
 import { Schema } from "@tiptap/pm/model";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -6,13 +7,10 @@ import { SCAFFOLD_DOCUMENT_FORMAT_VERSION } from "@/schemas/course-document";
 import { createDefaultPersistedCourseTheme } from "@/theme/course/default-course-theme";
 
 import { canonicalizeAuthoringDocument } from "./canonicalize-authoring-document";
-import type { DocumentCapabilityLookups } from "./document-capability-lookups";
 import { establishAuthoringDocument } from "./establish-authoring-document";
 
 const schema = testSchema();
-const capabilities = testCapabilities();
-const coreProductAccess = { scaffoldPlusAuthorized: false } as const;
-const plusProductAccess = { scaffoldPlusAuthorized: true } as const;
+const capabilities = createTestCapabilities();
 
 describe("canonicalizeAuthoringDocument", () => {
   it.each([plusBlock(), plusLayout(), plusSurface()])(
@@ -23,7 +21,6 @@ describe("canonicalizeAuthoringDocument", () => {
         canonicalDocument: canonical,
         capabilities,
         authoringSchema: schema,
-        productAccess: coreProductAccess,
       });
       expect(established.status).toBe("unavailable");
       if (established.status !== "unavailable") return;
@@ -32,8 +29,6 @@ describe("canonicalizeAuthoringDocument", () => {
         workingDocument: established.workingDocument,
         capabilities,
         authoringSchema: schema,
-        expectedRequiresScaffoldPlus: false,
-        productAccess: coreProductAccess,
       });
 
       expect(result).toEqual({
@@ -51,37 +46,36 @@ describe("canonicalizeAuthoringDocument", () => {
       canonicalDocument: canonical,
       capabilities,
       authoringSchema: schema,
-      productAccess: coreProductAccess,
     });
     if (established.status !== "unavailable") throw new Error("fixture did not establish");
-    const surface = (established.workingDocument as any).content[0].content[0];
-    surface.content.reverse();
+    const surface = activitySurface(established.workingDocument);
+    requireFixture(surface.content).reverse();
 
     const moved = canonicalizeAuthoringDocument({
       workingDocument: established.workingDocument,
       capabilities,
       authoringSchema: schema,
-      expectedRequiresScaffoldPlus: false,
-      productAccess: coreProductAccess,
     });
+    expect(moved.status).toBe("ready");
+    if (moved.status !== "ready") throw new Error("Moved content did not canonicalize.");
     expect(
-      (moved as any).canonicalDocument.content[0].content[0].content.map((node: any) => node.type),
+      requireFixture(activitySurface(moved.canonicalDocument).content).map((node) => node.type),
     ).toEqual(["known_block", "plus_block"]);
 
-    surface.content = surface.content.filter((node: any) => node.type !== "unavailable_block");
+    surface.content = requireFixture(surface.content).filter(
+      (node) => node.type !== "unavailable_block",
+    );
     const deleted = canonicalizeAuthoringDocument({
       workingDocument: established.workingDocument,
       capabilities,
       authoringSchema: schema,
-      expectedRequiresScaffoldPlus: false,
-      productAccess: coreProductAccess,
     });
+    expect(deleted.status).toBe("ready");
+    if (deleted.status !== "ready") throw new Error("Edited content did not canonicalize.");
     expect(
-      (deleted as any).canonicalDocument.content[0].content[0].content.map(
-        (node: any) => node.type,
-      ),
+      requireFixture(activitySurface(deleted.canonicalDocument).content).map((node) => node.type),
     ).toEqual(["known_block"]);
-    expect((deleted as any).unavailableContent).toEqual([]);
+    expect(deleted.unavailableContent).toEqual([]);
   });
 
   it("rejects wrapper metadata that disagrees with the owned original", () => {
@@ -89,19 +83,16 @@ describe("canonicalizeAuthoringDocument", () => {
       canonicalDocument: documentWith(plusBlock()),
       capabilities,
       authoringSchema: schema,
-      productAccess: coreProductAccess,
     });
     if (established.status !== "unavailable") throw new Error("fixture did not establish");
-    const wrapper = (established.workingDocument as any).content[0].content[0].content[0];
-    wrapper.attrs.capabilityId = "different_plus_block";
+    const wrapper = requireFixture(activitySurface(established.workingDocument).content?.[0]);
+    requireFixture(wrapper.attrs)["capabilityId"] = "different_plus_block";
 
     expect(
       canonicalizeAuthoringDocument({
         workingDocument: established.workingDocument,
         capabilities,
         authoringSchema: schema,
-        expectedRequiresScaffoldPlus: false,
-        productAccess: coreProductAccess,
       }),
     ).toEqual({
       status: "invalid",
@@ -109,35 +100,47 @@ describe("canonicalizeAuthoringDocument", () => {
     });
   });
 
-  it("rejects changing the established Scaffold Plus requirement during ordinary editing", () => {
-    const canonical = documentWith(knownBlock());
-    canonical.content![0]!.attrs!.requiresScaffoldPlus = true;
-    const established = establishAuthoringDocument({
-      canonicalDocument: canonical,
-      capabilities,
-      authoringSchema: schema,
-      productAccess: plusProductAccess,
-    });
-    if (established.status !== "supported") throw new Error("fixture did not establish");
-    established.workingDocument.content![0]!.attrs!.requiresScaffoldPlus = false;
+  it("rejects removed legacy flags and historical v5 working documents", () => {
+    for (const legacyFlag of [false, true]) {
+      const legacyFlagged = documentWith(knownBlock());
+      requireFixture(requireFixture(requireFixture(legacyFlagged.content)[0]).attrs)[
+        "requiresScaffoldPlus"
+      ] = legacyFlag;
+      expect(
+        canonicalizeAuthoringDocument({
+          workingDocument: legacyFlagged,
+          capabilities,
+          authoringSchema: schema,
+        }),
+      ).toEqual({
+        status: "invalid",
+        issues: [expect.objectContaining({ code: "invalid_course_document_attrs" })],
+      });
 
-    expect(
-      canonicalizeAuthoringDocument({
-        workingDocument: established.workingDocument,
-        capabilities,
-        authoringSchema: schema,
-        expectedRequiresScaffoldPlus: true,
-        productAccess: plusProductAccess,
-      }),
-    ).toEqual({
-      status: "invalid",
-      issues: [expect.objectContaining({ code: "scaffold_plus_requirement_changed" })],
-    });
+      const historicalV5 = documentWith(knownBlock());
+      requireFixture(requireFixture(requireFixture(historicalV5.content)[0]).attrs)[
+        "schemaVersion"
+      ] = 5;
+      requireFixture(requireFixture(requireFixture(historicalV5.content)[0]).attrs)[
+        "requiresScaffoldPlus"
+      ] = legacyFlag;
+      expect(
+        canonicalizeAuthoringDocument({
+          workingDocument: historicalV5,
+          capabilities,
+          authoringSchema: schema,
+        }),
+      ).toMatchObject({
+        status: "unsupported-core-format",
+        documentVersion: 5,
+        supportedVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION,
+      });
+    }
   });
 
   it("omits ProseMirror null sentinels for absent orchestration values", () => {
     const working = documentWith(knownBlock());
-    const workingAttrs = working.content![0]!.attrs!;
+    const workingAttrs = requireFixture(requireFixture(requireFixture(working.content)[0]).attrs);
     workingAttrs["branching"] = null;
     workingAttrs["learnerInteractions"] = null;
     workingAttrs["presentation"] = null;
@@ -146,13 +149,13 @@ describe("canonicalizeAuthoringDocument", () => {
       workingDocument: working,
       capabilities,
       authoringSchema: schema,
-      expectedRequiresScaffoldPlus: false,
-      productAccess: coreProductAccess,
     });
 
     expect(result.status).toBe("ready");
     if (result.status !== "ready") return;
-    const canonicalAttrs = (result.canonicalDocument.content?.[0] as NodeJson).attrs!;
+    const canonicalAttrs = requireFixture(
+      requireFixture(result.canonicalDocument.content?.[0]).attrs,
+    );
     expect(canonicalAttrs).not.toHaveProperty("branching");
     expect(canonicalAttrs).not.toHaveProperty("learnerInteractions");
     expect(canonicalAttrs).not.toHaveProperty("presentation");
@@ -161,15 +164,14 @@ describe("canonicalizeAuthoringDocument", () => {
 
   it("preserves the unsupported Core format result for real future-version input", () => {
     const future = documentWith(knownBlock());
-    future.content![0]!.attrs!.schemaVersion = SCAFFOLD_DOCUMENT_FORMAT_VERSION + 1;
+    requireFixture(requireFixture(requireFixture(future.content)[0]).attrs).schemaVersion =
+      SCAFFOLD_DOCUMENT_FORMAT_VERSION + 1;
 
     expect(
       canonicalizeAuthoringDocument({
         workingDocument: future,
         capabilities,
         authoringSchema: schema,
-        expectedRequiresScaffoldPlus: false,
-        productAccess: coreProductAccess,
       }),
     ).toMatchObject({
       status: "unsupported-core-format",
@@ -187,8 +189,7 @@ function testSchema(): Schema {
       courseDocument: {
         attrs: {
           id,
-          schemaVersion: { default: 4 },
-          requiresScaffoldPlus: { default: false },
+          schemaVersion: { default: SCAFFOLD_DOCUMENT_FORMAT_VERSION },
           mode: { default: "page" },
           surfaceSize: { default: "fluid" },
           overflowMode: { default: "grow" },
@@ -213,29 +214,6 @@ function testSchema(): Schema {
   });
 }
 
-function testCapabilities(): DocumentCapabilityLookups {
-  return {
-    blocks: {
-      getByNodeType: (type) =>
-        type === "known_block"
-          ? ({
-              nodeType: type,
-              title: "Known",
-              attrSchemas: { data: z.object({ count: z.number() }) },
-            } as never)
-          : undefined,
-    },
-    layouts: {
-      getById: (id) => (id === "known-layout" ? ({ id } as never) : undefined),
-      getForNode: () => undefined,
-    },
-    surfaces: {
-      get: (id) =>
-        id === "known-surface" ? ({ id, settingsSchema: z.object({}) } as never) : undefined,
-    },
-  };
-}
-
 function documentWith(root: NodeJson): NodeJson {
   return root.type === "surface"
     ? documentWithSurface(root)
@@ -252,8 +230,7 @@ function documentWithSurface(surface: NodeJson): NodeJson {
         type: "courseDocument",
         attrs: {
           id: "course000001",
-          schemaVersion: 5,
-          requiresScaffoldPlus: false,
+          schemaVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION,
           mode: "page",
           surfaceSize: "fluid",
           overflowMode: "grow",
@@ -295,4 +272,8 @@ interface NodeJson {
   type: string;
   attrs?: Record<string, unknown>;
   content?: NodeJson[];
+}
+
+function activitySurface(doc: JSONContent): JSONContent {
+  return requireFixture(doc.content?.[0]?.content?.[0]);
 }

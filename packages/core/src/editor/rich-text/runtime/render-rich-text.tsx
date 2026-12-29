@@ -1,6 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import katex from "katex";
-import type { CSSProperties, ReactNode } from "react";
+import { Fragment, type CSSProperties, type ReactNode } from "react";
 
 import {
   DEFAULT_INLINE_ICON_VALUE,
@@ -18,25 +18,43 @@ import "@/editor/rich-text/vocabulary-term/view/vocabulary-term.css";
 import "katex/dist/katex.min.css";
 import "./render-rich-text.css";
 
-export function renderRuntimeRichTextNode(node: JSONContent, key = "root"): ReactNode {
-  return renderRuntimeRichTextNodeWithContext(node, key);
+const HEADING_LEVELS = [1, 2, 3, 4, 5, 6] as const;
+
+export interface RenderRuntimeRichTextOptions {
+  /** Keep descriptive copies readable without creating a second interactive link. */
+  readonly linksAsText?: boolean;
+  readonly markPresentationTargets?: boolean;
+}
+
+export function renderRuntimeRichTextNode(
+  node: JSONContent,
+  key = "root",
+  options: RenderRuntimeRichTextOptions = {},
+): ReactNode {
+  return renderRuntimeRichTextNodeWithContext(node, key, options);
 }
 
 function renderRuntimeRichTextNodeWithContext(
   node: JSONContent,
   key: string,
+  options: RenderRuntimeRichTextOptions,
   parentType?: string,
   childIndex?: number,
 ): ReactNode {
   const children = (node.content ?? []).map((child, index) =>
-    renderRuntimeRichTextNodeWithContext(child, `${key}:${index}`, node.type, index),
+    renderRuntimeRichTextNodeWithContext(child, `${key}:${index}`, options, node.type, index),
   );
+  const targetAttrs = (id: unknown) =>
+    options.markPresentationTargets ? presentationVisualTargetAttributes(id) : {};
 
   if (typeof node.text === "string") {
-    return applyMarks(node.text, node.marks);
+    const marks = options.linksAsText
+      ? node.marks?.filter((mark) => mark.type !== "link")
+      : node.marks;
+    return <Fragment key={key}>{applyMarks(node.text, marks)}</Fragment>;
   }
 
-  switch (node.type) {
+  switch (node.type ?? "") {
     case "doc":
       return children;
     case "paragraph":
@@ -45,48 +63,52 @@ function renderRuntimeRichTextNodeWithContext(
           key={key}
           {...(parentType === "listItem" && childIndex === 0
             ? {}
-            : presentationVisualTargetAttributes(node.attrs?.["id"]))}
+            : targetAttrs(node.attrs?.["id"]))}
         >
           {children}
         </p>
       );
-    case "heading":
+    case "heading": {
+      const level = HEADING_LEVELS.find((level) => level === node.attrs?.["level"]);
+      // Preserve the fallback appearance without assigning an unauthored level.
+      const Heading = level === undefined ? "p" : (`h${level}` as const);
       return (
-        <p
+        <Heading
           key={key}
           className="sc-runtime-rich-text-heading"
-          {...presentationVisualTargetAttributes(node.attrs?.["id"])}
+          {...targetAttrs(node.attrs?.["id"])}
         >
           {children}
-        </p>
+        </Heading>
       );
+    }
     case "bulletList":
       return (
-        <ul key={key} {...presentationVisualTargetAttributes(node.attrs?.["id"])}>
+        <ul key={key} {...targetAttrs(node.attrs?.["id"])}>
           {children}
         </ul>
       );
     case "orderedList":
       return (
-        <ol key={key} {...presentationVisualTargetAttributes(node.attrs?.["id"])}>
+        <ol key={key} {...targetAttrs(node.attrs?.["id"])}>
           {children}
         </ol>
       );
     case "listItem":
       return (
-        <li key={key} {...presentationVisualTargetAttributes(node.attrs?.["id"])}>
+        <li key={key} {...targetAttrs(node.attrs?.["id"])}>
           {children}
         </li>
       );
     case "blockquote":
       return (
-        <blockquote key={key} {...presentationVisualTargetAttributes(node.attrs?.["id"])}>
+        <blockquote key={key} {...targetAttrs(node.attrs?.["id"])}>
           {children}
         </blockquote>
       );
     case "codeBlock":
       return (
-        <pre key={key} {...presentationVisualTargetAttributes(node.attrs?.["id"])}>
+        <pre key={key} {...targetAttrs(node.attrs?.["id"])}>
           <code>{children}</code>
         </pre>
       );

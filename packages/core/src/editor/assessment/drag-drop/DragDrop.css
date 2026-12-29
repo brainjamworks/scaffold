@@ -233,7 +233,7 @@
   }
 
   .sc-app-drag-drop-marker:focus-visible
-    + .sc-app-drag-drop-marker__paint
+    + :where(.sc-app-drag-drop-marker__paint)
     .sc-app-drag-drop-marker__visual {
     border-radius: 50%;
     outline: 3px solid var(--sc-app-color-primary);
@@ -358,7 +358,7 @@
 
     .sc-app-drag-drop-workspace__input:focus-visible,
     .sc-app-drag-drop-marker:focus-visible
-      + .sc-app-drag-drop-marker__paint
+      + :where(.sc-app-drag-drop-marker__paint)
       .sc-app-drag-drop-marker__visual {
       outline-color: Highlight;
     }
@@ -383,7 +383,8 @@
   }
 
   /* Sizes the runtime canvas NodeViewWrapper so the interaction fills its track. */
-  [data-node="drag-drop-canvas"] {
+  :where(.sc-course-drag-drop, .sc-slide-drag-drop-question-surface-authoring-view)
+    [data-node="drag-drop-canvas"] {
     inline-size: 100%;
     min-inline-size: 0;
     justify-self: stretch;
@@ -622,7 +623,7 @@
     overflow: hidden;
   }
 
-  .sc-assessment-node-view[data-bounded-placement="fill"]
+  :where(.sc-assessment-node-view)[data-bounded-placement="fill"]
     [data-node="drag-drop-canvas"]
     > .sc-course-drag-drop-authoring-shell {
     display: grid;
@@ -631,7 +632,7 @@
     min-height: 0;
   }
 
-  .sc-assessment-node-view[data-bounded-placement="fill"]
+  :where(.sc-assessment-node-view)[data-bounded-placement="fill"]
     .sc-course-drag-drop-authoring-fit-stage[data-drag-drop-authoring-presentation="bounded"] {
     block-size: 100%;
     min-block-size: 0;
@@ -650,6 +651,11 @@
     gap: 0.75rem;
     grid-area: markers;
     overflow: hidden;
+  }
+
+  /* Keep the action row within reach when a width-fit rail sets the row height. */
+  [data-drag-drop-presentation="inline"][data-drag-drop-fit="width"] .sc-course-drag-drop-tray {
+    max-block-size: max(14rem, 75vh);
   }
 
   .sc-course-drag-drop-tray__header {

@@ -10,6 +10,7 @@ export interface RoadmapMilestoneNodeOptions {
 }
 
 export function createRoadmapMilestoneNode(options: RoadmapMilestoneNodeOptions = {}) {
+  const { addNodeView } = options;
   return Node.create({
     name: ROADMAP_MILESTONE_NODE,
     ...fieldContainerSpec(),
@@ -48,10 +49,10 @@ export function createRoadmapMilestoneNode(options: RoadmapMilestoneNodeOptions 
       ];
     },
 
-    ...(options.addNodeView
+    ...(addNodeView
       ? {
           addNodeView() {
-            return options.addNodeView!();
+            return addNodeView();
           },
         }
       : {}),

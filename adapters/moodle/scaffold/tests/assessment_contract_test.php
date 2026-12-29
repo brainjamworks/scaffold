@@ -20,7 +20,6 @@ use mod_scaffold\local\assessment_group_validator;
 use mod_scaffold\local\assessment_target_validator;
 use mod_scaffold\local\json_schema_validator;
 
-
 /**
  * Tests canonical assessment contracts and collection boundaries.
  *
@@ -64,7 +63,8 @@ final class assessment_contract_test extends \advanced_testcase {
         $invalidreveal = (object) ['answerKey' => $this->copy($case->target->assessment)];
         $invalidreveal->answerKey->imageAspectRatio = null;
 
-        foreach ([
+        foreach (
+            [
             ['AssessmentTargetContract', $duplicatemarkers],
             ['AssessmentTargetContract', $missinganswer],
             ['AssessmentTargetContract', $missingaspect],
@@ -72,21 +72,25 @@ final class assessment_contract_test extends \advanced_testcase {
             ['AssessmentTargetContract', $blanklabel],
             ['AssessmentResponseValue', $duplicateresponse],
             ['AnswerReveal', $invalidreveal],
-        ] as [$definition, $value]) {
+            ] as [$definition, $value]
+        ) {
             $this->assert_contract_rejected($definition, $value, $validator);
         }
     }
 
     public function test_score_boundary_accepts_only_the_canonical_shapes(): void {
         $validator = new json_schema_validator();
-        foreach ([
+        foreach (
+            [
             (object) ['scaled' => 0.25],
             (object) ['scaled' => 0.5, 'raw' => 1, 'min' => 0, 'max' => 2],
-        ] as $score) {
+            ] as $score
+        ) {
             $validator->validate_definition('Score', $score, 'score');
         }
 
-        foreach ([
+        foreach (
+            [
             (object) [],
             (object) ['scaled' => -0.1],
             (object) ['scaled' => 1.1],
@@ -94,7 +98,8 @@ final class assessment_contract_test extends \advanced_testcase {
             (object) ['scaled' => 0.5, 'raw' => 0.5, 'min' => 0, 'max' => 1],
             (object) ['scaled' => 0.5, 'raw' => 3, 'min' => 0, 'max' => 2],
             (object) ['scaled' => 0.5, 'raw' => 1, 'min' => 2, 'max' => 2],
-        ] as $score) {
+            ] as $score
+        ) {
             $this->assert_contract_rejected('Score', $score, $validator);
         }
     }
@@ -258,7 +263,7 @@ JSON);
         $validator->validate_definition('AssessmentGroupContract', $group);
         $this->addToAssertionCount(1);
 
-        $group->targetIds = ['question-1', 'question-1'];
+        $group->targetIds = ['question-001', 'question-001'];
         $this->assert_contract_rejected('AssessmentGroupContract', $group, $validator);
     }
 
@@ -281,7 +286,7 @@ JSON);
         $validator = new json_schema_validator();
         $validator->validate_definition(
             'AssessmentResponseValue',
-            $this->decode('{"kind":"single-select","optionId":"option-a"}'),
+            $this->decode('{"kind":"single-select","optionId":"option-a-001"}'),
         );
         $this->addToAssertionCount(1);
         $this->assert_contract_rejected('AssessmentResponseValue', [], $validator);
@@ -375,7 +380,7 @@ JSON);
         );
 
         $duplicatetarget = $this->copy($quiz);
-        $duplicatetarget->submittedTargetIds = ['question-1', 'question-1'];
+        $duplicatetarget->submittedTargetIds = ['question-001', 'question-001'];
         $this->assert_contract_rejected(
             'QuizAttemptSnapshot',
             $duplicatetarget,
@@ -388,15 +393,15 @@ JSON);
         $snapshot = (object) [
             'snapshotVersion' => 2,
             'artifactId' => 'artifact-1',
-            'problems' => (object) ['question-1' => $this->empty_problem()],
-            'quizzes' => (object) ['quiz-1' => $this->quiz_snapshot()],
+            'problems' => (object) ['question-001' => $this->empty_problem()],
+            'quizzes' => (object) ['quiz-0000001' => $this->quiz_snapshot()],
         ];
         $validator->validate_definition('AssessmentLearnerSnapshot', $snapshot);
         $this->addToAssertionCount(1);
 
         $compositekey = $this->copy($snapshot);
         $compositekey->problems = (object) [
-            'artifact:artifact-1/block:question-1' => $this->empty_problem(),
+            'artifact:artifact-1/block:question-001' => $this->empty_problem(),
         ];
         $this->assert_contract_rejected(
             'AssessmentLearnerSnapshot',
@@ -405,7 +410,7 @@ JSON);
         );
 
         $storedgroupid = $this->copy($snapshot);
-        $storedgroupid->quizzes->{'quiz-1'}->groupId = 'quiz-1';
+        $storedgroupid->quizzes->{'quiz-0000001'}->groupId = 'quiz-0000001';
         $this->assert_contract_rejected(
             'AssessmentLearnerSnapshot',
             $storedgroupid,
@@ -434,7 +439,7 @@ JSON);
      */
     public static function invalid_schema_resource_provider(): array {
         return [
-            'unsupported keyword' => ['{"definitions":{"Invalid":{"minLength":1}}}'],
+            'unsupported keyword' => ['{"definitions":{"Invalid":{"unsupportedKeyword":1}}}'],
             'missing manifest' => [
                 '{"definitions":{"Canonical":{"type":"object","x-scaffold-semantic":"score-v1"}}}',
             ],
@@ -454,7 +459,8 @@ JSON);
                 '{"x-scaffold-semantics":["score-v1"],"definitions":{"Canonical":{"type":"object","x-scaffold-semantic":1}}}',
             ],
             'unknown marker' => [
-                '{"x-scaffold-semantics":["score-v1"],"definitions":{"Canonical":{"type":"object","x-scaffold-semantic":"score-v2"}}}',
+                '{"x-scaffold-semantics":["score-v1"],"definitions":{"Canonical":{"type":"object",'
+                    . '"x-scaffold-semantic":"score-v2"}}}',
             ],
             'marker on bundle root' => [
                 '{"x-scaffold-semantics":["score-v1"],"x-scaffold-semantic":"score-v1","definitions":{"Probe":{"type":"object"}}}',
@@ -492,14 +498,14 @@ JSON);
     public function test_target_boundary_preserves_values_and_rejects_duplicate_id(): void {
         $first = $this->target();
         $second = $this->copy($first);
-        $second->targetId = 'question-2';
-        $second->blockId = 'block-2';
+        $second->targetId = 'question-002';
+        $second->blockId = 'block-000002';
 
         $validated = assessment_target_validator::validate_targets([$first, $second]);
         $this->assertSame([$first, $second], $validated);
 
         $duplicate = $this->copy($first);
-        $duplicate->blockId = 'duplicate-block';
+        $duplicate->blockId = 'block-dup001';
         try {
             assessment_target_validator::validate_targets([$first, $duplicate]);
             $this->fail('Duplicate targetId was accepted');
@@ -511,8 +517,8 @@ JSON);
     public function test_group_boundary_preserves_values_and_rejects_invalid_ownership(): void {
         $firsttarget = $this->target();
         $secondtarget = $this->copy($firsttarget);
-        $secondtarget->targetId = 'question-2';
-        $secondtarget->blockId = 'block-2';
+        $secondtarget->targetId = 'question-002';
+        $secondtarget->blockId = 'block-000002';
         $targets = [$firsttarget, $secondtarget];
         $group = $this->group();
 
@@ -522,16 +528,16 @@ JSON);
         );
 
         $duplicateid = $this->copy($group);
-        $duplicateid->targetIds = ['question-2'];
+        $duplicateid->targetIds = ['question-002'];
         $this->assert_group_rejected([$group, $duplicateid], $targets);
 
         $missingtarget = $this->copy($group);
-        $missingtarget->targetIds = ['question-1', 'missing-target'];
+        $missingtarget->targetIds = ['question-001', 'missing-0001'];
         $this->assert_group_rejected([$missingtarget], $targets);
 
         $overlapping = $this->copy($group);
-        $overlapping->groupId = 'quiz-2';
-        $overlapping->targetIds = ['question-1'];
+        $overlapping->groupId = 'quiz-0000002';
+        $overlapping->targetIds = ['question-001'];
         $this->assert_group_rejected([$group, $overlapping], $targets);
     }
 
@@ -558,6 +564,11 @@ JSON);
         }
     }
 
+    /**
+     * Reject an invalid semantic assessment schema during validator creation.
+     *
+     * @param \stdClass $schema Invalid schema fixture.
+     */
     private function assert_schema_rejected(
         \stdClass $schema,
     ): void {
@@ -569,12 +580,25 @@ JSON);
         }
     }
 
+    /**
+     * Create a validator using the supplied schema in a request-scoped file.
+     *
+     * @param \stdClass $schema Schema fixture.
+     * @return json_schema_validator
+     */
     private function schema_validator(\stdClass $schema): json_schema_validator {
         $path = make_request_directory() . '/semantic-assessment.schema.json';
         file_put_contents($path, json_encode($schema, JSON_THROW_ON_ERROR));
         return new json_schema_validator($path);
     }
 
+    /**
+     * Rewrite reference strings recursively in the fixture.
+     *
+     * @param mixed $value Schema subtree.
+     * @param string $from Original reference fragment.
+     * @param string $to Replacement fragment.
+     */
     private function replace_refs(mixed $value, string $from, string $to): void {
         if ($value instanceof \stdClass) {
             foreach (get_object_vars($value) as $key => $child) {
@@ -617,16 +641,16 @@ JSON);
         return $this->decode(<<<'JSON'
 {
   "schemaVersion": 2,
-  "targetId": "question-1",
-  "blockId": "block-1",
+  "targetId": "question-001",
+  "blockId": "block-000001",
   "blockType": "mcq",
   "interaction": {
     "kind": "single-select",
-    "options": [{"id": "option-a"}, {"id": "option-b"}]
+    "options": [{"id": "option-a-001"}, {"id": "option-b-001"}]
   },
   "assessment": {
     "kind": "single-select",
-    "correctOptionId": "option-b",
+    "correctOptionId": "option-b-001",
     "feedbackByOptionId": {}
   },
   "settings": {
@@ -650,8 +674,8 @@ JSON);
 {
   "schemaVersion": 2,
   "kind": "quiz",
-  "groupId": "quiz-1",
-  "targetIds": ["question-1", "question-2"],
+  "groupId": "quiz-0000001",
+  "targetIds": ["question-001", "question-002"],
   "settings": {
     "allowBacktracking": true,
     "reviewTiming": "after_quiz",
@@ -693,7 +717,7 @@ JSON);
 {
   "attemptId": "attempt-1",
   "status": "in_progress",
-  "currentTargetId": "question-1",
+  "currentTargetId": "question-001",
   "submittedTargetIds": [],
   "startedAt": "2026-07-15T12:00:00Z",
   "finishedAt": null,

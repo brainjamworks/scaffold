@@ -1,6 +1,6 @@
-import type { EmbeddedNodeId } from "@scaffold/contracts";
+import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import type { Transaction } from "@tiptap/pm/state";
+import { Transaction } from "@tiptap/pm/state";
 import { AttrStep, type Transform } from "@tiptap/pm/transform";
 
 import {
@@ -26,8 +26,9 @@ import {
   SECTION_NODE_TYPE,
   SURFACE_NODE_TYPE,
 } from "@/document/model/nodes/structural-node-types";
-import type { LayoutRegistry } from "@/editor/arrangements/layout/model/layout-registry";
 import { isAllSelection, isNodeSelection } from "@/editor/selection/selection-facts";
+
+import type { LayerLayoutDefinitionLookup } from "./layer-layout-definition-lookup";
 
 const LAYER_EDITING_OPERATION_META = "sc-layer-editing-operation";
 
@@ -108,7 +109,7 @@ export type LayerEditingBoundaryResult<T> =
   | { readonly status: "error"; readonly error: LayerEditingBoundaryError };
 
 export interface LayerEditingContext {
-  readonly layoutDefinitions: LayoutRegistry;
+  readonly layoutDefinitions: LayerLayoutDefinitionLookup;
   readonly openLayerByOwnerId: ReadonlyMap<EmbeddedNodeId, EmbeddedNodeId>;
   readonly blockDefinitions?: LayerBlockDefinitionLookup;
 }
@@ -117,7 +118,7 @@ export type LayerMutationAccess =
   | { readonly kind: "non-layer-document" }
   | {
       readonly kind: "layer-capable-document";
-      readonly layoutDefinitions: LayoutRegistry;
+      readonly layoutDefinitions: LayerLayoutDefinitionLookup;
       readonly blockDefinitions: LayerBlockDefinitionLookup;
     }
   | {
@@ -128,7 +129,7 @@ export type LayerMutationAccess =
     }
   | {
       readonly kind: "explicit-layer";
-      readonly layoutDefinitions: LayoutRegistry;
+      readonly layoutDefinitions: LayerLayoutDefinitionLookup;
       readonly blockDefinitions: LayerBlockDefinitionLookup;
       readonly destination: Readonly<{
         ownerId: EmbeddedNodeId;
@@ -181,9 +182,9 @@ export function resolveExplicitLayerEditingTarget({
   readonly ownerId: EmbeddedNodeId;
   readonly layerId: EmbeddedNodeId;
   readonly capturedSlotId?: EmbeddedNodeId;
-  readonly layoutDefinitions: LayoutRegistry;
+  readonly layoutDefinitions: LayerLayoutDefinitionLookup;
 }): LayerEditingBoundaryResult<LayerEditingTarget> {
-  const index = createLayerEditingSnapshotIndex(doc, layoutDefinitions);
+  const index = createLayerEditingSnapshotIndex(doc);
   return resolveExplicitLayerEditingTargetWithIndex(
     {
       doc,
@@ -208,7 +209,7 @@ function resolveExplicitLayerEditingTargetWithIndex(
     readonly ownerId: EmbeddedNodeId;
     readonly layerId: EmbeddedNodeId;
     readonly capturedSlotId?: EmbeddedNodeId;
-    readonly layoutDefinitions: LayoutRegistry;
+    readonly layoutDefinitions: LayerLayoutDefinitionLookup;
   },
   index: LayerEditingSnapshotIndex,
 ): LayerEditingBoundaryResult<LayerEditingTarget> {
@@ -250,7 +251,7 @@ export function validateExplicitLayerEditRange(input: {
   readonly ownerId: EmbeddedNodeId;
   readonly layerId: EmbeddedNodeId;
   readonly capturedSlotId?: EmbeddedNodeId;
-  readonly layoutDefinitions: LayoutRegistry;
+  readonly layoutDefinitions: LayerLayoutDefinitionLookup;
   readonly from: number;
   readonly to: number;
 }): LayerEditingBoundaryResult<LayerEditingTarget> {
@@ -259,7 +260,7 @@ export function validateExplicitLayerEditRange(input: {
     throw new RangeError(`Layer edit range ${range.from}-${range.to} is outside the document.`);
   }
 
-  const index = createLayerEditingSnapshotIndex(input.doc, input.layoutDefinitions);
+  const index = createLayerEditingSnapshotIndex(input.doc);
   const declared = resolveExplicitLayerEditingTargetWithIndex(input, index);
   if (declared.status === "error") return declared;
   if (range.from < declared.value.contentFrom || range.to > declared.value.contentTo) {
@@ -273,8 +274,9 @@ export function validateExplicitLayerEditRange(input: {
   const touched = findTouchedLayers(input.doc, range, input.layoutDefinitions, index);
   for (let leftIndex = 0; leftIndex < touched.length; leftIndex += 1) {
     for (let rightIndex = leftIndex + 1; rightIndex < touched.length; rightIndex += 1) {
-      const left = touched[leftIndex]!;
-      const right = touched[rightIndex]!;
+      const left = touched[leftIndex];
+      const right = touched[rightIndex];
+      if (!left || !right) throw new Error("A touched Layer is missing.");
       if (containsLayer(left, right) || containsLayer(right, left)) continue;
       return error({
         reason: "edit-crosses-sibling-alternatives",
@@ -315,7 +317,7 @@ export function validateImplicitLayerStructuralRootAccess(
     readonly pos: number;
   },
 ): LayerEditingBoundaryResult<readonly LayerEditingTarget[]> {
-  const index = createLayerEditingSnapshotIndex(input.doc, input.layoutDefinitions);
+  const index = createLayerEditingSnapshotIndex(input.doc);
   const ancestors = findEnclosingLayerAncestors(
     input.doc,
     input.node,
@@ -349,9 +351,9 @@ export function validateExplicitLayerStructuralRootAccess(input: {
   readonly ownerId: EmbeddedNodeId;
   readonly layerId: EmbeddedNodeId;
   readonly capturedSlotId?: EmbeddedNodeId;
-  readonly layoutDefinitions: LayoutRegistry;
+  readonly layoutDefinitions: LayerLayoutDefinitionLookup;
 }): LayerEditingBoundaryResult<LayerEditingTarget> {
-  const index = createLayerEditingSnapshotIndex(input.doc, input.layoutDefinitions);
+  const index = createLayerEditingSnapshotIndex(input.doc);
   const declared = resolveExplicitLayerEditingTargetWithIndex(input, index);
   if (declared.status === "error") return declared;
   const actual = findEnclosingLayerAncestors(
@@ -394,7 +396,7 @@ export function resolveImplicitLayerTargetAtPosition(
     input.doc,
     input.pos,
     input.layoutDefinitions,
-    createLayerEditingSnapshotIndex(input.doc, input.layoutDefinitions),
+    createLayerEditingSnapshotIndex(input.doc),
   );
   if (!target) return ready(null);
 
@@ -418,13 +420,13 @@ export function resolveImplicitLayerTargetAtPosition(
 export function resolveLayerTargetAtPosition(input: {
   readonly doc: ProseMirrorNode;
   readonly pos: number;
-  readonly layoutDefinitions: LayoutRegistry;
+  readonly layoutDefinitions: LayerLayoutDefinitionLookup;
 }): LayerEditingTarget | null {
   return findNearestLayerAtPosition(
     input.doc,
     input.pos,
     input.layoutDefinitions,
-    createLayerEditingSnapshotIndex(input.doc, input.layoutDefinitions),
+    createLayerEditingSnapshotIndex(input.doc),
   );
 }
 
@@ -435,10 +437,7 @@ export function validateImplicitLayerEditRange(
     readonly to: number;
   },
 ): LayerEditingBoundaryResult<readonly LayerEditingTarget[]> {
-  return validateImplicitLayerEditRangeWithIndex(
-    input,
-    createLayerEditingSnapshotIndex(input.doc, input.layoutDefinitions),
-  );
+  return validateImplicitLayerEditRangeWithIndex(input, createLayerEditingSnapshotIndex(input.doc));
 }
 
 function validateImplicitLayerEditRangeWithIndex(
@@ -457,8 +456,9 @@ function validateImplicitLayerEditRangeWithIndex(
   const touched = findTouchedLayers(input.doc, range, input.layoutDefinitions, index);
   for (let leftIndex = 0; leftIndex < touched.length; leftIndex += 1) {
     for (let rightIndex = leftIndex + 1; rightIndex < touched.length; rightIndex += 1) {
-      const left = touched[leftIndex]!;
-      const right = touched[rightIndex]!;
+      const left = touched[leftIndex];
+      const right = touched[rightIndex];
+      if (!left || !right) throw new Error("A touched Layer is missing.");
       if (containsLayer(left, right) || containsLayer(right, left)) continue;
       return error({
         reason: "edit-crosses-sibling-alternatives",
@@ -520,27 +520,56 @@ export function authorizeExplicitLayerStructuralSteps<TTransform extends Transfo
     readonly rootIds: readonly EmbeddedNodeId[];
   },
 ): TTransform {
+  const transaction = trTransaction(tr);
+  if (transaction) {
+    prepareExplicitLayerStructuralAuthorization(transaction, {
+      ...input,
+      toStep: transaction.steps.length,
+    })();
+  } else if (input.rootIds.length === 0) {
+    throw new Error("An explicit Layer structural operation requires at least one root identity.");
+  }
+  return tr;
+}
+
+/** Validates existing scopes and prepares a scope that may include steps about to be appended. */
+export function prepareExplicitLayerStructuralAuthorization(
+  transaction: Transaction,
+  input: {
+    readonly fromStep: number;
+    readonly toStep: number;
+    readonly rootIds: readonly EmbeddedNodeId[];
+    readonly prepared?: Transform;
+  },
+): () => void {
   if (input.rootIds.length === 0) {
     throw new Error("An explicit Layer structural operation requires at least one root identity.");
   }
-  const transaction = trTransaction(tr);
-  if (!transaction) return tr;
   if (
     !Number.isInteger(input.fromStep) ||
+    !Number.isInteger(input.toStep) ||
     input.fromStep < 0 ||
-    input.fromStep >= transaction.steps.length
+    input.fromStep > transaction.steps.length ||
+    input.fromStep >= input.toStep
   ) {
     throw new Error("Explicit Layer structural authorization has an invalid step range.");
   }
   const authorization = Object.freeze({
     kind: "explicit-structural-steps" as const,
     fromStep: input.fromStep,
-    toStep: transaction.steps.length,
+    toStep: input.toStep,
     rootIds: Object.freeze([...input.rootIds]),
   });
   const existing = readStructuralStepAuthorizations(transaction);
-  transaction.setMeta(LAYER_EDITING_OPERATION_META, Object.freeze([...existing, authorization]));
-  return tr;
+  if (input.prepared) {
+    for (const doc of [...input.prepared.docs, input.prepared.doc]) {
+      authorizedRootRanges(doc, createLayerOwnerSlotIndex(doc), authorization.rootIds);
+    }
+  }
+  const metadata = Object.freeze([...existing, authorization]);
+  return () => {
+    transaction.setMeta(LAYER_EDITING_OPERATION_META, metadata);
+  };
 }
 
 export function allowsLayerEditingTransaction(
@@ -587,14 +616,16 @@ export function allowsLayerEditingTransaction(
   const indexFor = (doc: ProseMirrorNode): LayerEditingSnapshotIndex => {
     const existing = indexByDocument.get(doc);
     if (existing) return existing;
-    const created = createLayerEditingSnapshotIndex(doc, input.layoutDefinitions);
+    const created = createLayerEditingSnapshotIndex(doc);
     indexByDocument.set(doc, created);
     return created;
   };
 
   for (let index = 0; index < transaction.steps.length; index += 1) {
-    const step = transaction.steps[index]!;
-    const stepDoc = transaction.docs[index]!;
+    const step = transaction.steps[index];
+    const stepDoc = transaction.docs[index];
+    if (!step || !stepDoc)
+      throw new Error("A Layer transaction step or its starting document is missing.");
     const nextStepDoc = transaction.docs[index + 1] ?? transaction.doc;
     const stepAuthorization = authorizations.find(
       ({ fromStep, toStep }) => index >= fromStep && index < toStep,
@@ -653,7 +684,7 @@ export function allowsLayerEditingTransaction(
 export function isLayerFillOccupantNode(
   node: ProseMirrorNode,
   blockDefinitions: LayerBlockDefinitionLookup,
-  layoutDefinitions: LayoutRegistry,
+  layoutDefinitions: LayerLayoutDefinitionLookup,
 ): boolean {
   return isLayerCompositionFillOccupant(node, blockDefinitions, layoutDefinitions);
 }
@@ -668,33 +699,33 @@ function readStructuralStepAuthorizations(
   }
   const authorizations: LayerStructuralStepAuthorization[] = [];
   for (const candidate of meta) {
-    if (!candidate || typeof candidate !== "object") {
-      throw new Error("Invalid explicit Layer structural-operation metadata.");
-    }
-    const value = candidate as {
-      readonly kind?: unknown;
-      readonly fromStep?: unknown;
-      readonly toStep?: unknown;
-      readonly rootIds?: unknown;
-    };
     if (
-      value.kind !== "explicit-structural-steps" ||
-      !Number.isInteger(value.fromStep) ||
-      !Number.isInteger(value.toStep) ||
-      (value.fromStep as number) < 0 ||
-      (value.toStep as number) <= (value.fromStep as number) ||
-      (value.toStep as number) > transaction.steps.length ||
-      !Array.isArray(value.rootIds)
+      !candidate ||
+      typeof candidate !== "object" ||
+      !("kind" in candidate) ||
+      candidate.kind !== "explicit-structural-steps" ||
+      !("fromStep" in candidate) ||
+      typeof candidate.fromStep !== "number" ||
+      !Number.isInteger(candidate.fromStep) ||
+      !("toStep" in candidate) ||
+      typeof candidate.toStep !== "number" ||
+      !Number.isInteger(candidate.toStep) ||
+      candidate.fromStep < 0 ||
+      candidate.toStep <= candidate.fromStep ||
+      candidate.toStep > transaction.steps.length ||
+      !("rootIds" in candidate) ||
+      !Array.isArray(candidate.rootIds)
     ) {
       throw new Error("Invalid explicit Layer structural-operation metadata.");
     }
-    const rootIds = value.rootIds.map((rootId) => {
-      if (typeof rootId !== "string" || rootId.length === 0) {
+    const rootIds = candidate.rootIds.map((rootId: unknown) => {
+      const parsed = EmbeddedNodeIdSchema.safeParse(rootId);
+      if (!parsed.success) {
         throw new Error(
           "Explicit Layer structural-operation metadata has an invalid root identity.",
         );
       }
-      return rootId as EmbeddedNodeId;
+      return parsed.data;
     });
     if (rootIds.length === 0) {
       throw new Error("An explicit Layer structural operation requires a root identity.");
@@ -702,8 +733,8 @@ function readStructuralStepAuthorizations(
     authorizations.push(
       Object.freeze({
         kind: "explicit-structural-steps",
-        fromStep: value.fromStep as number,
-        toStep: value.toStep as number,
+        fromStep: candidate.fromStep,
+        toStep: candidate.toStep,
         rootIds: Object.freeze(rootIds),
       }),
     );
@@ -729,8 +760,8 @@ function authorizationContainsStep(
       afterIndex,
     );
   }
-  const beforeRoots = authorizedRootRanges(before, beforeIndex, authorization.rootIds);
-  const afterRoots = authorizedRootRanges(after, afterIndex, authorization.rootIds);
+  const beforeRoots = authorizedRootRanges(before, beforeIndex.ownerIndex, authorization.rootIds);
+  const afterRoots = authorizedRootRanges(after, afterIndex.ownerIndex, authorization.rootIds);
   let sawChange = false;
   let contained = true;
   step.getMap().forEach((oldStart, oldEnd, newStart, newEnd) => {
@@ -755,17 +786,10 @@ function authorizationContainsAttributeStep(
 ): boolean {
   const beforeTarget = before.nodeAt(step.pos);
   const afterTarget = after.nodeAt(step.pos);
-  const beforeId = beforeTarget?.attrs["id"];
-  const afterId = afterTarget?.attrs["id"];
-  if (
-    typeof beforeId !== "string" ||
-    beforeId.length === 0 ||
-    beforeId !== afterId ||
-    !authorization.rootIds.includes(beforeId as EmbeddedNodeId)
-  ) {
-    return false;
-  }
-  const id = beforeId as EmbeddedNodeId;
+  const beforeId: unknown = beforeTarget?.attrs["id"];
+  const afterId: unknown = afterTarget?.attrs["id"];
+  const id = authorization.rootIds.find((rootId) => rootId === beforeId);
+  if (!id || id !== afterId) return false;
   const beforeEntry = beforeIndex.ownerIndex.nodeById.get(id);
   const afterEntry = afterIndex.ownerIndex.nodeById.get(id);
   return (
@@ -778,25 +802,25 @@ function authorizationContainsAttributeStep(
 
 function authorizedRootRanges(
   doc: ProseMirrorNode,
-  index: LayerEditingSnapshotIndex,
+  index: LayerOwnerSlotIndex,
   rootIds: readonly EmbeddedNodeId[],
 ): readonly Readonly<{ from: number; to: number }>[] {
   const ranges: { from: number; to: number }[] = [];
   for (const rootId of rootIds) {
-    if (index.ownerIndex.duplicateIds.has(rootId)) {
+    if (index.duplicateIds.has(rootId)) {
       throw new Error(`Duplicate document identity "${rootId}".`);
     }
-    const match = index.ownerIndex.nodeById.get(rootId);
+    const match = index.nodeById.get(rootId);
     if (!match) continue;
     if (match.node.type.name === LAYER_NODE_TYPE) {
       throw new Error("A Layer cannot be authorized as an ordinary structural root.");
     }
     ranges.push(Object.freeze({ from: match.pos, to: match.pos + match.node.nodeSize }));
   }
-  if (ranges.length === 0 && rootIds.every((id) => !index.ownerIndex.nodeById.has(id))) {
+  if (ranges.length === 0 && rootIds.every((id) => !index.nodeById.has(id))) {
     return Object.freeze([]);
   }
-  if (index.ownerIndex.doc !== doc) {
+  if (index.doc !== doc) {
     throw new Error("Layer editing index belongs to a different document snapshot.");
   }
   return Object.freeze(ranges);
@@ -820,7 +844,7 @@ function rangeWithinAuthorizedRoots(
 function hasChangedExistingLayerMembership(
   before: ProseMirrorNode,
   after: ProseMirrorNode,
-  layoutDefinitions: LayoutRegistry,
+  layoutDefinitions: LayerLayoutDefinitionLookup,
   beforeIndex: LayerEditingSnapshotIndex,
   afterIndex: LayerEditingSnapshotIndex,
 ): boolean {
@@ -860,7 +884,7 @@ function ownerHasDeclaredLayerComposition(
   doc: ProseMirrorNode,
   owner: ProseMirrorNode,
   ownerPos: number,
-  layoutDefinitions: LayoutRegistry,
+  layoutDefinitions: LayerLayoutDefinitionLookup,
 ): boolean {
   if (owner.type.name !== "section") return hasDirectLayerChild(owner);
   const resolved = doc.resolve(ownerPos);
@@ -891,7 +915,7 @@ function hasDirectLayerChild(node: ProseMirrorNode): boolean {
 function findTouchedLayers(
   doc: ProseMirrorNode,
   range: Readonly<{ from: number; to: number }>,
-  layoutDefinitions: LayoutRegistry,
+  layoutDefinitions: LayerLayoutDefinitionLookup,
   index: LayerEditingSnapshotIndex,
 ): readonly LayerEditingTarget[] {
   const targets: LayerEditingTarget[] = [];
@@ -935,7 +959,7 @@ function findDirectLayer(
 function findLayerById(
   doc: ProseMirrorNode,
   layerId: EmbeddedNodeId,
-  layoutDefinitions: LayoutRegistry,
+  layoutDefinitions: LayerLayoutDefinitionLookup,
   index: LayerEditingSnapshotIndex,
 ): LayerEditingTarget | null {
   if (index.ownerIndex.duplicateIds.has(layerId)) {
@@ -949,7 +973,7 @@ function findLayerById(
 function resolveIndexedOwnerSlot(
   index: LayerEditingSnapshotIndex,
   ownerId: EmbeddedNodeId,
-  layoutDefinitions: LayoutRegistry,
+  layoutDefinitions: LayerLayoutDefinitionLookup,
 ) {
   const cached = index.ownerSlotById.get(ownerId);
   if (cached) return ready(cached);
@@ -977,21 +1001,17 @@ function resolveIndexedOwnerSlot(
   return ready(resolution.value);
 }
 
-function createLayerEditingSnapshotIndex(
-  doc: ProseMirrorNode,
-  layoutDefinitions: LayoutRegistry,
-): LayerEditingSnapshotIndex {
+function createLayerEditingSnapshotIndex(doc: ProseMirrorNode): LayerEditingSnapshotIndex {
   const ownerIndex = createLayerOwnerSlotIndex(doc);
   const ownerSlotById = new Map<EmbeddedNodeId, LayerOwnerSlot>();
   const targetByLayerId = new Map<EmbeddedNodeId, LayerEditingTarget>();
-  void layoutDefinitions;
   return Object.freeze({ ownerIndex, ownerSlotById, targetByLayerId });
 }
 
 function findNearestLayerAtPosition(
   doc: ProseMirrorNode,
   pos: number,
-  layoutDefinitions: LayoutRegistry,
+  layoutDefinitions: LayerLayoutDefinitionLookup,
   index: LayerEditingSnapshotIndex,
 ): LayerEditingTarget | null {
   if (!Number.isInteger(pos) || pos < 0 || pos > doc.content.size) return null;
@@ -1011,7 +1031,7 @@ function findNearestLayerAtPosition(
 function requireLayerAtPosition(
   doc: ProseMirrorNode,
   layerPos: number,
-  layoutDefinitions: LayoutRegistry,
+  layoutDefinitions: LayerLayoutDefinitionLookup,
   index: LayerEditingSnapshotIndex,
 ): LayerEditingTarget {
   const layer = doc.nodeAt(layerPos);
@@ -1038,7 +1058,7 @@ function findEnclosingLayerAncestors(
   doc: ProseMirrorNode,
   node: ProseMirrorNode,
   pos: number,
-  layoutDefinitions: LayoutRegistry,
+  layoutDefinitions: LayerLayoutDefinitionLookup,
   index: LayerEditingSnapshotIndex,
 ): readonly LayerEditingTarget[] {
   if (doc.nodeAt(pos) !== node) {
@@ -1054,11 +1074,11 @@ function findEnclosingLayerAncestors(
 }
 
 function requireNodeId(node: ProseMirrorNode, label: string): EmbeddedNodeId {
-  const id = node.attrs["id"];
-  if (typeof id !== "string" || id.length === 0) {
+  const id = EmbeddedNodeIdSchema.safeParse(node.attrs["id"]);
+  if (!id.success) {
     throw new Error(`${label} "${node.type.name}" has no stable identity.`);
   }
-  return id as EmbeddedNodeId;
+  return id.data;
 }
 
 function isLogicalOwnerType(nodeType: string): nodeType is LayerLogicalOwnerType {
@@ -1091,10 +1111,7 @@ function sameIds(left: readonly EmbeddedNodeId[], right: readonly EmbeddedNodeId
 }
 
 function trTransaction(tr: Transform): Transaction | null {
-  const candidate = tr as Transform & {
-    readonly setMeta?: (key: string, value: unknown) => Transaction;
-  };
-  return typeof candidate.setMeta === "function" ? (candidate as Transaction) : null;
+  return tr instanceof Transaction ? tr : null;
 }
 
 function rangeTouchesNode(

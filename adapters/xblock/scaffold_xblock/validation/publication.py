@@ -28,7 +28,6 @@ def validate_publication_payload(data, canonical_artifact, artifact_id, supporte
         "id",
         "title",
         "mode",
-        "requiresScaffoldPlus",
     }:
         raise PublicationValidationError("publication artifact metadata is invalid")
     if (
@@ -37,23 +36,16 @@ def validate_publication_payload(data, canonical_artifact, artifact_id, supporte
         or metadata["title"] != canonical_artifact.get("title")
         or metadata["mode"] != canonical_artifact.get("mode")
         or metadata["mode"] not in supported_modes
-        or not isinstance(metadata["requiresScaffoldPlus"], bool)
     ):
         raise PublicationValidationError(
             "publication artifact metadata does not match saved canonical artifact",
         )
 
-    canonical_requirement = _course_document_requirement(canonical_artifact.get("content"))
+    canonical_access = classify_artifact_access(canonical_artifact)
+    if canonical_access["status"] != "supported":
+        raise PublicationValidationError("canonical content format is not supported")
+
     learner_content = data["learnerContent"]
-    learner_requirement = _course_document_requirement(learner_content)
-    if canonical_requirement is None or canonical_requirement != metadata["requiresScaffoldPlus"]:
-        raise PublicationValidationError(
-            "publication product requirement does not match saved canonical artifact",
-        )
-    if learner_requirement != metadata["requiresScaffoldPlus"]:
-        raise PublicationValidationError(
-            "publication product requirement does not match learner content",
-        )
     if course_document_mode(learner_content) != metadata["mode"]:
         raise PublicationValidationError(
             "publication mode does not match learner content",
@@ -66,8 +58,6 @@ def validate_publication_payload(data, canonical_artifact, artifact_id, supporte
             "content": learner_content,
         },
     )
-    if learner_access["status"] == "requires-scaffold-plus":
-        raise PublicationValidationError("published content requires Scaffold Plus")
     if learner_access["status"] != "supported":
         raise PublicationValidationError("published learner content is not supported")
 
@@ -90,14 +80,3 @@ def validate_publication_payload(data, canonical_artifact, artifact_id, supporte
         "learner_content": learner_content,
         **assessment_bundle,
     }
-
-
-def _course_document_requirement(content):
-    if not isinstance(content, dict):
-        return None
-    children = content.get("content")
-    if not isinstance(children, list) or not children:
-        return None
-    attrs = children[0].get("attrs") if isinstance(children[0], dict) else None
-    requirement = attrs.get("requiresScaffoldPlus") if isinstance(attrs, dict) else None
-    return requirement if isinstance(requirement, bool) else None

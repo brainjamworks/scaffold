@@ -4,7 +4,6 @@ import type {
   LayerContextDiagnostic,
   LayerIdentityDiagnostic,
 } from "@/document/model/layers/layer-diagnostics";
-import type { RequiresScaffoldPlusResult } from "@/host/contracts/product-access";
 
 export type UnavailableCapabilityKind = "block" | "layout" | "surface";
 
@@ -59,14 +58,12 @@ export type AuthoringDocumentEstablishmentResult =
       readonly workingDocument: JSONContent;
       readonly format: EstablishedDocumentFormat;
       readonly unavailableContent: readonly [];
-      readonly requiresScaffoldPlus: boolean;
     }
   | {
       readonly status: "unavailable";
       readonly workingDocument: JSONContent;
       readonly format: EstablishedDocumentFormat;
       readonly unavailableContent: readonly UnavailableContentRef[];
-      readonly requiresScaffoldPlus: boolean;
     }
   | {
       readonly status: "invalid";
@@ -77,8 +74,7 @@ export type AuthoringDocumentEstablishmentResult =
       readonly documentVersion: number;
       readonly supportedVersion: number;
       readonly message: string;
-    }
-  | RequiresScaffoldPlusResult;
+    };
 
 export type AuthoringDocumentCanonicalizationResult =
   | {
@@ -95,8 +91,7 @@ export type AuthoringDocumentCanonicalizationResult =
       readonly documentVersion: number;
       readonly supportedVersion: number;
       readonly message: string;
-    }
-  | RequiresScaffoldPlusResult;
+    };
 
 export type LearnerProjectionReadinessResult =
   | {
@@ -108,6 +103,10 @@ export type LearnerProjectionReadinessResult =
       readonly unavailableContent: readonly UnavailableContentRef[];
     }
   | {
+      readonly status: "unknown-destination";
+      readonly destinationId: string | null;
+    }
+  | {
       readonly status: "invalid";
       readonly issues: readonly DocumentEstablishmentIssue[];
     }
@@ -116,5 +115,4 @@ export type LearnerProjectionReadinessResult =
       readonly documentVersion: number;
       readonly supportedVersion: number;
       readonly message: string;
-    }
-  | RequiresScaffoldPlusResult;
+    };

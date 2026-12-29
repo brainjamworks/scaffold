@@ -2,8 +2,8 @@ import { Node, mergeAttributes } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import { InfoIcon as Info } from "@phosphor-icons/react";
 
-import { RichFeedbackRuntimePopover } from "@/editor/blocks/assessment/shared/chrome/RichFeedbackRuntimePopover";
-import { readAssessmentFeedbackContent } from "@/editor/blocks/assessment/shared/model/private-assessment-attrs";
+import { RichFeedbackRuntimePopover } from "@/editor/assessment/shared/chrome/RichFeedbackRuntimePopover";
+import { AssessmentFeedbackContentSchema } from "@scaffold/contracts";
 import { findAncestorAssessmentBlockId } from "@/editor/assessment/shared/model/assessment-prosemirror";
 import { useAssessmentRuntimeById } from "@/editor/assessment/shared/runtime/use-assessment-runtime";
 import { isAssessmentQuestionNode } from "./assessment-meta";
@@ -47,14 +47,14 @@ function AssessmentSummaryFeedbackRuntimeNodeView(props: NodeViewProps) {
   );
   const problem = useAssessmentRuntimeById(authoredBlockId)?.problem ?? null;
   const result = problem?.officialResult ?? problem?.feedbackResult ?? null;
-  const feedback = readAssessmentFeedbackContent(result?.feedback);
+  const feedback = AssessmentFeedbackContentSchema.safeParse(result?.feedback);
 
   const submitted = problem?.state.submitted ?? false;
   const answerKeyVisible = problem?.answerKeyVisible ?? false;
   const hasImmediateFeedback =
     problem?.state.feedbackMode === "immediate" && problem.feedbackResult !== null;
 
-  if (!feedback || (!submitted && !answerKeyVisible && !hasImmediateFeedback)) {
+  if (!feedback.success || (!submitted && !answerKeyVisible && !hasImmediateFeedback)) {
     return (
       <NodeViewWrapper
         data-slot="assessment-summary-feedback"
@@ -65,7 +65,7 @@ function AssessmentSummaryFeedbackRuntimeNodeView(props: NodeViewProps) {
   }
 
   const isCorrect = result?.isCorrect === true;
-  const hasFeedback = !isScaffoldRichTextDocumentEmpty(feedback.document);
+  const hasFeedback = !isScaffoldRichTextDocumentEmpty(feedback.data.document);
 
   return (
     <NodeViewWrapper
@@ -74,7 +74,7 @@ function AssessmentSummaryFeedbackRuntimeNodeView(props: NodeViewProps) {
       contentEditable={false}
     >
       <RichFeedbackRuntimePopover
-        feedback={feedback}
+        feedback={feedback.data}
         triggerLabel="Show feedback"
         trigger={({ open }) =>
           renderSummaryFeedbackActionTrigger({

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { EmbeddedNodeId } from "@scaffold/contracts";
+import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import { Editor, type JSONContent } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { EditorContent } from "@tiptap/react";
@@ -26,10 +26,7 @@ import { createEmbeddedNodeId } from "@/document/model/identity/stable-ids";
 import { getSemanticTargetInteractionEnvironmentForEditor } from "@/document/semantic-target-interaction";
 import { CourseDocumentNode, createCourseSectionNode, DocumentNode } from "@/document/model/nodes";
 import { LayerNode } from "@/document/model/layers/layer-node";
-import {
-  LayoutAuthoringNode,
-  SectionAuthoringNode,
-} from "@/editor/arrangements/layout/authoring/layout-nodes";
+import { createBuiltInLayoutAuthoringTestNodes } from "@/editor/arrangements/layout/tests/authoring-fixtures";
 import {
   CellAuthoringNode,
   GridAuthoringNode,
@@ -57,6 +54,9 @@ import {
   type LayoutInteractionStoreState,
 } from "./layout-interaction-store";
 import { useLayoutSemanticActivationBinding } from "./use-layout-semantic-activation-binding";
+
+const { layoutNode: LayoutAuthoringNode, sectionNode: SectionAuthoringNode } =
+  createBuiltInLayoutAuthoringTestNodes();
 
 const CASES = [
   {
@@ -113,8 +113,8 @@ describe("Layout editor navigation", () => {
       const controller = getEditorNavigationForEditor(editor);
       const tree = getDocumentTreeForEditor(editor);
       const targetInteractions = getSemanticTargetInteractionEnvironmentForEditor(editor);
-      const layoutId = testCase.layoutId as EmbeddedNodeId;
-      const targetId = testCase.sectionIds[1] as EmbeddedNodeId;
+      const layoutId = EmbeddedNodeIdSchema.parse(testCase.layoutId);
+      const targetId = EmbeddedNodeIdSchema.parse(testCase.sectionIds[1]);
 
       await waitFor(() => {
         expect(targetInteractions.registry.resolve(layoutId).kind).toBe("resolved");
@@ -176,11 +176,11 @@ describe("Layout editor navigation", () => {
     const testCase = CASES[0];
     const editor = makeEditor(testCase);
     const targetInteractions = getSemanticTargetInteractionEnvironmentForEditor(editor);
-    const layoutId = testCase.layoutId as EmbeddedNodeId;
-    const targetId = testCase.sectionIds[1] as EmbeddedNodeId;
+    const layoutId = EmbeddedNodeIdSchema.parse(testCase.layoutId);
+    const targetId = EmbeddedNodeIdSchema.parse(testCase.sectionIds[1]);
     const layoutNode = findNode(editor.state.doc, layoutId);
     let requested = false;
-    const visibilityState = { current: false };
+    const visibilityState = createVisibilityState();
     const targetPanel = editor.view.dom;
     targetPanel.id = `controlled-${layoutId}-${targetId}`;
     targetPanel.hidden = true;
@@ -231,13 +231,13 @@ describe("Layout editor navigation", () => {
     const testCase = CASES[0];
     const editor = makeEditor(testCase);
     const targetInteractions = getSemanticTargetInteractionEnvironmentForEditor(editor);
-    const layoutId = testCase.layoutId as EmbeddedNodeId;
-    const targetId = testCase.sectionIds[1] as EmbeddedNodeId;
+    const layoutId = EmbeddedNodeIdSchema.parse(testCase.layoutId);
+    const targetId = EmbeddedNodeIdSchema.parse(testCase.sectionIds[1]);
     const targetPanel = document.createElement("div");
     targetPanel.id = `unmount-${layoutId}-${targetId}`;
     targetPanel.hidden = true;
     editor.view.dom.append(targetPanel);
-    const visibilityState = { current: false };
+    const visibilityState = createVisibilityState();
     let requested = false;
     const rendered = render(
       <ControlledSemanticBinding
@@ -276,17 +276,70 @@ describe("Layout editor navigation", () => {
     });
   });
 
+  it("releases reveal subscriptions before rejecting a thrown reveal error", async () => {
+    const testCase = CASES[0];
+    const editor = makeEditor(testCase);
+    const { registry } = getSemanticTargetInteractionEnvironmentForEditor(editor);
+    const layoutId = EmbeddedNodeIdSchema.parse(testCase.layoutId);
+    const targetId = EmbeddedNodeIdSchema.parse(testCase.sectionIds[1]);
+    const failure = new Error("Reveal failed");
+    const abort = new AbortController();
+    const observer = vi.spyOn(MutationObserver.prototype, "disconnect");
+    const on = vi.spyOn(editor, "on");
+    const off = vi.spyOn(editor, "off");
+    const add = vi.spyOn(abort.signal, "addEventListener");
+    const remove = vi.spyOn(abort.signal, "removeEventListener");
+    const rendered = render(
+      <ControlledSemanticBinding
+        editor={editor}
+        layoutId={layoutId}
+        node={findNode(editor.state.doc, layoutId)}
+        onReveal={() => {
+          throw failure;
+        }}
+        visibilityState={createVisibilityState()}
+        visibilityElementId="missing-panel"
+      />,
+    );
+
+    try {
+      const binding = requireSemanticActivationBinding(registry, layoutId);
+      await expect(
+        binding.activate(
+          semanticActivationRequest(layoutId, targetId, {
+            ownerKind: "layout",
+            signal: abort.signal,
+          }),
+        ),
+      ).rejects.toBe(failure);
+      const transaction = on.mock.calls.find(([event]) => event === "transaction");
+      const abortListener = add.mock.calls.find(([event]) => event === "abort");
+      expect(transaction).toBeDefined();
+      expect(abortListener).toBeDefined();
+      expect(off).toHaveBeenCalledWith("transaction", transaction?.[1]);
+      expect(remove).toHaveBeenCalledWith("abort", abortListener?.[1]);
+      expect(observer).toHaveBeenCalledOnce();
+    } finally {
+      rendered.unmount();
+      observer.mockRestore();
+      on.mockRestore();
+      off.mockRestore();
+      add.mockRestore();
+      remove.mockRestore();
+    }
+  });
+
   it("interrupts a superseded pending reveal without a stale second state change", async () => {
     const testCase = CASES[0];
     const editor = makeEditor(testCase);
     const targetInteractions = getSemanticTargetInteractionEnvironmentForEditor(editor);
-    const layoutId = testCase.layoutId as EmbeddedNodeId;
-    const targetId = testCase.sectionIds[1] as EmbeddedNodeId;
+    const layoutId = EmbeddedNodeIdSchema.parse(testCase.layoutId);
+    const targetId = EmbeddedNodeIdSchema.parse(testCase.sectionIds[1]);
     const targetPanel = document.createElement("div");
     targetPanel.id = `superseded-${layoutId}-${targetId}`;
     targetPanel.hidden = true;
     editor.view.dom.append(targetPanel);
-    const visibilityState = { current: false };
+    const visibilityState = createVisibilityState();
     const revealChild = vi.fn();
     const rendered = render(
       <ControlledSemanticBinding
@@ -337,8 +390,8 @@ describe("Layout editor navigation", () => {
     const testCase = CASES[0];
     const editor = makeEditor(testCase);
     const targetInteractions = getSemanticTargetInteractionEnvironmentForEditor(editor);
-    const layoutId = testCase.layoutId as EmbeddedNodeId;
-    const targetId = testCase.sectionIds[1] as EmbeddedNodeId;
+    const layoutId = EmbeddedNodeIdSchema.parse(testCase.layoutId);
+    const targetId = EmbeddedNodeIdSchema.parse(testCase.sectionIds[1]);
     const targetPanel = document.createElement("div");
     targetPanel.id = `temporary-${layoutId}-${targetId}`;
     targetPanel.hidden = true;
@@ -349,7 +402,7 @@ describe("Layout editor navigation", () => {
         layoutId={layoutId}
         node={findNode(editor.state.doc, layoutId)}
         onReveal={() => undefined}
-        visibilityState={{ current: false }}
+        visibilityState={createVisibilityState()}
         visibilityElementId={targetPanel.id}
       />,
     );
@@ -383,6 +436,102 @@ describe("Layout editor navigation", () => {
       act(() => rendered.unmount());
     }
   });
+
+  it("throws when activated with a mismatched owner ID or owner kind", async () => {
+    const testCase = CASES[0];
+    const editor = makeEditor(testCase);
+    const rendered = renderEditor(editor);
+    const targetInteractions = getSemanticTargetInteractionEnvironmentForEditor(editor);
+    const layoutId = EmbeddedNodeIdSchema.parse(testCase.layoutId);
+    const targetId = EmbeddedNodeIdSchema.parse(testCase.sectionIds[1]);
+    const otherOwnerId = EmbeddedNodeIdSchema.parse("layoutOther1");
+
+    await waitFor(() => {
+      expect(targetInteractions.registry.resolve(layoutId).kind).toBe("resolved");
+    });
+    const binding = requireSemanticActivationBinding(targetInteractions.registry, layoutId);
+
+    await expect(
+      binding.activate({
+        ...semanticActivationRequest(layoutId, targetId, { ownerKind: "layout" }),
+        relationship: { ownerId: otherOwnerId, childId: targetId, ownerKind: "layout" },
+      }),
+    ).rejects.toThrow(
+      `Layout semantic activation binding for "${layoutId}" received owner "${otherOwnerId}".`,
+    );
+
+    await expect(
+      binding.activate({
+        ...semanticActivationRequest(layoutId, targetId, { ownerKind: "layout" }),
+        relationship: { ownerId: layoutId, childId: targetId, ownerKind: "section" },
+      }),
+    ).rejects.toThrow(
+      `Layout semantic activation binding for "${layoutId}" received owner kind "section".`,
+    );
+
+    act(() => rendered.unmount());
+  });
+
+  it("treats Presentation visual withholding aria-hidden as committed visible while honoring structural aria-hidden", async () => {
+    const testCase = CASES[0];
+    const editor = makeEditor(testCase);
+    const rendered = renderEditor(editor);
+    const targetInteractions = getSemanticTargetInteractionEnvironmentForEditor(editor);
+    const layoutId = EmbeddedNodeIdSchema.parse(testCase.layoutId);
+    const targetId = EmbeddedNodeIdSchema.parse(testCase.sectionIds[1]);
+
+    await waitFor(() => {
+      expect(targetInteractions.registry.resolve(layoutId).kind).toBe("resolved");
+    });
+    const binding = requireSemanticActivationBinding(targetInteractions.registry, layoutId);
+    const layoutFrame = editor.view.dom.querySelector<HTMLElement>(
+      `[data-node="layout"][data-id="${layoutId}"]`,
+    );
+    if (!layoutFrame) throw new Error("Expected rendered Layout frame.");
+
+    layoutFrame.setAttribute("data-presentation-availability", "withheld");
+    layoutFrame.setAttribute("aria-hidden", "true");
+
+    // Revealing the hidden panel commits visible even while its Layout ancestor has Presentation visual withholding.
+    await expect(
+      binding.activate(
+        semanticActivationRequest(layoutId, targetId, {
+          ownerKind: "layout",
+          origin: "configured-presentation",
+        }),
+      ),
+    ).resolves.toEqual({ kind: "revealed", ownerId: layoutId, childId: targetId });
+
+    // Once active, Presentation visual withholding does not falsely mark the Section uncommitted.
+    await expect(
+      binding.activate(
+        semanticActivationRequest(layoutId, targetId, {
+          ownerKind: "layout",
+          origin: "configured-presentation",
+        }),
+      ),
+    ).resolves.toEqual({ kind: "already-visible", ownerId: layoutId, childId: targetId });
+
+    // Without data-presentation-availability="withheld", structural aria-hidden="true" still withholds visibility.
+    layoutFrame.removeAttribute("data-presentation-availability");
+    const abort = new AbortController();
+    const pendingStructural = binding.activate(
+      semanticActivationRequest(layoutId, targetId, {
+        ownerKind: "layout",
+        origin: "configured-presentation",
+        signal: abort.signal,
+      }),
+    );
+    await Promise.resolve();
+    abort.abort();
+    await expect(pendingStructural).resolves.toEqual({
+      kind: "interrupted",
+      ownerId: layoutId,
+      childId: targetId,
+    });
+
+    act(() => rendered.unmount());
+  });
 });
 
 interface LayoutNavigationCase {
@@ -403,17 +552,17 @@ function ControlledSemanticBinding({
   layoutId: EmbeddedNodeId;
   node: ProseMirrorNode;
   onReveal: () => void;
-  visibilityState: { current: boolean };
+  visibilityState: ReturnType<typeof createVisibilityState>;
   visibilityElementId: string;
 }) {
   useLayoutSemanticActivationBinding({
     editor,
     getPos: () => findNodePositionById(editor.state.doc, layoutId),
-    isVisible: () => visibilityState.current,
+    isVisible: visibilityState.isVisible,
     layoutId,
     node,
     revealChild: () => {
-      visibilityState.current = true;
+      visibilityState.reveal();
       onReveal();
     },
     visibilityElementId: () => visibilityElementId,
@@ -600,4 +749,14 @@ function restoreProperty(
 ) {
   if (descriptor) Object.defineProperty(target, property, descriptor);
   else Reflect.deleteProperty(target, property);
+}
+
+function createVisibilityState() {
+  let visible = false;
+  return {
+    isVisible: () => visible,
+    reveal: () => {
+      visible = true;
+    },
+  };
 }

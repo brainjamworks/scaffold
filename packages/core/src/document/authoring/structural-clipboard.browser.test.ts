@@ -29,8 +29,8 @@ import {
 import {
   SCAFFOLD_STRUCTURAL_FRAGMENT_MIME,
   decodeStructuralFragment,
-  encodeStructuralFragment,
   type StructuralFragmentContent,
+  encodeStructuralFragment,
   type StructuralFragmentDecodeLimits,
 } from "./structural-clipboard/structural-fragment-codec";
 import { createStructuralClipboardPolicy } from "./structural-clipboard-policy";
@@ -97,8 +97,9 @@ const editors: Editor[] = [];
 afterEach(() => {
   for (const editor of editors.splice(0)) editor.destroy();
   document.body.replaceChildren();
-  delete (window as { __scaffoldClipboardScriptExecuted?: boolean })
-    .__scaffoldClipboardScriptExecuted;
+  if ("__scaffoldClipboardScriptExecuted" in window) {
+    delete window.__scaffoldClipboardScriptExecuted;
+  }
   vi.restoreAllMocks();
 });
 
@@ -354,7 +355,9 @@ describe("structural clipboard in a real browser", () => {
       readStructuralFragmentClipboard(clipboard, AUTHORING_STRUCTURAL_CLIPBOARD_LIMITS),
     ).toMatchObject({ status: "ok" });
     expect(
-      (window as { __scaffoldClipboardScriptExecuted?: boolean }).__scaffoldClipboardScriptExecuted,
+      "__scaffoldClipboardScriptExecuted" in window
+        ? window.__scaffoldClipboardScriptExecuted
+        : undefined,
     ).toBeUndefined();
     expect(document.querySelector("#hostile-clipboard-script")).toBeNull();
     expect(document.querySelector("#hostile-clipboard-visible")).toBeNull();
@@ -369,6 +372,15 @@ describe("structural clipboard in a real browser", () => {
     expect(
       readStructuralFragmentClipboard(clipboard, AUTHORING_STRUCTURAL_CLIPBOARD_LIMITS),
     ).toEqual({ status: "invalid", reason });
+  });
+
+  it("rejects a marker whose extra attribute would be removed during sanitization", () => {
+    const clipboard = new DataTransfer();
+    const html = markerHtml(btoa(encodedCoreBlock()));
+    clipboard.setData("text/html", html.replace("<template ", '<template unknown="extra" '));
+    expect(
+      readStructuralFragmentClipboard(clipboard, AUTHORING_STRUCTURAL_CLIPBOARD_LIMITS),
+    ).toEqual({ status: "invalid", reason: "invalid_html_marker" });
   });
 
   it("gives malformed custom MIME precedence over a valid HTML fallback", () => {
@@ -552,13 +564,13 @@ describe("qualified production structural clipboard limits in a real browser", (
       reason: "array_length_exceeded",
     });
 
-    const content: Record<string, null | string> = { type: "example_block" };
+    const content: { type: string; [key: string]: string | null } = { type: "example_block" };
     for (let index = 1; index < fragmentLimits.maxObjectPropertyCount; index += 1) {
       content[`p${index}`] = null;
     }
     const exactObject = encodeStructuralFragment({
       rootKind: "block",
-      content: content as StructuralFragmentContent,
+      content: content,
     });
     expect(decodeStructuralFragment(exactObject, collectionLimits)).toMatchObject({ status: "ok" });
     content[`p${fragmentLimits.maxObjectPropertyCount}`] = null;
@@ -566,7 +578,7 @@ describe("qualified production structural clipboard limits in a real browser", (
       decodeStructuralFragment(
         encodeStructuralFragment({
           rootKind: "block",
-          content: content as StructuralFragmentContent,
+          content: content,
         }),
         collectionLimits,
       ),
@@ -677,7 +689,7 @@ function clipboardNode(name: string, tag: string) {
   });
 }
 
-function block(type: string, id: string, paragraphId: string, text: string): JSONContent {
+function block(type: string, id: string, paragraphId: string, text: string) {
   return {
     type,
     attrs: { id },
@@ -694,24 +706,14 @@ function block(type: string, id: string, paragraphId: string, text: string): JSO
 function encodedCoreBlock(): string {
   return encodeStructuralFragment({
     rootKind: "block",
-    content: block(
-      "core_block",
-      "source-blk01",
-      "source-par01",
-      "Copied block",
-    ) as StructuralFragmentContent,
+    content: block("core_block", "source-blk01", "source-par01", "Copied block"),
   });
 }
 
 function contributedFragment(): string {
   return encodeStructuralFragment({
     rootKind: "block",
-    content: block(
-      "contributed_block",
-      "source-blk01",
-      "source-par01",
-      "Contributed block",
-    ) as StructuralFragmentContent,
+    content: block("contributed_block", "source-blk01", "source-par01", "Contributed block"),
   });
 }
 
@@ -722,7 +724,7 @@ function unavailableLayoutFragment(): string {
       type: "layout",
       attrs: { id: "source-lay01", variant: "core-layout" },
       content: [block("unavailable_block", "source-blk01", "source-par01", "Unavailable")],
-    } as StructuralFragmentContent,
+    },
   });
 }
 
@@ -834,8 +836,12 @@ function duplicateMarkerClipboard(): DataTransfer {
 
 function versionSkewClipboard(): DataTransfer {
   const clipboard = new DataTransfer();
-  const envelope = JSON.parse(encodedCoreBlock()) as Record<string, unknown>;
-  envelope["version"] = 2;
+  const decoded = decodeStructuralFragment(
+    encodedCoreBlock(),
+    AUTHORING_STRUCTURAL_CLIPBOARD_LIMITS.fragmentDecodeLimits,
+  );
+  if (decoded.status !== "ok") throw new Error("Expected the fixture to decode.");
+  const envelope = { ...decoded.fragment, version: 2 };
   clipboard.setData(SCAFFOLD_STRUCTURAL_FRAGMENT_MIME, JSON.stringify(envelope));
   return clipboard;
 }
@@ -845,7 +851,7 @@ function markerHtml(payload: string): string {
 }
 
 function encodedAtByteLength(targetBytes: number): string {
-  const chunks = new Array(10).fill("a".repeat(90_000)) as string[];
+  const chunks = Array.from({ length: 10 }, () => "a".repeat(90_000));
   const input = {
     rootKind: "block" as const,
     content: { type: "example_block", chunks, tail: "" },

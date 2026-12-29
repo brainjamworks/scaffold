@@ -1,25 +1,10 @@
-import { EmbeddedDataIdSchema } from "@scaffold/contracts";
-
 import type { SurfaceId } from "@/document/model/course-structure";
-import type { PresentationWaitId } from "@/runtime/presentation/compiled-presentation-program";
+import {
+  isValidSurfaceExitBlocker,
+  type SurfaceExitBlocker,
+} from "@/runtime/foundation/surface-exit";
 
-export interface QuizNotCompleteSurfaceExitBlocker {
-  readonly reason: "quiz-not-complete";
-  readonly ownerId: string;
-  readonly surfaceId: SurfaceId;
-  readonly attemptStatus: "not_started" | "in_progress";
-}
-
-export interface PresentationLearnerWaitSurfaceExitBlocker {
-  readonly reason: "presentation-learner-wait";
-  readonly ownerId: string;
-  readonly surfaceId: SurfaceId;
-  readonly waitId: PresentationWaitId;
-}
-
-export type SurfaceExitBlocker =
-  | QuizNotCompleteSurfaceExitBlocker
-  | PresentationLearnerWaitSurfaceExitBlocker;
+export type { SurfaceExitBlocker } from "@/runtime/foundation/surface-exit";
 
 export type SurfaceExitGuardSnapshot =
   | Readonly<{ status: "allowed" }>
@@ -111,11 +96,12 @@ export function createSurfaceExitEnvironment({
       blockers.push(validateAndFreezeBlocker(guard, guardSnapshot.blocker));
     }
 
-    if (blockers.length === 0) return allowedSnapshot(surfaceId);
+    const [firstBlocker, ...remainingBlockers] = blockers;
+    if (firstBlocker === undefined) return allowedSnapshot(surfaceId);
     return Object.freeze({
       status: "blocked",
       surfaceId,
-      blockers: Object.freeze(blockers) as readonly [SurfaceExitBlocker, ...SurfaceExitBlocker[]],
+      blockers: Object.freeze([firstBlocker, ...remainingBlockers] as const),
     });
   };
 
@@ -274,20 +260,7 @@ function validateAndFreezeBlocker(
     throw new Error(`Surface Exit Guard "${guard.ownerId}" returned a blocker for another Surface`);
   }
 
-  switch (blocker.reason) {
-    case "quiz-not-complete":
-      if (blocker.attemptStatus !== "not_started" && blocker.attemptStatus !== "in_progress") {
-        throw invalidBlocker(guard);
-      }
-      break;
-    case "presentation-learner-wait":
-      if (!EmbeddedDataIdSchema.safeParse(blocker.waitId).success) {
-        throw invalidBlocker(guard);
-      }
-      break;
-    default:
-      throw invalidBlocker(guard);
-  }
+  if (!isValidSurfaceExitBlocker(blocker)) throw invalidBlocker(guard);
   return Object.freeze({ ...blocker });
 }
 

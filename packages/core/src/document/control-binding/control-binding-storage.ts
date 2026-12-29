@@ -45,10 +45,13 @@ export function getControlBindingRegistryForEditor(editor: Editor): ControlBindi
 export function tryGetControlBindingRegistryForEditor(
   editor: Editor,
 ): ControlBindingRegistryPort | null {
-  const editorStorage = editor.storage as unknown as Record<string, unknown>;
-  const storage = editorStorage[CONTROL_BINDING_REGISTRY_STORAGE] as
-    | Partial<ControlBindingRegistryStorage>
-    | undefined;
+  const storage = editor.storage[CONTROL_BINDING_REGISTRY_STORAGE];
   if (!storage?.getRegistry) return null;
   return storage.getRegistry();
+}
+
+declare module "@tiptap/core" {
+  interface Storage {
+    [CONTROL_BINDING_REGISTRY_STORAGE]?: ControlBindingRegistryStorage;
+  }
 }

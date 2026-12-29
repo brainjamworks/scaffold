@@ -35,6 +35,8 @@ export function deriveQuickMenuDefinition(
 }
 
 function toQuickMenuControl(control: ConfigurationControlDescriptor): QuickControlDescriptor {
+  const visibility = control.visibleWhen ? { visibleWhen: control.visibleWhen } : {};
+
   switch (control.kind) {
     case "boolean":
       return Object.freeze({
@@ -45,6 +47,7 @@ function toQuickMenuControl(control: ConfigurationControlDescriptor): QuickContr
         ...(control.placement?.quickMenu?.presentation === "icon-toggle"
           ? { presentation: "icon-toggle" }
           : {}),
+        ...visibility,
       });
     case "select": {
       const presentation = control.placement?.quickMenu?.presentation;
@@ -54,6 +57,7 @@ function toQuickMenuControl(control: ConfigurationControlDescriptor): QuickContr
         label: control.label,
         ...(control.options ? { options: control.options } : {}),
         ...(presentation === "menu" || presentation === "segmented" ? { presentation } : {}),
+        ...visibility,
       });
     }
     case "number":
@@ -64,6 +68,7 @@ function toQuickMenuControl(control: ConfigurationControlDescriptor): QuickContr
         ...(control.min === undefined ? {} : { min: control.min }),
         ...(control.max === undefined ? {} : { max: control.max }),
         ...(control.step === undefined ? {} : { step: control.step }),
+        ...visibility,
       });
     case "color":
       return Object.freeze({
@@ -75,6 +80,7 @@ function toQuickMenuControl(control: ConfigurationControlDescriptor): QuickContr
         ...(control.resetLabel ? { resetLabel: control.resetLabel } : {}),
         ...(control.resetAriaLabel ? { resetAriaLabel: control.resetAriaLabel } : {}),
         ...(control.customHint ? { customHint: control.customHint } : {}),
+        ...visibility,
       });
     case "text":
     case "textarea":

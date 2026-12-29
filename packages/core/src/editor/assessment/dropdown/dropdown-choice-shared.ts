@@ -80,13 +80,7 @@ export function createDropdownChoiceLabelNode(options: DropdownChoiceNodeOptions
       ];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }
 
@@ -107,13 +101,7 @@ export function createDropdownChoiceNode(options: DropdownChoiceNodeOptions = {}
       return ["div", mergeAttributes(HTMLAttributes, { "data-node": "dropdown-choice" }), 0];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }
 
@@ -139,12 +127,6 @@ export function createDropdownChoicesGroupNode(options: DropdownChoiceNodeOption
       ];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }

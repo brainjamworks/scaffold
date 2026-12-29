@@ -1,13 +1,8 @@
 import * as RadixDialog from "@radix-ui/react-dialog";
 import { XIcon as X } from "@phosphor-icons/react";
 import { FocusScope } from "@radix-ui/react-focus-scope";
-import { inertOthers } from "aria-hidden";
 import {
   forwardRef,
-  useCallback,
-  useLayoutEffect,
-  useRef,
-  useState,
   type ComponentPropsWithoutRef,
   type ComponentRef,
   type CSSProperties,
@@ -21,6 +16,7 @@ import { cn } from "@/lib/cn";
 import { zIndex } from "@/ui/overlays/z-index";
 
 import { IconButton } from "../../IconButton/IconButton";
+import { useScopedModalContent } from "@/ui/components/use-scoped-modal-content";
 import { OverlayBoundary } from "@/ui/overlays/OverlayBoundary";
 import { useOverlayBoundary } from "@/ui/overlays/portal-host-context";
 
@@ -87,37 +83,16 @@ interface SheetContentProps
 const Content = forwardRef<ComponentRef<typeof RadixDialog.Content>, SheetContentProps>(
   function Content({ side = "right", className, children, style, ...rest }, ref) {
     const resolvedSide = side ?? "right";
-    const openerRef = useRef<HTMLElement | null>(null);
-    const [overlayElement, setOverlayElement] = useState<HTMLDivElement | null>(null);
-    const [contentElement, setContentElement] = useState<ComponentRef<
-      typeof RadixDialog.Content
-    > | null>(null);
-    const contentRef = useCallback(
-      (element: ComponentRef<typeof RadixDialog.Content> | null) => {
-        setContentElement(element);
-        if (typeof ref === "function") ref(element);
-        else if (ref) ref.current = element;
-      },
-      [ref],
+    const { contentElement, contentRef, overlayRef, focusHandlers } = useScopedModalContent(
+      ref,
+      "data-sc-app-sheet-inert",
+      rest,
     );
-
-    useLayoutEffect(() => {
-      if (contentElement === null || overlayElement === null) return;
-      const portalHost = contentElement.parentElement;
-      if (portalHost === null || overlayElement.parentElement !== portalHost) return;
-      const isolationRoot = portalHost.parentElement;
-      if (isolationRoot === null) return;
-      return inertOthers(
-        [overlayElement, contentElement],
-        isolationRoot,
-        "data-sc-app-sheet-inert",
-      );
-    }, [contentElement, overlayElement]);
 
     return (
       <Portal>
         <div
-          ref={setOverlayElement}
+          ref={overlayRef}
           aria-hidden="true"
           className="sc-app-sheet-overlay"
           data-state="open"
@@ -131,27 +106,7 @@ const Content = forwardRef<ComponentRef<typeof RadixDialog.Content>, SheetConten
               className={cn(sheetContentVariants({ side: resolvedSide }), className)}
               data-side={resolvedSide}
               {...{ [AUTHORING_CHROME_SUPPRESSION_ATTR]: "" }}
-              onCloseAutoFocus={(event) => {
-                rest.onCloseAutoFocus?.(event);
-                if (event.defaultPrevented) return;
-                event.preventDefault();
-                const opener = openerRef.current;
-                if (opener?.isConnected) opener.focus({ preventScroll: true });
-                openerRef.current = null;
-              }}
-              onFocusOutside={(event) => {
-                rest.onFocusOutside?.(event);
-                if (!event.defaultPrevented) event.preventDefault();
-              }}
-              onOpenAutoFocus={(event) => {
-                const ownerDocument = contentElement?.ownerDocument;
-                const activeElement = ownerDocument?.activeElement;
-                openerRef.current =
-                  activeElement instanceof HTMLElement && activeElement !== ownerDocument?.body
-                    ? activeElement
-                    : null;
-                rest.onOpenAutoFocus?.(event);
-              }}
+              {...focusHandlers}
               style={{
                 ...(style as CSSProperties | undefined),
                 pointerEvents: "auto",

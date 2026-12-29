@@ -291,11 +291,9 @@ describe("ScaffoldInteractionOwnerExtension", () => {
     const secondEditor = makeEditor();
 
     const firstStore = getInteractionFacadeStoreForEditor(firstEditor);
-    const firstStorage = (
-      firstEditor.storage as unknown as {
-        scaffoldInteractionOwner: ScaffoldInteractionOwnerStorage;
-      }
-    ).scaffoldInteractionOwner;
+    const firstStorage: ScaffoldInteractionOwnerStorage | undefined =
+      firstEditor.storage.scaffoldInteractionOwner;
+    if (!firstStorage) throw new Error("Expected interaction owner storage");
 
     expect(firstStore).toBe(firstStorage.facadeStore);
     expect(getInteractionFacadeStoreForEditor(firstEditor)).toBe(firstStore);

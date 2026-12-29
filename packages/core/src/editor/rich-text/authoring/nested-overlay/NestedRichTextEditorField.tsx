@@ -1,7 +1,8 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useLayoutEffect } from "react";
 import type { Editor, Extensions } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
 
+import { registerNestedEditorFocusOwner } from "@/editor/interactions/dom/nested-editor-focus";
 import type { NestedRichTextEditorTarget } from "@/editor/prosemirror/nested-rich-text-editor";
 import { cn } from "@/lib/cn";
 
@@ -60,6 +61,11 @@ export function NestedRichTextEditorField({
     () => bubbleMenuAppendTo?.() ?? appendBubbleMenuToFallback(),
     [appendBubbleMenuToFallback, bubbleMenuAppendTo],
   );
+
+  useLayoutEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    return registerNestedEditorFocusOwner(editor.view.dom, outerEditor);
+  }, [editor, outerEditor]);
 
   useEffect(() => {
     if (!editor || editor.isDestroyed || !target) return;

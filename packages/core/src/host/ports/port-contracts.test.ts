@@ -35,6 +35,7 @@ import type {
 import type { ArtifactPersistenceFailure, ArtifactSaveResult } from "./artifact-persistence";
 import type {
   ArtifactRevision,
+  LearnerPublicationDestination,
   LearnerPublicationPayload,
   LearnerPublicationPort,
   LearnerPublicationStatus,
@@ -101,31 +102,36 @@ describe("host app contracts", () => {
         id: string;
         title: string;
         mode: "page" | "slideshow" | "branching";
-        requiresScaffoldPlus: boolean;
       };
       learnerContent: unknown;
       assessmentTargets: readonly unknown[];
       assessmentGroups: readonly unknown[];
     }>();
+    expectTypeOf<
+      "requiresScaffoldPlus" extends keyof LearnerPublicationPayload["artifact"] ? true : false
+    >().toEqualTypeOf<false>();
     expectTypeOf<LearnerPublicationPort>().toEqualTypeOf<{
+      readonly destination?: LearnerPublicationDestination;
       getStatus: () => Promise<LearnerPublicationStatusResult>;
       publish: (payload: LearnerPublicationPayload) => Promise<LearnerPublishResult>;
     }>();
   });
 
-  it("keeps the Scaffold Plus requirement as a distinct learner refusal", () => {
+  it("exposes format refusal without product-access status variants", () => {
     const refusal = {
-      status: "requires-scaffold-plus",
+      status: "unsupported-core-format",
+      documentVersion: 5,
+      supportedVersion: 6,
+      message: "Scaffold document format v5 is older than this runtime supports.",
     } satisfies ScaffoldLearnerPublication;
 
-    expect(refusal).toEqual({ status: "requires-scaffold-plus" });
+    expect(refusal.status).toBe("unsupported-core-format");
   });
 
-  it("requires artifact creation metadata to declare the course product policy", () => {
+  it("keeps artifact creation metadata limited to host identity and title", () => {
     expectTypeOf<ScaffoldArtifactCreationMetadata>().toEqualTypeOf<{
       id: string;
       title?: string | undefined;
-      requiresScaffoldPlus: boolean;
     }>();
   });
 
@@ -194,22 +200,23 @@ describe("host app contracts", () => {
       saveArtifact: async () => Result.ok({ artifactRevision: "revision-1" }),
     } satisfies ArtifactPersistencePort;
     const learnerPublication = {
-      getStatus: async () => Result.ok({
-        currentArtifactRevision: "revision-1",
-        publishedArtifactRevision: null,
-        publishedAt: null,
-      }),
-      publish: async () => Result.ok({
-        currentArtifactRevision: "revision-1",
-        publishedArtifactRevision: "revision-1",
-        publishedAt: "2026-08-10T12:00:00.000Z",
-      }),
+      getStatus: async () =>
+        Result.ok({
+          currentArtifactRevision: "revision-1",
+          publishedArtifactRevision: null,
+          publishedAt: null,
+        }),
+      publish: async () =>
+        Result.ok({
+          currentArtifactRevision: "revision-1",
+          publishedArtifactRevision: "revision-1",
+          publishedAt: "2026-08-10T12:00:00.000Z",
+        }),
     } satisfies LearnerPublicationPort;
     const artifactCreation = {
       createArtifactMetadata: async () => ({
         id: "artifact-1",
         title: "Untitled",
-        requiresScaffoldPlus: false,
       }),
     } satisfies ScaffoldArtifactCreationPort;
 

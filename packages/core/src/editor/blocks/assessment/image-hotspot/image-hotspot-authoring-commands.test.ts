@@ -1,3 +1,4 @@
+import { requirePresent } from "@/document/authoring/testing/require-present";
 // @vitest-environment happy-dom
 
 import { Editor } from "@tiptap/core";
@@ -280,23 +281,23 @@ describe("image-hotspot checked authoring commands", () => {
 
     const results = [
       setImageHotspotCanvasDataChecked({
-        tr: transactions[0]!,
+        tr: requirePresent(transactions[0]),
         target,
         data: { ...canvasData, maxClicks: 0 },
       }),
       toggleImageHotspotCorrectChecked({
-        tr: transactions[1]!,
+        tr: requirePresent(transactions[1]),
         target,
         hotspotId: "hotsp_000099",
       }),
       setImageHotspotFeedbackChecked({
-        tr: transactions[2]!,
+        tr: requirePresent(transactions[2]),
         target,
         hotspotId: "hotsp_000099",
         feedback,
       }),
       removeImageHotspotChecked({
-        tr: transactions[3]!,
+        tr: requirePresent(transactions[3]),
         target,
         hotspotId: "hotsp_000099",
       }),

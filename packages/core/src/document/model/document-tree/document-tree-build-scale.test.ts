@@ -1,10 +1,11 @@
 import { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { assert, describe, expect, it, vi } from "vite-plus/test";
 
 import { buildDocumentTree } from "../index";
 import {
   countProseMirrorNodes,
+  createActivationScaleDocumentTreeFixture,
   createNestedOwnerDocumentTreeFixture,
   createScaleDocumentTreeFixture,
 } from "./testing/document-tree-fixtures";
@@ -34,7 +35,9 @@ describe("document tree build scale baseline", () => {
       return { durationMs: performance.now() - startedAt, snapshot };
     });
     const heapAfter = process.memoryUsage().heapUsed;
-    const snapshot = measurements.at(-1)!.snapshot;
+    const lastMeasurement = measurements.at(-1);
+    assert.exists(lastMeasurement);
+    const snapshot = lastMeasurement.snapshot;
     const callbacksAfterProjection = fixture.callbackCounts.layoutSection;
 
     for (const id of fixture.blockIds) {
@@ -149,7 +152,50 @@ describe("document tree build scale baseline", () => {
     expect(deep.structuralWork).toBeLessThanOrEqual(deepDepth * 3);
     expect(deep.structuralWork).toBeLessThanOrEqual(shallow.structuralWork * 2.25);
   });
+
+  it("validates activation-bearing published children linearly at scale", () => {
+    const small = measureActivationProjection({ blockCount: 50, childrenPerBlock: 10 });
+    const large = measureActivationProjection({ blockCount: 100, childrenPerBlock: 10 });
+
+    expect(small.semanticItemCount).toBe(1 + 50 + 500);
+    expect(large.semanticItemCount).toBe(1 + 100 + 1_000);
+    expect(large.structuralWork).toBeLessThanOrEqual(small.structuralWork * 2.25);
+  });
 });
+
+function measureActivationProjection(input: {
+  readonly blockCount: number;
+  readonly childrenPerBlock: number;
+}): {
+  readonly semanticItemCount: number;
+  readonly structuralWork: number;
+} {
+  const fixture = createActivationScaleDocumentTreeFixture(input);
+  const forEach = vi.spyOn(ProseMirrorNode.prototype, "forEach");
+
+  try {
+    const snapshot = buildDocumentTree({
+      doc: fixture.doc,
+      courseStructure: fixture.courseStructure,
+      definitions: fixture.definitions,
+      revision: input.blockCount,
+    });
+    expect(snapshot.diagnostics).toEqual([]);
+    for (const childId of fixture.childIds) {
+      const ownerId = fixture.ownerIdByChildId.get(childId);
+      assert.exists(ownerId);
+      expect(snapshot.locationById.get(childId)?.activationPath).toEqual([
+        { ownerId, childId, ownerKind: "block" },
+      ]);
+    }
+    return {
+      semanticItemCount: snapshot.itemById.size,
+      structuralWork: forEach.mock.calls.length,
+    };
+  } finally {
+    forEach.mockRestore();
+  }
+}
 
 function measureNestedOwnerProjection(depth: number): {
   readonly semanticItemCount: number;

@@ -97,6 +97,7 @@ type PresentationPlaybackMachineEvent =
   | { readonly type: "media-start-confirmed"; readonly projectedTimeMs: number }
   | { readonly type: "cue-worker-drained"; readonly runNumber: number }
   | { readonly type: "cue-worker-defect"; readonly error: unknown }
+  | { readonly type: "surface-navigation-committed"; readonly runNumber: number }
   | { readonly type: "boundary-release-published"; readonly runNumber: number }
   | { readonly type: "media-start-requested" }
   | { readonly type: "media-start-cancelled" };
@@ -246,6 +247,7 @@ const presentationCueWorker = fromCallback<PresentationCueWorkerEvent, Presentat
       try {
         execution = input.cueExecutor.execute({
           command: item.cue.command,
+          atMs: item.cue.atMs,
           signal: controller.signal,
         });
       } catch (error) {
@@ -256,8 +258,17 @@ const presentationCueWorker = fromCallback<PresentationCueWorkerEvent, Presentat
       execution.then(
         (outcome) => {
           if (disposed || current?.operationNumber !== operationNumber) return;
-          input.publishCueReport(freezeCueReport(item, outcome));
           current = undefined;
+          input.publishCueReport(freezeCueReport(item, outcome));
+          if (disposed) return;
+          if (
+            item.cue.command.kind === "navigate-surface" &&
+            item.cue.command.surfaceId !== item.surfaceId &&
+            outcome.kind === "succeeded"
+          ) {
+            sendBack({ type: "surface-navigation-committed", runNumber: item.runNumber });
+            return;
+          }
           startNext();
           notifyIfDrained(item.runNumber);
         },
@@ -494,12 +505,14 @@ function outstandingLearnerWaitIdAfterSeek(
   return rearmedIndex < currentIndex ? rearmedWait.id : context.outstandingLearnerWaitId;
 }
 
+const playbackMachineTypes: {
+  context?: PresentationPlaybackMachineContext;
+  events?: PresentationPlaybackMachineEvent;
+  input?: PresentationPlaybackMachineInput;
+} = {};
+
 const presentationPlaybackMachineSetup = setup({
-  types: {
-    context: {} as PresentationPlaybackMachineContext,
-    events: {} as PresentationPlaybackMachineEvent,
-    input: {} as PresentationPlaybackMachineInput,
-  },
+  types: playbackMachineTypes,
   actors: {
     playbackClock: playbackClockActor,
     cueWorker: presentationCueWorker,
@@ -545,6 +558,8 @@ const presentationPlaybackMachineSetup = setup({
       event.type === "cue-worker-drained" &&
       event.runNumber === context.runNumber &&
       context.mediaStartPending,
+    navigationCommittedForCurrentRun: ({ context, event }) =>
+      event.type === "surface-navigation-committed" && event.runNumber === context.runNumber,
     boundaryReleasePublishedForCurrentRun: ({ context, event }) =>
       event.type === "boundary-release-published" && event.runNumber === context.runNumber,
     boundaryReleasePublishedWithMediaStart: ({ context, event }) =>
@@ -552,6 +567,12 @@ const presentationPlaybackMachineSetup = setup({
       event.runNumber === context.runNumber &&
       context.mediaStartPending,
     mediaStartPending: ({ context }) => context.mediaStartPending,
+    navigationBeforeMediaStart: ({ context }) =>
+      context.mediaStartPending &&
+      unconsumedCuesThrough(context, presentationActionStartPosition(context.position.timeMs)).some(
+        ({ command }) =>
+          command.kind === "navigate-surface" && command.surfaceId !== context.surfaceId,
+      ),
   },
   actions: {
     anchorPlayback: assign({
@@ -849,6 +870,11 @@ const presentationPlaybackMachine = presentationPlaybackMachineSetup.createMachi
       target: ".stopped",
       actions: ["interruptForStop", "cancelMediaStart"],
     },
+    "surface-navigation-committed": {
+      guard: "navigationCommittedForCurrentRun",
+      target: ".stopped",
+      actions: ["interruptForStop", "cancelMediaStart"],
+    },
     "reposition-started": { actions: "interruptForReposition" },
     "cue-worker-defect": { actions: "throwWorkerDefect" },
     "media-start-requested": { actions: "requestMediaStart" },
@@ -864,6 +890,11 @@ const presentationPlaybackMachine = presentationPlaybackMachineSetup.createMachi
             actions: "settleAtPlayBoundary",
           },
           { guard: "atDuration", target: "completed", actions: "cancelMediaStart" },
+          {
+            guard: "navigationBeforeMediaStart",
+            target: "settling-boundary-cues",
+            actions: ["resolveCurrentPositionAfterActions", "settleCurrentCues", "anchorPlayback"],
+          },
           {
             guard: "mediaStartPending",
             target: "starting-media",
@@ -1061,7 +1092,7 @@ const presentationPlaybackMachine = presentationPlaybackMachineSetup.createMachi
         "boundary-release-published": [
           {
             guard: "boundaryReleasePublishedWithMediaStart",
-            target: "settling-released-wait-cues",
+            target: "settling-boundary-cues",
             actions: "settleCurrentCues",
           },
           {
@@ -1074,7 +1105,7 @@ const presentationPlaybackMachine = presentationPlaybackMachineSetup.createMachi
         seek: fixedWaitStateSeekTransitions,
       },
     },
-    "settling-released-wait-cues": {
+    "settling-boundary-cues": {
       on: {
         "cue-worker-drained": [
           { guard: "drainedCurrentRunWithMediaStart", target: "starting-media" },
@@ -1242,6 +1273,11 @@ const presentationPlaybackMachine = presentationPlaybackMachineSetup.createMachi
           },
           { guard: "atDuration", target: "completed", actions: "cancelMediaStart" },
           {
+            guard: "navigationBeforeMediaStart",
+            target: "settling-boundary-cues",
+            actions: ["resolveCurrentPositionAfterActions", "settleCurrentCues", "anchorPlayback"],
+          },
+          {
             guard: "mediaStartPending",
             target: "starting-media",
             actions: ["resolveCurrentPositionAfterActions", "enqueueCurrentCues", "anchorPlayback"],
@@ -1332,7 +1368,7 @@ function readMachinePhase(value: unknown): PresentationPlaybackMachinePhase {
       return "playing";
     case "settling-cues":
     case "settling-wait-cues":
-    case "settling-released-wait-cues":
+    case "settling-boundary-cues":
     case "releasing-before-wait":
     case "releasing-before-wait-at-duration":
       return "playing";
@@ -1352,7 +1388,7 @@ function readAdvancementLifecycle(
   if (
     value === "settling-cues" ||
     value === "settling-wait-cues" ||
-    value === "settling-released-wait-cues"
+    value === "settling-boundary-cues"
   ) {
     return "suspended";
   }

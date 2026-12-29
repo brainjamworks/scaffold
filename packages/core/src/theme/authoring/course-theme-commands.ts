@@ -178,12 +178,28 @@ export function resetCourseTheme(editor: Editor): boolean {
 
 function stopCollaborativeHistoryCapture(editor: Editor): void {
   for (const plugin of editor.state.plugins) {
-    const pluginKey = plugin.spec.key as { key: string } | undefined;
-    if (!pluginKey?.key.startsWith("y-undo$")) continue;
-    const pluginState = plugin.getState(editor.state) as
-      | { undoManager?: { stopCapturing: () => void } }
-      | undefined;
-    pluginState?.undoManager?.stopCapturing();
+    const pluginKey = plugin.spec.key;
+    if (
+      !pluginKey ||
+      !("key" in pluginKey) ||
+      typeof pluginKey.key !== "string" ||
+      !pluginKey.key.startsWith("y-undo$")
+    )
+      continue;
+    const pluginState: unknown = plugin.getState(editor.state);
+    if (typeof pluginState === "object" && pluginState !== null && "undoManager" in pluginState) {
+      const { undoManager } = pluginState;
+      if (undoManager != null) {
+        if (
+          typeof undoManager !== "object" ||
+          !("stopCapturing" in undoManager) ||
+          typeof undoManager.stopCapturing !== "function"
+        ) {
+          throw new Error("Expected the collaborative history plugin to provide an undo manager");
+        }
+        undoManager.stopCapturing();
+      }
+    }
     return;
   }
 }

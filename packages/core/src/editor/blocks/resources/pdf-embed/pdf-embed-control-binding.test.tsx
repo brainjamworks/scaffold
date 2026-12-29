@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
-import type { EmbeddedNodeId } from "@scaffold/contracts";
-import type { Editor } from "@tiptap/core";
+import { requirePresent } from "../require-present.test-helper";
+import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -15,7 +15,9 @@ import {
 } from "./pdf-embed-control-binding";
 import { createPdfEmbedRuntimeController } from "./pdf-embed-runtime-controller";
 
-const OWNER_ID = "pdfEmbedOwn1" as EmbeddedNodeId;
+import { createPdfTestEditor, createPdfTestNode } from "./pdf-editor.testing";
+
+const OWNER_ID = EmbeddedNodeIdSchema.parse("pdfEmbedOwn1");
 
 afterEach(() => {
   cleanup();
@@ -74,7 +76,7 @@ describe("PDF Embed Control Binding", () => {
     const binding = requireBinding(registry.get(OWNER_ID));
     const events: ControlEvent[] = [];
     binding.eventSource?.subscribe((event) => events.push(event));
-    const executor = binding.commandExecutor!;
+    const executor = requirePresent(binding.commandExecutor, "binding.commandExecutor");
 
     const goToPage = executor.execute(command(2));
     controller.present(2);
@@ -110,16 +112,13 @@ describe("PDF Embed Control Binding", () => {
     const controller = readyController(2, 1);
     const registry = pdfRegistry();
     let liveNode = pdfNode();
-    const editor = {
-      storage: { controlBindingRegistryStorage: { getRegistry: () => registry } },
-      state: { doc: { nodeAt: () => liveNode } },
-    } as unknown as Editor;
+    const editor = createPdfTestEditor(liveNode, registry);
     const rendered = render(
       <PdfBindingHost
         controller={controller}
         editor={editor}
         enabled={false}
-        getPos={() => 4}
+        getPos={() => 0}
         node={liveNode}
       />,
     );
@@ -130,30 +129,32 @@ describe("PDF Embed Control Binding", () => {
         controller={controller}
         editor={editor}
         enabled
-        getPos={() => 4}
+        getPos={() => 0}
         node={liveNode}
       />,
     );
     await waitFor(() => expect(registry.get(OWNER_ID)).toBeDefined());
     const binding = requireBinding(registry.get(OWNER_ID));
     liveNode = pdfNode();
+    editor.commands.setContent({ type: "doc", content: [liveNode.toJSON()] });
     rendered.rerender(
       <PdfBindingHost
         controller={controller}
         editor={editor}
         enabled
-        getPos={() => 4}
+        getPos={() => 0}
         node={liveNode}
       />,
     );
     expect(registry.get(OWNER_ID)).toBe(binding);
     expect(binding.stateReader?.read({ targetId: OWNER_ID, key: "page-number" })).toBe(1);
 
-    liveNode = { type: { name: "paragraph" }, attrs: {} } as unknown as ProseMirrorNode;
+    editor.commands.setContent({ type: "doc", content: [{ type: "paragraph" }] });
     expect(() => binding.stateReader?.read({ targetId: OWNER_ID, key: "page-number" })).toThrow(
       `PDF Control Binding owner "${OWNER_ID}" is no longer mounted.`,
     );
     rendered.unmount();
+    editor.destroy();
     await waitFor(() => expect(registry.get(OWNER_ID)).toBeUndefined());
     expect(() => binding.stateReader?.read({ targetId: OWNER_ID, key: "page-number" })).toThrow(
       `Control Binding for owner "${OWNER_ID}" is no longer mounted.`,
@@ -181,10 +182,7 @@ function readyController(pageCount: number, presentedPage: number) {
 }
 
 function pdfNode(): ProseMirrorNode {
-  return {
-    type: { name: "pdf_embed" },
-    attrs: { id: OWNER_ID },
-  } as unknown as ProseMirrorNode;
+  return createPdfTestNode({ id: OWNER_ID });
 }
 
 function pdfRegistry() {

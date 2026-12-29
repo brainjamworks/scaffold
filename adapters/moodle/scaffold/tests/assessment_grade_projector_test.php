@@ -18,7 +18,6 @@ namespace mod_scaffold;
 
 use mod_scaffold\local\assessment_grade_projector;
 
-
 /**
  * Tests Moodle grade projections from canonical assessment state.
  *

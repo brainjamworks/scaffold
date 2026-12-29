@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { requirePresent } from "./require-present.test-helper";
 
 import { Editor, type JSONContent } from "@tiptap/core";
 import UniqueID from "@tiptap/extension-unique-id";
@@ -22,6 +23,8 @@ import { createAuthoringMovementTestRoot } from "@/editor/movement/tests/authori
 import { ExtendedParagraph } from "@/editor/rich-text/model/paragraph";
 import { ScaffoldServicesProvider } from "@/host/providers/ScaffoldServicesProvider";
 
+import { DragDropCanvasDataSchema, type DragDropCanvasData } from "@scaffold/contracts";
+
 import { DragDropAuthoringExtension } from "./drag-drop-authoring-extension";
 import { dragDropBlockDefinition } from "./drag-drop-definition";
 
@@ -35,7 +38,7 @@ afterEach(() => {
 });
 
 describe("Drag and Drop authoring adapter", () => {
-  it("does not reload an unchanged background when marker data changes", async () => {
+  it("reloads only media whose identity changes after a marker edit", async () => {
     const user = userEvent.setup();
     const resolve = vi.fn(async (_mediaId: string) => TEST_IMAGE_SRC);
     const media = {
@@ -55,9 +58,36 @@ describe("Drag and Drop authoring adapter", () => {
     await user.click(screen.getByRole("button", { name: "Add marker" }));
     await waitFor(() => expect(canvasDataFrom(editor.getJSON()).markers).toHaveLength(2));
 
-    expect(resolve.mock.calls.filter(([mediaId]) => mediaId === "background-image")).toHaveLength(
-      1,
+    const currentCanvas = canvasDataFrom(editor.getJSON());
+    const [marker, ...rest] = currentCanvas.markers;
+    if (!marker) throw new Error("Expected the authored marker.");
+    let canvasPos = -1;
+    editor.state.doc.descendants((node, pos) => {
+      if (node.type.name === "drag_drop_canvas") canvasPos = pos;
+    });
+    const updateMarker = (replacement: typeof marker) => {
+      editor.view.dispatch(
+        editor.state.tr.setNodeAttribute(canvasPos, "data", {
+          ...currentCanvas,
+          markers: [replacement, ...rest],
+        }),
+      );
+    };
+    updateMarker({ ...marker, label: "Greater London" });
+    await waitFor(() =>
+      expect(canvasDataFrom(editor.getJSON()).markers[0]?.label).toBe("Greater London"),
     );
+    await new Promise<void>((done) => requestAnimationFrame(() => done()));
+
+    const callsFor = (id: string) => resolve.mock.calls.filter(([mediaId]) => mediaId === id);
+    expect(callsFor("background-image")).toHaveLength(1);
+    expect(callsFor("custom-marker-icon")).toHaveLength(1);
+
+    updateMarker({
+      ...marker,
+      visualOverride: { kind: "custom", source: { mode: "managed", mediaId: "replacement-icon" } },
+    });
+    await waitFor(() => expect(callsFor("replacement-icon")).toHaveLength(1));
   });
 
   it("writes the visible default selector and resolves persisted custom icons after reopen", async () => {
@@ -118,7 +148,9 @@ describe("Drag and Drop authoring adapter", () => {
       </ScaffoldServicesProvider>,
     );
 
-    freshEditor.commands.insertContent(dragDropBlockDefinition.insert!.content() as JSONContent);
+    freshEditor.commands.insertContent(
+      requirePresent(dragDropBlockDefinition.insert).content() as JSONContent,
+    );
 
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "Add background image" })).toBeTruthy();
@@ -204,10 +236,9 @@ function authoredDocument(): JSONContent {
   };
 }
 
-function canvasDataFrom(document: JSONContent): Record<string, unknown> {
+function canvasDataFrom(document: JSONContent): DragDropCanvasData {
   const owner = document.content?.find(({ type }) => type === "drag_drop");
   const canvas = owner?.content?.find(({ type }) => type === "drag_drop_canvas");
   const data = canvas?.attrs?.["data"];
-  if (!data || typeof data !== "object") throw new Error("Expected authored Drag and Drop data.");
-  return data as Record<string, unknown>;
+  return DragDropCanvasDataSchema.parse(data);
 }

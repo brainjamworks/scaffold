@@ -34,7 +34,7 @@
     transition: opacity 150ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
-  .ProseMirror.resize-cursor {
+  :where(.sc-course-document-editor) .ProseMirror.resize-cursor {
     cursor: col-resize;
   }
 

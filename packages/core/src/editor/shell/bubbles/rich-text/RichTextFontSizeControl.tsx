@@ -168,7 +168,6 @@ function FontSizeBody({
   );
 
   useEffect(() => {
-    const state = scrubStateRef.current;
     // Listen for movement once a pointer-down has armed the scrub.
     const handleMove = (event: PointerEvent) => {
       const current = scrubStateRef.current;
@@ -179,7 +178,20 @@ function FontSizeBody({
         current.didDrag = true;
         setScrubbing(true);
         inputRef.current?.blur();
-        inputRef.current?.requestPointerLock?.();
+        const pointerLock = inputRef.current?.requestPointerLock?.();
+        void pointerLock?.catch((error: unknown) => {
+          if (
+            !(error instanceof DOMException) ||
+            ![
+              "NotAllowedError",
+              "NotSupportedError",
+              "SecurityError",
+              "WrongDocumentError",
+            ].includes(error.name)
+          ) {
+            throw error;
+          }
+        });
       }
       if (current.didDrag) {
         const delta = Math.trunc(current.accumulator / SCRUB_SENSITIVITY);
@@ -218,8 +230,6 @@ function FontSizeBody({
       window.removeEventListener("keydown", handleKey);
       // Release any lingering pointer lock if the popover closes mid-drag.
       if (document.pointerLockElement) document.exitPointerLock?.();
-      // Avoid an unused-variable lint if React strict-mode runs this twice.
-      void state;
     };
   }, [currentPx, onChange]);
 

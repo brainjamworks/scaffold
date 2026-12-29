@@ -1,7 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import {
-  LearnerInteractionConfigurationV1Schema,
-  PresentationConfigurationV1Schema,
+  CourseDocumentAttrsSchema,
   type AssessmentGroupContract,
   type AssessmentTargetContract,
 } from "@scaffold/contracts";
@@ -13,17 +12,16 @@ import type {
   LearnerContentPreparationResult,
 } from "@/authoring/publication/prepare-learner-content";
 import type { ScaffoldLearnerHostServices } from "@/host/contracts";
-import { compileLearnerInteractions } from "@/learner-interaction/model";
 import {
-  compilePresentation,
-  type CompiledPresentationPlaybackProgram,
-} from "@/presentation/model";
-import type { SlideshowSurfaceRuntimeProgramSource } from "@/runtime/players/slideshow/slideshow-surface-runtime-composition";
+  compileSlideshowProgram,
+  type CompiledSlideshowProgram,
+} from "@/composition/model/compile-slideshow-program";
+import type { SlideshowSurfaceRuntimeProgramSource } from "@/composition/model/slideshow-surface-program";
 
 import type {
   AuthorPreviewFailure,
   AuthorPreviewPreparationInput,
-} from "./author-preview-session-controller";
+} from "./author-preview-preparation-contract";
 
 export interface AuthorPreviewContent {
   readonly assessmentGroups: AssessmentGroupContract[];
@@ -40,10 +38,9 @@ export interface PreparedAuthorPreview {
 }
 
 export interface AuthorPreviewRuntimeModule {
-  readonly createSlideshowRuntimeProgramSource: (input: {
-    readonly presentation?: CompiledPresentationPlaybackProgram;
-    readonly learnerInteractions?: ReturnType<typeof compileLearnerInteractions>["surfaceById"];
-  }) => SlideshowSurfaceRuntimeProgramSource;
+  readonly createSlideshowRuntimeProgramSource: (
+    input: CompiledSlideshowProgram,
+  ) => SlideshowSurfaceRuntimeProgramSource;
 }
 
 export interface PrepareAuthorPreviewDependencies {
@@ -98,43 +95,15 @@ export async function prepareAuthorPreview(
   if (needsCompiledProgram && structure.kind !== "slideshow") {
     return Result.err(Object.freeze({ reason: "preview-not-slideshow", mode: "page" }));
   }
-  let presentation: Parameters<
-    AuthorPreviewRuntimeModule["createSlideshowRuntimeProgramSource"]
-  >[0]["presentation"];
-  if (presentationValue !== null && presentationValue !== undefined) {
-    const compiled = compilePresentation({
-      configuration: PresentationConfigurationV1Schema.parse(presentationValue),
-      courseStructure: structure as Extract<typeof structure, { readonly kind: "slideshow" }>,
+  let program: CompiledSlideshowProgram | null = null;
+  if (structure.kind === "slideshow") {
+    const compiled = compileSlideshowProgram(CourseDocumentAttrsSchema.parse(documentTree.attrs), {
+      courseStructure: structure,
       semanticSnapshot: compilation.documentTree,
       controlCapabilities: compilation.controlCapabilities,
     });
     if (compiled.isErr()) return Result.err(compiled.error);
-    if (!compiled.value.program) {
-      const blocked = compiled.value.surfaces.filter(({ status }) => status === "blocked");
-      if (blocked.length === 0) {
-        throw new Error("Configured Author Preview Presentation compiled without a program.");
-      }
-      return Result.err(
-        Object.freeze({
-          reason: "surface-compilation-blocked" as const,
-          surfaceIds: Object.freeze(blocked.map(({ surfaceId }) => surfaceId)),
-          diagnostics: compiled.value.diagnostics,
-        }),
-      );
-    }
-    presentation = compiled.value.program;
-  }
-
-  let learnerInteractions: Parameters<
-    AuthorPreviewRuntimeModule["createSlideshowRuntimeProgramSource"]
-  >[0]["learnerInteractions"];
-  if (interactionValue !== null && interactionValue !== undefined) {
-    learnerInteractions = compileLearnerInteractions({
-      configuration: LearnerInteractionConfigurationV1Schema.parse(interactionValue),
-      courseStructure: structure as Extract<typeof structure, { readonly kind: "slideshow" }>,
-      semanticSnapshot: compilation.documentTree,
-      controlCapabilities: compilation.controlCapabilities,
-    }).surfaceById;
+    program = compiled.value;
   }
 
   let runtimeModule: AuthorPreviewRuntimeModule;
@@ -165,13 +134,7 @@ export async function prepareAuthorPreview(
     Object.freeze({
       content,
       services,
-      program:
-        structure.kind === "slideshow"
-          ? runtimeModule.createSlideshowRuntimeProgramSource({
-              ...(presentation ? { presentation } : {}),
-              ...(learnerInteractions ? { learnerInteractions } : {}),
-            })
-          : null,
+      program: program ? runtimeModule.createSlideshowRuntimeProgramSource(program) : null,
     }),
   );
 }
@@ -187,8 +150,6 @@ function toPreviewPreparationError(failure: LearnerContentPreparationError): Aut
           ),
         ),
       });
-    case "requires-scaffold-plus":
-      return Object.freeze({ reason: "preview-requires-scaffold-plus" as const });
     case "unsupported-core-format":
       return Object.freeze({
         reason: "preview-unsupported-core-format" as const,
@@ -209,6 +170,11 @@ function toPreviewPreparationError(failure: LearnerContentPreparationError): Aut
             }),
           ),
         ),
+      });
+    case "unknown-destination":
+      return Object.freeze({
+        reason: "preview-unknown-destination" as const,
+        destinationId: failure.destinationId,
       });
     case "projection-warning":
       return Object.freeze({

@@ -19,7 +19,6 @@ namespace mod_scaffold;
 use mod_scaffold\local\grade_publication_repository;
 use mod_scaffold\local\grade_status_report;
 
-
 /**
  * Tests authorized privacy-safe grade publication reporting.
  *

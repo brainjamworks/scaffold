@@ -1,6 +1,14 @@
 import { type NodeViewProps } from "@tiptap/react";
 import { useRef } from "react";
 
+import { Button } from "@/ui/components/Button/Button";
+import {
+  AuthoringChromeKind,
+  authoringChromeAttributes,
+} from "@/editor/interactions/dom/authoring-chrome";
+import { InteractionTargetKind } from "@/editor/interactions/targets/model/interaction-owner-state";
+import { getInteractionFacadeStoreForEditor } from "@/editor/interactions/targets/prosemirror/facade/interaction-facade-storage";
+
 import { MediaEmptyAction } from "@/ui/components/app/MediaEmptyAction/MediaEmptyAction";
 import { MediaReplaceButton } from "@/ui/components/app/MediaReplaceButton/MediaReplaceButton";
 import { nodeViewUiStateKey, useNodeViewOpenState } from "@/editor/prosemirror/node-view-ui-state";
@@ -12,29 +20,35 @@ import {
   FilePickerModal,
   type FilePickerResult,
 } from "@/editor/media/authoring/picker/LazyFilePickerModal";
-import { parseImageBlockData, useResolvedImageBlockSource } from "./ImageBlockModel";
+import {
+  imageSourceKey,
+  needsImageAltReview,
+  parseImageBlockData,
+  useResolvedImageBlockSource,
+} from "./ImageBlockModel";
 import { ImageBlockSurface } from "./ImageBlockSurface";
 
 function applyImagePickerResult(result: FilePickerResult): ImageBlockAttrs | null {
+  const alt = result.alt?.trim() ? { alt: result.alt } : {};
   if (result.source === "upload" && result.upload) {
     return {
       mode: "managed",
       mediaId: result.upload.id,
-      ...(result.alt ? { alt: result.alt } : {}),
+      ...alt,
     };
   }
   if (result.source === "browse" && result.browse) {
     return {
       mode: "managed",
       mediaId: result.browse.id,
-      ...(result.alt ? { alt: result.alt } : {}),
+      ...alt,
     };
   }
   if (result.source === "url" && result.url) {
     return {
       mode: "external",
       src: result.url,
-      ...(result.alt ? { alt: result.alt } : {}),
+      ...alt,
     };
   }
   return null;
@@ -50,17 +64,32 @@ export function ImageBlockAuthoringView(props: NodeViewProps) {
     id: props.node.attrs["id"],
   });
   const [open, setOpen] = useNodeViewOpenState(pickerKey);
-  const { errorMessage, resolvedUrl } = useResolvedImageBlockSource(data, mediaPort);
+  const { failure, resolvedUrl, retry } = useResolvedImageBlockSource(data, mediaPort);
 
   const handlePickerResolved = (result: FilePickerResult) => {
     const next = applyImagePickerResult(result);
-    if (next) props.updateAttributes({ data: next });
+    if (!next) return;
+    const pos = props.getPos();
+    if (pos === undefined) return;
+    const current = parseImageBlockData(props.editor.state.doc.nodeAt(pos)?.attrs["data"]);
+    const keepsSource = current && imageSourceKey(current) === imageSourceKey(next);
+    props.updateAttributes({ data: keepsSource && next.alt === undefined ? current : next });
+  };
+
+  const openAltSettings = () => {
+    const id: unknown = props.node.attrs["id"];
+    if (typeof id !== "string") return;
+    getInteractionFacadeStoreForEditor(props.editor).getState().commands.openSettings({
+      kind: InteractionTargetKind.Block,
+      id,
+    });
   };
 
   return (
     <ImageBlockSurface
       data={data}
-      errorMessage={errorMessage}
+      failure={failure}
+      retry={retry}
       resolvedUrl={resolvedUrl}
       emptyAction={
         <MediaEmptyAction
@@ -83,6 +112,17 @@ export function ImageBlockAuthoringView(props: NodeViewProps) {
         ) : null
       }
     >
+      {data && (
+        <div
+          contentEditable={false}
+          {...authoringChromeAttributes(AuthoringChromeKind.Trigger)}
+          {...authoringMovementSnapshotChromeAttributes()}
+        >
+          <Button type="button" variant="ghost" size="sm" onClick={openAltSettings}>
+            {needsImageAltReview(data) ? "Review image alt text" : "Edit image alt text"}
+          </Button>
+        </div>
+      )}
       <FilePickerModal
         open={open}
         onOpenChange={setOpen}

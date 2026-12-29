@@ -1,0 +1,214 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index 040cf658f8983369098a3458f9ae71edce2c5edf..bb89078a85c1d7515fe86877e505bc40a78ef9b9 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -82,15 +82,7 @@ function createContentComponent() {
+ 	const portals = /* @__PURE__ */ new Map();
+ 	let renderers = {};
+ 	let hasPendingChanges = false;
+-	let isNotificationQueued = false;
+-	const notifySubscribers = () => {
+-		if (isNotificationQueued || !subscribers.size) return;
+-		isNotificationQueued = true;
+-		queueMicrotask(() => {
+-			isNotificationQueued = false;
+-			subscribers.forEach((subscriber) => subscriber());
+-		});
+-	};
++	const notifySubscribers = () => subscribers.forEach(subscriber => subscriber());
+ 	const getRenderers = () => {
+ 		if (hasPendingChanges) {
+ 			renderers = Object.fromEntries(portals);
+@@ -667,7 +659,7 @@ var ReactRenderer = class {
+ 		this.element = document.createElement(as);
+ 		this.element.classList.add("react-renderer");
+ 		if (className) this.element.classList.add(...className.split(" "));
+-		if (this.editor.isEditorContentInitialized) this.render();
++		if (this.editor.isEditorContentInitialized) react_dom.default.flushSync(() => this.render());
+ 		else queueMicrotask(() => {
+ 			if (this.destroyed) return;
+ 			this.render();
+@@ -899,7 +891,6 @@ var ReactNodeView = class extends _tiptap_core.NodeView {
+ 			this.contentDOMElement.style.whiteSpace = "inherit";
+ 			const contentTarget = this.dom.querySelector("[data-node-view-content]");
+ 			if (contentTarget) contentTarget.appendChild(this.contentDOMElement);
+-			else this.dom.appendChild(this.contentDOMElement);
+ 		}
+ 		if (this.options.trackNodeViewPosition) this.editor.on("update", this.handlePositionUpdate);
+ 	}
+@@ -1123,16 +1114,7 @@ var ReactNodeView = class extends _tiptap_core.NodeView {
+ */
+ function ReactNodeViewRenderer(component, options) {
+ 	return (props) => {
+-		if (!props.editor.contentComponent) return {
+-			dom: document.createElement("span"),
+-			contentDOM: null,
+-			update: () => false,
+-			destroy: () => {},
+-			selectNode: () => {},
+-			deselectNode: () => {},
+-			stopEvent: () => false,
+-			ignoreMutation: () => true
+-		};
++		if (!props.editor.contentComponent) return {};
+ 		return new ReactNodeView(component, props, options);
+ 	};
+ }
+diff --git a/dist/index.js b/dist/index.js
+index 5bce3f04ae4bdce95eb952a1f16a3d1fa27aefe7..b80971d59bf38476ac67fa38ccab4d548301768a 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -59,15 +59,7 @@ function createContentComponent() {
+ 	const portals = /* @__PURE__ */ new Map();
+ 	let renderers = {};
+ 	let hasPendingChanges = false;
+-	let isNotificationQueued = false;
+-	const notifySubscribers = () => {
+-		if (isNotificationQueued || !subscribers.size) return;
+-		isNotificationQueued = true;
+-		queueMicrotask(() => {
+-			isNotificationQueued = false;
+-			subscribers.forEach((subscriber) => subscriber());
+-		});
+-	};
++	const notifySubscribers = () => subscribers.forEach(subscriber => subscriber());
+ 	const getRenderers = () => {
+ 		if (hasPendingChanges) {
+ 			renderers = Object.fromEntries(portals);
+@@ -644,7 +636,7 @@ var ReactRenderer = class {
+ 		this.element = document.createElement(as);
+ 		this.element.classList.add("react-renderer");
+ 		if (className) this.element.classList.add(...className.split(" "));
+-		if (this.editor.isEditorContentInitialized) this.render();
++		if (this.editor.isEditorContentInitialized) ReactDOM.flushSync(() => this.render());
+ 		else queueMicrotask(() => {
+ 			if (this.destroyed) return;
+ 			this.render();
+@@ -876,7 +868,6 @@ var ReactNodeView = class extends NodeView {
+ 			this.contentDOMElement.style.whiteSpace = "inherit";
+ 			const contentTarget = this.dom.querySelector("[data-node-view-content]");
+ 			if (contentTarget) contentTarget.appendChild(this.contentDOMElement);
+-			else this.dom.appendChild(this.contentDOMElement);
+ 		}
+ 		if (this.options.trackNodeViewPosition) this.editor.on("update", this.handlePositionUpdate);
+ 	}
+@@ -1100,16 +1091,7 @@ var ReactNodeView = class extends NodeView {
+ */
+ function ReactNodeViewRenderer(component, options) {
+ 	return (props) => {
+-		if (!props.editor.contentComponent) return {
+-			dom: document.createElement("span"),
+-			contentDOM: null,
+-			update: () => false,
+-			destroy: () => {},
+-			selectNode: () => {},
+-			deselectNode: () => {},
+-			stopEvent: () => false,
+-			ignoreMutation: () => true
+-		};
++		if (!props.editor.contentComponent) return {};
+ 		return new ReactNodeView(component, props, options);
+ 	};
+ }
+diff --git a/src/EditorContent.tsx b/src/EditorContent.tsx
+index 4036ff25be912336fad8fc624467243c0d9693a8..e6be8cd285535ff4c6aabae9060949c245491c1c 100644
+--- a/src/EditorContent.tsx
++++ b/src/EditorContent.tsx
+@@ -50,20 +50,8 @@ export function createContentComponent(): ContentComponent {
+   const portals = new Map<string, React.ReactPortal>()
+   let renderers: Record<string, React.ReactPortal> = {}
+   let hasPendingChanges = false
+-  let isNotificationQueued = false
+-
+-  const notifySubscribers = () => {
+-    if (isNotificationQueued || !subscribers.size) {
+-      return
+-    }
+-
+-    isNotificationQueued = true
+-
+-    queueMicrotask(() => {
+-      isNotificationQueued = false
+-      subscribers.forEach(subscriber => subscriber())
+-    })
+-  }
++  // Authoring commands can resolve a newly rendered frame before yielding.
++  const notifySubscribers = () => subscribers.forEach(subscriber => subscriber())
+ 
+   // Copy the portals once per read, not once per node view change
+   const getRenderers = () => {
+diff --git a/src/ReactNodeViewRenderer.tsx b/src/ReactNodeViewRenderer.tsx
+index 80875d76f1fab63c7bd1a62a57da1c56d20007c7..ace9affa73412b73b0816e2387da67feae8d56d1 100644
+--- a/src/ReactNodeViewRenderer.tsx
++++ b/src/ReactNodeViewRenderer.tsx
+@@ -7,7 +7,7 @@ import type {
+ } from '@tiptap/core'
+ import { getRenderedAttributes, NodeView } from '@tiptap/core'
+ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+-import type { Decoration, DecorationSource, NodeView as ProseMirrorNodeView } from '@tiptap/pm/view'
++import type { Decoration, DecorationSource } from '@tiptap/pm/view'
+ import type { ComponentType, NamedExoticComponent } from 'react'
+ import { createElement, createRef, memo } from 'react'
+ 
+@@ -120,13 +120,11 @@ export class ReactNodeView<
+       // See: https://github.com/ueberdosis/tiptap/issues/1197
+       this.contentDOMElement.style.whiteSpace = 'inherit'
+ 
++      // Keep intentionally unrendered content detached until a React slot claims it.
+       const contentTarget = this.dom.querySelector('[data-node-view-content]')
+ 
+       if (contentTarget) {
+         contentTarget.appendChild(this.contentDOMElement)
+-      } else {
+-        // ProseMirror maps the selection before the queued portal render.
+-        this.dom.appendChild(this.contentDOMElement)
+       }
+     }
+ 
+@@ -451,23 +449,9 @@ export function ReactNodeViewRenderer<T = HTMLElement>(
+   options?: Partial<ReactNodeViewRendererOptions>,
+ ): NodeViewRenderer {
+   return props => {
+-    // try to get the parent component
+-    // this is important for vue devtools to show the component hierarchy correctly
+-    // maybe it's `undefined` because <editor-content> isn't rendered yet
++    // Preserve schema rendering until EditorContent owns the React NodeViews.
+     if (!(props.editor as EditorWithContentComponent).contentComponent) {
+-      // Return a minimal valid NodeView with a placeholder DOM element
+-      // to prevent ProseMirror from crashing when calling hasAttribute on undefined
+-      const placeholder = document.createElement('span')
+-      return {
+-        dom: placeholder,
+-        contentDOM: null,
+-        update: () => false,
+-        destroy: () => {},
+-        selectNode: () => {},
+-        deselectNode: () => {},
+-        stopEvent: () => false,
+-        ignoreMutation: () => true,
+-      } as unknown as ProseMirrorNodeView
++      return {}
+     }
+ 
+     return new ReactNodeView<T>(component, props, options)
+diff --git a/src/ReactRenderer.tsx b/src/ReactRenderer.tsx
+index 689bf0fa3a9799a38199f2ee8d714c5a853251a6..243c581ea2174b37ebce841ff08c7fc460c66bc9 100644
+--- a/src/ReactRenderer.tsx
++++ b/src/ReactRenderer.tsx
+@@ -8,6 +8,7 @@ import type {
+   RefAttributes,
+ } from 'react'
+ import { version as reactVersion } from 'react'
++import { flushSync } from 'react-dom'
+ 
+ import type { EditorWithContentComponent } from './Editor.js'
+ 
+@@ -187,7 +188,7 @@ export class ReactRenderer<R = unknown, P extends Record<string, any> = object>
+     }
+ 
+     if (this.editor.isEditorContentInitialized) {
+-      this.render()
++      flushSync(() => this.render())
+     } else {
+       queueMicrotask(() => {
+         if (this.destroyed) {

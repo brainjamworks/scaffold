@@ -31,9 +31,7 @@ export function createControlCapabilityCatalogueStorageExtension({
   });
 }
 
-export function getControlCapabilityCatalogueForEditor(
-  editor: Editor,
-): ControlCapabilityCatalogue {
+export function getControlCapabilityCatalogueForEditor(editor: Editor): ControlCapabilityCatalogue {
   const catalogue = tryGetControlCapabilityCatalogueForEditor(editor);
   if (catalogue) return catalogue;
   throw new Error("Control Capability Catalogue extension is not installed for this editor");
@@ -42,10 +40,13 @@ export function getControlCapabilityCatalogueForEditor(
 export function tryGetControlCapabilityCatalogueForEditor(
   editor: Editor,
 ): ControlCapabilityCatalogue | null {
-  const editorStorage = editor.storage as unknown as Record<string, unknown>;
-  const storage = editorStorage[CONTROL_CAPABILITY_CATALOGUE_STORAGE] as
-    | Partial<ControlCapabilityCatalogueStorage>
-    | undefined;
+  const storage = editor.storage[CONTROL_CAPABILITY_CATALOGUE_STORAGE];
   if (!storage?.getCatalogue) return null;
   return storage.getCatalogue();
+}
+
+declare module "@tiptap/core" {
+  interface Storage {
+    [CONTROL_CAPABILITY_CATALOGUE_STORAGE]?: ControlCapabilityCatalogueStorage;
+  }
 }

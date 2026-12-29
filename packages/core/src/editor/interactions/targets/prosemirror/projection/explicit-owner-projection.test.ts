@@ -1,3 +1,4 @@
+import { requirePresent } from "../../../require-present.test-helper";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -51,7 +52,7 @@ describe("projectExplicitInteractionOwners", () => {
       settingsOwner: layoutOwner,
     });
     expect("activeTarget" in owners).toBe(false);
-    expect("targetType" in owners.explicitOwner!).toBe(false);
+    expect("targetType" in requirePresent(owners.explicitOwner)).toBe(false);
   });
 
   it("canonicalizes target refs instead of returning caller-owned objects", () => {

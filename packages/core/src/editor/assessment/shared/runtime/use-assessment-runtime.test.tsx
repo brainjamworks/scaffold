@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
+import { requirePresent } from "../../testing/require-present.test-helper";
 
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Editor, Node } from "@tiptap/core";
-import type { Node as PMNode } from "@tiptap/pm/model";
+import { Schema, type Node as PMNode } from "@tiptap/pm/model";
 import StarterKit from "@tiptap/starter-kit";
-import { Component, type ReactNode, useMemo } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { Component, type ReactNode, useLayoutEffect, useMemo } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { ScaffoldServicesProvider } from "@/host/providers/ScaffoldServicesProvider";
 import { ScaffoldArtifactIdentityProvider } from "@/host/providers/ScaffoldArtifactIdentityProvider";
@@ -18,6 +19,7 @@ import type {
 } from "@scaffold/contracts";
 import type {
   AssessmentCheckRequest,
+  AssessmentQuizCommandOutcome,
   AssessmentPort,
   AssessmentRevealRequest,
   AssessmentSubmitRequest,
@@ -44,6 +46,7 @@ import {
   type AssessmentRuntimeController,
   type AssessmentRuntimeProblemConfig,
 } from "./use-assessment-runtime";
+import { RuntimeAssessmentControls } from "@/editor/blocks/assessment/shared/chrome/AssessmentControls";
 import { imageHotspotBlockDefinition } from "@/editor/blocks/assessment/image-hotspot/image-hotspot-definition";
 import { mcqBlockDefinition } from "@/editor/blocks/assessment/mcq/mcq-definition";
 import { McqNode } from "@/editor/blocks/assessment/mcq/node";
@@ -66,7 +69,12 @@ import {
   useAssessmentProblemFacade,
   useAssessmentQuizFacade,
 } from "@/runtime/assessment/runtime-facade";
-import { assessmentProblemOutcome } from "@/runtime/assessment/test-utils";
+import {
+  assessmentProblemOutcome,
+  assessmentQuizOutcome,
+  setAssessmentResponseField,
+} from "@/runtime/assessment/test-utils";
+import { useQuizRuntimeStateController } from "@/editor/assessment/quiz/use-quiz-runtime-controller";
 import { pageAssessmentExperience } from "../model/assessment-capability";
 import { createTestNodeIdentityExtension } from "@/editor/testing";
 
@@ -76,7 +84,10 @@ const editors: Editor[] = [];
 let scopedAssessmentStore: AssessmentStoreApi | null = null;
 
 function ScopedStoreCapture() {
-  scopedAssessmentStore = useAssessmentStoreApi();
+  const store = useAssessmentStoreApi();
+  useLayoutEffect(() => {
+    scopedAssessmentStore = store;
+  }, [store]);
   return null;
 }
 
@@ -725,6 +736,7 @@ function setScopedQuizAttempt(overrides: Partial<QuizAttemptState>) {
           finishedAt: null,
           expiresAt: null,
           score: null,
+          successStatus: null,
           resultsByTargetId: {},
           answerReviewAuthorized: false,
           ...overrides,
@@ -743,6 +755,168 @@ afterEach(() => {
   while (editors.length > 0) {
     editors.pop()?.destroy();
   }
+});
+
+function deferred<T>() {
+  let resolve: (value: T) => void = () => {
+    throw new Error("Deferred promise was not initialized");
+  };
+  const promise = new Promise<T>((complete) => {
+    resolve = complete;
+  });
+  return { promise, resolve };
+}
+
+const quizScopeSchema = new Schema({
+  nodes: {
+    doc: { content: "quiz?" },
+    quiz: { attrs: { id: {}, settings: {} }, content: "question*" },
+    question: { attrs: { id: {} } },
+    text: {},
+  },
+});
+
+function quizScopeNode() {
+  return quizScopeSchema.nodeFromJSON({
+    type: "quiz",
+    attrs: {
+      id: "quiz00000001",
+      settings: {
+        reviewTiming: "after_each_answer",
+        attemptsPerQuestion: 2,
+      },
+    },
+    content: [
+      { type: "question", attrs: { id: "target000001" } },
+      { type: "question", attrs: { id: "target000002" } },
+    ],
+  });
+}
+
+function QuizOutcomeProbe({ node }: { node: PMNode }) {
+  const quiz = useQuizRuntimeStateController({ node });
+  return (
+    <>
+      <output data-testid="active-target">{quiz.activeChildKey}</output>
+      <output data-testid="review-pause">{String(quiz.learnerControls.isReviewPause)}</output>
+      <output data-testid="retry-answer">{String(quiz.learnerControls.canRetryAnswer)}</output>
+      <button type="button" onClick={quiz.actions.submitCurrent}>
+        submit question
+      </button>
+    </>
+  );
+}
+
+describe("mounted Quiz outcome continuation", () => {
+  it.each([
+    { outcome: "review", replacement: "before publication" },
+    { outcome: "review", replacement: "during publication" },
+    { outcome: "review", replacement: "after continuation" },
+    { outcome: "retry", replacement: "during publication" },
+    { outcome: "retry", replacement: "after continuation" },
+  ])(
+    "isolates $outcome state when the attempt changes $replacement",
+    async ({ outcome, replacement }) => {
+      const delivery = deferred<AssessmentQuizCommandOutcome>();
+      const submitQuestion = vi.fn(() => delivery.promise);
+      const unexpectedCommand = async () => {
+        throw new Error("Unexpected assessment command");
+      };
+      const assessment: AssessmentPort = {
+        type: "runtime",
+        submit: unexpectedCommand,
+        quiz: {
+          startAttempt: unexpectedCommand,
+          finishAttempt: unexpectedCommand,
+          submitQuestion,
+        },
+      };
+      render(
+        withAssessmentPort(
+          <>
+            <ScopedProblemRegistration problemId="target000001" />
+            <QuizOutcomeProbe node={quizScopeNode()} />
+          </>,
+          assessment,
+        ),
+      );
+      const store = requirePresent(scopedAssessmentStore);
+      const groupId = scopeAssessmentGroupId("artifact-1", "quiz00000001");
+      await act(async () => {
+        setScopedQuizAttempt({});
+        expect(setAssessmentResponseField(store, "target000001", "choices", "option000001")).toBe(
+          true,
+        );
+      });
+      const attempt = requirePresent(store.getState().durable.quizzes[groupId]);
+      const problemId = scopeAssessmentProblemId("artifact-1", "target000001");
+      const problem = requirePresent(store.getState().durable.problems[problemId]);
+      const retryable = outcome === "retry";
+      const result = {
+        ...canonicalAssessmentResult,
+        isCorrect: !retryable,
+        score: { scaled: retryable ? 0 : 1 },
+      };
+      const replaceAttempt = () =>
+        setScopedQuizAttempt({
+          attemptId: "attempt-2",
+          currentTargetId: retryable ? "target000001" : "target000002",
+        });
+
+      let published = false;
+      const unsubscribe = store.subscribe((state) => {
+        if (
+          published ||
+          state.durable.quizzes[groupId]?.resultsByTargetId["target000001"] === undefined
+        )
+          return;
+        published = true;
+        if (replacement === "during publication") replaceAttempt();
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: "submit question" }));
+      expect(submitQuestion).toHaveBeenCalledOnce();
+      await act(async () => {
+        if (replacement === "before publication") replaceAttempt();
+        delivery.resolve(
+          assessmentQuizOutcome(
+            {
+              ...attempt,
+              currentTargetId: retryable ? "target000001" : "target000002",
+              submittedTargetIds: retryable ? [] : ["target000001"],
+              resultsByTargetId: { target000001: result },
+            },
+            {
+              target000001: {
+                ...problem,
+                attemptNumber: 1,
+                checkResult: result,
+                ...(retryable
+                  ? { submitted: false, submissionResult: null }
+                  : { submitted: true, submissionResult: result }),
+              },
+            },
+          ),
+        );
+      });
+      unsubscribe();
+      expect(published, store.getState().requests[groupId]?.error ?? undefined).toBe(
+        replacement !== "before publication",
+      );
+      if (replacement === "after continuation") {
+        expect(screen.getByTestId(retryable ? "retry-answer" : "review-pause").textContent).toBe(
+          "true",
+        );
+        await act(async () => replaceAttempt());
+      }
+
+      expect(screen.getByTestId("active-target").textContent).toBe(
+        retryable ? "target000001" : "target000002",
+      );
+      expect(screen.getByTestId("review-pause").textContent).toBe("false");
+      expect(screen.getByTestId("retry-answer").textContent).toBe("false");
+    },
+  );
 });
 
 describe("useAssessmentRuntime", () => {
@@ -1106,6 +1280,68 @@ describe("useAssessmentRuntime", () => {
     });
   });
 
+  it.each(["before publication", "during publication", "never"])(
+    "sets the correct answer view only when the reveal is current (reset: %s)",
+    async (timing) => {
+      const delivery = deferred<Awaited<ReturnType<NonNullable<AssessmentPort["revealAnswer"]>>>>();
+      const revealAnswer = vi.fn(() => delivery.promise);
+      render(
+        withAssessmentPort(<ChoiceDisclosureProbe {...makeEditor()} />, {
+          type: "runtime",
+          submit: async () => {
+            throw new Error("Unexpected standalone submission");
+          },
+          revealAnswer,
+        }),
+      );
+      const store = requirePresent(scopedAssessmentStore);
+      const authoredBlockId = "assess000001";
+      const problemId = scopeAssessmentProblemId("artifact-1", authoredBlockId);
+      const registration = requirePresent(store.getState().registrations[problemId]);
+      const reset = () => {
+        expect(
+          store.getState().reset({
+            authoredBlockId,
+            targetId: registration.targetId,
+            interactionKind: registration.interactionKind,
+          }),
+        ).toBe(true);
+      };
+      let published = false;
+      const unsubscribe = store.subscribe((state) => {
+        if (published || !state.transient.revealedAnswers[problemId]) return;
+        published = true;
+        if (timing === "during publication") reset();
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: "choose wrong" }));
+      fireEvent.click(screen.getByRole("button", { name: "show answer" }));
+      expect(revealAnswer).toHaveBeenCalledOnce();
+      await act(async () => {
+        if (timing === "before publication") reset();
+        delivery.resolve({
+          answerKey: {
+            kind: "single-select",
+            correctOptionId: "option000002",
+            feedbackByOptionId: {},
+          },
+        });
+      });
+      unsubscribe();
+
+      expect(published).toBe(timing !== "before publication");
+      const current = store.getState();
+      if (timing === "never") {
+        expect(current.transient.revealedAnswers[problemId]).toBeDefined();
+        expect(current.transient.answerViews[problemId]).toBe("correct");
+      } else {
+        expect(current.durable.problems[problemId]?.response).toBeNull();
+        expect(current.transient.revealedAnswers[problemId]).toBeUndefined();
+        expect(current.transient.answerViews[problemId]).toBeUndefined();
+      }
+    },
+  );
+
   it("marks the answer key visible after an explicit reveal payload arrives", async () => {
     const problemId = "assess000002";
     const assessmentPort: AssessmentPort = {
@@ -1429,5 +1665,300 @@ describe("useAssessmentRuntime", () => {
       expect(screen.getByTestId("hotspot-click-count").textContent).toBe("1");
       expect(screen.getByTestId("hotspot-has-response").textContent).toBe("true");
     });
+  });
+
+  it("exposes facade request state on ProblemScope and ignores duplicate pending submits", async () => {
+    const user = userEvent.setup();
+    let rejectSubmit: ((reason?: unknown) => void) | null = null;
+    let submitCalls = 0;
+
+    function RequestProbe() {
+      const runtime = useAssessmentRuntimeById("assess000001");
+      return (
+        <div>
+          <p data-testid="request-status">{runtime?.problem?.request?.status ?? "none"}</p>
+          <p data-testid="request-op">{runtime?.problem?.request?.operation ?? "none"}</p>
+          <button
+            type="button"
+            onClick={() => {
+              runtime?.response.setValue({ choices: "option000001" });
+            }}
+          >
+            select
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              // Fire two synchronous submits before React re-renders.
+              void runtime?.actions.submit();
+              void runtime?.actions.submit();
+            }}
+          >
+            double-submit
+          </button>
+        </div>
+      );
+    }
+
+    render(
+      withAssessmentPort(
+        <>
+          <ScopedProblemRegistration problemId="assess000001" />
+          <RequestProbe />
+        </>,
+        {
+          type: "runtime",
+          submit: () => {
+            submitCalls += 1;
+            return new Promise((_, reject) => {
+              rejectSubmit = reject;
+            });
+          },
+        },
+      ),
+    );
+
+    await user.click(screen.getByRole("button", { name: "select" }));
+    await user.click(screen.getByRole("button", { name: "double-submit" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("request-status").textContent).toBe("pending");
+      expect(screen.getByTestId("request-op").textContent).toBe("submit");
+    });
+    expect(submitCalls).toBe(1);
+
+    act(() => {
+      requirePresent(rejectSubmit)(new Error("Gateway timeout"));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("request-status").textContent).toBe("error");
+      expect(screen.getByTestId("request-op").textContent).toBe("submit");
+    });
+  });
+
+  it("mounted runtime preserves control token guards across unrelated rerenders before pending commits (unmasked) and invalidates on same-batch A -> B -> A", async () => {
+    const submitResolvers: Array<(value: null) => void> = [];
+    const submitSpy = vi.fn(
+      () =>
+        new Promise<null>((resolve) => {
+          submitResolvers.push(resolve);
+        }),
+    );
+    const checkResolvers: Array<(value: null) => void> = [];
+    const checkSpy = vi.fn(
+      () =>
+        new Promise<null>((resolve) => {
+          checkResolvers.push(resolve);
+        }),
+    );
+
+    const probe: { runtime: AssessmentRuntimeController | null } = { runtime: null };
+    const seenResponses: unknown[] = [];
+
+    function MountedControlsProbe({
+      feedbackMode,
+      maxAttempts,
+      renderTick,
+      forceErrorRequest,
+    }: {
+      feedbackMode: "on_submit" | "immediate";
+      maxAttempts: number | null;
+      renderTick: number;
+      forceErrorRequest?: boolean;
+    }) {
+      const runtime = useAssessmentRuntimeById("assess000001");
+      useLayoutEffect(() => {
+        probe.runtime = runtime;
+        if (runtime?.problem) {
+          seenResponses.push(runtime.problem.state.response);
+        }
+      }, [runtime]);
+      // Wrap submit/check with deferred spies that do NOT synchronously set store pending,
+      // proving control-layer guards survive unrelated rerenders without store pending masking.
+      const unmaskedProblem = runtime?.problem
+        ? {
+            ...runtime.problem,
+            state: {
+              ...runtime.problem.state,
+              feedbackMode,
+            },
+            ...(forceErrorRequest
+              ? {
+                  request: {
+                    ownerId: "artifact:test-artifact/block:assess000001" as const,
+                    requestId: "check:1",
+                    operation: "check" as const,
+                    status: "error" as const,
+                    error: "network error",
+                    failure: { kind: "transport" as const, cause: new Error("network error") },
+                  },
+                }
+              : {}),
+            submit: submitSpy,
+            check: checkSpy,
+          }
+        : null;
+
+      return (
+        <div data-tick={renderTick}>
+          <RuntimeAssessmentControls problem={unmaskedProblem} maxAttempts={maxAttempts} />
+        </div>
+      );
+    }
+
+    const view = render(
+      withAssessmentPort(
+        <>
+          <ScopedProblemRegistration problemId="assess000001" hintsTotal={2} />
+          <MountedControlsProbe feedbackMode="on_submit" maxAttempts={2} renderTick={0} />
+        </>,
+        null,
+      ),
+    );
+
+    await waitFor(() => expect(probe.runtime?.problem).not.toBeNull());
+
+    act(() => {
+      requirePresent(probe.runtime).response.setValue({ choices: "option000001" });
+    });
+    const responseAfterSelectA = requirePresent(requirePresent(probe.runtime).problem).state
+      .response;
+    const revisionAfterSelectA = requirePresent(
+      requirePresent(probe.runtime).problem,
+    ).responseRevision;
+    expect(revisionAfterSelectA).toBeTypeOf("number");
+
+    const submitButton = screen.getByRole("button", { name: "Submit" });
+    fireEvent.click(submitButton);
+    expect(submitSpy).toHaveBeenCalledTimes(1);
+
+    // Trigger unrelated rerender + non-response durable update (revealHint without port)
+    // + config update before pending commits.
+    view.rerender(
+      withAssessmentPort(
+        <>
+          <ScopedProblemRegistration problemId="assess000001" hintsTotal={3} />
+          <MountedControlsProbe feedbackMode="on_submit" maxAttempts={3} renderTick={1} />
+        </>,
+        null,
+      ),
+    );
+    act(() => {
+      requirePresent(probe.runtime).actions.revealHint();
+    });
+
+    await waitFor(() =>
+      expect(requirePresent(requirePresent(probe.runtime).problem).state.hintsTotal).toBe(3),
+    );
+    expect(requirePresent(requirePresent(probe.runtime).problem).state.hintsShown).toBe(1);
+    expect(requirePresent(requirePresent(probe.runtime).problem).state.response).toBe(
+      responseAfterSelectA,
+    );
+    expect(requirePresent(requirePresent(probe.runtime).problem).responseRevision).toBe(
+      revisionAfterSelectA,
+    );
+
+    // Control guards must NOT have reset across the unrelated rerender or non-response update.
+    fireEvent.click(submitButton);
+    expect(submitSpy).toHaveBeenCalledTimes(1);
+
+    // Same-batch real edit A -> B -> A while submit #1 still hangs MUST invalidate the superseded guard.
+    act(() => {
+      requirePresent(probe.runtime).response.setValue({ choices: "option000002" });
+      requirePresent(probe.runtime).response.setValue({ choices: "option000001" });
+    });
+    expect(requirePresent(requirePresent(probe.runtime).problem).state.response).toEqual({
+      choices: "option000001",
+    });
+    expect(requirePresent(requirePresent(probe.runtime).problem).responseRevision).not.toBe(
+      revisionAfterSelectA,
+    );
+
+    fireEvent.click(submitButton);
+    fireEvent.click(submitButton);
+    expect(submitSpy).toHaveBeenCalledTimes(2);
+
+    // Stale settlement of submit #1 must NOT unlock submit #2.
+    requirePresent(submitResolvers[0])(null);
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    fireEvent.click(submitButton);
+    expect(submitSpy).toHaveBeenCalledTimes(2);
+
+    // Settling submit #2 unlocks retry.
+    requirePresent(submitResolvers[1])(null);
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    fireEvent.click(submitButton);
+    expect(submitSpy).toHaveBeenCalledTimes(3);
+
+    // Immediate-mode retryCheck: unrelated rerender before pending commits must NOT reset guard.
+    view.rerender(
+      withAssessmentPort(
+        <>
+          <ScopedProblemRegistration problemId="assess000001" hintsTotal={2} />
+          <MountedControlsProbe
+            feedbackMode="immediate"
+            maxAttempts={null}
+            renderTick={2}
+            forceErrorRequest
+          />
+        </>,
+        null,
+      ),
+    );
+
+    const retryCheckButton = screen.getByRole("button", { name: "Try again" });
+    fireEvent.click(retryCheckButton);
+    expect(checkSpy).toHaveBeenCalledTimes(1);
+
+    view.rerender(
+      withAssessmentPort(
+        <>
+          <ScopedProblemRegistration problemId="assess000001" hintsTotal={2} />
+          <MountedControlsProbe
+            feedbackMode="immediate"
+            maxAttempts={null}
+            renderTick={3}
+            forceErrorRequest
+          />
+        </>,
+        null,
+      ),
+    );
+
+    fireEvent.click(retryCheckButton);
+    expect(checkSpy).toHaveBeenCalledTimes(1);
+
+    // Same-batch A -> B -> A while check #1 hangs invalidates the check guard.
+    act(() => {
+      requirePresent(probe.runtime).response.setValue({ choices: "option000002" });
+      requirePresent(probe.runtime).response.setValue({ choices: "option000001" });
+    });
+
+    fireEvent.click(retryCheckButton);
+    fireEvent.click(retryCheckButton);
+    expect(checkSpy).toHaveBeenCalledTimes(2);
+
+    // Stale check #1 settlement must NOT unlock check #2.
+    requirePresent(checkResolvers[0])(null);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    fireEvent.click(retryCheckButton);
+    expect(checkSpy).toHaveBeenCalledTimes(2);
+
+    // Settling check #2 unlocks retry.
+    requirePresent(checkResolvers[1])(null);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    fireEvent.click(retryCheckButton);
+    expect(checkSpy).toHaveBeenCalledTimes(3);
   });
 });

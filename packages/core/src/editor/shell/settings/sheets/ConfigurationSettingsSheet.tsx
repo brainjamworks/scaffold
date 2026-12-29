@@ -1,6 +1,6 @@
 import type { Editor } from "@tiptap/react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useForm, type FieldErrors, type FieldValues, type Resolver } from "react-hook-form";
 import type { ZodTypeAny } from "zod";
 
@@ -32,11 +32,11 @@ import { SettingsForm, SettingsFormFooter } from "@/editor/shell/settings/forms/
 
 import { resolveSettingsContext, type SettingsContext } from "./settings-context";
 
+import { isSettingsRecord } from "../controls/is-settings-record";
+
 import "./configuration-settings-sheet.css";
 
-export type ConfigurationNodeSettingsSheetDefinition = Omit<NodeSettingsSheetDefinition, "attr"> & {
-  attr: string;
-};
+export type ConfigurationNodeSettingsSheetDefinition = NodeSettingsSheetDefinition;
 
 /**
  * Submit settings sheet values and dispatch the write to the editor.
@@ -51,7 +51,7 @@ export type ConfigurationNodeSettingsSheetDefinition = Omit<NodeSettingsSheetDef
 export interface ApplySettingsSheetSettingsArgs<T extends ZodTypeAny> {
   schema: T;
   editSchema?: ZodTypeAny;
-  attr: string;
+  attr: SettingsSheetAttrSurface;
   target: AuthoringNodeTarget;
   values: unknown;
   apply?: SettingsSheetApply;
@@ -64,7 +64,7 @@ export function applySettingsSheetSettings<T extends ZodTypeAny>(
 ): ApplySettingsSheetSettingsResult {
   const { schema, attr, target, values, apply } = args;
   const definition = {
-    attr: attr as SettingsSheetAttrSurface,
+    attr,
     schema,
     ...(args.editSchema ? { editSchema: args.editSchema } : {}),
     ...(apply ? { apply } : {}),
@@ -97,7 +97,7 @@ interface SettingsSheetDraftLoad {
 }
 
 interface ResolveSettingsSheetDraftLoadArgs {
-  attr: string | undefined;
+  attr: SettingsSheetAttrSurface | undefined;
   nodeType: string | null;
   entry: ConfigurationNodeSettingsSheetDefinition | undefined;
   open: boolean;
@@ -221,7 +221,7 @@ function resolveSettingsSheetDraftLoad({
 
   const initialDraft = readConfigurationDraft({
     definition: {
-      attr: attr as SettingsSheetAttrSurface,
+      attr,
       schema: entry.schema,
       ...(entry.editSchema ? { editSchema: entry.editSchema } : {}),
       ...(entry.createInitialDraft ? { createInitialDraft: entry.createInitialDraft } : {}),
@@ -277,7 +277,7 @@ function markManagedField(
 }
 
 interface ConfigurationSettingsSheetContentProps {
-  attr: string | undefined;
+  attr: SettingsSheetAttrSurface | undefined;
   targetTitle: string | null;
   editor: Editor;
   entry: ConfigurationNodeSettingsSheetDefinition | undefined;
@@ -317,6 +317,11 @@ function ConfigurationSettingsSheetContent({
   const focusReturnRef = useRef<HTMLElement | null>(null);
   // Keep the controlled owner mounted until Radix completes close-autofocus.
   const [sheetOpen, setSheetOpen] = useState(open);
+  const [previousOpen, setPreviousOpen] = useState(open);
+  if (previousOpen !== open) {
+    setPreviousOpen(open);
+    setSheetOpen(open);
+  }
   const documentTarget = useMemo<SettingsFieldDocumentTarget | undefined>(() => {
     if (!persistedSchema || !attr || !target) return undefined;
     return {
@@ -325,7 +330,7 @@ function ConfigurationSettingsSheetContent({
         const value = target.read()?.node.attrs[attr];
         return getValueAtPath(value, name);
       },
-      writeField(name, nextValue) {
+      writeField(name, nextValue, dispatch) {
         const checked = target.transact((tr, resolved) => {
           const current = resolved.node.attrs[attr];
           const parsed = persistedSchema.safeParse(setValueAtPath(current, name, nextValue));
@@ -353,15 +358,11 @@ function ConfigurationSettingsSheetContent({
             schema: persistedSchema,
             value: parsed.data,
           });
-        });
+        }, dispatch);
         return checked.ok;
       },
     };
   }, [attr, persistedSchema, target]);
-
-  useEffect(() => {
-    setSheetOpen(open);
-  }, [open]);
 
   const handleSheetOpenChange = (nextOpen: boolean) => {
     setSheetOpen(nextOpen);
@@ -490,30 +491,22 @@ function ConfigurationSettingsSheetContent({
 }
 
 function toFormDefaultValues(value: unknown): FieldValues {
-  return value && typeof value === "object" && !Array.isArray(value) ? (value as FieldValues) : {};
+  return isSettingsRecord(value) ? value : {};
 }
 
 function getValueAtPath(value: unknown, path: string): unknown {
   return path.split(".").reduce<unknown>((current, segment) => {
-    return current && typeof current === "object" && !Array.isArray(current)
-      ? (current as Record<string, unknown>)[segment]
-      : undefined;
+    return isSettingsRecord(current) ? current[segment] : undefined;
   }, value);
 }
 
 function setValueAtPath(value: unknown, path: string, nextValue: unknown): unknown {
-  const root =
-    value && typeof value === "object" && !Array.isArray(value)
-      ? { ...(value as Record<string, unknown>) }
-      : {};
+  const root = isSettingsRecord(value) ? { ...value } : {};
   const segments = path.split(".");
   let current = root;
   for (const segment of segments.slice(0, -1)) {
     const existing = current[segment];
-    const next =
-      existing && typeof existing === "object" && !Array.isArray(existing)
-        ? { ...(existing as Record<string, unknown>) }
-        : {};
+    const next = isSettingsRecord(existing) ? { ...existing } : {};
     current[segment] = next;
     current = next;
   }
@@ -529,7 +522,7 @@ function firstFieldErrorMessage(errors: FieldErrors<FieldValues>): string {
 }
 
 function findFirstFieldError(
-  errors: FieldErrors<FieldValues>,
+  errors: object,
   prefix = "",
 ): { name: string; message: string } | null {
   for (const [key, value] of Object.entries(errors)) {
@@ -540,7 +533,7 @@ function findFirstFieldError(
       return { name, message };
     }
 
-    const nested = findFirstFieldError(value as FieldErrors<FieldValues>, name);
+    const nested = findFirstFieldError(value, name);
     if (nested) return nested;
   }
 

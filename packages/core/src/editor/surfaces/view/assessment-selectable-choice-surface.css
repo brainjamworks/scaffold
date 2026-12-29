@@ -1,7 +1,8 @@
 @layer sc-reset, sc-base, sc-components, sc-overlays, sc-adapters;
 
 @layer sc-components {
-  :where(
+  :where(.sc-assessment-slide-surface-view, .sc-slide-quiz-surface-view)
+    :where(
       [data-full-slide-question-family="multiple-choice"],
       [data-full-slide-question-family="multiselect"]
     )
@@ -13,7 +14,8 @@
     scrollbar-gutter: stable;
   }
 
-  :where(
+  :where(.sc-assessment-slide-surface-view, .sc-slide-quiz-surface-view)
+    :where(
       [data-full-slide-question-family="multiple-choice"],
       [data-full-slide-question-family="multiselect"]
     )
@@ -35,7 +37,8 @@
     padding: clamp(0.75rem, 2.5cqw, 1.5rem) clamp(1rem, 6.25cqw, 4rem);
   }
 
-  :where(
+  :where(.sc-assessment-slide-surface-view, .sc-slide-quiz-surface-view)
+    :where(
       [data-full-slide-question-family="multiple-choice"],
       [data-full-slide-question-family="multiselect"]
     )

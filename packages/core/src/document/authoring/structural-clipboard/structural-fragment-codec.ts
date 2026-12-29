@@ -70,13 +70,20 @@ export type StructuralFragmentDecodeResult =
   | { readonly status: "invalid"; readonly reason: StructuralFragmentDecodeInvalidReason };
 
 export function encodeStructuralFragment(input: StructuralFragmentEncodeInput): string {
+  return serializeStructuralFragment(input.rootKind, input.content);
+}
+
+export function serializeStructuralFragment(
+  rootKind: StructuralFragmentRootKind,
+  content: unknown,
+): string {
   return JSON.stringify({
     protocol: SCAFFOLD_STRUCTURAL_FRAGMENT_PROTOCOL,
     version: SCAFFOLD_STRUCTURAL_FRAGMENT_VERSION,
     documentFormatVersion: SCAFFOLD_DOCUMENT_FORMAT_VERSION,
-    rootKind: input.rootKind,
-    content: input.content,
-  } satisfies StructuralFragmentV1Envelope);
+    rootKind,
+    content,
+  });
 }
 
 export function decodeStructuralFragment(
@@ -98,7 +105,7 @@ export function decodeStructuralFragment(
   const boundFailure = findBoundFailure(parsed, limits);
   if (boundFailure) return invalid(boundFailure);
 
-  if (!isJsonObject(parsed)) return { status: "not-structural" };
+  if (!isRecord(parsed)) return { status: "not-structural" };
   if (parsed["protocol"] !== SCAFFOLD_STRUCTURAL_FRAGMENT_PROTOCOL) {
     return { status: "not-structural" };
   }
@@ -125,18 +132,22 @@ export function decodeStructuralFragment(
     return invalid("unsupported_document_format_version");
   }
 
-  if (!isRootKind(parsed["rootKind"])) return invalid("invalid_root_kind");
+  const rootKind = parsed["rootKind"];
+  if (!isRootKind(rootKind)) return invalid("invalid_root_kind");
 
   const content = parsed["content"];
-  if (
-    !isJsonObject(content) ||
-    typeof content["type"] !== "string" ||
-    content["type"].length === 0
-  ) {
-    return invalid("invalid_content");
-  }
+  if (!isStructuralFragmentContent(content)) return invalid("invalid_content");
 
-  return { status: "ok", fragment: parsed as unknown as StructuralFragmentV1Envelope };
+  return {
+    status: "ok",
+    fragment: {
+      protocol: SCAFFOLD_STRUCTURAL_FRAGMENT_PROTOCOL,
+      version: protocolVersion,
+      documentFormatVersion,
+      rootKind,
+      content,
+    },
+  };
 }
 
 const STRUCTURAL_FRAGMENT_ENVELOPE_KEYS = [
@@ -187,6 +198,7 @@ function findBoundFailure(
       continue;
     }
 
+    if (!isRecord(current.value)) continue;
     const keys = Object.keys(current.value);
     if (keys.length > limits.maxObjectPropertyCount) {
       return "object_property_count_exceeded";
@@ -198,7 +210,7 @@ function findBoundFailure(
       const keyFailure = findDecodedStringFailure(key, limits.maxStringBytes);
       if (keyFailure) return keyFailure;
       pending.push({
-        value: (current.value as Record<string, unknown>)[key],
+        value: current.value[key],
         depth: current.depth + 1,
       });
     }
@@ -274,7 +286,7 @@ function isUtf8ByteLengthWithin(value: string, maximumBytes: number): boolean {
   return true;
 }
 
-function isJsonObject(value: unknown): value is Record<string, unknown> {
+function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
@@ -284,4 +296,26 @@ function isRootKind(value: unknown): value is StructuralFragmentRootKind {
 
 function invalid(reason: StructuralFragmentDecodeInvalidReason): StructuralFragmentDecodeResult {
   return { status: "invalid", reason };
+}
+
+export function isStructuralFragmentContent(value: unknown): value is StructuralFragmentContent {
+  if (!isRecord(value) || typeof value["type"] !== "string" || value["type"].length === 0) {
+    return false;
+  }
+
+  const pending: unknown[] = [value];
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (current === null || typeof current === "string" || typeof current === "boolean") continue;
+    if (typeof current === "number" && Number.isFinite(current)) continue;
+
+    if (Array.isArray(current)) {
+      for (const entry of current) pending.push(entry);
+    } else if (isRecord(current)) {
+      for (const entry of Object.values(current)) pending.push(entry);
+    } else {
+      return false;
+    }
+  }
+  return true;
 }

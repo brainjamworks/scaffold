@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import { useState, type ReactNode, type Ref } from "react";
 
 import { Wordmark } from "@/ui/components/app/Mark/Mark";
 import { Pill, type PillVariant } from "@/ui/components/app/Pill/Pill";
@@ -8,12 +8,16 @@ interface HeaderProps {
   /** Document title — editable. Persistence is adapter-side via port. */
   title: string;
   onTitleChange: (next: string) => void;
+  titleInputRef?: Ref<HTMLInputElement> | undefined;
   /** Optional left slot (brand mark / logo lockup). */
   brand?: ReactNode;
   /** Application surface beneath the default Scaffold brand lockup. */
   brandSurface?: "light" | "dark";
   /** Optional right-aligned slot (share, present, settings, account). */
   actions?: ReactNode;
+  /** Save controller identity. A replacement clears status from the previous session. */
+  saveOwner?: object | null;
+  saveFailureMessage?: string | undefined;
   /** Save state indicator — renders as a JetBrains Mono pill. */
   saveState?: "idle" | "saving" | "saved" | "error";
 }
@@ -41,12 +45,34 @@ export function canonicalizeDocumentTitle(title: string): string {
 export function Header({
   title,
   onTitleChange,
+  titleInputRef,
   brand,
   brandSurface = "light",
   actions,
+  saveOwner,
   saveState = "idle",
+  saveFailureMessage,
 }: HeaderProps) {
   const saveLabel = SAVE_LABEL[saveState];
+  const failureMessage = saveState === "error" ? saveFailureMessage : undefined;
+  const [announcement, setAnnouncement] = useState({
+    owner: saveOwner,
+    state: saveState,
+    message: failureMessage ?? "",
+    failureMessage,
+  });
+  if (
+    announcement.owner !== saveOwner ||
+    announcement.state !== saveState ||
+    announcement.failureMessage !== failureMessage
+  ) {
+    const message =
+      announcement.owner !== saveOwner
+        ? (failureMessage ?? "")
+        : (failureMessage ??
+          (saveState === "error" ? "Save failed. Try saving again." : saveLabel));
+    setAnnouncement({ owner: saveOwner, state: saveState, message, failureMessage });
+  }
 
   return (
     <header className="sc-editor-header">
@@ -61,6 +87,7 @@ export function Header({
           id="scaffold-document-title"
           name="scaffold-document-title"
           type="text"
+          ref={titleInputRef}
           value={title}
           onChange={(e) => onTitleChange(e.target.value)}
           onBlur={(e) => {
@@ -79,7 +106,6 @@ export function Header({
             tabular
             case="upper"
             className="sc-editor-header-save-pill"
-            aria-live="polite"
           >
             {saveState === "saving" && (
               <span aria-hidden="true" className="sc-editor-header-save-dot" />
@@ -87,6 +113,15 @@ export function Header({
             {saveLabel}
           </Pill>
         )}
+
+        <span
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          className={failureMessage ? undefined : "sc-sr-only"}
+        >
+          {announcement.message}
+        </span>
 
         {actions && <div className="sc-editor-header-actions">{actions}</div>}
       </div>

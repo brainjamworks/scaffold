@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { requirePresent } from "./testing/require-present";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { createElement } from "react";
@@ -71,7 +72,7 @@ describe("CourseDocumentEditor interaction guardrails", () => {
   });
 });
 async function mountEditor(content: JSONContent): Promise<Editor> {
-  const onReady = vi.fn();
+  const onReady = vi.fn<(editor: Editor) => void>();
   render(
     createElement(CourseDocumentEditor, {
       composition: coreAuthoringComposition,
@@ -81,7 +82,7 @@ async function mountEditor(content: JSONContent): Promise<Editor> {
   );
 
   await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
-  const editor = onReady.mock.calls[0]?.[0] as Editor;
+  const editor = requirePresent(onReady.mock.calls[0]?.[0]);
   await waitFor(() => expect(editor.getJSON().content?.[0]?.type).toBe("courseDocument"));
   return editor;
 }

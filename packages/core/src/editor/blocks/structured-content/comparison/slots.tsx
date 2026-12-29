@@ -24,13 +24,7 @@ export function createComparisonRowNode(options: ComparisonRowNodeOptions = {}) 
       return ["div", mergeAttributes(HTMLAttributes, { "data-node": "comparison-row" }), 0];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }
 

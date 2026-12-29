@@ -1,7 +1,9 @@
 @layer sc-reset, sc-base, sc-components, sc-overlays, sc-adapters;
 
 @layer sc-components {
-  [data-full-slide-question-family="matching"] [data-assessment-interaction-content] {
+  :where(.sc-assessment-slide-surface-view, .sc-slide-quiz-surface-view)
+    [data-full-slide-question-family="matching"]
+    [data-assessment-interaction-content] {
     display: flex;
     box-sizing: border-box;
     block-size: 100%;
@@ -102,19 +104,19 @@
     align-items: stretch;
   }
 
-  .sc-course-matching__group[data-matching-presentation="full-slide"]
+  .sc-course-matching__group:where([data-matching-presentation="full-slide"])
     .sc-course-matching__runtime-row
     .sc-course-matching__item {
     grid-column: 1;
   }
 
-  .sc-course-matching__group[data-matching-presentation="full-slide"]
+  .sc-course-matching__group:where([data-matching-presentation="full-slide"])
     .sc-course-matching__runtime-row
     .sc-course-matching__target {
     grid-column: 3;
   }
 
-  .sc-course-matching__group[data-matching-presentation="full-slide"]
+  .sc-course-matching__group:where([data-matching-presentation="full-slide"])
     .sc-course-matching__runtime-row
     :is(.sc-course-matching__item, .sc-course-matching__target) {
     min-block-size: 5.5rem;

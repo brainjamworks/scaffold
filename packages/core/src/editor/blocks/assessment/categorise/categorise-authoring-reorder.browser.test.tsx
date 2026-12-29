@@ -1,3 +1,4 @@
+import { requirePresent } from "../drag-drop/require-present.test-helper";
 import { Editor, type JSONContent } from "@tiptap/core";
 import UniqueID from "@tiptap/extension-unique-id";
 import { EditorContent } from "@tiptap/react";
@@ -21,6 +22,10 @@ import { createRuntimeBlockFrameAttributesExtension } from "@/editor/frame/model
 import { authoringInteractionRootAttributes } from "@/editor/interactions/dom/authoring-root";
 import { createScaffoldInteractionOwnerExtension } from "@/editor/interactions/targets/prosemirror/interaction-owner-extension";
 import { createAuthoringMovementTestRoot } from "@/editor/movement/tests/authoring-movement-test-root";
+import {
+  AUTHORING_CONTAINED_REORDER_PROJECTION_ATTR,
+  keyboardSlotCenter,
+} from "@/editor/movement/view/authoring-contained-reorder-projection";
 import { ExtendedParagraph } from "@/editor/rich-text/model/paragraph";
 import "@/styles/globals.css";
 
@@ -34,6 +39,7 @@ interface CategoriseAuthoringHarness {
   category(categoryId: string): HTMLElement;
   categoryHandle(categoryId: string): HTMLButtonElement;
   categoryIdsInDocument(): string[];
+  expandCategory(categoryId: string): Promise<void>;
   item(itemId: string): HTMLElement;
   itemAddAction(categoryId: string): HTMLButtonElement;
   itemHandle(itemId: string): HTMLButtonElement;
@@ -49,7 +55,7 @@ const categoriseTestCapabilities = resolveScaffoldCapabilities({
 
 afterEach(async () => {
   while (mounted.length > 0) {
-    const harness = mounted.pop()!;
+    const harness = requirePresent(mounted.pop());
     await harness.rendered.unmount();
     harness.editor.destroy();
     harness.host.remove();
@@ -57,6 +63,21 @@ afterEach(async () => {
 });
 
 describe("Categorise authoring reorder", () => {
+  it("keeps the original keyboard slot when an item translates inside a scaled canvas", async () => {
+    const harness = await mountCategoriseAuthoringHarness();
+    mounted.push(harness);
+    harness.host.style.transform = "scale(0.5)";
+    const item = harness.item("categorise-item-eagle");
+    const rect = item.getBoundingClientRect();
+    item.setAttribute(AUTHORING_CONTAINED_REORDER_PROJECTION_ATTR, "");
+    item.style.translate = "20px 40px";
+    const projected = item.getBoundingClientRect();
+    expect(projected.top - rect.top).toBeCloseTo(20, 1);
+    const center = keyboardSlotCenter(item, projected);
+    expect(center.x).toBeCloseTo(rect.left + rect.width / 2, 1);
+    expect(center.y).toBeCloseTo(rect.top + rect.height / 2, 1);
+  });
+
   it("projects categories locally and commits the document once after a pointer drop", async () => {
     await page.viewport(1100, 900);
     const harness = await mountCategoriseAuthoringHarness();
@@ -76,11 +97,11 @@ describe("Categorise authoring reorder", () => {
     harness.editor.on("transaction", countDocumentWrite);
 
     await startPointerDrag(harness.categoryHandle("categorise-bin-birds"), destination);
-    await waitFor(() => fish.getBoundingClientRect().left < fishRect.left - 8);
+    await waitFor(() => fish.getBoundingClientRect().top < fishRect.top - 8);
 
     expect(birds).toHaveAttribute("data-authoring-contained-reorder-projection");
     expect(fish).toHaveAttribute("data-authoring-contained-reorder-projection");
-    expect(birds.getBoundingClientRect().left).toBeGreaterThan(birdsRect.left + 8);
+    expect(birds.getBoundingClientRect().top).toBeGreaterThan(birdsRect.top + 8);
     expect(harness.categoryIdsInDocument()).toEqual([
       "categorise-bin-birds",
       "categorise-bin-fish",
@@ -150,6 +171,7 @@ describe("Categorise authoring reorder", () => {
     await page.viewport(1100, 900);
     const harness = await mountCategoriseAuthoringHarness();
     mounted.push(harness);
+    await harness.expandCategory("categorise-bin-fish");
     const eagle = harness.item("categorise-item-eagle");
     const eagleRect = eagle.getBoundingClientRect();
     const salmon = harness.item("categorise-item-salmon");
@@ -212,6 +234,7 @@ describe("Categorise authoring reorder", () => {
     await page.viewport(1100, 900);
     const harness = await mountCategoriseAuthoringHarness();
     mounted.push(harness);
+    await harness.expandCategory("categorise-bin-fish");
     const fishAddAction = harness.itemAddAction("categorise-bin-fish");
     const addActionRect = fishAddAction.getBoundingClientRect();
     const destination = {
@@ -244,49 +267,83 @@ describe("Categorise authoring reorder", () => {
     );
   });
 
-  it("moves an item to the adjacent category with Arrow Right and restores focus", async () => {
-    await page.viewport(1100, 900);
-    const harness = await mountCategoriseAuthoringHarness();
-    mounted.push(harness);
-    const handle = harness.itemHandle("categorise-item-eagle");
-    let documentWrites = 0;
-    const countDocumentWrite = ({ transaction }: { transaction: { docChanged: boolean } }) => {
-      if (transaction.docChanged) documentWrites += 1;
-    };
-    harness.editor.on("transaction", countDocumentWrite);
+  it.each(["before", "after"] as const)(
+    "moves an item %s the last row in an expanded category and restores focus",
+    async (placement) => {
+      await page.viewport(1100, 900);
+      const harness = await mountCategoriseAuthoringHarness();
+      mounted.push(harness);
+      await harness.expandCategory("categorise-bin-fish");
+      const handle = harness.itemHandle("categorise-item-eagle");
+      let documentWrites = 0;
+      const countDocumentWrite = ({ transaction }: { transaction: { docChanged: boolean } }) => {
+        if (transaction.docChanged) documentWrites += 1;
+      };
+      harness.editor.on("transaction", countDocumentWrite);
 
-    handle.focus({ preventScroll: true });
-    await userEvent.keyboard("{Space}");
-    await waitFor(() => harness.host.querySelector("[data-interaction-drag-overlay]"));
-    await userEvent.keyboard("{ArrowRight}");
-    await waitFor(() =>
-      requiredElement<HTMLElement>(
+      handle.focus({ preventScroll: true });
+      await userEvent.keyboard("{Space}");
+      await waitFor(() => harness.host.querySelector("[data-interaction-drag-overlay]"));
+      const salmon = harness.item("categorise-item-salmon");
+      const initialSalmonTop = salmon.getBoundingClientRect().top;
+      const movementStatus = requiredElement<HTMLElement>(
         harness.host,
         "[data-testid=scaffold-movement-status]",
-      ).textContent?.includes("Fish"),
-    );
-    await waitFor(() =>
-      harness.host.querySelector("[data-authoring-contained-destination-projection]"),
-    );
+      );
+      const eagle = harness.item("categorise-item-eagle");
+      for (const [destination, sibling] of [
+        ["category Birds, position 2", "categorise-item-sparrow"],
+        ["category Birds, position 3", "categorise-item-robin"],
+      ] as const) {
+        await userEvent.keyboard("{ArrowDown}");
+        await expect.element(movementStatus).toHaveTextContent(destination);
+        // The next key must still advance once the preview has crossed the sibling.
+        await waitFor(
+          () =>
+            eagle.getBoundingClientRect().top > harness.item(sibling).getBoundingClientRect().top,
+        );
+      }
+      await userEvent.keyboard("{ArrowDown}");
+      await expect.element(movementStatus).toHaveTextContent("category Fish, position 1");
+      await waitFor(() =>
+        harness.host.querySelector("[data-authoring-contained-destination-projection]"),
+      );
 
-    expect(documentWrites).toBe(0);
-    expect(harness.itemIdsInCategory("categorise-bin-birds")[0]).toBe("categorise-item-eagle");
-    expect(harness.host.querySelector("[data-testid=scaffold-drop-indicator-frame]")).toBeNull();
-    await userEvent.keyboard("{Space}");
-    await waitFor(() => !harness.host.querySelector("[data-interaction-drag-overlay]"));
+      const previewTop = () =>
+        requiredElement<HTMLElement>(
+          harness.host,
+          "[data-authoring-contained-destination-projection]",
+        ).getBoundingClientRect().top;
+      await waitFor(() => salmon.getBoundingClientRect().top > initialSalmonTop + 8);
+      await userEvent.keyboard("{ArrowDown}");
+      await expect.element(movementStatus).toHaveTextContent("category Fish, position 2");
+      await waitFor(() => previewTop() >= salmon.getBoundingClientRect().bottom - 1);
+      if (placement === "before") {
+        await userEvent.keyboard("{ArrowUp}");
+        await expect.element(movementStatus).toHaveTextContent("category Fish, position 1");
+        await waitFor(() => Math.abs(previewTop() - initialSalmonTop) < 1);
+      }
 
-    expect(harness.itemIdsInCategory("categorise-bin-birds")).toEqual([
-      "categorise-item-sparrow",
-      "categorise-item-robin",
-    ]);
-    expect(harness.itemIdsInCategory("categorise-bin-fish")).toEqual([
-      "categorise-item-eagle",
-      "categorise-item-salmon",
-    ]);
-    expect(documentWrites).toBe(1);
-    await waitFor(() => document.activeElement === harness.itemHandle("categorise-item-eagle"));
-    harness.editor.off("transaction", countDocumentWrite);
-  });
+      expect(documentWrites).toBe(0);
+      expect(harness.itemIdsInCategory("categorise-bin-birds")[0]).toBe("categorise-item-eagle");
+      expect(harness.host.querySelector("[data-testid=scaffold-drop-indicator-frame]")).toBeNull();
+      await userEvent.keyboard("{Space}");
+      await waitFor(() => !harness.host.querySelector("[data-interaction-drag-overlay]"));
+
+      expect(harness.itemIdsInCategory("categorise-bin-birds")).toEqual([
+        "categorise-item-sparrow",
+        "categorise-item-robin",
+      ]);
+      expect(harness.itemIdsInCategory("categorise-bin-fish")).toEqual(
+        placement === "before"
+          ? ["categorise-item-eagle", "categorise-item-salmon"]
+          : ["categorise-item-salmon", "categorise-item-eagle"],
+      );
+      expect(documentWrites).toBe(1);
+      await waitFor(() => document.activeElement === harness.itemHandle("categorise-item-eagle"));
+      harness.editor.off("transaction", countDocumentWrite);
+    },
+  );
 });
 
 function expectCategorySilhouette(
@@ -398,6 +455,17 @@ async function mountCategoriseAuthoringHarness(): Promise<CategoriseAuthoringHar
     categoryHandle: (categoryId) =>
       requiredElement<HTMLButtonElement>(category(categoryId), ".sc-app-categorise__move-action"),
     categoryIdsInDocument: () => categoriseCategoryIdsInDocument(editor),
+    expandCategory: async (categoryId) => {
+      const bin = category(categoryId);
+      if (bin.getAttribute("data-expanded") === "true") return;
+      const disclosure = requiredElement<HTMLButtonElement>(
+        bin,
+        "[data-categorise-category-disclosure]",
+      );
+      disclosure.click();
+      await waitFor(() => category(categoryId).getAttribute("data-expanded") === "true");
+      await animationFrames(2);
+    },
     item,
     itemAddAction: (categoryId) =>
       requiredElement<HTMLButtonElement>(category(categoryId), ".sc-app-categorise__add"),

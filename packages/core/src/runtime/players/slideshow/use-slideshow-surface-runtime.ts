@@ -12,7 +12,7 @@ import {
 import { flushSync } from "react-dom";
 
 import { getControlBindingRegistryForEditor } from "@/document/control-binding";
-import { getPresentationLayerRuntimeForEditor } from "@/composition/runtime/create-runtime-composition";
+import { getPresentationLayerRuntimeForEditor } from "@/runtime/foundation/runtime-semantic-document";
 import type { SurfaceId } from "@/document/model/course-structure";
 import { getSemanticTargetInteractionEnvironmentForEditor } from "@/document/semantic-target-interaction";
 import { useMediaPort } from "@/host/providers/ScaffoldServicesProvider";
@@ -22,6 +22,10 @@ import type { PresentationFeatureViewBaselinePort } from "@/runtime/presentation
 import type { LearnerInteractionPreviewReportsPort } from "@/learner-interaction/model";
 
 import type { RequestSurfaceChange } from "./slideshow-surface-change";
+import type {
+  SlideshowSurfaceRuntimeProgram,
+  SlideshowSurfaceRuntimeProgramSource,
+} from "@/composition/model/slideshow-surface-program";
 import {
   assertSlideshowSurfaceRuntimeProgramIdentity,
   createSlideshowSurfaceRuntimeComposition,
@@ -29,8 +33,6 @@ import {
   type SlideshowPresentationControls,
   type SlideshowPresentationNarrationSnapshot,
   type SlideshowPresentationSeekResult,
-  type SlideshowSurfaceRuntimeProgram,
-  type SlideshowSurfaceRuntimeProgramSource,
 } from "./slideshow-surface-runtime-composition";
 import type { SurfaceExitEnvironment } from "./surface-exit-environment";
 
@@ -70,6 +72,7 @@ interface UseSlideshowSurfaceRuntimeInput {
   readonly activeSurfaceId: SurfaceId | null;
   readonly nextSurfaceId: SurfaceId | null;
   readonly activeSurfaceRoot: HTMLElement | null;
+  readonly getPresentationFocusFallback?: () => HTMLElement | null;
   readonly autoPlayPresentation?: boolean;
   readonly executionEnabled?: boolean;
   /** While a whole-Surface transition paints, the incoming Session stays at its checkpoint. */
@@ -97,6 +100,7 @@ export function useSlideshowSurfaceRuntime({
   activeSurfaceId,
   nextSurfaceId,
   activeSurfaceRoot,
+  getPresentationFocusFallback,
   autoPlayPresentation = true,
   executionEnabled = true,
   presentationHold = false,
@@ -108,7 +112,12 @@ export function useSlideshowSurfaceRuntime({
 }: UseSlideshowSurfaceRuntimeInput): SlideshowSurfaceRuntimeState {
   const mediaPort = useMediaPort();
   const executionEnabledRef = useRef(executionEnabled);
-  executionEnabledRef.current = executionEnabled;
+  const getPresentationFocusFallbackRef = useRef(getPresentationFocusFallback);
+  useLayoutEffect(() => {
+    executionEnabledRef.current = executionEnabled;
+    getPresentationFocusFallbackRef.current = getPresentationFocusFallback;
+  }, [executionEnabled, getPresentationFocusFallback]);
+  const hasPresentationFocusFallback = getPresentationFocusFallback !== undefined;
   const program = useMemo(() => {
     if (activeSurfaceId === null || programSource === undefined) return undefined;
     const resolvedProgram = programSource(activeSurfaceId);
@@ -156,35 +165,16 @@ export function useSlideshowSurfaceRuntime({
           executionEnabled: executionEnabledRef.current,
           mediaPort,
           presentationLayers: getPresentationLayerRuntimeForEditor(editor),
+          ...(hasPresentationFocusFallback
+            ? {
+                getPresentationFocusFallback: () =>
+                  getPresentationFocusFallbackRef.current?.() ?? null,
+              }
+            : {}),
           ...(activeSurfaceRoot === null ? {} : { surfaceRoot: activeSurfaceRoot }),
         });
         composition = nextComposition;
-        void (async () => {
-          const initialReposition = await nextComposition.seek?.(0);
-          if (!active || composition !== nextComposition) return;
-          if (initialReposition) {
-            if (initialReposition.isErr()) {
-              if (initialReposition.error.reason === "seek-out-of-range") {
-                throw new Error("Time-zero Slideshow reconstruction was unexpectedly refused.");
-              }
-            } else if (initialReposition.value.kind === "superseded") {
-              throw new Error("Active time-zero Slideshow reconstruction was superseded.");
-            }
-          }
-
-          if (nextComposition.presentationSurfaceExitGuard) {
-            unregisterPresentationGuard = surfaceExitEnvironment.registerGuard(
-              nextComposition.presentationSurfaceExitGuard,
-            );
-          }
-          setMountedRuntime({
-            surfaceId: activeSurfaceId,
-            editor,
-            program,
-            surfaceRoot: activeSurfaceRoot,
-            composition: nextComposition,
-          });
-        })().catch((error: unknown) => {
+        const failMount = (error: unknown) => {
           if (!active || composition !== nextComposition) return;
           composition = undefined;
           let firstDefect: unknown = error;
@@ -200,7 +190,44 @@ export function useSlideshowSurfaceRuntime({
             firstDefect ??= disposeError;
           }
           setRuntimeDefect(Object.freeze({ error: firstDefect }));
-        });
+        };
+        const commitMount = () => {
+          if (!active || composition !== nextComposition) return;
+          if (nextComposition.presentationSurfaceExitGuard) {
+            unregisterPresentationGuard = surfaceExitEnvironment.registerGuard(
+              nextComposition.presentationSurfaceExitGuard,
+            );
+          }
+          setMountedRuntime({
+            surfaceId: activeSurfaceId,
+            editor,
+            program,
+            surfaceRoot: activeSurfaceRoot,
+            composition: nextComposition,
+          });
+        };
+        if (!nextComposition.initialize) {
+          try {
+            commitMount();
+          } catch (error) {
+            failMount(error);
+          }
+          return;
+        }
+        try {
+          void nextComposition
+            .initialize()
+            .then((initialBaseline) => {
+              if (!active || composition !== nextComposition) return;
+              if (initialBaseline.kind === "superseded") {
+                throw new Error("Active initial Slideshow baseline projection was superseded.");
+              }
+              commitMount();
+            })
+            .catch(failMount);
+        } catch (error) {
+          failMount(error);
+        }
       },
     );
 
@@ -234,6 +261,7 @@ export function useSlideshowSurfaceRuntime({
     activeSurfaceRoot,
     editor,
     featureViewBaseline,
+    hasPresentationFocusFallback,
     mediaPort,
     program,
     requestSurfaceChange,
@@ -344,6 +372,9 @@ export function useSlideshowSurfaceRuntime({
       contentInteraction: !executionEnabled || program.presentation ? "inert" : "enabled",
     };
   }
+  if (!learnerInteractionReportsPort) {
+    throw new Error("Mounted Slideshow runtime is missing its learner report port.");
+  }
   return {
     status: "ready",
     nextMode: executionEnabled ? derivePresentationNextMode(presentationSnapshot) : "disabled",
@@ -357,7 +388,7 @@ export function useSlideshowSurfaceRuntime({
     ...(presentationControls ? { presentationControls } : {}),
     ...(narrationSnapshot ? { narration: narrationSnapshot } : {}),
     ...(seek ? { seek } : {}),
-    learnerInteractionReportsPort: learnerInteractionReportsPort!,
+    learnerInteractionReportsPort,
   };
 }
 

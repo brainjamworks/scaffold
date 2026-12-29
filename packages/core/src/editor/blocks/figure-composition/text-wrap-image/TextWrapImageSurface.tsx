@@ -5,7 +5,10 @@ import type { ReactNode } from "react";
 import {
   mediaLoadingMessage,
   mediaMissingMessage,
+  mediaUnavailableMessage,
 } from "@/editor/media/accessibility/media-accessibility";
+import { useNativeMediaRecovery } from "@/editor/media/presentation/use-native-media-recovery";
+import { CourseButton } from "@/ui/components/course/CourseActions/CourseActions";
 import { cn } from "@/lib/cn";
 
 export function TextWrapImageMediaSurface({
@@ -13,14 +16,21 @@ export function TextWrapImageMediaSurface({
   emptyAction,
   errorMessage,
   fileUrl,
+  onRetry,
   replaceAction,
+  recoverNativeFailure = false,
 }: {
   data: TextWrapImageData;
   emptyAction?: ReactNode;
   errorMessage?: string | null;
   fileUrl: string | null;
+  onRetry?: (() => void) | null;
   replaceAction?: ReactNode;
+  recoverNativeFailure?: boolean;
 }) {
+  const recovery = useNativeMediaRecovery<Event>(fileUrl);
+  const nativeFailure = recovery.failure !== null;
+  const message = nativeFailure ? mediaUnavailableMessage("image") : errorMessage;
   const hasSource = data.source !== null;
 
   return (
@@ -30,15 +40,36 @@ export function TextWrapImageMediaSurface({
         fileUrl && replaceAction && "sc-app-media-replace-host",
       )}
       contentEditable={false}
+      data-image-error={message ? "" : undefined}
+      ref={recovery.stageRef}
+      tabIndex={recoverNativeFailure ? -1 : undefined}
     >
-      {errorMessage ? (
-        <div className="sc-course-text-wrap-image__empty" role="alert">
+      {message ? (
+        <div className="sc-course-text-wrap-image__empty">
           <ImagePlaceholder size={18} weight="regular" aria-hidden />
-          <span>{errorMessage}</span>
+          <span role="alert">{message}</span>
+          {data.alt.trim() && <span>{data.alt}</span>}
+          {(nativeFailure || onRetry) && (
+            <CourseButton
+              ref={recovery.retryRef}
+              type="button"
+              emphasis="outlined"
+              size="compact"
+              onClick={() => recovery.retry(onRetry)}
+            >
+              Retry loading image
+            </CourseButton>
+          )}
         </div>
       ) : fileUrl ? (
         <img
+          key={recovery.revision}
           src={fileUrl}
+          onError={
+            recoverNativeFailure
+              ? (event) => recovery.fail(event.nativeEvent, event.currentTarget)
+              : undefined
+          }
           alt={data.alt}
           className="sc-course-text-wrap-image__img"
           loading="lazy"

@@ -73,9 +73,8 @@ interface RuntimeSurfaceVisibilityState {
   surfaceStates: RuntimeSurfaceStateMap | null;
 }
 
-interface RuntimeSurfaceVisibilityMeta {
-  type: "setSurfaceStates";
-  surfaceStates: RuntimeSurfaceStateMap | null;
+class SetRuntimeSurfaceStates {
+  constructor(readonly surfaceStates: RuntimeSurfaceStateMap | null) {}
 }
 
 interface SurfaceDecorationTarget {
@@ -112,10 +111,10 @@ export function setRuntimeSurfaceStates(
   if (surfaceStatesEqual(currentSurfaceStates, normalizedSurfaceStates)) return;
 
   editor.view.dispatch(
-    editor.state.tr.setMeta(runtimeSurfaceVisibilityPluginKey, {
-      type: "setSurfaceStates",
-      surfaceStates: normalizedSurfaceStates,
-    } satisfies RuntimeSurfaceVisibilityMeta),
+    editor.state.tr.setMeta(
+      runtimeSurfaceVisibilityPluginKey,
+      new SetRuntimeSurfaceStates(normalizedSurfaceStates),
+    ),
   );
 }
 
@@ -129,11 +128,9 @@ export const RuntimeSurfaceVisibility = Extension.create({
         state: {
           init: (): RuntimeSurfaceVisibilityState => ({ surfaceStates: null }),
           apply(tr, value) {
-            const meta = tr.getMeta(runtimeSurfaceVisibilityPluginKey) as
-              | RuntimeSurfaceVisibilityMeta
-              | undefined;
+            const meta: unknown = tr.getMeta(runtimeSurfaceVisibilityPluginKey);
 
-            if (meta?.type === "setSurfaceStates") {
+            if (meta instanceof SetRuntimeSurfaceStates) {
               return { surfaceStates: meta.surfaceStates };
             }
 
@@ -159,7 +156,8 @@ export const RuntimeSurfaceVisibility = Extension.create({
             });
 
             const hasAuthority = surfaceTargets.some(
-              (target) => describeRuntimeSurfaceState(surfaceStates[target.id] ?? "hidden").authority,
+              (target) =>
+                describeRuntimeSurfaceState(surfaceStates[target.id] ?? "hidden").authority,
             );
             if (!hasAuthority) return null;
 

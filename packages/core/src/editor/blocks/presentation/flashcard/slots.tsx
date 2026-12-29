@@ -23,6 +23,7 @@ export interface FlashcardCardNodeOptions {
 }
 
 export function createFlashcardCardNode(options: FlashcardCardNodeOptions = {}) {
+  const { addNodeView } = options;
   return Node.create({
     name: FLASHCARD_CARD_NODE,
     content: `${FLASHCARD_CARD_FRONT_NODE} ${FLASHCARD_CARD_BACK_NODE}`,
@@ -45,10 +46,10 @@ export function createFlashcardCardNode(options: FlashcardCardNodeOptions = {}) 
       ];
     },
 
-    ...(options.addNodeView
+    ...(addNodeView
       ? {
           addNodeView() {
-            return options.addNodeView!();
+            return addNodeView();
           },
         }
       : {}),

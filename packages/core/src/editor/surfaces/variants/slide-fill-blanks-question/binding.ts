@@ -16,7 +16,7 @@ import {
   requireFixedQuestionDefinition,
   SURFACE_REGIONS_SECTION_ID,
 } from "../../authoring/assessment-surface-draft";
-import { builtInSurfaceVariantRegistry } from "../../model/built-in-surface-variant-definitions";
+import { slideFillBlanksQuestionSurfaceDefinition } from "../../model/templates/assessment/slide-fill-blanks-question";
 
 /**
  * Explicit surface configuration for the slide fill-blanks question.
@@ -28,10 +28,7 @@ import { builtInSurfaceVariantRegistry } from "../../model/built-in-surface-vari
  * helpers. If the block definition drifts from this pairing, add the
  * missing controls here by hand: nothing projects them automatically.
  */
-const surfaceDefinition = builtInSurfaceVariantRegistry.get("slide-fill-blanks-question");
-if (!surfaceDefinition)
-  throw new Error('Surface variant "slide-fill-blanks-question" is not registered.');
-const expectedQuestion = requireFixedQuestionDefinition(surfaceDefinition);
+const expectedQuestion = requireFixedQuestionDefinition(slideFillBlanksQuestionSurfaceDefinition);
 
 const questionEditSchema = fillBlanksConfiguration.editSchema ?? fillBlanksConfiguration.schema;
 
@@ -94,18 +91,18 @@ const slideFillBlanksQuestionControls = [
 export const slideFillBlanksQuestionSurfaceConfiguration: ConfigurationDefinition =
   defineConfiguration({
     attr: "settings",
-    schema: surfaceDefinition.settingsSchema,
+    schema: slideFillBlanksQuestionSurfaceDefinition.settingsSchema,
     editSchema: slideFillBlanksEditSchema,
     read: ({ target }) =>
       readAssessmentSurfaceDraft({
-        surfaceDefinition,
+        surfaceDefinition: slideFillBlanksQuestionSurfaceDefinition,
         questionConfiguration: fillBlanksConfiguration,
         expectedQuestion,
         target,
       }),
     apply: ({ tr, target, value }) =>
       applyAssessmentSurfaceDraft({
-        surfaceDefinition,
+        surfaceDefinition: slideFillBlanksQuestionSurfaceDefinition,
         questionConfiguration: fillBlanksConfiguration,
         expectedQuestion,
         editSchema: slideFillBlanksEditSchema,

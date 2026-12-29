@@ -1,3 +1,4 @@
+import { McqSettingsSchema } from "@scaffold/contracts";
 import { createBlockAuthoringNodeView } from "@/editor/frame/authoring/create-block-authoring-node-view";
 import { AssessmentProblemContent } from "@/editor/blocks/assessment/shared/chrome/AssessmentProblemContent";
 import type { NodeViewProps } from "@tiptap/react";
@@ -7,7 +8,17 @@ import { createMcqNode } from "./node";
 import "./mcq.css";
 
 function McqAuthoringView(props: NodeViewProps) {
-  return <AssessmentProblemContent editable blockClass="sc-course-mcq" nodeViewProps={props} />;
+  const settings = McqSettingsSchema.safeParse(props.node.attrs["settings"] ?? {});
+  const choiceLayout = settings.success ? settings.data.choiceLayout : "list";
+
+  return (
+    <AssessmentProblemContent
+      editable
+      blockClass="sc-course-mcq"
+      nodeViewProps={props}
+      surfaceAttributes={{ "data-mcq-choice-layout": choiceLayout }}
+    />
+  );
 }
 
 export const McqAuthoringExtension = createMcqNode({

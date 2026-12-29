@@ -1,3 +1,4 @@
+import { safeGetPos } from "@/editor/prosemirror/position/node-view-position";
 import { CheckIcon as Check } from "@phosphor-icons/react";
 import {
   RoadmapMilestoneStatusSchema,
@@ -61,11 +62,7 @@ export function readMilestoneStatus(node: NodeViewProps["node"]): RoadmapMilesto
 }
 
 export function readNodePos(props: NodeViewProps): number | undefined {
-  try {
-    return props.getPos();
-  } catch {
-    return undefined;
-  }
+  return safeGetPos(props.getPos);
 }
 
 export function resolveRoadmapData(props: NodeViewProps): RoadmapData {

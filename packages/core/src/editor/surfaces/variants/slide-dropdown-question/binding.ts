@@ -16,7 +16,7 @@ import {
   requireFixedQuestionDefinition,
   SURFACE_REGIONS_SECTION_ID,
 } from "../../authoring/assessment-surface-draft";
-import { builtInSurfaceVariantRegistry } from "../../model/built-in-surface-variant-definitions";
+import { slideDropdownQuestionSurfaceDefinition } from "../../model/templates/assessment/slide-dropdown-question";
 
 /**
  * Explicit surface configuration for the slide dropdown question.
@@ -28,10 +28,7 @@ import { builtInSurfaceVariantRegistry } from "../../model/built-in-surface-vari
  * helpers. If the block definition drifts from this pairing, add the
  * missing controls here by hand: nothing projects them automatically.
  */
-const surfaceDefinition = builtInSurfaceVariantRegistry.get("slide-dropdown-question");
-if (!surfaceDefinition)
-  throw new Error('Surface variant "slide-dropdown-question" is not registered.');
-const expectedQuestion = requireFixedQuestionDefinition(surfaceDefinition);
+const expectedQuestion = requireFixedQuestionDefinition(slideDropdownQuestionSurfaceDefinition);
 
 const questionEditSchema = dropdownConfiguration.editSchema ?? dropdownConfiguration.schema;
 
@@ -100,18 +97,18 @@ const slideDropdownQuestionControls = [
 export const slideDropdownQuestionSurfaceConfiguration: ConfigurationDefinition =
   defineConfiguration({
     attr: "settings",
-    schema: surfaceDefinition.settingsSchema,
+    schema: slideDropdownQuestionSurfaceDefinition.settingsSchema,
     editSchema: slideDropdownEditSchema,
     read: ({ target }) =>
       readAssessmentSurfaceDraft({
-        surfaceDefinition,
+        surfaceDefinition: slideDropdownQuestionSurfaceDefinition,
         questionConfiguration: dropdownConfiguration,
         expectedQuestion,
         target,
       }),
     apply: ({ tr, target, value }) =>
       applyAssessmentSurfaceDraft({
-        surfaceDefinition,
+        surfaceDefinition: slideDropdownQuestionSurfaceDefinition,
         questionConfiguration: dropdownConfiguration,
         expectedQuestion,
         editSchema: slideDropdownEditSchema,

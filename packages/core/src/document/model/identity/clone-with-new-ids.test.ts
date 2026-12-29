@@ -1,5 +1,6 @@
+import { z } from "zod";
 import type { JSONContent } from "@tiptap/core";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { assert, describe, expect, it, vi } from "vite-plus/test";
 
 import {
   EmbeddedDataIdSchema,
@@ -18,6 +19,7 @@ import { slideCoverSurfaceDefinition } from "@/editor/surfaces/model/templates/s
 import { createEmbeddedNodeId } from "./stable-ids";
 
 import {
+  cloneJsonWithIdentityMap,
   cloneJsonWithNewStableIds as cloneJsonWithNewStableIdsUsingLookup,
   createContentIdentityRewriteLookup,
   type ContentIdentityRewrite,
@@ -33,16 +35,23 @@ const EMPTY_IDENTITY_REWRITES: ContentIdentityRewriteLookup = Object.freeze({
   hasNodeType: () => false,
 });
 
-function cloneJsonWithNewStableIds<T extends JSONContent | JSONContent[]>(
-  content: T,
-  options: Omit<CloneJsonWithNewStableIdsOptions, "identityRewrites"> & {
-    identityRewrites?: ContentIdentityRewriteLookup;
-  } = {},
-): T {
-  return cloneJsonWithNewStableIdsUsingLookup(content, {
-    identityRewrites: CORE_IDENTITY_REWRITES,
-    ...options,
-  });
+type TestCloneOptions = Omit<CloneJsonWithNewStableIdsOptions, "identityRewrites"> & {
+  identityRewrites?: ContentIdentityRewriteLookup;
+};
+
+function cloneJsonWithNewStableIds(content: JSONContent, options?: TestCloneOptions): JSONContent;
+function cloneJsonWithNewStableIds(
+  content: JSONContent[],
+  options?: TestCloneOptions,
+): JSONContent[];
+function cloneJsonWithNewStableIds(
+  content: JSONContent | JSONContent[],
+  options: TestCloneOptions = {},
+): JSONContent | JSONContent[] {
+  const cloneOptions = { identityRewrites: CORE_IDENTITY_REWRITES, ...options };
+  return Array.isArray(content)
+    ? cloneJsonWithNewStableIdsUsingLookup(content, cloneOptions)
+    : cloneJsonWithNewStableIdsUsingLookup(content, cloneOptions);
 }
 
 function identityRewriteLookup(
@@ -72,11 +81,17 @@ function attrsOf(node: JSONContent | undefined): Record<string, unknown> {
 }
 
 function assessmentOf(node: JSONContent | undefined): Record<string, unknown> {
-  const assessment = attrsOf(node)["assessment"];
-  return assessment && typeof assessment === "object" && !Array.isArray(assessment)
-    ? (assessment as Record<string, unknown>)
-    : {};
+  return z.record(z.unknown()).parse(attrsOf(node)["assessment"]);
 }
+
+const chartColumnReference = z.object({ columnId: z.string() });
+const copiedChartDataSchema = z.object({
+  data: z.object({
+    columns: z.array(z.object({ id: z.string() })),
+    rows: z.array(z.object({ id: z.string(), cells: z.record(z.unknown()) })),
+  }),
+  encoding: z.object({ x: chartColumnReference, y: z.array(chartColumnReference) }),
+});
 
 describe("cloneJsonWithNewStableIds", () => {
   it("rewrites nested Block and Surface owners inside-out through one neutral lookup", () => {
@@ -113,6 +128,80 @@ describe("cloneJsonWithNewStableIds", () => {
     expect(clone[0]?.attrs?.["privateId"]).toBe("datanew00002");
     expect(clone[0]?.content?.[0]?.attrs?.["privateId"]).toBe("datanew00001");
     expect(clone[1]?.attrs?.["privateId"]).toBe("datanew00003");
+  });
+
+  it("shares one immutable map ordered by first encounter, including raw aliases", () => {
+    const canonicalId = EmbeddedNodeIdSchema.parse("canonical001");
+    const generatedIds = ["generated001", "generated002", "generated003", "generated004"];
+    const observedMaps: ReadonlyMap<EmbeddedNodeId, EmbeddedNodeId>[] = [];
+    const rewrite: ContentIdentityRewrite = ({ content, nodeIdChanges }) => {
+      observedMaps.push(nodeIdChanges);
+      return content;
+    };
+    const result = cloneJsonWithIdentityMap(
+      ["raw-first", canonicalId, "raw-last", "raw-first"].map((id) => ({
+        type: "owner",
+        attrs: { id },
+      })),
+      {
+        identityRewrites: createContentIdentityRewriteLookup([{ nodeType: "owner", rewrite }]),
+        createId: () => EmbeddedNodeIdSchema.parse(generatedIds.shift()),
+      },
+    );
+
+    const map = result.nodeIdChanges;
+    const entries = [
+      ["raw-first", "generated004"],
+      [canonicalId, "generated002"],
+      ["raw-last", "generated003"],
+    ];
+    expect(observedMaps).toHaveLength(4);
+    expect([...map]).toEqual(entries);
+    for (const observed of observedMaps) expect(observed).toBe(map);
+    expect(Object.isFrozen(map)).toBe(true);
+    expect(map).not.toHaveProperty("set");
+    expect(map.size).toBe(entries.length);
+    expect([...map.entries()]).toEqual(entries);
+    expect([...map.keys()]).toEqual(entries.map(([key]) => key));
+    expect([...map.values()]).toEqual(entries.map(([, value]) => value));
+
+    const visited: [EmbeddedNodeId, EmbeddedNodeId][] = [];
+    const receiver = {};
+    map.forEach(function (this: object, value, key, suppliedMap) {
+      expect(this).toBe(receiver);
+      expect(suppliedMap).toBe(map);
+      expect(map.has(key)).toBe(true);
+      expect(map.get(key)).toBe(value);
+      visited.push([key, value]);
+    }, receiver);
+    expect(visited).toEqual(entries);
+  });
+
+  it("clones repeated source nodes independently for each structural occurrence", () => {
+    const sharedNode = { type: "paragraph", attrs: { id: "paragraph001" } };
+
+    const result = cloneJsonWithIdentityMap([sharedNode, sharedNode], {
+      identityRewrites: EMPTY_IDENTITY_REWRITES,
+    });
+
+    expect(result.content[0]).not.toBe(result.content[1]);
+    expect(result.content[0]?.attrs?.["id"]).not.toBe(result.content[1]?.attrs?.["id"]);
+    expect(sharedNode.attrs.id).toBe("paragraph001");
+  });
+
+  it("preserves unique custom IDs in the clone and shared rewrite map", () => {
+    const rewrite = vi.fn<ContentIdentityRewrite>(({ content }) => content);
+    const source = { type: "owner", attrs: { id: "raw-alias" } };
+    const result = cloneJsonWithIdentityMap(source, {
+      identityRewrites: createContentIdentityRewriteLookup([{ nodeType: "owner", rewrite }]),
+      createId: () => "custom-id",
+    });
+
+    expect(result.content.attrs?.["id"]).toBe("custom-id");
+    expect([...result.nodeIdChanges]).toEqual([["raw-alias", "custom-id"]]);
+    expect(rewrite).toHaveBeenCalledOnce();
+    expect(rewrite.mock.calls[0]?.[0].nodeIdChanges).toBe(result.nodeIdChanges);
+    expect(source.attrs.id).toBe("raw-alias");
   });
 
   it("rejects duplicate owner registrations", () => {
@@ -154,7 +243,7 @@ describe("cloneJsonWithNewStableIds", () => {
     expect(() =>
       cloneJsonWithNewStableIdsUsingLookup(source, {
         identityRewrites: createContentIdentityRewriteLookup([]),
-        createId: () => "duplicatenew" as EmbeddedNodeId,
+        createId: () => "duplicatenew",
       }),
     ).toThrow('Duplicate generated document identity "duplicatenew"');
     expect(source).toEqual(sourceSnapshot);
@@ -220,11 +309,13 @@ describe("cloneJsonWithNewStableIds", () => {
       seenMaps.push(nodeIdChanges);
       parentSawChildRepair =
         content.content?.[1]?.attrs?.["data"]?.repairedBy === "child-capability";
-      const data = content.attrs?.["data"] as {
-        records: Array<{ id: string; label: string }>;
-        selectedId: string;
-        nodeRef: string;
-      };
+      const data = z
+        .object({
+          records: z.array(z.object({ id: z.string(), label: z.string() })),
+          selectedId: z.string(),
+          nodeRef: z.string(),
+        })
+        .parse(content.attrs?.["data"]);
       const nextDataId = generators.createDataId();
 
       return {
@@ -278,7 +369,9 @@ describe("cloneJsonWithNewStableIds", () => {
     expect(parentSawChildRepair).toBe(true);
     expect(seenMaps[0]).toBe(seenMaps[1]);
     expect(Object.isFrozen(seenMaps[0])).toBe(true);
-    expect("set" in seenMaps[0]!).toBe(false);
+    const [firstMap] = seenMaps;
+    assert.exists(firstMap);
+    expect("set" in firstMap).toBe(false);
     expect(seenMaps[0]?.get(EmbeddedNodeIdSchema.parse("blockold0001"))).toBe("blocknew0001");
     expect(seenMaps[0]?.get(EmbeddedNodeIdSchema.parse("childold0001"))).toBe("childnew0001");
     expect(clone).toEqual({
@@ -510,8 +603,11 @@ describe("cloneJsonWithNewStableIds", () => {
     };
 
     const clone = cloneJsonWithNewStableIds(source, { createId });
-    const clonedMcq = firstNodeByType(clone[1]!, "mcq");
-    const clonedChoice = firstNodeByType(clone[2]!, "selectable_choice");
+    const [, mcqOwner, choiceOwner] = clone;
+    assert.exists(mcqOwner);
+    assert.exists(choiceOwner);
+    const clonedMcq = firstNodeByType(mcqOwner, "mcq");
+    const clonedChoice = firstNodeByType(choiceOwner, "selectable_choice");
 
     expect(clone.map((node) => node.attrs?.["id"])).toEqual([
       "section_copy",
@@ -522,7 +618,7 @@ describe("cloneJsonWithNewStableIds", () => {
     expect(clonedChoice?.attrs?.["id"]).toBe("choice_cp_01");
     expect(assessmentOf(clonedMcq)["correctOptionId"]).toBe("choice_cp_01");
     expect(
-      Object.keys(assessmentOf(clonedMcq)["feedbackByOptionId"] as Record<string, unknown>),
+      Object.keys(z.record(z.unknown()).parse(assessmentOf(clonedMcq)["feedbackByOptionId"])),
     ).toEqual(["choice_cp_01"]);
     expect(
       new Set([
@@ -796,7 +892,7 @@ describe("cloneJsonWithNewStableIds", () => {
     "$label gives repeated copies pairwise-disjoint persisted and semantic identities",
     (family) => {
       const sourceOwner = family.createOwner();
-      const source = sourceOwner.toJSON() as JSONContent;
+      const source: JSONContent = sourceOwner.toJSON();
       const sourceBefore = structuredClone(source);
       const firstCopy = cloneJsonWithNewStableIds(source);
       const secondCopy = cloneJsonWithNewStableIds(source);
@@ -983,8 +1079,9 @@ describe("cloneJsonWithNewStableIds", () => {
       feedbackByItemId?: Record<string, unknown>;
     };
     const hotspotCanvas = firstNodeByType(hotspot, "image_hotspot_canvas");
-    const hotspots = (attrsOf(hotspotCanvas)["data"] as { hotspots: Array<{ id: string }> })
-      .hotspots;
+    const hotspots = z
+      .object({ hotspots: z.array(z.object({ id: z.string() })) })
+      .parse(attrsOf(hotspotCanvas)["data"]).hotspots;
     const hotspotAssessment = assessmentOf(hotspot) as {
       correctHotspotIds?: string[];
       feedbackByHotspotId?: Record<string, unknown>;
@@ -1089,27 +1186,27 @@ describe("cloneJsonWithNewStableIds", () => {
     const matchingItem = firstNodeByType(matching, "matching_item");
 
     expect(assessmentOf(mcq)["correctOptionId"]).toBe(mcqChoice?.attrs?.["id"]);
-    expect(Object.keys(assessmentOf(mcq)["feedbackByOptionId"] as Record<string, unknown>)).toEqual(
-      [mcqChoice?.attrs?.["id"]],
-    );
+    expect(
+      Object.keys(z.record(z.unknown()).parse(assessmentOf(mcq)["feedbackByOptionId"])),
+    ).toEqual([mcqChoice?.attrs?.["id"]]);
     expect(assessmentOf(multiselect)["correctOptionIds"]).toEqual([multiChoice?.attrs?.["id"]]);
     expect(
-      Object.keys(assessmentOf(multiselect)["feedbackByOptionId"] as Record<string, unknown>),
+      Object.keys(z.record(z.unknown()).parse(assessmentOf(multiselect)["feedbackByOptionId"])),
     ).toEqual([multiChoice?.attrs?.["id"]]);
     expect(assessmentOf(dropdown)["correctOptionId"]).toBe(dropdownChoice?.attrs?.["id"]);
     expect(
-      Object.keys(assessmentOf(dropdown)["feedbackByOptionId"] as Record<string, unknown>),
+      Object.keys(z.record(z.unknown()).parse(assessmentOf(dropdown)["feedbackByOptionId"])),
     ).toEqual([dropdownChoice?.attrs?.["id"]]);
-    expect(Object.keys(assessmentOf(fillBlanks)["blanksById"] as Record<string, unknown>)).toEqual([
-      blank?.attrs?.["id"],
-    ]);
+    expect(
+      Object.keys(z.record(z.unknown()).parse(assessmentOf(fillBlanks)["blanksById"])),
+    ).toEqual([blank?.attrs?.["id"]]);
     expect(assessmentOf(sequencing)["correctOrder"]).toEqual([sequenceItem?.attrs?.["id"]]);
     expect(
-      Object.keys(assessmentOf(sequencing)["feedbackByItemId"] as Record<string, unknown>),
+      Object.keys(z.record(z.unknown()).parse(assessmentOf(sequencing)["feedbackByItemId"])),
     ).toEqual([sequenceItem?.attrs?.["id"]]);
     expect(assessmentOf(matching)).not.toHaveProperty("correctPairs");
     expect(
-      Object.keys(assessmentOf(matching)["feedbackByItemId"] as Record<string, unknown>),
+      Object.keys(z.record(z.unknown()).parse(assessmentOf(matching)["feedbackByItemId"])),
     ).toEqual([matchingItem?.attrs?.["id"]]);
   });
 
@@ -1140,16 +1237,7 @@ describe("cloneJsonWithNewStableIds", () => {
       },
     });
 
-    const data = clone.attrs?.["data"] as {
-      data: {
-        columns: Array<{ id: string }>;
-        rows: Array<{ id: string; cells: Record<string, unknown> }>;
-      };
-      encoding: {
-        x: { columnId: string };
-        y: Array<{ columnId: string }>;
-      };
-    };
+    const data = copiedChartDataSchema.parse(clone.attrs?.["data"]);
     const categoryId = data.data.columns[0]?.id;
     const valueId = data.data.columns[1]?.id;
 
@@ -1167,6 +1255,85 @@ describe("cloneJsonWithNewStableIds", () => {
     });
     expect(data.encoding.x.columnId).toBe(categoryId);
     expect(data.encoding.y[0]?.columnId).toBe(valueId);
+  });
+
+  it("duplicates a root Layer node regenerating Layer, nested Layer, and private Data identities inside-out without mutating source", () => {
+    const source: JSONContent = {
+      type: "layer",
+      attrs: { id: "layerorig001", semanticLabel: "Variant A" },
+      content: [
+        {
+          type: "grid",
+          attrs: { id: "gridorig0001", columnWidths: [1] },
+          content: [
+            {
+              type: "cell",
+              attrs: { id: "cellorig0001" },
+              content: [
+                {
+                  type: "layer",
+                  attrs: { id: "nestedlay001" },
+                  content: [
+                    {
+                      type: "chart_block",
+                      attrs: {
+                        id: "chartorig001",
+                        data: {
+                          type: "bar",
+                          title: "Sales",
+                          data: {
+                            columns: [
+                              { id: "colold000001", name: "Item", type: "category" },
+                              { id: "colold000002", name: "Count", type: "number" },
+                            ],
+                            rows: [
+                              {
+                                id: "rowold000001",
+                                cells: { colold000001: "A", colold000002: 5 },
+                              },
+                            ],
+                          },
+                          encoding: {
+                            x: { columnId: "colold000001" },
+                            y: [{ columnId: "colold000002" }],
+                          },
+                        },
+                      },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const sourceSnapshot = structuredClone(source);
+
+    const clone = cloneJsonWithNewStableIds(source);
+
+    expect(source).toEqual(sourceSnapshot);
+    expect(clone.attrs?.["semanticLabel"]).toBe("Variant A");
+    expectPairwiseDisjoint(collectPersistedNodeIds(source), collectPersistedNodeIds(clone));
+    expect(withoutPersistedNodeIds(clone)).toMatchObject({
+      type: "layer",
+      attrs: { semanticLabel: "Variant A" },
+    });
+
+    const clonedChart = firstNodeByType(clone, "chart_block");
+    const clonedData = copiedChartDataSchema.parse(attrsOf(clonedChart)["data"]);
+    const nextCol1 = clonedData.data.columns[0]?.id;
+    const nextCol2 = clonedData.data.columns[1]?.id;
+    assert.exists(nextCol1);
+    assert.exists(nextCol2);
+    expect(nextCol1).toMatch(STABLE_ID_PATTERN);
+    expect(nextCol2).toMatch(STABLE_ID_PATTERN);
+    expect(nextCol1).not.toBe("colold000001");
+    expect(nextCol2).not.toBe("colold000002");
+    expect(clonedData.data.rows[0]?.id).not.toBe("rowold000001");
+    expect(clonedData.data.rows[0]?.cells).toEqual({ [nextCol1]: "A", [nextCol2]: 5 });
+    expect(clonedData.encoding.x.columnId).toBe(nextCol1);
+    expect(clonedData.encoding.y[0]?.columnId).toBe(nextCol2);
   });
 });
 

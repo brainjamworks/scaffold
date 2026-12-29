@@ -1,3 +1,5 @@
+import type { JSONContent } from "@tiptap/core";
+
 import type { DocumentEstablishmentIssue } from "./document-establishment";
 
 export interface DocumentBounds {
@@ -10,10 +12,10 @@ export const DEFAULT_DOCUMENT_BOUNDS: DocumentBounds = Object.freeze({
   maxNestingDepth: 256,
 });
 
-export type BoundedJsonInspection =
+export type BoundedJsonInspection<T = unknown> =
   | {
       readonly ok: true;
-      readonly ownedValue: unknown;
+      readonly ownedValue: T;
       readonly nodeCount: number;
       readonly nestingDepth: number;
     }
@@ -21,16 +23,24 @@ export type BoundedJsonInspection =
 
 type JsonContainer = unknown[] | Record<string, unknown>;
 type StackEntry =
-  | {
+  | ({
       readonly phase: "enter";
       readonly value: unknown;
       readonly path: readonly (string | number)[];
       readonly depth: number;
-      readonly target: JsonContainer | null;
-      readonly key: string | number | null;
-    }
+    } & (
+      | { readonly target: null; readonly key: null }
+      | { readonly target: JsonContainer; readonly key: string | number }
+    ))
   | { readonly phase: "leave"; readonly value: JsonContainer };
 
+// The descriptor walk copies the same own data fields, rejecting values that
+// cannot be copied as JSON. A caller with node JSON keeps that structural type.
+export function inspectBoundedJson(
+  value: JSONContent,
+  bounds?: DocumentBounds,
+): BoundedJsonInspection<JSONContent>;
+export function inspectBoundedJson(value: unknown, bounds?: DocumentBounds): BoundedJsonInspection;
 export function inspectBoundedJson(
   value: unknown,
   bounds: DocumentBounds = DEFAULT_DOCUMENT_BOUNDS,
@@ -43,8 +53,7 @@ export function inspectBoundedJson(
   let nodeCount = 0;
   let nestingDepth = 0;
 
-  while (stack.length > 0) {
-    const entry = stack.pop()!;
+  for (let entry = stack.pop(); entry !== undefined; entry = stack.pop()) {
     if (entry.phase === "leave") {
       active.delete(entry.value);
       continue;
@@ -52,7 +61,7 @@ export function inspectBoundedJson(
 
     if (isJsonPrimitive(entry.value)) {
       if (entry.target === null) ownedValue = entry.value;
-      else defineOwnedValue(entry.target, entry.key!, entry.value);
+      else defineOwnedValue(entry.target, entry.key, entry.value);
       continue;
     }
 
@@ -61,11 +70,11 @@ export function inspectBoundedJson(
     }
 
     let array: boolean;
-    let descriptors: PropertyDescriptorMap;
+    let descriptors: Record<string, PropertyDescriptor>;
     let prototype: object | null;
     try {
       array = Array.isArray(entry.value);
-      descriptors = Object.getOwnPropertyDescriptors(entry.value) as PropertyDescriptorMap;
+      descriptors = Object.getOwnPropertyDescriptors(entry.value);
       prototype = Object.getPrototypeOf(entry.value);
     } catch {
       return invalidJson(
@@ -79,12 +88,11 @@ export function inspectBoundedJson(
     if (descriptorKeys.some((key) => typeof key === "symbol")) {
       return invalidJson("invalid_json_value", "Document contains a non-JSON value.", entry.path);
     }
-    const keys = descriptorKeys as string[];
-    const ownedContainer: JsonContainer = array
-      ? []
-      : (Object.create(null) as Record<string, unknown>);
+    const properties = Object.entries(descriptors);
+    const ownedRecord: Record<string, unknown> = {};
+    const ownedContainer: JsonContainer = array ? [] : Object.setPrototypeOf(ownedRecord, null);
     if (entry.target === null) ownedValue = ownedContainer;
-    else defineOwnedValue(entry.target, entry.key!, ownedContainer);
+    else defineOwnedValue(entry.target, entry.key, ownedContainer);
 
     const depth = entry.depth + 1;
     nestingDepth = Math.max(nestingDepth, depth);
@@ -102,24 +110,24 @@ export function inspectBoundedJson(
     stack.push({ phase: "leave", value: entry.value });
 
     if (array) {
-      const elementKeys = keys.filter((key) => key !== "length");
+      const elements = properties.filter(([key]) => key !== "length");
       if (
         prototype !== Array.prototype ||
-        elementKeys.some((key) => !descriptors[key]!.enumerable) ||
-        elementKeys.length !== descriptors["length"]?.value ||
-        elementKeys.some(
-          (key, index) =>
-            key !== String(index) ||
-            descriptors[key]?.get !== undefined ||
-            descriptors[key]?.set !== undefined,
+        elements.some(([, descriptor]) => !descriptor.enumerable) ||
+        elements.length !== descriptors["length"]?.value ||
+        elements.some(
+          ([key, descriptor], index) =>
+            key !== String(index) || descriptor.get !== undefined || descriptor.set !== undefined,
         )
       ) {
         return invalidJson("invalid_json_value", "Document contains a non-JSON array.", entry.path);
       }
-      for (let index = elementKeys.length - 1; index >= 0; index -= 1) {
+      for (let index = elements.length - 1; index >= 0; index -= 1) {
+        const element = elements[index];
+        if (!element) throw new Error("Captured JSON array element is missing.");
         stack.push({
           phase: "enter",
-          value: descriptors[String(index)]!.value,
+          value: element[1].value,
           path: [...entry.path, index],
           depth,
           target: ownedContainer,
@@ -149,11 +157,13 @@ export function inspectBoundedJson(
         );
       }
     }
-    for (let index = keys.length - 1; index >= 0; index -= 1) {
-      const key = keys[index]!;
+    for (let index = properties.length - 1; index >= 0; index -= 1) {
+      const property = properties[index];
+      if (!property) throw new Error("Captured JSON property is missing.");
+      const [key, descriptor] = property;
       stack.push({
         phase: "enter",
-        value: descriptors[key]!.value,
+        value: descriptor.value,
         path: [...entry.path, key],
         depth,
         target: ownedContainer,
@@ -165,10 +175,10 @@ export function inspectBoundedJson(
   return { ok: true, ownedValue, nodeCount, nestingDepth };
 }
 
-export function cloneBoundedJson<T>(value: T): T {
+export function cloneBoundedNodeJson(value: JSONContent): JSONContent {
   const inspected = inspectBoundedJson(value);
   if (!inspected.ok) throw new TypeError(inspected.issue.message);
-  return inspected.ownedValue as T;
+  return inspected.ownedValue;
 }
 
 function isJsonPrimitive(value: unknown): value is null | string | boolean | number {

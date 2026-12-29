@@ -1,9 +1,20 @@
-import { describe, expect, it } from "vite-plus/test";
+import { createXBlockMediaPort } from "./media-port";
+import { describe, expect, it, vi } from "vite-plus/test";
 
-import type { LearningEvent } from "@scaffold/core/ports";
-import type { XBlockBridgeRequestType } from "../bridge/protocol";
+import { QuizQuestionNotDispatchedError, type LearningEvent } from "@scaffold/core/ports";
+import {
+  createXBlockBridgeSuccessResponse,
+  type XBlockBridgeRequestType,
+} from "../bridge/protocol";
+import type { XBlockBridgeMessageListener } from "../outer/xblock-outer-bridge";
 import { createXBlockRuntimePorts } from "./ports";
-import type { XBlockInnerBridge } from "./xblock-inner-bridge";
+import {
+  createXBlockInnerBridge,
+  XBlockBridgeNotDispatchedError,
+  XBlockBridgeRequestError,
+  XBlockBridgeTimeoutError,
+  type XBlockInnerBridge,
+} from "./xblock-inner-bridge";
 
 const result = {
   isCorrect: true,
@@ -48,12 +59,9 @@ class AssessmentBridge implements XBlockInnerBridge {
   reportDirty(): void {}
   reportFatalError(): void {}
 
-  request<TResult = unknown, TPayload = unknown>(
-    type: XBlockBridgeRequestType,
-    payload: TPayload,
-  ): Promise<TResult> {
+  request(type: XBlockBridgeRequestType, payload: unknown): Promise<unknown> {
     this.requests.push({ type, payload });
-    return Promise.resolve(this.responses[type] as TResult);
+    return Promise.resolve(this.responses[type]);
   }
 }
 
@@ -94,6 +102,123 @@ describe("XBlock runtime assessment port", () => {
       { type: "assessment.submit", payload: submission },
       { type: "assessment.quiz.submitQuestion", payload: question },
     ]);
+  });
+
+  it("marks the grade-confirmation guard as pre-dispatch and preserves ambiguous failures", async () => {
+    const bridge = new AssessmentBridge({});
+    const guard = new XBlockBridgeRequestError({
+      code: "grade_delivery_unconfirmed",
+      message: "Open edX grade delivery could not be confirmed. Please try again.",
+    });
+    const ambiguous = new XBlockBridgeRequestError({
+      code: "invalid_response",
+      message: "XBlock handler returned an invalid response",
+    });
+    vi.spyOn(bridge, "request").mockRejectedValueOnce(guard).mockRejectedValueOnce(ambiguous);
+    const assessment = createXBlockRuntimePorts(bridge).assessment;
+    if (!assessment?.quiz) throw new Error("expected XBlock quiz port");
+    const question = {
+      attemptId: quizAttempt.attemptId,
+      groupId: quizAttempt.groupId,
+      targetId: "target_00001",
+      response: problem.response,
+      expectedAttemptNumber: 0,
+    };
+
+    await expect(assessment.quiz.submitQuestion(question)).rejects.toBeInstanceOf(
+      QuizQuestionNotDispatchedError,
+    );
+    await expect(assessment.quiz.submitQuestion(question)).rejects.toBe(ambiguous);
+  });
+
+  it("bounds lost quiz replies and ignores late responses during status recovery", async () => {
+    vi.useFakeTimers();
+    const source = {};
+    const origin = "https://openedx.example";
+    const sessionId = "session-1";
+    let listener: XBlockBridgeMessageListener | undefined;
+    const postMessage = vi.fn();
+    const bridge = createXBlockInnerBridge({
+      sessionId,
+      expectedParentOrigin: origin,
+      parentWindow: { postMessage },
+      parentSource: source,
+      messageHost: {
+        addMessageListener: (callback) => {
+          listener = callback;
+        },
+        removeMessageListener: () => {
+          listener = undefined;
+        },
+      },
+      onInit: vi.fn(),
+    });
+    const { attemptId, groupId } = quizAttempt;
+    const identity = { attemptId, groupId };
+    const outcome = {
+      quizAttempt: { ...quizAttempt, submittedTargetIds: ["target_00001"] },
+      problemsByTargetId: { target_00001: problem },
+    };
+    const respond = (index: number) => {
+      listener?.({
+        origin,
+        source,
+        data: createXBlockBridgeSuccessResponse({
+          requestId: postMessage.mock.calls[index]?.[0].requestId,
+          sessionId,
+          result: { success: true, ...outcome },
+        }),
+      });
+    };
+
+    try {
+      const quiz = createXBlockRuntimePorts(bridge).assessment?.quiz;
+      if (!quiz?.readAttempt) throw new Error("expected XBlock Quiz status port");
+
+      const lost = quiz.submitQuestion({
+        ...identity,
+        targetId: "target_00001",
+        response: problem.response,
+        expectedAttemptNumber: 0,
+      });
+      const timeout = expect(lost).rejects.toBeInstanceOf(XBlockBridgeTimeoutError);
+      await vi.advanceTimersByTimeAsync(15_000);
+      await timeout;
+
+      const read = quiz.readAttempt(identity);
+      expect(postMessage.mock.calls[1]?.[0]).toMatchObject({
+        messageType: "assessment.quiz.readAttempt",
+        payload: identity,
+      });
+      respond(0);
+      expect(vi.getTimerCount()).toBe(1);
+      respond(1);
+      await expect(read).resolves.toEqual(outcome);
+      expect(vi.getTimerCount()).toBe(0);
+
+      const lostRead = expect(quiz.readAttempt(identity)).rejects.toBeInstanceOf(
+        XBlockBridgeTimeoutError,
+      );
+      await vi.advanceTimersByTimeAsync(15_000);
+      await lostRead;
+
+      postMessage.mockImplementationOnce(() => {
+        throw new Error("send failed");
+      });
+      await expect(quiz.readAttempt(identity)).rejects.toBeInstanceOf(
+        XBlockBridgeNotDispatchedError,
+      );
+      expect(vi.getTimerCount()).toBe(0);
+
+      const destroyedRead = expect(quiz.readAttempt(identity)).rejects.toThrow("destroyed");
+      bridge.destroy();
+      await destroyedRead;
+      expect(vi.getTimerCount()).toBe(0);
+      expect(listener).toBeUndefined();
+    } finally {
+      bridge.destroy();
+      vi.useRealTimers();
+    }
   });
 
   it("rejects a successful handler response that omits canonical state", async () => {
@@ -175,5 +300,29 @@ describe("XBlock runtime learning event port", () => {
     const bridge = new AssessmentBridge({});
 
     expect(createXBlockRuntimePorts(bridge).learningEvents).toBeUndefined();
+  });
+});
+
+describe("XBlock media listing", () => {
+  it("keeps valid rows alongside null, incomplete and unsupported media rows", async () => {
+    const valid = { id: "diagram", url: "https://media.test/diagram", mediaType: "image" };
+    const bridge = {
+      request: vi.fn(async () => ({
+        success: true,
+        items: [null, { ...valid, mediaType: "invented" }, { id: "incomplete" }, valid],
+      })),
+      destroy() {},
+      sendReady() {},
+      reportHeight() {},
+      requestHostScroll() {},
+      reportDirty() {},
+      reportFatalError() {},
+    } satisfies XBlockInnerBridge;
+
+    const media = createXBlockMediaPort(bridge);
+    if (!media.list) throw new Error("Expected the XBlock media list port");
+    await expect(media.list()).resolves.toEqual([
+      { ...valid, fileName: "", mimeType: "", size: 0 },
+    ]);
   });
 });

@@ -13,9 +13,16 @@ export interface ControlEvent {
   readonly type: ControlEventType;
 }
 
-export type ControlEventListener = (event: ControlEvent) => void;
+/**
+ * A listener may return a promise for its work. Publishers may await it or
+ * deliver synchronously and ignore the result. Synchronous results are unconstrained.
+ */
+export type ControlEventListener = (event: ControlEvent) => unknown;
 
-/** Publishes committed learner-caused events without replay; cleanup is idempotent. */
+/**
+ * Publishes committed learner-caused events. Subscription only registers the listener.
+ * Delivery starts after subscribe returns, without replay. Cleanup is idempotent.
+ */
 export interface EventSource {
   subscribe(listener: ControlEventListener): () => void;
 }

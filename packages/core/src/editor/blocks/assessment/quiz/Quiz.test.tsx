@@ -1,5 +1,9 @@
 // @vitest-environment happy-dom
 
+import { readFixtureRecord } from "@/editor/blocks/assessment/shared/testing/assessment-fixtures";
+import { singleClientRect } from "@/editor/blocks/assessment/shared/testing/assessment-fixtures";
+import { requireAssessmentElement } from "@/editor/blocks/assessment/shared/testing/assessment-fixtures";
+import { requirePresent } from "@/document/authoring/testing/require-present";
 import { CircleIcon } from "@phosphor-icons/react";
 import { Editor, Node, type AnyExtension, type JSONContent } from "@tiptap/core";
 import { Schema as ProseMirrorSchema, type Node as ProseMirrorNode } from "@tiptap/pm/model";
@@ -10,7 +14,7 @@ import UniqueID from "@tiptap/extension-unique-id";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { useLayoutEffect, type ReactNode } from "react";
+import { StrictMode, useLayoutEffect, type ReactNode } from "react";
 
 import { ScaffoldServicesProvider } from "@/host/providers/ScaffoldServicesProvider";
 import { ScaffoldArtifactIdentityProvider } from "@/host/providers/ScaffoldArtifactIdentityProvider";
@@ -65,7 +69,7 @@ import {
   type QuizAttemptState,
 } from "@scaffold/contracts";
 
-import type { AssessmentPort } from "@/host/ports";
+import { QuizQuestionNotDispatchedError, type AssessmentPort } from "@/host/ports";
 import { z } from "zod";
 
 import {
@@ -124,6 +128,7 @@ import { QuizNode } from "./node";
 import { QuizAuthoringExtension, QuizRuntimeExtension } from "./index";
 import { getQuizChildBlock } from "@/editor/assessment/quiz/quiz-authoring";
 import { quizBlockDefinition } from "./quiz-definition";
+import { UiLocaleProvider } from "@/host/providers/UiLocaleProvider";
 import { QuizTimer } from "@/editor/assessment/quiz/QuizRuntime";
 import { useQuizAuthoringController } from "./use-quiz-authoring-controller";
 
@@ -153,31 +158,31 @@ beforeEach(() => {
       y: 48,
     }),
   );
-  vi.spyOn(Element.prototype, "getClientRects").mockImplementation(
-    function mockClientRects(this: Element) {
-      return [this.getBoundingClientRect()] as unknown as DOMRectList;
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(
-    function clientWidth(this: HTMLElement) {
-      return this === document.documentElement || this === document.body ? 1024 : 96;
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(
-    function clientHeight(this: HTMLElement) {
-      return this === document.documentElement || this === document.body ? 768 : 32;
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(
-    function scrollWidth(this: HTMLElement) {
-      return this.clientWidth;
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(
-    function scrollHeight(this: HTMLElement) {
-      return this.clientHeight;
-    },
-  );
+  vi.spyOn(Element.prototype, "getClientRects").mockImplementation(function mockClientRects(
+    this: Element,
+  ) {
+    return singleClientRect(this.getBoundingClientRect());
+  });
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function clientWidth(
+    this: HTMLElement,
+  ) {
+    return this === document.documentElement || this === document.body ? 1024 : 96;
+  });
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function clientHeight(
+    this: HTMLElement,
+  ) {
+    return this === document.documentElement || this === document.body ? 768 : 32;
+  });
+  vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function scrollWidth(
+    this: HTMLElement,
+  ) {
+    return this.clientWidth;
+  });
+  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function scrollHeight(
+    this: HTMLElement,
+  ) {
+    return this.clientHeight;
+  });
 });
 
 const canonicalAssessmentResult = { feedback: null, items: {} };
@@ -1045,36 +1050,48 @@ describe("quiz block skeleton", () => {
     editor.destroy();
   });
 
-  it("starts a runtime quiz attempt and shows the first returned question", async () => {
-    const editor = createQuizEditor({
-      editable: false,
-      content: runtimeQuizDocument("quiz-start-action"),
-    });
-    const port = quizPort({
-      startAttempt: async (args) =>
-        canonicalQuizOutcome(
-          attemptState({
-            attemptId: "attempt-started",
-            groupId: args.groupId,
-            currentTargetId: "questn_00001",
-          }),
-        ),
-    });
+  it.each([
+    { locale: undefined, progress: "Question 1 of 2", points: "2 points" },
+    { locale: "ar-EG", progress: "Question ١ of ٢", points: "٢ points" },
+  ])(
+    "starts a runtime quiz attempt and shows progress with locale $locale",
+    async ({ locale, progress, points }) => {
+      const editor = createQuizEditor({
+        editable: false,
+        content: runtimeQuizDocument("quiz-start-action"),
+      });
+      const port = quizPort({
+        startAttempt: async (args) =>
+          canonicalQuizOutcome(
+            attemptState({
+              attemptId: "attempt-started",
+              groupId: args.groupId,
+              currentTargetId: "questn_00001",
+            }),
+          ),
+      });
 
-    renderWithRuntime(editor, port);
+      render(
+        <UiLocaleProvider uiLocale={locale}>{runtimeQuizTree(editor, port)}</UiLocaleProvider>,
+      );
+      expect(await screen.findByText(points)).toBeInTheDocument();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Start quiz" }));
+      const start = await screen.findByRole("button", { name: "Start quiz" });
+      start.focus();
+      fireEvent.click(start);
 
-    await waitFor(() => {
-      const quizShell = screen
-        .getByTestId("quiz-stage-viewport")
-        .closest("[data-quiz-view-id]") as HTMLElement | null;
-      expect(quizShell?.getAttribute("data-quiz-status")).toBe("in_progress");
-      expect(quizShell?.getAttribute("data-active-question-id")).toBe("questn_00001");
-    });
-    expect(document.activeElement).toBe(screen.getByTestId("quiz-stage-viewport"));
-    editor.destroy();
-  });
+      await waitFor(() => {
+        const quizShell = screen
+          .getByTestId("quiz-stage-viewport")
+          .closest("[data-quiz-view-id]") as HTMLElement | null;
+        expect(quizShell?.getAttribute("data-quiz-status")).toBe("in_progress");
+        expect(quizShell?.getAttribute("data-active-question-id")).toBe("questn_00001");
+      });
+      expect(screen.getByTestId("quiz-question-announcement")).toHaveTextContent(progress);
+      expect(document.activeElement).toBe(screen.getByTestId("quiz-stage-viewport"));
+      editor.destroy();
+    },
+  );
 
   it("disables a pending Quiz operation and reports concise request progress", async () => {
     let releaseStart: (() => void) | null = null;
@@ -1096,16 +1113,25 @@ describe("quiz block skeleton", () => {
     });
     const port = quizPort({ startAttempt: async () => pendingStart });
 
-    renderWithRuntime(editor, port);
+    render(
+      <>
+        <button type="button">Outside Quiz</button>
+        {runtimeQuizTree(editor, port)}
+      </>,
+    );
 
     const start = await screen.findByRole("button", { name: "Start quiz" });
+    start.focus();
     fireEvent.click(start);
     await waitFor(() => expect(start).toBeDisabled());
     expect(screen.getByRole("status")).toHaveTextContent("Starting quiz…");
 
+    const outside = screen.getByRole("button", { name: "Outside Quiz" });
+    outside.focus();
     act(() => releaseStart?.());
     await waitFor(() => expect(screen.queryByText("Starting quiz…")).toBeNull());
 
+    expect(outside).toHaveFocus();
     editor.destroy();
   });
 
@@ -1114,21 +1140,29 @@ describe("quiz block skeleton", () => {
       editable: false,
       content: runtimeQuizDocument("quiz-start-error"),
     });
+    let failStart: (error: Error) => void = () => {
+      throw new Error("Expected a pending start");
+    };
     const port = quizPort({
-      startAttempt: async () => {
-        throw new Error("private host detail");
-      },
+      startAttempt: () =>
+        new Promise((_, reject) => {
+          failStart = reject;
+        }),
     });
 
     renderWithRuntime(editor, port);
 
     const start = await screen.findByRole("button", { name: "Start quiz" });
+    start.focus();
     fireEvent.click(start);
+    expect(start).toBeDisabled();
+    await act(async () => failStart(new Error("private host detail")));
     expect(await screen.findByText("Couldn’t start the quiz. Try again.")).toHaveAttribute(
       "data-course-state",
       "error",
     );
     expect(start).not.toBeDisabled();
+    expect(start).toHaveFocus();
     expect(screen.queryByText("private host detail")).toBeNull();
 
     editor.destroy();
@@ -1179,7 +1213,9 @@ describe("quiz block skeleton", () => {
     });
     fireEvent.click(alpha);
 
-    await waitFor(() => expect((alpha as HTMLInputElement).checked).toBe(true));
+    await waitFor(() =>
+      expect(requireAssessmentElement(alpha, HTMLInputElement).checked).toBe(true),
+    );
     expect(alpha).not.toBeDisabled();
     expect(check).not.toHaveBeenCalled();
     expect(
@@ -1295,13 +1331,15 @@ describe("quiz block skeleton", () => {
     expect(screen.getByTestId("quiz-question-announcement")).toHaveAttribute("aria-live", "polite");
 
     const next = screen.getByRole("button", { name: "Next question" });
-    expect((next as HTMLButtonElement).disabled).toBe(true);
+    expect(requireAssessmentElement(next, HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole("button", { name: "Submit quiz" })).toBeNull();
 
     act(() => {
       setAssessmentResponse("problem-a", "choice_00001");
     });
-    await waitFor(() => expect((next as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() =>
+      expect(requireAssessmentElement(next, HTMLButtonElement).disabled).toBe(false),
+    );
     fireEvent.click(next);
     expect(
       screen
@@ -1359,7 +1397,9 @@ describe("quiz block skeleton", () => {
     act(() => {
       setAssessmentResponse("artifact:artifact-1/block:questn_00001", "choice_10001");
     });
-    await waitFor(() => expect((next as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() =>
+      expect(requireAssessmentElement(next, HTMLButtonElement).disabled).toBe(false),
+    );
     await user.click(next);
 
     await waitFor(() => {
@@ -1408,7 +1448,9 @@ describe("quiz block skeleton", () => {
     act(() => {
       setAssessmentResponse("artifact:artifact-1/block:questn_00001", "choice_10001");
     });
-    await waitFor(() => expect((next as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() =>
+      expect(requireAssessmentElement(next, HTMLButtonElement).disabled).toBe(false),
+    );
     await user.click(next);
 
     await waitFor(() => {
@@ -1502,12 +1544,15 @@ describe("quiz block skeleton", () => {
     ).toBe("questn_00002");
 
     const finish = await screen.findByRole("button", { name: "Submit quiz" });
-    expect((finish as HTMLButtonElement).disabled).toBe(true);
+    expect(requireAssessmentElement(finish, HTMLButtonElement).disabled).toBe(true);
 
     act(() => {
       setAssessmentResponse("problem-b", "choice_00002");
     });
-    await waitFor(() => expect((finish as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() =>
+      expect(requireAssessmentElement(finish, HTMLButtonElement).disabled).toBe(false),
+    );
+    finish.focus();
     fireEvent.click(finish);
 
     await waitFor(() => {
@@ -1521,6 +1566,7 @@ describe("quiz block skeleton", () => {
       });
     });
     expect(screen.queryByRole("button", { name: "Submit quiz" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Quiz complete" })).toHaveFocus();
     expect(assessmentProblem("problem-a")?.submitted).toBe(true);
     expect(assessmentProblem("problem-b")?.submitted).toBe(true);
 
@@ -1549,12 +1595,14 @@ describe("quiz block skeleton", () => {
     renderWithRuntime(editor);
 
     const submit = await screen.findByRole("button", { name: "Submit answer" });
-    expect((submit as HTMLButtonElement).disabled).toBe(true);
+    expect(requireAssessmentElement(submit, HTMLButtonElement).disabled).toBe(true);
 
     act(() => {
       setAssessmentResponse("problem-a", "choice_00001");
     });
-    await waitFor(() => expect((submit as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() =>
+      expect(requireAssessmentElement(submit, HTMLButtonElement).disabled).toBe(false),
+    );
 
     editor.destroy();
   });
@@ -1581,12 +1629,14 @@ describe("quiz block skeleton", () => {
     renderWithRuntime(editor);
 
     const submit = await screen.findByRole("button", { name: "Submit answer" });
-    expect((submit as HTMLButtonElement).disabled).toBe(true);
+    expect(requireAssessmentElement(submit, HTMLButtonElement).disabled).toBe(true);
 
     act(() => {
       setAssessmentResponse("problem-a", "choice_00001");
     });
-    await waitFor(() => expect((submit as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() =>
+      expect(requireAssessmentElement(submit, HTMLButtonElement).disabled).toBe(false),
+    );
 
     editor.destroy();
   });
@@ -1633,7 +1683,9 @@ describe("quiz block skeleton", () => {
     renderWithRuntime(editor, port);
 
     const submitAnswer = await screen.findByRole("button", { name: "Submit answer" });
-    await waitFor(() => expect((submitAnswer as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() =>
+      expect(requireAssessmentElement(submitAnswer, HTMLButtonElement).disabled).toBe(false),
+    );
     fireEvent.click(submitAnswer);
 
     await waitFor(() => {
@@ -1699,7 +1751,9 @@ describe("quiz block skeleton", () => {
 
     renderWithRuntime(editor, port);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Submit answer" }));
+    const submit = await screen.findByRole("button", { name: "Submit answer" });
+    submit.focus();
+    fireEvent.click(submit);
 
     await waitFor(() => {
       expect(
@@ -1710,7 +1764,11 @@ describe("quiz block skeleton", () => {
       ).toBe("questn_00001");
     });
     expect(screen.queryByRole("button", { name: "Submit answer" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Next question" }));
+    expect(screen.getByTestId("quiz-stage-viewport")).toHaveFocus();
+    const next = screen.getByRole("button", { name: "Next question" });
+    next.focus();
+    fireEvent.click(next);
+    expect(screen.getByTestId("quiz-stage-viewport")).toHaveFocus();
     expect(
       screen
         .getByTestId("quiz-stage-viewport")
@@ -1824,9 +1882,12 @@ describe("quiz block skeleton", () => {
     ).toBe(true);
 
     const retrySubmit = await screen.findByRole("button", { name: "Submit answer" });
-    await waitFor(() => expect((retrySubmit as HTMLButtonElement).disabled).toBe(false), {
-      timeout: 500,
-    });
+    await waitFor(
+      () => expect(requireAssessmentElement(retrySubmit, HTMLButtonElement).disabled).toBe(false),
+      {
+        timeout: 500,
+      },
+    );
     fireEvent.click(retrySubmit);
 
     await waitFor(() => expect(submittedResponses).toHaveLength(1), { timeout: 500 });
@@ -1839,7 +1900,7 @@ describe("quiz block skeleton", () => {
     });
 
     const retry = await screen.findByRole("button", { name: "Try again" }, { timeout: 500 });
-    expect((retry as HTMLButtonElement).disabled).toBe(true);
+    expect(requireAssessmentElement(retry, HTMLButtonElement).disabled).toBe(true);
 
     act(() => {
       setAssessmentResponse("problem-a", "choice_00002");
@@ -1851,9 +1912,12 @@ describe("quiz block skeleton", () => {
       response: { choices: "choice_00002" },
       submissionResult: null,
     });
-    await waitFor(() => expect((retry as HTMLButtonElement).disabled).toBe(false), {
-      timeout: 500,
-    });
+    await waitFor(
+      () => expect(requireAssessmentElement(retry, HTMLButtonElement).disabled).toBe(false),
+      {
+        timeout: 500,
+      },
+    );
 
     fireEvent.click(retry);
 
@@ -2412,6 +2476,71 @@ describe("quiz block skeleton", () => {
     expect(announcement).toHaveTextContent("10 seconds remaining.");
   });
 
+  it("formats the timer name and delayed threshold announcement with the mounted locale", () => {
+    const view = render(
+      <UiLocaleProvider uiLocale="ar-EG">
+        <QuizTimer remainingSeconds={31} />
+      </UiLocaleProvider>,
+    );
+    const announcement = screen.getByTestId("quiz-timer-announcement");
+    expect(announcement).toBeEmptyDOMElement();
+
+    view.rerender(
+      <UiLocaleProvider uiLocale="ar-EG">
+        <QuizTimer remainingSeconds={1} />
+      </UiLocaleProvider>,
+    );
+    expect(screen.getByRole("timer", { name: "Time remaining ٠٠:٠١" })).toBeInTheDocument();
+    expect(announcement).toHaveTextContent("١ second remaining.");
+  });
+
+  it("announces the actual remaining seconds when delayed ticks skip thresholds", () => {
+    const view = render(<QuizTimer remainingSeconds={31} />);
+    const announcement = screen.getByTestId("quiz-timer-announcement");
+    expect(announcement).toBeEmptyDOMElement();
+
+    view.rerender(<QuizTimer remainingSeconds={29} />);
+    expect(screen.getByRole("timer")).toHaveTextContent("00:29");
+    expect(announcement).toHaveTextContent("29 seconds remaining.");
+    view.rerender(<QuizTimer remainingSeconds={28} />);
+    expect(announcement).toHaveTextContent("29 seconds remaining.");
+
+    view.rerender(<QuizTimer remainingSeconds={11} />);
+    view.rerender(<QuizTimer remainingSeconds={9} />);
+    expect(screen.getByRole("timer")).toHaveTextContent("00:09");
+    expect(announcement).toHaveTextContent("9 seconds remaining.");
+    view.rerender(<QuizTimer remainingSeconds={10} />);
+    view.rerender(<QuizTimer remainingSeconds={8} />);
+    expect(announcement).toHaveTextContent("9 seconds remaining.");
+
+    view.rerender(<QuizTimer remainingSeconds={0} />);
+    expect(announcement).toBeEmptyDOMElement();
+  });
+
+  it("uses only the most urgent threshold when a tick crosses both", () => {
+    const view = render(<QuizTimer remainingSeconds={31} />);
+    const announcement = screen.getByTestId("quiz-timer-announcement");
+
+    view.rerender(<QuizTimer remainingSeconds={1} />);
+    expect(announcement).toHaveTextContent("1 second remaining.");
+    view.rerender(<QuizTimer remainingSeconds={30} />);
+    expect(announcement).toHaveTextContent("1 second remaining.");
+  });
+
+  it("keeps off-threshold mounts and ticks that jump directly to expiry quiet", () => {
+    const view = render(<QuizTimer key="first" remainingSeconds={31} />);
+    const announcement = screen.getByTestId("quiz-timer-announcement");
+    view.rerender(<QuizTimer key="first" remainingSeconds={0} />);
+    expect(announcement).toBeEmptyDOMElement();
+
+    view.rerender(<QuizTimer key="second" remainingSeconds={9} />);
+    expect(screen.getByTestId("quiz-timer-announcement")).toBeEmptyDOMElement();
+    view.rerender(<QuizTimer key="third" remainingSeconds={10} />);
+    expect(screen.getByTestId("quiz-timer-announcement")).toHaveTextContent(
+      "10 seconds remaining.",
+    );
+  });
+
   it("continues a started timer while an enclosing tab panel is hidden", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date("2026-06-18T08:00:00.000Z"));
@@ -2447,60 +2576,113 @@ describe("quiz block skeleton", () => {
     editor.destroy();
   });
 
-  it("submits the current locked timer response on expiry", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.setSystemTime(new Date("2026-06-18T08:00:00.000Z"));
-    seedAssessmentStore({
-      quizzes: {
-        "quiz-timer-submit": {
-          attemptId: "attempt-timer",
-          status: "in_progress",
-          currentTargetId: "questn_00001",
-          expiresAt: "2026-06-18T08:00:01.000Z",
+  it.each(["dismissal", "replacement", "unmount"])(
+    "keeps the Quiz Block deadline overlay through terminal state until %s",
+    async (end) => {
+      vi.useFakeTimers();
+      const schedule = vi.spyOn(window, "setTimeout");
+      const cancel = vi.spyOn(window, "clearTimeout");
+      vi.setSystemTime(new Date("2026-06-18T08:00:00.000Z"));
+      seedAssessmentStore({
+        quizzes: {
+          "quiz-timer-submit": {
+            attemptId: "attempt-timer",
+            status: "in_progress",
+            currentTargetId: "questn_00001",
+            expiresAt: "2026-06-18T08:00:01.000Z",
+          },
         },
-      },
-    });
-    registerQuizQuestionProblem("problem-a", "questn_00001");
-    act(() => {
-      setAssessmentResponse("problem-a", "choice_00001");
-    });
-    const submitted: string[] = [];
-    const port = quizPort({
-      submitQuestion: async (args) => {
-        submitted.push(args.targetId);
-        return canonicalQuizOutcome(
+      });
+      registerQuizQuestionProblem("problem-a", "questn_00001");
+      act(() => {
+        setAssessmentResponse("problem-a", "choice_00001");
+      });
+      const submitted: string[] = [];
+      const expired = (args: { attemptId: string; groupId: string }) =>
+        canonicalQuizOutcome(
           attemptState({
             attemptId: args.attemptId,
             groupId: args.groupId,
             status: "expired",
-            currentTargetId: args.targetId,
-            submittedTargetIds: [args.targetId],
+            currentTargetId: null,
+            finishedAt: "2026-06-18T08:00:01.000Z",
+            submittedTargetIds: ["questn_00001"],
           }),
         );
-      },
-    });
-    const editor = createQuizEditor({
-      editable: false,
-      content: runtimeQuizDocument("quiz-timer-submit", {
-        allowBacktracking: false,
-        reviewTiming: "after_each_answer",
-        timer: { enabled: true, durationSeconds: 1 },
-      }),
-    });
+      const port = quizPort({
+        submitQuestion: async (args) => {
+          submitted.push(args.targetId);
+          return expired(args);
+        },
+        finishAttempt: async (args) => expired(args),
+      });
+      const editor = createQuizEditor({
+        editable: false,
+        content: runtimeQuizDocument("quiz-timer-submit", {
+          allowBacktracking: false,
+          reviewTiming: "after_each_answer",
+          timer: { enabled: true, durationSeconds: 1 },
+        }),
+      });
 
-    renderWithRuntime(editor, port);
-    expect((await screen.findByTestId("quiz-timer")).textContent).toBe("00:01");
+      try {
+        const view = render(<StrictMode>{runtimeQuizTree(editor, port)}</StrictMode>);
+        await act(async () => vi.advanceTimersByTimeAsync(0));
+        expect(screen.getByTestId("quiz-timer")).toHaveTextContent("00:01");
 
-    await act(async () => {
-      vi.advanceTimersByTime(1100);
-      await Promise.resolve();
-    });
+        await act(async () => {
+          vi.advanceTimersByTime(1000);
+          await Promise.resolve();
+        });
 
-    expect(submitted).toEqual(["questn_00001"]);
-    expect(assessmentQuiz("quiz-timer-submit")?.status).toBe("expired");
+        const terminal = assessmentQuiz("quiz-timer-submit");
+        const store = scopedAssessmentStore;
+        if (!terminal || !store) throw new Error("Expected a mounted quiz attempt");
+        expect(terminal.status).toBe("expired");
+        expect(screen.getByTestId("quiz-times-up")).toBeInTheDocument();
+        expect(submitted).toEqual(["questn_00001"]);
+        const overlayTimers = () => schedule.mock.calls.filter(([, delay]) => delay === 1400);
+        expect(overlayTimers()).toHaveLength(1);
+        const timeout =
+          schedule.mock.results[schedule.mock.calls.findIndex(([, delay]) => delay === 1400)]
+            ?.value;
 
-    editor.destroy();
-  });
+        const publishAttempt = (attempt: QuizAttemptState) =>
+          act(() => {
+            const { durable } = store.getState();
+            store.setState({
+              durable: { ...durable, quizzes: { ...durable.quizzes, [attempt.groupId]: attempt } },
+            });
+          });
+        await act(async () => vi.advanceTimersByTime(700));
+        publishAttempt({ ...terminal, answerReviewAuthorized: true });
+        expect(screen.getByTestId("quiz-times-up")).toBeInTheDocument();
+        expect(overlayTimers()).toHaveLength(1);
+
+        if (end === "replacement") {
+          publishAttempt({ ...terminal, attemptId: "replacement-attempt" });
+          expect(screen.queryByTestId("quiz-times-up")).not.toBeInTheDocument();
+          expect(cancel).toHaveBeenCalledWith(timeout);
+          publishAttempt(terminal);
+          expect(screen.queryByTestId("quiz-times-up")).not.toBeInTheDocument();
+        } else if (end === "unmount") {
+          view.unmount();
+          expect(cancel).toHaveBeenCalledWith(timeout);
+        } else {
+          await act(async () => vi.advanceTimersByTime(699));
+          expect(screen.getByTestId("quiz-times-up")).toBeInTheDocument();
+          await act(async () => vi.advanceTimersByTime(1));
+          expect(screen.queryByTestId("quiz-times-up")).not.toBeInTheDocument();
+          expect(screen.getByTestId("quiz-expired-summary")).toBeInTheDocument();
+        }
+        await act(async () => vi.advanceTimersByTime(1400));
+        expect(submitted).toEqual(["questn_00001"]);
+        expect(overlayTimers()).toHaveLength(1);
+      } finally {
+        editor.destroy();
+      }
+    },
+  );
 
   it("expires a locked timed quiz without submitting an empty current response", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -2544,6 +2726,7 @@ describe("quiz block skeleton", () => {
     renderWithRuntime(editor, port);
     expect((await screen.findByTestId("quiz-timer")).textContent).toBe("00:01");
 
+    screen.getByTestId("quiz-stage-viewport").focus();
     await act(async () => {
       vi.advanceTimersByTime(1100);
       await Promise.resolve();
@@ -2551,6 +2734,169 @@ describe("quiz block skeleton", () => {
 
     expect(submitted).toEqual([]);
     expect(assessmentQuiz("quiz-timer-empty")?.status).toBe("expired");
+    expect(screen.getByTestId("quiz-times-up")).toHaveFocus();
+    await act(async () => vi.advanceTimersByTimeAsync(1400));
+    expect(screen.getByRole("heading", { name: "Time's up" })).toHaveFocus();
+
+    editor.destroy();
+  });
+
+  it.each([true, false])(
+    "locks a timed answer after a lost reply (status lookup available: %s)",
+    async (available) => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      vi.setSystemTime(new Date("2026-06-18T08:00:00.000Z"));
+      const quizId = "quiz-timer-status";
+      const expiresAt = "2026-06-18T08:05:00.000Z";
+      seedAssessmentStore({
+        quizzes: {
+          [quizId]: {
+            attemptId: "attempt-timer",
+            status: "in_progress",
+            currentTargetId: "questn_00001",
+            expiresAt,
+          },
+        },
+      });
+      registerQuizQuestionProblem("problem-a", "questn_00001");
+      act(() => setAssessmentResponse("problem-a", "choice_00001"));
+      type QuizPort = NonNullable<AssessmentPort["quiz"]>;
+      const submitQuestion = vi
+        .fn<QuizPort["submitQuestion"]>()
+        .mockRejectedValue(new Error("Reply lost"));
+      const finishAttempt = vi.fn<QuizPort["finishAttempt"]>();
+      const readAttempt = vi
+        .fn<NonNullable<QuizPort["readAttempt"]>>()
+        .mockImplementation(async (args) =>
+          canonicalQuizOutcome(
+            attemptState({
+              ...args,
+              startedAt: assessmentQuiz(quizId)?.startedAt ?? null,
+              expiresAt,
+              status: "completed",
+              currentTargetId: null,
+              submittedTargetIds: ["questn_00001"],
+              finishedAt: "2026-06-18T08:00:01.000Z",
+              score: { scaled: 1 },
+              resultsByTargetId: {
+                questn_00001: {
+                  ...canonicalAssessmentResult,
+                  isCorrect: true,
+                  score: { scaled: 1 },
+                },
+              },
+            }),
+          ),
+        );
+      const editor = createQuizEditor({
+        editable: false,
+        content: runtimeQuizDocument(quizId, {
+          allowBacktracking: false,
+          reviewTiming: "after_each_answer",
+          timer: { enabled: true, durationSeconds: 300 },
+        }),
+      });
+
+      try {
+        renderWithRuntime(
+          editor,
+          quizPort({ submitQuestion, finishAttempt, ...(available ? { readAttempt } : {}) }),
+        );
+        fireEvent.click(await screen.findByRole("button", { name: "Submit answer" }));
+        await screen.findByText(/Couldn’t confirm whether your timed answer was received/);
+        expect(screen.queryByRole("button", { name: "Submit answer" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+        if (available) {
+          fireEvent.click(screen.getByRole("button", { name: "Check submission status" }));
+          expect(await screen.findByTestId("quiz-completion-summary")).toBeInTheDocument();
+          expect(readAttempt).toHaveBeenCalledOnce();
+        } else {
+          expect(screen.getByText(/Contact course support/)).toBeInTheDocument();
+          expect(
+            screen.queryByRole("button", { name: "Check submission status" }),
+          ).not.toBeInTheDocument();
+          await act(async () => vi.advanceTimersByTime(301_000));
+          expect(screen.getByText(/Contact course support/)).toBeInTheDocument();
+        }
+        expect(submitQuestion).toHaveBeenCalledOnce();
+        expect(finishAttempt).not.toHaveBeenCalled();
+      } finally {
+        editor.destroy();
+      }
+    },
+  );
+
+  it("retries a frozen timed answer after the host confirms it was never sent", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-06-18T08:00:00.000Z"));
+    seedAssessmentStore({
+      quizzes: {
+        "quiz-timer-retry": {
+          attemptId: "attempt-timer",
+          status: "in_progress",
+          currentTargetId: "questn_00001",
+          expiresAt: "2026-06-18T08:00:01.000Z",
+        },
+      },
+    });
+    registerQuizQuestionProblem("problem-a", "questn_00001");
+    act(() => setAssessmentResponse("problem-a", "choice_00001"));
+    type QuizPort = NonNullable<AssessmentPort["quiz"]>;
+    const completed = (args: { attemptId: string; groupId: string }) =>
+      canonicalQuizOutcome(
+        attemptState({
+          attemptId: args.attemptId,
+          groupId: args.groupId,
+          status: "completed",
+          currentTargetId: null,
+          submittedTargetIds: ["questn_00001"],
+          finishedAt: "2026-06-18T08:00:01.000Z",
+          score: { scaled: 1 },
+          resultsByTargetId: {
+            questn_00001: { ...canonicalAssessmentResult, isCorrect: true, score: { scaled: 1 } },
+          },
+        }),
+      );
+    const submitQuestion = vi
+      .fn<QuizPort["submitQuestion"]>()
+      .mockRejectedValueOnce(new QuizQuestionNotDispatchedError("Grade delivery is unconfirmed"))
+      .mockImplementation(async (args) => completed(args));
+    const finishAttempt = vi
+      .fn<QuizPort["finishAttempt"]>()
+      .mockImplementation(async (args) => completed(args));
+    const port = quizPort({ submitQuestion, finishAttempt });
+    const editor = createQuizEditor({
+      editable: false,
+      content: runtimeQuizDocument("quiz-timer-retry", {
+        allowBacktracking: false,
+        reviewTiming: "after_each_answer",
+        timer: { enabled: true, durationSeconds: 1 },
+      }),
+    });
+
+    renderWithRuntime(editor, port);
+    expect((await screen.findByTestId("quiz-timer")).textContent).toBe("00:01");
+
+    await act(async () => {
+      vi.advanceTimersByTime(1100);
+      await Promise.resolve();
+    });
+
+    expect(screen.getByText("Couldn’t finish the timed attempt.")).toBeInTheDocument();
+    await act(async () => vi.advanceTimersByTime(3000));
+    expect(finishAttempt).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Submit answer" })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("quiz-expired-summary")).not.toBeInTheDocument();
+
+    const retry = screen.getByRole("button", { name: "Retry ending timed attempt" });
+    await act(async () => {
+      retry.click();
+      retry.click();
+    });
+    expect(submitQuestion).toHaveBeenCalledTimes(2);
+    expect(submitQuestion.mock.calls[1]).toEqual(submitQuestion.mock.calls[0]);
+    expect(finishAttempt).toHaveBeenCalledOnce();
+    expect(assessmentQuiz("quiz-timer-retry")?.status).toBe("completed");
 
     editor.destroy();
   });
@@ -2903,7 +3249,7 @@ describe("quiz block skeleton", () => {
       placement: "flow",
       questionIds: ["questn_00001"],
     });
-    canonicalDocument.content!.push({
+    requirePresent(canonicalDocument.content).push({
       type: "surface",
       attrs: { id: "surface00017", variant: "nearby-assessment-surface" },
     });
@@ -4406,9 +4752,6 @@ function findNodePosition(editor: Editor, nodeType: string, id?: string): number
 function firstQuizChildSettings(editor: Editor): Record<string, unknown> {
   const quiz = editor.getJSON().content?.[0];
   const child = quiz?.content?.[0];
-  return (
-    (child && "attrs" in child
-      ? (child.attrs?.["settings"] as Record<string, unknown> | undefined)
-      : undefined) ?? {}
-  );
+  const settings: unknown = child && "attrs" in child ? child.attrs?.["settings"] : undefined;
+  return settings === undefined ? {} : readFixtureRecord(settings);
 }

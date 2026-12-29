@@ -53,7 +53,7 @@ class GradingConformanceTest(unittest.TestCase):
         )
         corpus = json.loads(corpus_text)
 
-        self.assertEqual(len(corpus["cases"]), 33)
+        self.assertEqual(len(corpus["cases"]), 35)
         for case in corpus["cases"]:
             with self.subTest(case=case["id"]):
                 self.assertEqual(

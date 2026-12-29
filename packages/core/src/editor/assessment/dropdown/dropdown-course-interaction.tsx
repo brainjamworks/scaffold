@@ -1,6 +1,6 @@
 import { AssessmentFeedbackContentSchema } from "@scaffold/contracts";
 
-import { RichFeedbackRuntimePopover } from "@/editor/blocks/assessment/shared/chrome/RichFeedbackRuntimePopover";
+import { RichFeedbackRuntimePopover } from "@/editor/assessment/shared/chrome/RichFeedbackRuntimePopover";
 import { assessmentPromptDomId } from "@/editor/assessment/shared/model/assessment-prosemirror";
 import { useAssessmentRuntimeById } from "@/editor/assessment/shared/runtime/use-assessment-runtime";
 

@@ -19,7 +19,6 @@ namespace mod_scaffold;
 use mod_scaffold\local\activity_access;
 use mod_scaffold\local\assessment_service;
 
-
 /**
  * Exercises standalone assessment sequencing through Moodle DML and locking.
  *
@@ -47,9 +46,9 @@ final class assessment_service_test extends \advanced_testcase {
         $result = $service->submit(
             $scope,
             $this->problem_id($scope),
-            'question-1',
+            'question-001',
             'single-select',
-            ['kind' => 'single-select', 'optionId' => 'option-b'],
+            ['kind' => 'single-select', 'optionId' => 'option-b-001'],
             0,
         );
 
@@ -78,7 +77,7 @@ final class assessment_service_test extends \advanced_testcase {
             null,
             static function (array $target, array $response) use (&$gradecalls): array {
                 $gradecalls++;
-                return self::assessment_result(($response['optionId'] ?? null) === 'option-b');
+                return self::assessment_result(($response['optionId'] ?? null) === 'option-b-001');
             },
             static function () use (&$publicationcalls): \stdClass {
                 $publicationcalls++;
@@ -89,9 +88,9 @@ final class assessment_service_test extends \advanced_testcase {
         $accepted = $service->submit(
             $scope,
             $this->problem_id($scope),
-            'question-1',
+            'question-001',
             'single-select',
-            ['kind' => 'single-select', 'optionId' => 'option-b'],
+            ['kind' => 'single-select', 'optionId' => 'option-b-001'],
             0,
         );
         $row = $DB->get_record('scaffold_assessment_state', [
@@ -116,9 +115,9 @@ final class assessment_service_test extends \advanced_testcase {
         $stale = $service->submit(
             $scope,
             $this->problem_id($scope),
-            'question-1',
+            'question-001',
             'single-select',
-            ['kind' => 'single-select', 'optionId' => 'option-a'],
+            ['kind' => 'single-select', 'optionId' => 'option-a-001'],
             0,
         );
 
@@ -138,9 +137,9 @@ final class assessment_service_test extends \advanced_testcase {
             $service->submit(
                 $scope,
                 $this->problem_id($scope),
-                'question-1',
+                'question-001',
                 'single-select',
-                ['kind' => 'single-select', 'optionId' => 'option-a'],
+                ['kind' => 'single-select', 'optionId' => 'option-a-001'],
                 2,
             );
         } finally {
@@ -160,9 +159,9 @@ final class assessment_service_test extends \advanced_testcase {
             $service->check(
                 $scope,
                 $this->problem_id($scope),
-                'question-1',
+                'question-001',
                 'single-select',
-                ['kind' => 'single-select', 'optionId' => 'option-a'],
+                ['kind' => 'single-select', 'optionId' => 'option-a-001'],
                 0,
             );
             $this->fail('Expected check policy rejection');
@@ -185,9 +184,9 @@ final class assessment_service_test extends \advanced_testcase {
             $ungradable->submit(
                 $scope,
                 $this->problem_id($scope),
-                'question-1',
+                'question-001',
                 'single-select',
-                ['kind' => 'single-select', 'optionId' => 'option-a'],
+                ['kind' => 'single-select', 'optionId' => 'option-a-001'],
                 0,
             );
             $this->fail('Expected ungradable response rejection');
@@ -209,9 +208,9 @@ final class assessment_service_test extends \advanced_testcase {
         $accepted = $service->submit(
             $scope,
             $this->problem_id($scope),
-            'question-1',
+            'question-001',
             'single-select',
-            ['kind' => 'single-select', 'optionId' => 'option-a'],
+            ['kind' => 'single-select', 'optionId' => 'option-a-001'],
             0,
         );
         $this->assertSame(1, $accepted['outcome']->problem->attemptNumber);
@@ -219,9 +218,9 @@ final class assessment_service_test extends \advanced_testcase {
             $service->submit(
                 $scope,
                 $this->problem_id($scope),
-                'question-1',
+                'question-001',
                 'single-select',
-                ['kind' => 'single-select', 'optionId' => 'option-b'],
+                ['kind' => 'single-select', 'optionId' => 'option-b-001'],
                 1,
             );
             $this->fail('Expected maximum-attempt rejection');
@@ -234,7 +233,7 @@ final class assessment_service_test extends \advanced_testcase {
             ['scaffoldid' => $scope->instance->id, 'userid' => $scope->actorid],
             MUST_EXIST,
         ));
-        $this->assertSame(1, $stored->problems->{'question-1'}->attemptNumber);
+        $this->assertSame(1, $stored->problems->{'question-001'}->attemptNumber);
     }
 
     public function test_hint_reveal_advances_sequentially_and_preserves_noops(): void {
@@ -247,7 +246,7 @@ final class assessment_service_test extends \advanced_testcase {
         $first = $service->reveal_hint(
             $scope,
             $this->problem_id($scope),
-            'question-1',
+            'question-001',
             'single-select',
             1,
         );
@@ -261,7 +260,7 @@ final class assessment_service_test extends \advanced_testcase {
         $duplicate = $service->reveal_hint(
             $scope,
             $this->problem_id($scope),
-            'question-1',
+            'question-001',
             'single-select',
             1,
         );
@@ -276,7 +275,7 @@ final class assessment_service_test extends \advanced_testcase {
         $second = $service->reveal_hint(
             $scope,
             $this->problem_id($scope),
-            'question-1',
+            'question-001',
             'single-select',
             2,
         );
@@ -291,7 +290,7 @@ final class assessment_service_test extends \advanced_testcase {
             $service->reveal_hint(
                 $scope,
                 $this->problem_id($scope),
-                'question-1',
+                'question-001',
                 'single-select',
                 4,
             );
@@ -313,7 +312,7 @@ final class assessment_service_test extends \advanced_testcase {
             $service->reveal_answer(
                 $viewscope,
                 $this->problem_id($viewscope),
-                'question-1',
+                'question-001',
                 'single-select',
             );
             $this->fail('Expected pre-attempt answer reveal rejection');
@@ -325,9 +324,9 @@ final class assessment_service_test extends \advanced_testcase {
         $submitted = $service->submit(
             $submitscope,
             $this->problem_id($submitscope),
-            'question-1',
+            'question-001',
             'single-select',
-            ['kind' => 'single-select', 'optionId' => 'option-a'],
+            ['kind' => 'single-select', 'optionId' => 'option-a-001'],
             0,
         );
         $this->assertTrue($submitted['outcome']->problem->submitted);
@@ -336,12 +335,12 @@ final class assessment_service_test extends \advanced_testcase {
         $answer = $service->reveal_answer(
             $viewscope,
             $this->problem_id($viewscope),
-            'question-1',
+            'question-001',
             'single-select',
         );
 
         $this->assertSame('single-select', $answer['answerKey']['kind']);
-        $this->assertSame('option-b', $answer['answerKey']['correctOptionId']);
+        $this->assertSame('option-b-001', $answer['answerKey']['correctOptionId']);
         $this->assertSame(1, $DB->count_records('scaffold_assessment_state'));
     }
 
@@ -368,12 +367,12 @@ final class assessment_service_test extends \advanced_testcase {
                 $completioncalls++;
             },
         );
-        $response = ['kind' => 'single-select', 'optionId' => 'option-b'];
+        $response = ['kind' => 'single-select', 'optionId' => 'option-b-001'];
         $operations = [
             'check' => fn(): array => $service->check(
                 $submitscope,
                 $this->problem_id($submitscope),
-                'question-1',
+                'question-001',
                 'single-select',
                 $response,
                 0,
@@ -381,7 +380,7 @@ final class assessment_service_test extends \advanced_testcase {
             'submit' => fn(): array => $service->submit(
                 $submitscope,
                 $this->problem_id($submitscope),
-                'question-1',
+                'question-001',
                 'single-select',
                 $response,
                 0,
@@ -389,14 +388,14 @@ final class assessment_service_test extends \advanced_testcase {
             'reveal_hint' => fn(): array => $service->reveal_hint(
                 $submitscope,
                 $this->problem_id($submitscope),
-                'question-1',
+                'question-001',
                 'single-select',
                 1,
             ),
             'reveal_answer' => fn(): array => $service->reveal_answer(
                 $viewscope,
                 $this->problem_id($viewscope),
-                'question-1',
+                'question-001',
                 'single-select',
             ),
         ];
@@ -428,24 +427,24 @@ final class assessment_service_test extends \advanced_testcase {
             static fn(string $groupid): string => 'attempt-quiz-1',
             static function (array $target, array $response) use (&$gradecalls): array {
                 $gradecalls++;
-                return self::assessment_result(($response['optionId'] ?? null) === 'option-b');
+                return self::assessment_result(($response['optionId'] ?? null) === 'option-b-001');
             },
         );
         $service = new assessment_service(null, null, null, null, $quiz);
-        $started = $service->start_quiz($scope, 'quiz-1');
+        $started = $service->start_quiz($scope, 'quiz-0000001');
         $this->assertSame('in_progress', $started['outcome']->quizAttempt->status);
         $this->assertSame([], get_object_vars($started['outcome']->problemsByTargetId));
 
         $accepted = $service->submit_quiz_question(
             $scope,
             'attempt-quiz-1',
-            'quiz-1',
-            'question-1',
-            ['kind' => 'single-select', 'optionId' => 'option-a'],
+            'quiz-0000001',
+            'question-001',
+            ['kind' => 'single-select', 'optionId' => 'option-a-001'],
             0,
         );
-        $this->assertSame(1, $accepted['outcome']->problemsByTargetId->{'question-1'}->attemptNumber);
-        $this->assertSame('question-1', $accepted['outcome']->quizAttempt->currentTargetId);
+        $this->assertSame(1, $accepted['outcome']->problemsByTargetId->{'question-001'}->attemptNumber);
+        $this->assertSame('question-001', $accepted['outcome']->quizAttempt->currentTargetId);
         $this->assertSame(1, $gradecalls);
         $acceptedrow = $DB->get_record('scaffold_assessment_state', [
             'scaffoldid' => $scope->instance->id,
@@ -455,9 +454,9 @@ final class assessment_service_test extends \advanced_testcase {
         $stale = $service->submit_quiz_question(
             $scope,
             'attempt-quiz-1',
-            'quiz-1',
-            'question-1',
-            ['kind' => 'single-select', 'optionId' => 'option-b'],
+            'quiz-0000001',
+            'question-001',
+            ['kind' => 'single-select', 'optionId' => 'option-b-001'],
             0,
         );
         $this->assertEquals($accepted['outcome'], $stale['outcome']);
@@ -474,9 +473,9 @@ final class assessment_service_test extends \advanced_testcase {
             $service->submit_quiz_question(
                 $scope,
                 'attempt-quiz-1',
-                'quiz-1',
-                'question-1',
-                ['kind' => 'single-select', 'optionId' => 'option-b'],
+                'quiz-0000001',
+                'question-001',
+                ['kind' => 'single-select', 'optionId' => 'option-b-001'],
                 2,
             );
         } finally {
@@ -494,14 +493,14 @@ final class assessment_service_test extends \advanced_testcase {
             static fn(string $groupid): string => 'attempt-finish-1',
         );
         $service = new assessment_service(null, null, null, null, $quiz);
-        $service->start_quiz($scope, 'quiz-1');
+        $service->start_quiz($scope, 'quiz-0000001');
         $responses = [
-            'question-1' => ['kind' => 'single-select', 'optionId' => 'option-b'],
-            'question-2' => ['kind' => 'single-select', 'optionId' => 'option-a'],
+            'question-001' => ['kind' => 'single-select', 'optionId' => 'option-b-001'],
+            'question-002' => ['kind' => 'single-select', 'optionId' => 'option-a-001'],
         ];
-        $finished = $service->finish_quiz($scope, 'attempt-finish-1', 'quiz-1', $responses);
+        $finished = $service->finish_quiz($scope, 'attempt-finish-1', 'quiz-0000001', $responses);
         $this->assertSame('completed', $finished['outcome']->quizAttempt->status);
-        $this->assertSame(['question-1', 'question-2'], array_keys(
+        $this->assertSame(['question-001', 'question-002'], array_keys(
             get_object_vars($finished['outcome']->problemsByTargetId),
         ));
         $terminalrow = $DB->get_record('scaffold_assessment_state', [
@@ -509,7 +508,7 @@ final class assessment_service_test extends \advanced_testcase {
             'userid' => $scope->actorid,
         ], '*', MUST_EXIST);
 
-        $duplicate = $service->finish_quiz($scope, 'attempt-finish-1', 'quiz-1', $responses);
+        $duplicate = $service->finish_quiz($scope, 'attempt-finish-1', 'quiz-0000001', $responses);
         $this->assertEquals($finished['outcome'], $duplicate['outcome']);
         $this->assertSame(serialize($terminalrow), serialize($DB->get_record(
             'scaffold_assessment_state',
@@ -517,7 +516,7 @@ final class assessment_service_test extends \advanced_testcase {
             '*',
             MUST_EXIST,
         )));
-        $revealed = $service->reveal_quiz($scope, 'attempt-finish-1', 'quiz-1');
+        $revealed = $service->reveal_quiz($scope, 'attempt-finish-1', 'quiz-0000001');
         $this->assertEquals($finished['outcome']->quizAttempt, $revealed['outcome']->quizAttempt);
         $this->assertSame([], get_object_vars($revealed['outcome']->problemsByTargetId));
         $this->assertSame(serialize($terminalrow), serialize($DB->get_record(
@@ -526,6 +525,89 @@ final class assessment_service_test extends \advanced_testcase {
             '*',
             MUST_EXIST,
         )));
+    }
+
+    /**
+     * Tests that hint reveal finds graded blocks nested inside inactive Layers even when sibling nodes have empty attrs.
+     */
+    public function test_reveal_hint_traverses_inactive_layers_and_empty_attrs_objects(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        [$scope] = $this->create_scope('immediate', 2, false, 2);
+        $layeredcontent = [
+            'type' => 'doc',
+            'content' => [[
+                'type' => 'courseDocument',
+                'attrs' => [
+                    'mode' => 'slideshow',
+                    'schemaVersion' => 6,
+                ],
+                'content' => [[
+                    'type' => 'surface',
+                    'attrs' => ['id' => 'v5surface001', 'variant' => 'slide-content'],
+                    'content' => [
+                        ['type' => 'slide_title', 'attrs' => (object) []],
+                        [
+                            'type' => 'region',
+                            'attrs' => ['id' => 'v5regionpr01', 'role' => 'main'],
+                            'content' => [
+                                [
+                                    'type' => 'layer',
+                                    'attrs' => ['id' => 'v5layeract01'],
+                                    'content' => [['type' => 'paragraph', 'attrs' => (object) []]],
+                                ],
+                                [
+                                    'type' => 'layer',
+                                    'attrs' => ['id' => 'v5layerhid01'],
+                                    'content' => [[
+                                        'type' => 'grid',
+                                        'attrs' => ['id' => 'v5gridhid001', 'columnWidths' => [1]],
+                                        'content' => [[
+                                            'type' => 'cell',
+                                            'attrs' => ['id' => 'v5cellhid001', 'verticalPosition' => 'top'],
+                                            'content' => [[
+                                                'type' => 'layer',
+                                                'attrs' => ['id' => 'v5laycel0001'],
+                                                'content' => [[
+                                                    'type' => 'mcq',
+                                                    'attrs' => ['id' => 'question-001'],
+                                                    'content' => [
+                                                        ['type' => 'assessment_hint'],
+                                                        ['type' => 'assessment_hint'],
+                                                    ],
+                                                ]],
+                                            ]],
+                                        ]],
+                                    ]],
+                                ],
+                            ],
+                        ],
+                    ],
+                ]],
+            ]],
+        ];
+        $DB->set_field('scaffold', 'learnercontentjson', json_encode([
+            'publicationVersion' => 2,
+            'sourceArtifactRevision' => 'published-revision-v6',
+            'publishedAt' => '2026-10-05T10:00:00Z',
+            'artifact' => [
+                'id' => 'moodle-cm-' . $scope->cm->id,
+                'title' => 'Assessment service fixture',
+                'mode' => 'slideshow',
+            ],
+            'learnerContent' => $layeredcontent,
+        ], JSON_THROW_ON_ERROR), ['id' => $scope->instance->id]);
+        $scope = activity_access::require($scope->cm->id, 'mod/scaffold:submit');
+
+        $result = (new assessment_service())->reveal_hint(
+            $scope,
+            $this->problem_id($scope),
+            'question-001',
+            'single-select',
+            1,
+        );
+        $this->assertSame(1, $result['outcome']->problem->hintsShown);
     }
 
     /**
@@ -585,7 +667,7 @@ final class assessment_service_test extends \advanced_testcase {
         \context_module::instance($cmid);
         $targets = [self::target($feedbackmode, $maxattempts, $isgraded)];
         if ($quiz) {
-            $targets[] = self::target($feedbackmode, $maxattempts, $isgraded, 'question-2');
+            $targets[] = self::target($feedbackmode, $maxattempts, $isgraded, 'question-002');
         }
         $DB->set_field('scaffold', 'assessmenttargetsjson', json_encode(
             $targets,
@@ -597,14 +679,13 @@ final class assessment_service_test extends \advanced_testcase {
         ), ['id' => $activityid]);
         $DB->set_field('scaffold', 'learnercontentjson', json_encode(
             [
-                'publicationVersion' => 1,
+                'publicationVersion' => 2,
                 'sourceArtifactRevision' => 'published-revision',
                 'publishedAt' => '2026-08-09T10:00:00Z',
                 'artifact' => [
                     'id' => 'moodle-cm-' . $cmid,
                     'title' => 'Assessment service fixture',
                     'mode' => 'page',
-                    'requiresScaffoldPlus' => false,
                 ],
                 'learnerContent' => self::learner_content($hintcount),
             ],
@@ -626,7 +707,7 @@ final class assessment_service_test extends \advanced_testcase {
      * @return string
      */
     private function problem_id(\mod_scaffold\local\activity_scope $scope): string {
-        return 'artifact:moodle-cm-' . $scope->cm->id . '/block:question-1';
+        return 'artifact:moodle-cm-' . $scope->cm->id . '/block:question-001';
     }
 
     /**
@@ -642,7 +723,7 @@ final class assessment_service_test extends \advanced_testcase {
         string $feedbackmode,
         ?int $maxattempts,
         bool $isgraded,
-        string $targetid = 'question-1',
+        string $targetid = 'question-001',
     ): array {
         return [
             'schemaVersion' => 2,
@@ -651,11 +732,11 @@ final class assessment_service_test extends \advanced_testcase {
             'blockType' => 'mcq',
             'interaction' => [
                 'kind' => 'single-select',
-                'options' => [['id' => 'option-a'], ['id' => 'option-b']],
+                'options' => [['id' => 'option-a-001'], ['id' => 'option-b-001']],
             ],
             'assessment' => [
                 'kind' => 'single-select',
-                'correctOptionId' => 'option-b',
+                'correctOptionId' => 'option-b-001',
                 'feedbackByOptionId' => (object) [],
             ],
             'settings' => [
@@ -679,8 +760,8 @@ final class assessment_service_test extends \advanced_testcase {
         return [
             'schemaVersion' => 2,
             'kind' => 'quiz',
-            'groupId' => 'quiz-1',
-            'targetIds' => ['question-1', 'question-2'],
+            'groupId' => 'quiz-0000001',
+            'targetIds' => ['question-001', 'question-002'],
             'settings' => [
                 'allowBacktracking' => false,
                 'reviewTiming' => $reviewtiming,
@@ -704,12 +785,12 @@ final class assessment_service_test extends \advanced_testcase {
             'type' => 'doc',
             'content' => [[
                 'type' => 'courseDocument',
-                'attrs' => ['mode' => 'page'],
+                'attrs' => ['mode' => 'page', 'schemaVersion' => 6],
                 'content' => [[
                     'type' => 'surface',
                     'content' => [[
                         'type' => 'mcq',
-                        'attrs' => ['id' => 'question-1'],
+                        'attrs' => ['id' => 'question-001'],
                         'content' => array_fill(0, $hintcount, ['type' => 'assessment_hint']),
                     ]],
                 ]],

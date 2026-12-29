@@ -15,7 +15,7 @@ import {
 import type { SettingsSheetApplyInput } from "@/editor/configuration/settings-sheet";
 import { updateNodeSettingsChecked } from "@/document/model/commands/settings";
 import { defineAssessmentCapability, defineBlock } from "@/editor/blocks/block-definition";
-import { assessmentControlDefinition } from "../shared/model/assessment-control-definition";
+import { assessmentControlDefinition } from "@/editor/assessment/shared/model/assessment-control-definition";
 import {
   multiselectResponseCodec,
   projectMultiselectAssessment,

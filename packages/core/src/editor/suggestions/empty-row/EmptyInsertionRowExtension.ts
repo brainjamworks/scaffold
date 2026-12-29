@@ -21,9 +21,7 @@ const EMPTY_INSERTION_ROW_PROMPT_ID = "sc-empty-insertion-row-prompt";
 const MIN_SCALE = 0.56;
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 
-type EmptyInsertionRowElement = HTMLElement & {
-  __scaffoldEmptyInsertionCleanup?: () => void;
-};
+const rowCleanups = new WeakMap<globalThis.Node, () => void>();
 
 export interface EmptyInsertionTarget {
   pos: number;
@@ -138,10 +136,15 @@ export function createEmptyInsertionRowExtension({
           state: {
             init: () => EMPTY_INSERTION_ROW_STATE,
             apply(tr, value) {
-              const meta = tr.getMeta(EMPTY_INSERTION_ROW_PLUGIN_KEY) as
-                | EmptyInsertionRowMeta
-                | undefined;
-              if (meta?.type === "setMovementDragActive") {
+              const meta: unknown = tr.getMeta(EMPTY_INSERTION_ROW_PLUGIN_KEY);
+              if (
+                meta !== null &&
+                typeof meta === "object" &&
+                "type" in meta &&
+                meta.type === "setMovementDragActive" &&
+                "movementDragActive" in meta &&
+                typeof meta.movementDragActive === "boolean"
+              ) {
                 return { movementDragActive: meta.movementDragActive };
               }
               return value;
@@ -200,9 +203,8 @@ export function createEmptyInsertionRowExtension({
                       );
                     },
                     destroy(node) {
-                      const element = node as EmptyInsertionRowElement;
-                      element.__scaffoldEmptyInsertionCleanup?.();
-                      delete element.__scaffoldEmptyInsertionCleanup;
+                      rowCleanups.get(node)?.();
+                      rowCleanups.delete(node);
                     },
                   },
                 ),
@@ -438,11 +440,8 @@ function isInteractiveClickTarget(target: Element): boolean {
   );
 }
 
-function createEmptyInsertionRow(
-  editor: Editor,
-  getPos: () => number | undefined,
-): EmptyInsertionRowElement {
-  const wrapper = document.createElement("span") as EmptyInsertionRowElement;
+function createEmptyInsertionRow(editor: Editor, getPos: () => number | undefined): HTMLElement {
+  const wrapper = document.createElement("span");
   wrapper.className = "sc-empty-insertion-row";
   wrapper.setAttribute("data-empty-insertion-row", "");
   wrapper.setAttribute("role", "group");
@@ -469,7 +468,7 @@ function createEmptyInsertionRow(
 
   content.appendChild(createAddBlockButton(editor, getPos));
 
-  wrapper.__scaffoldEmptyInsertionCleanup = fitInsertionRow(wrapper, content);
+  rowCleanups.set(wrapper, fitInsertionRow(wrapper, content));
   return wrapper;
 }
 
@@ -483,9 +482,8 @@ function createAddBlockButton(editor: Editor, getPos: () => number | undefined):
   const activate = (event: Event) => {
     stopEvent(event);
     const pos = getPos();
-    if (typeof pos === "number") {
-      editor.commands.setTextSelection(pos);
-    }
+    if (typeof pos !== "number") return;
+    editor.commands.setTextSelection(pos);
     editor.chain().focus().insertContent("/").run();
   };
   button.addEventListener("click", activate);

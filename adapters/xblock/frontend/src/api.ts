@@ -1,3 +1,4 @@
+import { isRecord } from "./bridge/protocol";
 import type { AssessmentSubmitRequest } from "@scaffold/core/ports";
 
 export const SCAFFOLD_XBLOCK_PROTOCOL_VERSION = 1;
@@ -10,12 +11,6 @@ export interface XBlockRuntime {
   element?: XBlockHandlerElement;
 }
 
-export interface XBlockHandlerResponse {
-  success?: boolean;
-  error?: string;
-  [key: string]: unknown;
-}
-
 function readCsrfToken(): string | null {
   const match = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/);
   if (match?.[1]) return decodeURIComponent(match[1]);
@@ -24,43 +19,56 @@ function readCsrfToken(): string | null {
   return meta?.content ?? null;
 }
 
-export async function xblockPost<T extends XBlockHandlerResponse>(
+export class XBlockHandlerError extends Error {
+  constructor(message: string, cause: unknown) {
+    super(message);
+    // JSON and transport errors may contain response excerpts or private URLs.
+    // Keep the original accessible for debugging without exposing it in log previews.
+    Object.defineProperty(this, "cause", { get: () => cause });
+  }
+}
+
+export async function xblockPost(
   runtime: XBlockRuntime,
   element: XBlockHandlerElement,
   handlerName: string,
   payload: unknown,
-): Promise<T> {
+): Promise<unknown> {
   const csrfToken = readCsrfToken();
-  const response = await fetch(runtime.handlerUrl(element, handlerName), {
+  const url = runtime.handlerUrl(element, handlerName);
+  const options = {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       ...(csrfToken ? { "X-CSRFToken": csrfToken } : {}),
     },
     body: JSON.stringify(withProtocolVersion(payload)),
-  });
+  };
 
-  const body = (await response.json().catch(() => ({}))) as T;
+  let response: Response;
+  try {
+    response = await fetch(url, options);
+  } catch (cause) {
+    throw new XBlockHandlerError("XBlock bridge request failed.", cause);
+  }
+
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch (cause) {
+    throw new XBlockHandlerError(`XBlock handler returned invalid JSON: ${handlerName}`, cause);
+  }
 
   if (!response.ok) {
-    throw new Error(
-      typeof body.error === "string" ? body.error : `XBlock handler failed: ${handlerName}`,
-    );
+    throw new XBlockHandlerError(`XBlock handler failed: ${handlerName}`, body);
   }
-
-  if (body.success === false) {
-    throw new Error(
-      typeof body.error === "string" ? body.error : `XBlock handler failed: ${handlerName}`,
-    );
-  }
-
   return body;
 }
 
 function withProtocolVersion(payload: unknown): Record<string, unknown> {
-  if (payload && typeof payload === "object" && !Array.isArray(payload)) {
+  if (isRecord(payload)) {
     return {
-      ...(payload as Record<string, unknown>),
+      ...payload,
       protocolVersion: SCAFFOLD_XBLOCK_PROTOCOL_VERSION,
     };
   }
@@ -70,11 +78,5 @@ function withProtocolVersion(payload: unknown): Record<string, unknown> {
     payload,
   };
 }
-
-export type SaveContentResponse = XBlockHandlerResponse & {
-  artifact?: {
-    title?: unknown;
-  };
-};
 
 export type AssessmentSubmitPayload = AssessmentSubmitRequest;

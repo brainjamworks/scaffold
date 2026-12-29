@@ -6,13 +6,18 @@ import {
   type MoodleAjaxRequest,
   type MoodleBridgeFailure,
 } from "../bridge/protocol";
-import type { MoodleApplicationConfig, MoodleOuterBootstrapConfig } from "../types";
+import type { MoodleInnerInitConfig, MoodleOuterBootstrapConfig } from "../types";
 
 export type MoodleCall = (methodName: string, args: Record<string, unknown>) => Promise<unknown>;
 
 export interface IsolatedScaffoldFrame {
   iframe: HTMLIFrameElement;
   destroy(): void;
+}
+
+interface FrameContext {
+  source: Window;
+  initialized: boolean;
 }
 
 export function createIsolatedScaffoldFrame({
@@ -51,12 +56,30 @@ export function createIsolatedScaffoldFrame({
 
   container.replaceChildren(iframe);
 
-  const applicationConfig = toApplicationConfig(config);
-  let initialized = false;
+  const applicationConfig = toApplicationConfig(config, container.ownerDocument);
+  let disposed = false;
+  let context: FrameContext | undefined;
   let errorElement: HTMLDivElement | null = null;
 
-  const postToInner = (message: unknown) => {
-    iframe.contentWindow?.postMessage(message, innerUrl.origin);
+  const ownsFrame = () => container.isConnected && iframe.parentNode === container;
+  const isActive = () => !disposed && ownsFrame();
+
+  const currentContext = () => {
+    const source = iframe.contentWindow ?? undefined;
+    if (source !== context?.source) {
+      // A synchronous detach and reattach can replace the browsing context
+      // even though the iframe still belongs to the connected container.
+      context = source ? { source, initialized: false } : undefined;
+      errorElement?.remove();
+      errorElement = null;
+    }
+    return context;
+  };
+
+  const postToInner = (recipient: FrameContext, message: unknown) => {
+    if (isActive() && currentContext() === recipient) {
+      recipient.source.postMessage(message, innerUrl.origin);
+    }
   };
 
   const showError = (message: string) => {
@@ -68,10 +91,11 @@ export function createIsolatedScaffoldFrame({
     container.append(errorElement);
   };
 
-  const handleAjaxRequest = async (request: MoodleAjaxRequest) => {
+  const handleAjaxRequest = async (recipient: FrameContext, request: MoodleAjaxRequest) => {
     try {
       const result = await callMoodle(request.payload.methodName, request.payload.args);
       postToInner(
+        recipient,
         createMoodleBridgeSuccessResponse({
           sessionId,
           requestId: request.requestId,
@@ -80,6 +104,7 @@ export function createIsolatedScaffoldFrame({
       );
     } catch (error) {
       postToInner(
+        recipient,
         createMoodleBridgeFailureResponse({
           sessionId,
           requestId: request.requestId,
@@ -90,23 +115,28 @@ export function createIsolatedScaffoldFrame({
   };
 
   const onMessage = (event: MessageEvent) => {
+    if (!isActive()) return;
+    const recipient = currentContext();
+    if (!recipient) return;
+
     const result = validateMoodleBridgeEvent(event, {
       expectedOrigin: innerUrl.origin,
-      expectedSource: iframe.contentWindow,
+      expectedSource: recipient.source,
       expectedSessionId: sessionId,
     });
     if (!result.ok) return;
 
     const message = result.message;
     if (message.kind === "request") {
-      void handleAjaxRequest(message);
+      void handleAjaxRequest(recipient, message);
       return;
     }
     if (message.kind !== "lifecycle") return;
 
-    if (message.messageType === "inner.ready" && !initialized) {
-      initialized = true;
+    if (message.messageType === "inner.ready" && !recipient.initialized) {
+      recipient.initialized = true;
       postToInner(
+        recipient,
         createMoodleBridgeLifecycleMessage({
           sessionId,
           messageType: "outer.init",
@@ -125,35 +155,45 @@ export function createIsolatedScaffoldFrame({
     }
   };
 
+  const observer = new MutationObserver(() => {
+    if (ownsFrame()) currentContext();
+    else destroy();
+  });
+  const destroy = () => {
+    if (disposed) return;
+    disposed = true;
+    observer.disconnect();
+    window.removeEventListener("message", onMessage);
+    context = undefined;
+    errorElement?.remove();
+    iframe.remove();
+  };
+
+  observer.observe(container.ownerDocument, { childList: true, subtree: true });
   window.addEventListener("message", onMessage);
 
-  return {
-    iframe,
-    destroy() {
-      window.removeEventListener("message", onMessage);
-      errorElement?.remove();
-      iframe.remove();
-    },
-  };
+  return { iframe, destroy };
 }
 
 function toMoodleBridgeFailure(error: unknown): MoodleBridgeFailure {
   if (
     error !== null &&
     typeof error === "object" &&
-    typeof (error as Record<string, unknown>)["errorcode"] === "string" &&
-    (error as Record<string, unknown>)["errorcode"] !== "" &&
-    typeof (error as Record<string, unknown>)["message"] === "string" &&
-    (error as Record<string, unknown>)["message"] !== ""
+    "errorcode" in error &&
+    typeof error.errorcode === "string" &&
+    error.errorcode !== "" &&
+    "message" in error &&
+    typeof error.message === "string" &&
+    error.message !== ""
   ) {
-    const serviceError = error as Record<string, unknown>;
     return {
       kind: "moodle-service-error",
-      message: serviceError["message"] as string,
-      errorCode: serviceError["errorcode"] as string,
-      debugInfo: typeof serviceError["debuginfo"] === "string" ? serviceError["debuginfo"] : null,
+      message: error.message,
+      errorCode: error.errorcode,
+      debugInfo:
+        "debuginfo" in error && typeof error.debuginfo === "string" ? error.debuginfo : null,
       exceptionName:
-        typeof serviceError["exception"] === "string" ? serviceError["exception"] : null,
+        "exception" in error && typeof error.exception === "string" ? error.exception : null,
     };
   }
   return {
@@ -162,12 +202,22 @@ function toMoodleBridgeFailure(error: unknown): MoodleBridgeFailure {
   };
 }
 
-function toApplicationConfig(config: MoodleOuterBootstrapConfig): MoodleApplicationConfig {
+function toApplicationConfig(
+  config: MoodleOuterBootstrapConfig,
+  document: Document,
+): MoodleInnerInitConfig {
+  const navigator = document.defaultView?.navigator;
   const common = {
     cmid: config.cmid,
     scaffoldid: config.scaffoldid,
     wwwroot: config.wwwroot,
     sesskey: config.sesskey,
+    uiLocaleCandidates: [
+      config.uiLocale,
+      document.documentElement.lang,
+      ...(navigator?.languages ?? []),
+      navigator?.language,
+    ],
   };
   if (config.surface === "authoring") {
     return { ...common, surface: "authoring", returnUrl: config.returnUrl };

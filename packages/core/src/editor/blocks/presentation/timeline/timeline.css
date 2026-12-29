@@ -87,44 +87,48 @@
     justify-self: center;
   }
 
-  .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="alternate"]
+  :where(.sc-course-timeline__shell):where(
+      :not([data-presentation="carousel"])
+    )[data-alignment="alternate"]
     .sc-course-timeline__event--left
     .sc-course-timeline__card {
     grid-column: 1;
   }
 
-  .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="alternate"]
+  :where(.sc-course-timeline__shell):where(
+      :not([data-presentation="carousel"])
+    )[data-alignment="alternate"]
     .sc-course-timeline__event--right
     .sc-course-timeline__card {
     grid-column: 3;
   }
 
-  .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="left"]
+  .sc-course-timeline__shell:where(:not([data-presentation="carousel"]))[data-alignment="left"]
     .sc-course-timeline__event {
     grid-template-columns: minmax(0, 1fr) var(--sc-course-timeline-axis-lane);
   }
 
-  .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="left"]
+  .sc-course-timeline__shell:where(:not([data-presentation="carousel"]))[data-alignment="left"]
     .sc-course-timeline__dot {
     grid-column: 2;
   }
 
-  .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="left"]
+  .sc-course-timeline__shell:where(:not([data-presentation="carousel"]))[data-alignment="left"]
     .sc-course-timeline__card {
     grid-column: 1;
   }
 
-  .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="right"]
+  .sc-course-timeline__shell:where(:not([data-presentation="carousel"]))[data-alignment="right"]
     .sc-course-timeline__event {
     grid-template-columns: var(--sc-course-timeline-axis-lane) minmax(0, 1fr);
   }
 
-  .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="right"]
+  .sc-course-timeline__shell:where(:not([data-presentation="carousel"]))[data-alignment="right"]
     .sc-course-timeline__dot {
     grid-column: 1;
   }
 
-  .sc-course-timeline__shell:not([data-presentation="carousel"])[data-alignment="right"]
+  .sc-course-timeline__shell:where(:not([data-presentation="carousel"]))[data-alignment="right"]
     .sc-course-timeline__card {
     grid-column: 2;
   }
@@ -186,13 +190,13 @@
     flex: 1 1 auto;
   }
 
-  .sc-course-timeline[data-bounded-placement="fill"]
-    .sc-course-timeline__shell:not([data-presentation="carousel"])
+  .sc-course-timeline:where([data-bounded-placement="fill"])
+    .sc-course-timeline__shell:where(:not([data-presentation="carousel"]))
     .sc-course-timeline__track {
     max-block-size: none;
   }
 
-  .sc-course-timeline[data-bounded-placement="fill"]
+  :where(.sc-course-timeline):where([data-bounded-placement="fill"])
     .sc-course-timeline__shell[data-presentation="carousel"]
     .sc-course-timeline__track {
     display: flex;

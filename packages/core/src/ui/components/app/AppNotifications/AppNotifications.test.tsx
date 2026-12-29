@@ -1,19 +1,15 @@
 // @vitest-environment happy-dom
 
-import { act, render, screen } from "@testing-library/react";
+import { act, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
+import { StrictMode, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import {
-  AppNotificationsProvider,
-  useAppNotifications,
-  type AppNotificationId,
-  type AppNotifications,
-} from "./AppNotifications";
+import { AppNotificationsProvider, useAppNotifications } from "./AppNotifications";
 
 interface MockToastOptions {
-  containerAriaLabel?: string;
+  customAriaLabel?: string;
   duration?: number;
   id?: string | number;
   toasterId?: string;
@@ -22,20 +18,21 @@ interface MockToastOptions {
 type MockToastRenderer = (id: string | number) => ReactNode;
 
 const sonner = vi.hoisted(() => ({
-  custom: vi.fn(),
-  dismiss: vi.fn(),
+  custom: vi.fn<(renderToast: MockToastRenderer, options: MockToastOptions) => string | number>(),
+  dismiss: vi.fn<(id: string | number) => void>(),
+  getToasts: vi.fn<() => MockToastOptions[]>(),
 }));
 
 vi.mock("sonner", () => ({
   Toaster: ({
-    containerAriaLabel,
+    customAriaLabel,
     expand,
     id,
     mobileOffset,
     theme,
     visibleToasts,
   }: {
-    containerAriaLabel?: string;
+    customAriaLabel?: string;
     expand?: boolean;
     id?: string;
     mobileOffset?: { top?: number };
@@ -49,63 +46,81 @@ vi.mock("sonner", () => ({
       data-toaster-id={id}
       data-mobile-top={mobileOffset?.top}
       data-visible-toasts={visibleToasts}
-      aria-label={containerAriaLabel}
+      aria-label={customAriaLabel}
     />
   ),
   toast: {
     custom: sonner.custom,
     dismiss: sonner.dismiss,
+    getToasts: sonner.getToasts,
   },
 }));
 
-let notifications: AppNotifications | null = null;
-
-function NotificationHarness() {
-  notifications = useAppNotifications();
-  return null;
+function renderNotifications(appearance: "light" | "dark") {
+  return renderHook(useAppNotifications, {
+    wrapper: ({ children }) => (
+      <AppNotificationsProvider appearance={appearance}>{children}</AppNotificationsProvider>
+    ),
+  }).result;
 }
 
-function requireNotifications(): AppNotifications {
-  if (!notifications) throw new Error("Expected the notification API to be available");
-  return notifications;
-}
-
-function latestToastCall(): [MockToastRenderer, MockToastOptions] {
-  const call = sonner.custom.mock.calls.at(-1) as [MockToastRenderer, MockToastOptions] | undefined;
-  if (!call) throw new Error("Expected a Sonner custom toast call");
+function toastCall(index: number): [MockToastRenderer, MockToastOptions] {
+  const call = sonner.custom.mock.calls.at(index);
+  if (!call) throw new Error(`Expected Sonner custom toast call at index ${index}`);
   return call;
 }
 
 describe("AppNotifications", () => {
   beforeEach(() => {
-    notifications = null;
     sonner.custom.mockReset();
     sonner.custom.mockImplementation(
       (_renderToast: MockToastRenderer, options: MockToastOptions) =>
         options.id ?? "sonner-generated-id",
     );
     sonner.dismiss.mockReset();
+    sonner.getToasts.mockReset();
+    sonner.getToasts.mockReturnValue([]);
+  });
+
+  it("preserves line terminators in the React root prefix", () => {
+    function Trigger() {
+      const notifications = useAppNotifications();
+      return <button onClick={() => notifications.notify("info", "Ready")}>Notify</button>;
+    }
+    const host = document.createElement("div");
+    const root = createRoot(host, { identifierPrefix: "host\nframe" });
+    try {
+      act(() =>
+        root.render(
+          <AppNotificationsProvider appearance="light">
+            <Trigger />
+          </AppNotificationsProvider>,
+        ),
+      );
+      const button = host.querySelector("button");
+      if (!button) throw new Error("Missing notification trigger");
+      act(() => button.click());
+      expect(toastCall(-1)[1].id).toContain("host\nframe");
+    } finally {
+      act(() => root.unmount());
+    }
   });
 
   it("targets one dark App notification viewport", () => {
-    render(
-      <AppNotificationsProvider appearance="dark">
-        <NotificationHarness />
-      </AppNotificationsProvider>,
-    );
+    const notifications = renderNotifications("dark");
 
-    const toaster = screen.getByTestId("sonner-toaster");
+    const toaster = screen.getByLabelText("Authoring notifications (Alt+T)");
     expect(toaster).toHaveAttribute("data-theme", "dark");
-    expect(toaster).toHaveAttribute("aria-label", "Authoring notifications");
+    expect(toaster).toHaveAttribute("aria-label", "Authoring notifications (Alt+T)");
     expect(toaster).toHaveAttribute("data-expand", "false");
     expect(toaster).toHaveAttribute("data-mobile-top", "80");
     expect(toaster).toHaveAttribute("data-visible-toasts", "3");
 
     act(() => {
-      requireNotifications().notify("info", "Document ready");
+      notifications.current.notify("info", "Document ready");
     });
 
-    const [, options] = latestToastCall();
+    const [, options] = toastCall(-1);
     expect(options.toasterId).toBe(toaster.getAttribute("data-toaster-id"));
     expect(options.id).toMatch(/^sc-app-notification-/);
   });
@@ -119,18 +134,14 @@ describe("AppNotifications", () => {
   ] as const)(
     "renders %s with its App live-region and duration policy",
     (intent, role, live, duration) => {
-      render(
-        <AppNotificationsProvider appearance="light">
-          <NotificationHarness />
-        </AppNotificationsProvider>,
-      );
+      const notifications = renderNotifications("light");
 
       let notificationId = "";
       act(() => {
-        notificationId = requireNotifications().notify(intent, `${intent} message`);
+        notificationId = notifications.current.notify(intent, `${intent} message`);
       });
 
-      const [renderToast, options] = latestToastCall();
+      const [renderToast, options] = toastCall(-1);
       render(renderToast(notificationId));
 
       expect(options.duration).toBe(duration);
@@ -141,40 +152,68 @@ describe("AppNotifications", () => {
   );
 
   it("updates and dismisses one stable notification within its scope", () => {
-    render(
-      <AppNotificationsProvider appearance="light">
-        <NotificationHarness />
-      </AppNotificationsProvider>,
-    );
+    const notifications = renderNotifications("light");
 
-    let notificationId!: AppNotificationId;
     act(() => {
-      notificationId = requireNotifications().notify("progress", "Publishing");
-      requireNotifications().update(notificationId, "success", "Published");
-      requireNotifications().dismiss(notificationId);
-    });
+      const notificationId = notifications.current.notify("progress", "Publishing");
+      notifications.current.update(notificationId, "success", "Published");
+      notifications.current.dismiss(notificationId);
 
-    const firstOptions = sonner.custom.mock.calls[0]?.[1] as MockToastOptions;
-    const secondOptions = sonner.custom.mock.calls[1]?.[1] as MockToastOptions;
-    expect(secondOptions.id).toBe(notificationId);
-    expect(secondOptions.toasterId).toBe(firstOptions.toasterId);
-    expect(secondOptions.duration).toBe(4_000);
-    expect(sonner.dismiss).toHaveBeenCalledWith(notificationId);
+      const [, firstOptions] = toastCall(0);
+      const [, secondOptions] = toastCall(1);
+      expect(secondOptions.id).toBe(notificationId);
+      expect(secondOptions.toasterId).toBe(firstOptions.toasterId);
+      expect(secondOptions.duration).toBe(4_000);
+      expect(sonner.dismiss).toHaveBeenCalledWith(notificationId);
+    });
+  });
+
+  it("dismisses only active owned entries and ignores commands retained after teardown", async () => {
+    const owner = renderHook(useAppNotifications, {
+      wrapper: ({ children }) => (
+        <StrictMode>
+          <AppNotificationsProvider appearance="light">{children}</AppNotificationsProvider>
+        </StrictMode>
+      ),
+    });
+    const sibling = renderNotifications("dark");
+    const notifications = owner.result.current;
+    await act(async () => {});
+    expect(sonner.getToasts).not.toHaveBeenCalled();
+    const regular = notifications.notify("progress", "Publishing");
+    const publication = notifications.notify("info", "Publication", { announce: false });
+    const dismissed = notifications.notify("info", "Dismissed");
+    notifications.dismiss(dismissed);
+    const siblingId = sibling.current.notify("progress", "Sibling");
+    sonner.getToasts.mockReturnValue([toastCall(0)[1], toastCall(1)[1], toastCall(3)[1]]);
+
+    owner.unmount();
+    notifications.update(regular, "success", "Immediate completion");
+    notifications.dismiss(publication);
+    notifications.notify("info", "Immediate notification");
+    expect(sonner.custom).toHaveBeenCalledTimes(4);
+    expect(sonner.dismiss.mock.calls).toEqual([[dismissed]]);
+
+    await act(async () => {});
+
+    expect(sonner.dismiss.mock.calls).toEqual([[dismissed], [regular], [publication]]);
+    notifications.update(regular, "success", "Late completion");
+    notifications.dismiss(publication);
+    notifications.notify("info", "Late notification");
+    expect(sonner.custom).toHaveBeenCalledTimes(4);
+    expect(sonner.dismiss.mock.calls).toEqual([[dismissed], [regular], [publication]]);
+    expect(sonner.dismiss).not.toHaveBeenCalledWith(siblingId);
   });
 
   it.each(["{Enter}", " "])("dismisses from the keyboard with %s", async (key) => {
     const user = userEvent.setup();
-    render(
-      <AppNotificationsProvider appearance="light">
-        <NotificationHarness />
-      </AppNotificationsProvider>,
-    );
+    const notifications = renderNotifications("light");
 
     let notificationId = "";
     act(() => {
-      notificationId = requireNotifications().notify("warning", "Check this document");
+      notificationId = notifications.current.notify("warning", "Check this document");
     });
-    const [renderToast] = latestToastCall();
+    const [renderToast] = toastCall(-1);
     render(renderToast(notificationId));
 
     const dismiss = screen.getByRole("button", { name: "Dismiss notification" });

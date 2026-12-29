@@ -1,3 +1,4 @@
+import { requirePresent } from "../require-present.test-helper";
 import { createRoot, type Root } from "react-dom/client";
 import { TrashIcon as Trash } from "@phosphor-icons/react";
 import { afterEach, describe, expect, it } from "vite-plus/test";
@@ -112,12 +113,11 @@ describe("Comparison presentation", () => {
     const headerCells = light.querySelectorAll<HTMLElement>(".sc-course-comparison__header-cell");
     const cells = light.querySelectorAll<HTMLElement>(".sc-course-comparison__cell");
     expect(getComputedStyle(row).gridTemplateColumns.split(" ")).toHaveLength(2);
-    expect(headerCells[1]!.getBoundingClientRect().left).toBeCloseTo(
-      cells[1]!.getBoundingClientRect().left,
-      0,
-    );
-    expect(cells[1]!.getBoundingClientRect().left).toBeGreaterThan(
-      cells[0]!.getBoundingClientRect().left,
+    expect(
+      requirePresent(headerCells[1], "headerCells[1]").getBoundingClientRect().left,
+    ).toBeCloseTo(requirePresent(cells[1], "cells[1]").getBoundingClientRect().left, 0);
+    expect(requirePresent(cells[1], "cells[1]").getBoundingClientRect().left).toBeGreaterThan(
+      requirePresent(cells[0], "cells[0]").getBoundingClientRect().left,
     );
     expect(getComputedStyle(lightDelete).position).toBe("absolute");
     expect(getComputedStyle(row).position).toBe("relative");
@@ -149,8 +149,8 @@ describe("Comparison presentation", () => {
     expect(
       getComputedStyle(requiredElement(light, ".sc-course-comparison__cell-label")).display,
     ).toBe("block");
-    expect(cells[1]!.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-      cells[0]!.getBoundingClientRect().bottom,
+    expect(requirePresent(cells[1], "cells[1]").getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      requirePresent(cells[0], "cells[0]").getBoundingClientRect().bottom,
     );
     expect(lightHeader.getBoundingClientRect().width).toBeCloseTo(1, 0);
     expect(getComputedStyle(rightContent).marginInlineEnd).toBe("0px");

@@ -1,3 +1,6 @@
+import { useDragDropManager } from "@dnd-kit/react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { requirePresent } from "../require-present.test-helper";
 import { fireEvent } from "@testing-library/react";
 import { Editor, Node, type JSONContent } from "@tiptap/core";
 import UniqueID from "@tiptap/extension-unique-id";
@@ -12,10 +15,7 @@ import {
   CellAuthoringNode,
   GridAuthoringNode,
 } from "@/editor/arrangements/grid/authoring/grid-nodes";
-import {
-  LayoutAuthoringNode,
-  SectionAuthoringNode,
-} from "@/editor/arrangements/layout/authoring/layout-nodes";
+import { createBuiltInLayoutAuthoringTestNodes } from "@/editor/arrangements/layout/tests/authoring-fixtures";
 import { defineBlock } from "@/editor/blocks/block-definition";
 import { createBlockRegistry } from "@/editor/blocks/block-registry";
 import {
@@ -29,6 +29,8 @@ import { ResourceLinkAuthoringExtension } from "@/editor/blocks/resources/resour
 import { resourceLinkBlockDefinition } from "@/editor/blocks/resources/resource-link/resource-link-definition";
 import { courseBlockAuthoringFrameAttributes } from "@/editor/interactions/dom/authoring-frame";
 import { authoringInteractionRootAttributes } from "@/editor/interactions/dom/authoring-root";
+import { InteractionDragSession } from "@/editor/interactions/drag/react/InteractionDragSession";
+import { TestInteractionDragEnvironment } from "@/editor/interactions/drag/testing/TestInteractionDragEnvironment";
 import { createViewportCoordinateSpace } from "@/editor/interactions/drag/dom/dom-coordinate-space";
 import { InteractionDragEnvironmentProvider } from "@/editor/interactions/drag/react/interaction-drag-environment";
 import { AuthoringOverlayBoundary } from "@/editor/interactions/floating/AuthoringOverlayBoundary";
@@ -51,12 +53,17 @@ import {
 import "@/styles/globals.css";
 
 import { ContainedMovementHandle } from "./ContainedMovementHandle";
+import { StructureMovementHandle } from "./StructureMovementHandle";
 import { EditorMovementLayer } from "./EditorMovementLayer";
 import { AUTHORING_CONTAINED_REORDER_PROJECTION_ATTR } from "./authoring-contained-reorder-projection";
 import {
   AuthoringMovementSnapshotPreview,
   captureAuthoringMovementSnapshot,
+  isAuthoringMovementDragData,
 } from "./authoring-movement-presentation";
+
+const { layoutNode: LayoutAuthoringNode, sectionNode: SectionAuthoringNode } =
+  createBuiltInLayoutAuthoringTestNodes();
 
 const TEST_BLOCK = "authoring_movement_browser_block";
 const blockRegistry = createBlockRegistry([
@@ -152,7 +159,7 @@ const mounted: MovementBrowserHarness[] = [];
 
 afterEach(async () => {
   while (mounted.length > 0) {
-    const harness = mounted.pop()!;
+    const harness = requirePresent(mounted.pop());
     await harness.rendered.unmount();
     harness.editor.destroy();
     harness.host.remove();
@@ -167,6 +174,11 @@ describe("authoring movement shared drag", () => {
     const before = harness.ids();
     const source = harness.blockHandle();
     const sourceElement = harness.block("a");
+    // Extension sources can set presentation properties directly on the live element.
+    sourceElement.style.caretColor = "red";
+    sourceElement.style.color = "red";
+    sourceElement.style.pointerEvents = "auto";
+    sourceElement.style.userSelect = "text";
     const handleRectBefore = source.getBoundingClientRect();
     const sourceRectBefore = sourceElement.getBoundingClientRect();
     const rootRect = harness.ownerRoot.getBoundingClientRect();
@@ -181,6 +193,11 @@ describe("authoring movement shared drag", () => {
     const initialKey = await waitForValue(() => harness.indicator()?.dataset.movementTargetKey);
     expect(source).not.toHaveAttribute("data-interaction-drag-placeholder");
     expect(sourceElement).toHaveAttribute("data-authoring-movement-silhouette");
+    const silhouette = getComputedStyle(sourceElement);
+    expect(silhouette.caretColor).toBe("rgba(0, 0, 0, 0)");
+    expect(silhouette.color).toBe("rgba(0, 0, 0, 0)");
+    expect(silhouette.pointerEvents).toBe("none");
+    expect(silhouette.userSelect).toBe("none");
     expect(
       getComputedStyle(requiredElement(sourceElement, "[data-test-snapshot-content]")),
     ).toHaveProperty("visibility", "hidden");
@@ -505,6 +522,89 @@ describe("authoring movement shared drag", () => {
     expect(document.activeElement).toBe(overlayControl);
   });
 
+  it("moves the silhouette to a replacement presentation node in the same layout pass", async () => {
+    const root = document.createElement("div");
+    const host = document.createElement("div");
+    document.body.append(root, host);
+    const observations: string[] = [];
+    const rendered = await renderBrowserReact(
+      <TestInteractionDragEnvironment
+        root={root}
+        collisionBoundary={root}
+        overlayHost={host}
+        coordinateKind="viewport"
+      >
+        <InteractionDragSession
+          accessibilityMode="draggable"
+          collisionPolicy="pointer"
+          getActiveDataIdentity={(data) => data.sourceIdentity}
+          labels={{ draggable: "Movement fixture" }}
+          onEnd={() => undefined}
+          profile="pointer-keyboard"
+          renderPreview={() => <span>Preview</span>}
+          sessionId="retarget-fixture"
+          validateActiveData={isAuthoringMovementDragData}
+          validateOverData={isAuthoringMovementDragData}
+        >
+          <RetargetableSource observations={observations} />
+        </InteractionDragSession>
+      </TestInteractionDragEnvironment>,
+      { container: root },
+    );
+    try {
+      const handle = rendered.getByRole("button", { name: "Move retarget fixture" }).element();
+      if (!(handle instanceof HTMLElement)) throw new Error("Expected a movement handle.");
+      const original = requiredElement<HTMLElement>(root, "[data-retarget-presentation]");
+      handle.focus();
+      await userEvent.keyboard(" ");
+      await waitFor(() => original.hasAttribute("data-authoring-movement-silhouette"));
+      fireEvent.click(rendered.getByText("Replace presentation").element());
+      await animationFrames(2);
+
+      expect(observations).toEqual(["true:true"]);
+      expect(original).not.toHaveAttribute("data-authoring-movement-silhouette");
+      expect(original).not.toHaveClass("sc-app-movement-silhouette");
+      expect(root.querySelectorAll("[data-authoring-movement-silhouette]")).toHaveLength(1);
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => !root.querySelector("[data-authoring-movement-silhouette]"));
+      expect(root.querySelector(".sc-app-movement-silhouette")).toBeNull();
+    } finally {
+      await rendered.unmount();
+      root.remove();
+      host.remove();
+    }
+  });
+
+  it("rejects a live handle whose old position now names a different block", async () => {
+    await page.viewport(1100, 800);
+    const harness = await mountMovementHarness({
+      additionalSource: (editor) => {
+        const stalePos = nodePos(editor, "a2");
+        return (
+          <StructureMovementHandle
+            getPresentationElement={() => {
+              const element = editor.view.nodeDOM(nodePos(editor, "a"));
+              return element instanceof HTMLElement ? element : null;
+            }}
+            label="stale fixture"
+            sourceKey="stale-fixture"
+            sourcePos={stalePos}
+          />
+        );
+      },
+    });
+    mounted.push(harness);
+    const before = harness.editor.state.doc;
+    const handle = harness.rendered.getByRole("button", { name: "Move stale fixture" }).element();
+    if (!(handle instanceof HTMLElement)) throw new Error("Expected a movement handle.");
+    handle.focus();
+    await userEvent.keyboard(" {ArrowUp} ");
+    await animationFrames(3);
+
+    expect(harness.editor.state.doc.eq(before)).toBe(true);
+    expect(harness.host.querySelector("[data-authoring-movement-silhouette]")).toBeNull();
+  });
+
   it("uses the same source snapshot and silhouette for keyboard activation", async () => {
     await page.viewport(1100, 800);
     const harness = await mountMovementHarness();
@@ -518,7 +618,7 @@ describe("authoring movement shared drag", () => {
 
     expect(sourceElement).toHaveAttribute("data-authoring-movement-silhouette");
     const snapshot = requiredElement<HTMLElement>(
-      harness.overlay()!,
+      requirePresent(harness.overlay()),
       "[data-authoring-movement-snapshot]",
     );
     expect(snapshot.textContent).toContain("Block a");
@@ -566,6 +666,71 @@ describe("authoring movement shared drag", () => {
     expect(document.activeElement).toBe(handle);
     harness.editor.off("transaction", countDocumentWrite);
   });
+
+  it.each(["source", "destination"] as const)(
+    "rejects an immediate keyboard drop after %s replacement and allows a new move",
+    async (side) => {
+      await page.viewport(1100, 800);
+      const harness = await mountMovementHarness();
+      mounted.push(harness);
+      const { editor } = harness;
+      const handle = harness.blockHandle();
+
+      handle.focus({ preventScroll: true });
+      await userEvent.keyboard("{Enter}");
+      await waitFor(() => harness.overlay());
+      await userEvent.keyboard("{ArrowDown}");
+      await waitFor(() => harness.indicator());
+
+      const replacedPos = nodePos(editor, side === "source" ? "a" : "a2");
+      const replaced = editor.state.doc.nodeAt(replacedPos);
+      if (!replaced) throw new Error(`Expected the ${side} block`);
+      const retainedPos = nodePos(editor, side === "source" ? "a2" : "a");
+      const retained = editor.state.doc.nodeAt(retainedPos);
+      if (!retained) throw new Error("Expected the unchanged block");
+      const replacement = editor.state.tr.setNodeMarkup(replacedPos, undefined, {
+        ...replaced.attrs,
+        id: "replacement",
+      });
+      editor.view.dispatch(replacement);
+      const afterReplacement = editor.state.doc;
+      expect(afterReplacement.nodeAt(retainedPos)).toBe(retained);
+
+      let documentWrites = 0;
+      editor.on("transaction", ({ transaction }) => {
+        if (transaction.docChanged) documentWrites += 1;
+      });
+      // Deliver drop in the same task as the edit, before the movement index can rebuild.
+      handle.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          bubbles: true,
+          cancelable: true,
+          code: "Enter",
+          key: "Enter",
+        }),
+      );
+      await harness.waitForIdle();
+
+      expect(editor.state.doc).toBe(afterReplacement);
+      expect(documentWrites).toBe(0);
+      expectNoTransientMovementState(harness);
+
+      const retryHandle = harness.blockHandle();
+      retryHandle.focus({ preventScroll: true });
+      await userEvent.keyboard("{Enter}");
+      await waitFor(() => harness.overlay());
+      await userEvent.keyboard("{ArrowDown}");
+      await waitFor(() => harness.indicator());
+      await userEvent.keyboard("{Enter}");
+      await harness.waitForIdle();
+
+      expect(harness.surfaceBlockIds("surface00001")).toEqual(
+        side === "source" ? ["a2", "replacement"] : ["replacement", "a"],
+      );
+      expect(documentWrites).toBe(1);
+      expect(document.activeElement).toBe(retryHandle);
+    },
+  );
 
   it("cancels a keyboard destination without writing and restores focus with an announcement", async () => {
     await page.viewport(1100, 800);
@@ -626,7 +791,10 @@ describe("authoring movement shared drag", () => {
       ".sc-course-timeline__content",
     );
     expect(getComputedStyle(firstCard).visibility).toBe("visible");
+    firstCard.style.visibility = "hidden";
+    expect(getComputedStyle(firstCard).visibility).toBe("visible");
     expect(getComputedStyle(firstCardContent).visibility).toBe("hidden");
+    firstCard.style.removeProperty("visibility");
     const firstLeft = firstEvent.getBoundingClientRect().left;
     const firstCardLeft = firstCard.getBoundingClientRect().left;
     const secondLeft = secondEvent.getBoundingClientRect().left;
@@ -780,7 +948,7 @@ describe("authoring movement shared drag", () => {
     await userEvent.keyboard(" ");
     await waitFor(() => harness.overlay());
     const snapshot = requiredElement<HTMLElement>(
-      harness.overlay()!,
+      requirePresent(harness.overlay()),
       "[data-authoring-movement-snapshot]",
     );
 
@@ -800,10 +968,51 @@ describe("authoring movement shared drag", () => {
   });
 });
 
+function RetargetableSource({ observations }: { observations: string[] }) {
+  const [replaced, setReplaced] = useState(false);
+  const presentation = useRef<HTMLDivElement>(null);
+  const manager = useDragDropManager();
+
+  useLayoutEffect(() => {
+    if (!replaced) return;
+    const registered = manager?.registry.draggables.get(
+      "scaffold-structure-movement-retarget-fixture",
+    );
+    observations.push(
+      [
+        presentation.current?.hasAttribute("data-authoring-movement-silhouette"),
+        registered?.element === presentation.current,
+      ].join(":"),
+    );
+  }, [manager, observations, replaced]);
+
+  return (
+    <>
+      <div
+        key={String(replaced)}
+        ref={presentation}
+        data-retarget-presentation=""
+        style={{ width: 100, height: 60 }}
+      />
+      <StructureMovementHandle
+        getPresentationElement={() => presentation.current}
+        label="retarget fixture"
+        sourceKey="retarget-fixture"
+        sourcePos={1}
+      />
+      <button type="button" onClick={() => setReplaced(true)}>
+        Replace presentation
+      </button>
+    </>
+  );
+}
+
 async function mountMovementHarness({
+  additionalSource,
   timelinePresentation = "carousel",
   withOpenOverlay = false,
 }: {
+  additionalSource?: (editor: Editor) => ReactNode;
   timelinePresentation?: "carousel" | "vertical";
   withOpenOverlay?: boolean;
 } = {}): Promise<MovementBrowserHarness> {
@@ -878,7 +1087,8 @@ async function mountMovementHarness({
             editor={editor}
             surfaceVariants={surfaceVariants}
           >
-            <EditorContent editor={editor} />
+            <EditorContent className="sc-course-document-editor__content" editor={editor} />
+            {additionalSource?.(editor)}
             <ContainedMovementHandle
               getPresentationElement={() => {
                 const element = editor.view.nodeDOM(sourcePos);
@@ -1227,6 +1437,7 @@ function expectNoTransientMovementState(harness: MovementBrowserHarness): void {
   expect(harness.indicator()).toBeNull();
   expect(harness.host.querySelector("[data-interaction-drag-placeholder]")).toBeNull();
   expect(harness.host.querySelector("[data-authoring-movement-silhouette]")).toBeNull();
+  expect(harness.host.querySelector(".sc-app-movement-silhouette")).toBeNull();
 }
 
 function isVisibleWithin(element: Element, container: Element): boolean {
@@ -1278,7 +1489,7 @@ async function waitForValue<T>(read: () => T | null | undefined): Promise<T> {
     value = read();
     return value !== null && value !== undefined;
   });
-  return value!;
+  return requirePresent(value);
 }
 
 async function animationFrames(count: number): Promise<void> {

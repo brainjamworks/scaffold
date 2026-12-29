@@ -1,4 +1,8 @@
-import type { EmbeddedDataId, EmbeddedNodeId } from "@scaffold/contracts";
+import {
+  EmbeddedDataIdSchema,
+  EmbeddedNodeIdSchema,
+  type EmbeddedNodeId,
+} from "@scaffold/contracts";
 import { Result } from "better-result";
 import { expect, it, vi } from "vite-plus/test";
 
@@ -9,6 +13,7 @@ import type {
   ControlEventListener,
   EventSource,
 } from "@/document/control-binding/control-binding";
+import { createControlBindingRegistry } from "@/document/control-binding/control-binding-registry";
 import type { PresentationGateObservationSnapshot } from "@/runtime/presentation/presentation-progression-gate";
 
 import type {
@@ -19,11 +24,19 @@ import type {
 import { createLearnerInteractionEventKey } from "@/learner-interaction/model";
 import { createSurfaceLearnerInteractionRuntime } from "./surface-learner-interaction-runtime";
 
-const SURFACE_ID = "surface-runtime" as EmbeddedNodeId;
-const OWNER_A_ID = "owner-a" as EmbeddedNodeId;
-const OWNER_B_ID = "owner-b" as EmbeddedNodeId;
-const TARGET_A_ID = "target-a" as EmbeddedNodeId;
-const TARGET_B_ID = "target-b" as EmbeddedNodeId;
+function fixtureId(label: string): string {
+  // Retain readable prefixes and make long labels distinct within the fixed-width ID.
+  const suffix = Array.from(label)
+    .reduce((hash, character) => (Math.imul(hash, 31) + character.charCodeAt(0)) >>> 0, 0)
+    .toString(36);
+  return `${label.slice(0, 12 - suffix.length).padEnd(12 - suffix.length, "0")}${suffix}`;
+}
+
+const SURFACE_ID = EmbeddedNodeIdSchema.parse(fixtureId("surface-runtime"));
+const OWNER_A_ID = EmbeddedNodeIdSchema.parse("owner-a00000");
+const OWNER_B_ID = EmbeddedNodeIdSchema.parse("owner-b00000");
+const TARGET_A_ID = EmbeddedNodeIdSchema.parse("target-a0000");
+const TARGET_B_ID = EmbeddedNodeIdSchema.parse("target-b0000");
 
 function createTestEventSource() {
   const listeners = new Set<ControlEventListener>();
@@ -45,9 +58,7 @@ function createTestEventSource() {
   return {
     eventSource,
     emit(event: ControlEvent) {
-      return [...listeners].map((listener) =>
-        (listener as (event: ControlEvent) => unknown)(event),
-      );
+      return [...listeners].map((listener) => listener(event));
     },
     emitVoid(event: ControlEvent) {
       for (const listener of [...listeners]) listener(event);
@@ -88,7 +99,7 @@ function eventReference(
 
 function rule(id: string, when: CompiledControlEventReference): CompiledLearnerInteractionRule {
   return {
-    id: id as EmbeddedDataId,
+    id: EmbeddedDataIdSchema.parse(fixtureId(id)),
     when,
     conditions: [],
     commands: [{ kind: "navigate-surface", surfaceId: SURFACE_ID }],
@@ -100,7 +111,7 @@ function commandRule(
   when: CompiledControlEventReference,
 ): CompiledLearnerInteractionRule {
   return {
-    id: id as EmbeddedDataId,
+    id: EmbeddedDataIdSchema.parse(fixtureId(id)),
     when,
     conditions: [],
     commands: [
@@ -520,6 +531,9 @@ it("drains committed events in FIFO order with monotonic turn numbers and one ac
       if (request.type === "first" && execute.mock.calls.length === 1) {
         return await firstExecution.promise;
       }
+      if (request.type === "second") {
+        await Promise.all(ownerAEvents.emit({ targetId: TARGET_A_ID, type: "from-command" }));
+      }
       return Result.ok();
     } finally {
       activeCommands -= 1;
@@ -553,13 +567,13 @@ it("drains committed events in FIFO order with monotonic turn numbers and one ac
     semanticInteractionOrigin: "learner-interaction-rule",
   });
   const reports: Parameters<Parameters<typeof runtime.subscribeReports>[0]>[0][] = [];
-  const reportsComplete = deferred<void>();
   runtime.subscribeReports((report) => {
     reports.push(report);
-    if (reports.length === 4) reportsComplete.resolve();
   });
 
-  ownerAEvents.emit({ targetId: TARGET_A_ID, type: "first" });
+  const drain = Promise.all(ownerAEvents.emit({ targetId: TARGET_A_ID, type: "first" }));
+  const drainCompleted = vi.fn();
+  const observation = drain.then(drainCompleted);
   await flushPromises();
   expect(execute).toHaveBeenCalledTimes(1);
 
@@ -569,11 +583,18 @@ it("drains committed events in FIFO order with monotonic turn numbers and one ac
   await flushPromises();
   expect(execute).toHaveBeenCalledTimes(1);
 
+  expect(drainCompleted).not.toHaveBeenCalled();
   firstExecution.resolve(Result.ok());
-  await reportsComplete.promise;
+  await observation;
 
-  expect(reports.map(({ turnNumber }) => turnNumber)).toEqual([1, 2, 3, 4]);
-  expect(reports.map(({ event }) => event.type)).toEqual(["first", "second", "unmatched", "third"]);
+  expect(reports.map(({ turnNumber }) => turnNumber)).toEqual([1, 2, 3, 4, 5]);
+  expect(reports.map(({ event }) => event.type)).toEqual([
+    "first",
+    "second",
+    "unmatched",
+    "third",
+    "from-command",
+  ]);
   expect(reports[2]?.ruleEvaluations).toEqual([]);
   expect(execute.mock.calls.map(([request]) => request.type)).toEqual([
     "first",
@@ -641,21 +662,70 @@ it("restarts for an event queued while a completed drain is still marked active"
     semanticInteractionOrigin: "learner-interaction-rule",
   });
   const eventTypes: string[] = [];
-  const bothReportsDelivered = deferred<void>();
+  const lateDelivery = deferred<unknown[]>();
   runtime.subscribeReports((report) => {
     eventTypes.push(report.event.type);
     if (report.event.type === "first") {
-      queueMicrotask(() => ownerEvents.emitVoid({ targetId: TARGET_A_ID, type: "second" }));
+      queueMicrotask(() => {
+        lateDelivery.resolve(ownerEvents.emit({ targetId: TARGET_A_ID, type: "second" }));
+      });
       return;
     }
     runtime.dispose();
-    bothReportsDelivered.resolve();
   });
 
-  ownerEvents.emitVoid({ targetId: TARGET_A_ID, type: "first" });
-  await bothReportsDelivered.promise;
+  await Promise.all(ownerEvents.emit({ targetId: TARGET_A_ID, type: "first" }));
+  const [lateCompletion] = await lateDelivery.promise;
+  expect(lateCompletion).toBeInstanceOf(Promise);
+  await lateCompletion;
 
   expect(eventTypes).toEqual(["first", "second"]);
+});
+
+it("exposes a late delivery failure through both drain completions", async () => {
+  const firstReference = eventReference(OWNER_A_ID, TARGET_A_ID, "first");
+  const secondReference = eventReference(OWNER_A_ID, TARGET_A_ID, "second");
+  const ownerEvents = createTestEventSource();
+  const defect = new Error("late report defect");
+  const runtime = createSurfaceLearnerInteractionRuntime({
+    program: programWithBuckets([
+      [firstReference, [commandRule("rule-first", firstReference)]],
+      [secondReference, [commandRule("rule-second", secondReference)]],
+    ]),
+    controlBindings: {
+      get: vi.fn(() => ({
+        ownerId: OWNER_A_ID,
+        eventSource: ownerEvents.eventSource,
+        commandExecutor: { execute: vi.fn(async () => Result.ok()) },
+      })),
+    },
+    semanticTargets: { activate: vi.fn() },
+    surfaceNavigation: {
+      navigate: vi.fn(async () => Result.err({ reason: "cancelled" as const })),
+    },
+    semanticInteractionOrigin: "learner-interaction-rule",
+  });
+  const eventTypes: string[] = [];
+  const lateDelivery = deferred<unknown[]>();
+  runtime.subscribeReports((report) => {
+    eventTypes.push(report.event.type);
+    if (report.event.type === "first") {
+      queueMicrotask(() => {
+        lateDelivery.resolve(ownerEvents.emit({ targetId: TARGET_A_ID, type: "second" }));
+      });
+      return;
+    }
+    throw defect;
+  });
+
+  const firstCompletion = Promise.all(ownerEvents.emit({ targetId: TARGET_A_ID, type: "first" }));
+  const lateCompletion = lateDelivery.promise.then((deliveries) => Promise.all(deliveries));
+  expect(await Promise.allSettled([firstCompletion, lateCompletion])).toEqual([
+    { status: "rejected", reason: defect },
+    { status: "rejected", reason: defect },
+  ]);
+  expect(eventTypes).toEqual(["first", "second"]);
+  expect(ownerEvents.listenerCount).toBe(0);
 });
 
 it("publishes reports only to current listeners and retains no history", async () => {
@@ -812,7 +882,7 @@ it("marks navigation after authoritative state equality as satisfying the active
         reference,
         [
           {
-            id: "rule-complete-and-navigate" as EmbeddedDataId,
+            id: EmbeddedDataIdSchema.parse(fixtureId("rule-complete-and-navigate")),
             when: reference,
             conditions: [],
             commands: [
@@ -910,55 +980,63 @@ it("aborts active work and suppresses queued and stale reports on idempotent dis
   expect(() => runtime.subscribeReports(listener)).toThrow(/after.*disposal/i);
 });
 
-it("suspends active and queued rule turns without faulting later execution", async () => {
-  const firstReference = eventReference(OWNER_A_ID, TARGET_A_ID, "first");
-  const secondReference = eventReference(OWNER_A_ID, TARGET_A_ID, "second");
-  const ownerEvents = createTestEventSource();
-  const firstExecution = deferred<ControlCommandResult>();
-  const execute = vi.fn(async (request: ControlCommandRequest) => {
-    if (request.type === "first") return await firstExecution.promise;
-    return Result.ok();
-  });
-  const binding = {
-    ownerId: OWNER_A_ID,
-    eventSource: ownerEvents.eventSource,
-    commandExecutor: { execute },
-  };
-  const runtime = createSurfaceLearnerInteractionRuntime({
-    program: programWithBuckets([
-      [firstReference, [commandRule("rule-first-suspended", firstReference)]],
-      [secondReference, [commandRule("rule-second-suspended", secondReference)]],
-    ]),
-    controlBindings: { get: vi.fn(() => binding) },
-    semanticTargets: { activate: vi.fn() },
-    surfaceNavigation: {
-      navigate: vi.fn(async () => Result.err({ reason: "cancelled" as const })),
-    },
-    semanticInteractionOrigin: "learner-interaction-rule",
-  });
-  const listener = vi.fn();
-  runtime.subscribeReports(listener);
+it.each(["before", "after"] as const)(
+  "resumes execution %s a suspended turn finishes",
+  async (resumeTiming) => {
+    const firstReference = eventReference(OWNER_A_ID, TARGET_A_ID, "first");
+    const secondReference = eventReference(OWNER_A_ID, TARGET_A_ID, "second");
+    const ownerEvents = createTestEventSource();
+    const firstExecution = deferred<ControlCommandResult>();
+    const execute = vi.fn(async (request: ControlCommandRequest) => {
+      if (request.type === "first") return await firstExecution.promise;
+      return Result.ok();
+    });
+    const binding = {
+      ownerId: OWNER_A_ID,
+      eventSource: ownerEvents.eventSource,
+      commandExecutor: { execute },
+    };
+    const runtime = createSurfaceLearnerInteractionRuntime({
+      program: programWithBuckets([
+        [firstReference, [commandRule("rule-first-suspended", firstReference)]],
+        [secondReference, [commandRule("rule-second-suspended", secondReference)]],
+      ]),
+      controlBindings: { get: vi.fn(() => binding) },
+      semanticTargets: { activate: vi.fn() },
+      surfaceNavigation: {
+        navigate: vi.fn(async () => Result.err({ reason: "cancelled" as const })),
+      },
+      semanticInteractionOrigin: "learner-interaction-rule",
+    });
+    const listener = vi.fn();
+    runtime.subscribeReports(listener);
 
-  const [activeTurn] = ownerEvents.emit({ targetId: TARGET_A_ID, type: "first" });
-  await flushPromises();
-  ownerEvents.emitVoid({ targetId: TARGET_A_ID, type: "second" });
-  runtime.setExecutionEnabled(false);
+    const [activeTurn] = ownerEvents.emit({ targetId: TARGET_A_ID, type: "first" });
+    await flushPromises();
+    ownerEvents.emitVoid({ targetId: TARGET_A_ID, type: "second" });
+    runtime.setExecutionEnabled(false);
 
-  expect(execute).toHaveBeenCalledTimes(1);
-  expect(execute.mock.calls[0]?.[0].signal.aborted).toBe(true);
-  firstExecution.resolve(Result.ok());
-  await activeTurn;
-  await flushPromises();
-  expect(execute).toHaveBeenCalledTimes(1);
-  expect(listener).not.toHaveBeenCalled();
-
-  runtime.setExecutionEnabled(true);
-  const [recoveredTurn] = ownerEvents.emit({ targetId: TARGET_A_ID, type: "second" });
-  await recoveredTurn;
-  expect(execute).toHaveBeenCalledTimes(2);
-  expect(listener).toHaveBeenCalledOnce();
-  runtime.dispose();
-});
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute.mock.calls[0]?.[0].signal.aborted).toBe(true);
+    if (resumeTiming === "before") {
+      runtime.setExecutionEnabled(true);
+      ownerEvents.emitVoid({ targetId: TARGET_A_ID, type: "second" });
+    }
+    firstExecution.resolve(Result.ok());
+    await activeTurn;
+    await flushPromises();
+    if (resumeTiming === "after") {
+      expect(execute).toHaveBeenCalledTimes(1);
+      expect(listener).not.toHaveBeenCalled();
+      runtime.setExecutionEnabled(true);
+      const [recoveredTurn] = ownerEvents.emit({ targetId: TARGET_A_ID, type: "second" });
+      await recoveredTurn;
+    }
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(listener).toHaveBeenCalledOnce();
+    runtime.dispose();
+  },
+);
 
 it("surfaces a rejected turn defect and terminates before starting queued work", async () => {
   const firstReference = eventReference(OWNER_A_ID, TARGET_A_ID, "first");
@@ -1407,7 +1485,7 @@ it("settles a matching event gate after expected command, semantic, and navigati
         selected,
         [
           {
-            id: "rule-expected-outcomes" as EmbeddedDataId,
+            id: EmbeddedDataIdSchema.parse(fixtureId("rule-expected-outcomes")),
             when: selected,
             conditions: [],
             commands: [
@@ -1734,7 +1812,8 @@ it("rejects event-gate settlement when its binding becomes stale during the turn
   expect(outcome.kind).toBe("rejected");
   if (outcome.kind === "rejected") {
     expect(outcome.error).toBeInstanceOf(Error);
-    expect((outcome.error as Error).message).toMatch(/stale Control Binding/);
+    expect(outcome.error).toBeInstanceOf(Error);
+    expect(outcome.error).toHaveProperty("message", expect.stringMatching(/stale Control Binding/));
   }
   expect(reportListener).toHaveBeenCalledOnce();
   expect(gateSettled).toBe(false);
@@ -1936,3 +2015,225 @@ it("does not let a programmatic rule command fabricate the event required by a g
   await gate;
   runtime.dispose();
 });
+
+it("discards a delivery suspended by its gate observer and accepts the next event on resume", async () => {
+  const selected = eventReference(OWNER_A_ID, TARGET_A_ID, "selected");
+  const ownerEvents = createTestEventSource();
+  const binding = {
+    ownerId: OWNER_A_ID,
+    eventSource: ownerEvents.eventSource,
+    commandExecutor: { execute: vi.fn(async () => Result.ok()) },
+  };
+  const runtime = createSurfaceLearnerInteractionRuntime({
+    program: programWithBuckets([[selected, [commandRule("suspended-event", selected)]]]),
+    controlBindings: { get: () => binding },
+    semanticTargets: { activate: vi.fn() },
+    surfaceNavigation: { navigate: vi.fn(async () => Result.ok()) },
+    semanticInteractionOrigin: "learner-interaction-rule",
+  });
+  const report = vi.fn();
+  runtime.subscribeReports(report);
+  const gate = runtime.waitUntilSatisfied(
+    { kind: "event", ...selected },
+    { signal: new AbortController().signal },
+  );
+  const settled = vi.fn();
+  void gate.then(settled);
+  const stopObserving = runtime.subscribeGateObservation(() => {
+    if (runtime.getGateObservationSnapshot().status === "satisfaction-observed") {
+      runtime.setExecutionEnabled(false);
+    }
+  });
+
+  await ownerEvents.emit(selected)[0];
+  expect({
+    reports: report.mock.calls.length,
+    commands: binding.commandExecutor.execute.mock.calls.length,
+    settlements: settled.mock.calls.length,
+    handles: ownerEvents.listenerCount,
+    status: runtime.getGateObservationSnapshot().status,
+  }).toEqual({
+    reports: 0,
+    commands: 0,
+    settlements: 0,
+    handles: 1,
+    status: "awaiting-satisfaction",
+  });
+
+  stopObserving();
+  runtime.setExecutionEnabled(true);
+  await ownerEvents.emit(selected)[0];
+  expect(settled).toHaveBeenCalledOnce();
+  expect(report).toHaveBeenCalledOnce();
+  runtime.dispose();
+  expect(ownerEvents.listenerCount).toBe(0);
+  expect(ownerEvents.unsubscriptionsCompleted).toBe(1);
+});
+
+it("reports a matching event before another delivery started by its gate observer", async () => {
+  const first = eventReference(OWNER_A_ID, TARGET_A_ID, "first");
+  const second = eventReference(OWNER_A_ID, TARGET_A_ID, "second");
+  const ownerEvents = createTestEventSource();
+  const binding = { ownerId: OWNER_A_ID, eventSource: ownerEvents.eventSource };
+  const runtime = createSurfaceLearnerInteractionRuntime({
+    program: { surfaceId: SURFACE_ID, rulesByEvent: new Map() },
+    controlBindings: { get: () => binding },
+    semanticTargets: { activate: vi.fn() },
+    surfaceNavigation: { navigate: vi.fn(async () => Result.ok()) },
+    semanticInteractionOrigin: "learner-interaction-rule",
+  });
+  const reported: string[] = [];
+  runtime.subscribeReports((report) => reported.push(report.event.type));
+  const gate = runtime.waitUntilSatisfied(
+    { kind: "event", ...first },
+    { signal: new AbortController().signal },
+  );
+  runtime.subscribeGateObservation(() => {
+    if (runtime.getGateObservationSnapshot().status === "satisfaction-observed") {
+      ownerEvents.emitVoid(second);
+    }
+  });
+
+  await ownerEvents.emit(first)[0];
+  await flushPromises();
+  runtime.dispose();
+  expect(reported).toEqual(["first", "second"]);
+  await gate;
+});
+
+it("rolls back failed gate observation and delivers the event queued by the observer", async () => {
+  const first = eventReference(OWNER_A_ID, TARGET_A_ID, "first");
+  const second = eventReference(OWNER_A_ID, TARGET_A_ID, "second");
+  const ownerEvents = createTestEventSource();
+  const binding = { ownerId: OWNER_A_ID, eventSource: ownerEvents.eventSource };
+  const runtime = createSurfaceLearnerInteractionRuntime({
+    program: { surfaceId: SURFACE_ID, rulesByEvent: new Map() },
+    controlBindings: { get: () => binding },
+    semanticTargets: { activate: vi.fn() },
+    surfaceNavigation: { navigate: vi.fn(async () => Result.ok()) },
+    semanticInteractionOrigin: "learner-interaction-rule",
+  });
+  const reported: string[] = [];
+  runtime.subscribeReports((report) => reported.push(report.event.type));
+  const gate = runtime.waitUntilSatisfied(
+    { kind: "event", ...first },
+    { signal: new AbortController().signal },
+  );
+  const defect = new Error("gate observation defect");
+  const observationStatuses: string[] = [];
+  let nestedDelivery: unknown;
+  const unsubscribeObserver = runtime.subscribeGateObservation(() => {
+    const { status } = runtime.getGateObservationSnapshot();
+    observationStatuses.push(status);
+    if (status === "satisfaction-observed") {
+      [nestedDelivery] = ownerEvents.emit(second);
+      throw defect;
+    }
+  });
+
+  expect(() => ownerEvents.emit(first)).toThrow(defect);
+  await nestedDelivery;
+  expect({
+    snapshot: runtime.getGateObservationSnapshot().status,
+    observationStatuses,
+    reported,
+  }).toEqual({
+    snapshot: "awaiting-satisfaction",
+    observationStatuses: ["satisfaction-observed", "awaiting-satisfaction"],
+    reported: ["second"],
+  });
+
+  unsubscribeObserver();
+  await ownerEvents.emit(first)[0];
+  await gate;
+  expect(reported).toEqual(["second", "first"]);
+  runtime.dispose();
+});
+
+it.each(["registry first", "runtime first"] as const)(
+  "owns static and replaced dynamic subscriptions through remount with %s teardown",
+  async (order) => {
+    const staticEvent = eventReference(OWNER_A_ID, OWNER_A_ID, "selected");
+    const dynamicEvent = eventReference(OWNER_B_ID, OWNER_B_ID, "selected");
+    const capabilities = { events: [{ type: "selected", label: "Selected" }] } as const;
+    const registry = createControlBindingRegistry({
+      requireOwnerControlDefinition: () => ({ owner: capabilities }),
+      requireOwnedTargetCapabilities: () => capabilities,
+    });
+    const staticSource = createTestEventSource();
+    const originalSource = createTestEventSource();
+    const replacementSource = createTestEventSource();
+    registry.register({ ownerId: OWNER_A_ID, eventSource: staticSource.eventSource });
+    const unregisterOriginal = registry.register({
+      ownerId: OWNER_B_ID,
+      eventSource: originalSource.eventSource,
+    });
+    const createRuntime = () =>
+      createSurfaceLearnerInteractionRuntime({
+        program: programWithBuckets([[staticEvent, [rule("observe-selected", staticEvent)]]]),
+        controlBindings: registry,
+        semanticTargets: { activate: vi.fn() },
+        surfaceNavigation: {
+          navigate: vi.fn(async () => Result.err({ reason: "cancelled" as const })),
+        },
+        semanticInteractionOrigin: "learner-interaction-rule",
+      });
+    const runtime = createRuntime();
+    const oldReports = vi.fn();
+    runtime.subscribeReports(oldReports);
+    const abort = new AbortController();
+    const cancelled = vi.fn();
+    void runtime.waitUntilSatisfied({ kind: "event", ...dynamicEvent }, abort).then(cancelled);
+    const unsubscribeObservation = runtime.subscribeGateObservation(() => {
+      if (runtime.getGateObservationSnapshot().status === "satisfaction-observed") {
+        abort.abort();
+      }
+    });
+    expect(staticSource.listenerCount).toBe(1);
+    expect(originalSource.listenerCount).toBe(1);
+    expect(oldReports).not.toHaveBeenCalled();
+
+    await originalSource.emit(dynamicEvent)[0];
+    unsubscribeObservation();
+    expect(cancelled).not.toHaveBeenCalled();
+    unregisterOriginal();
+    registry.register({ ownerId: OWNER_B_ID, eventSource: replacementSource.eventSource });
+    const gate = runtime.waitUntilSatisfied(
+      { kind: "event", ...dynamicEvent },
+      new AbortController(),
+    );
+    expect(originalSource.emit(dynamicEvent)).toEqual([]);
+    expect(replacementSource.listenerCount).toBe(1);
+    await replacementSource.emit(dynamicEvent)[0];
+    await gate;
+    runtime.dispose();
+
+    const remounted = createRuntime();
+    const currentReports = vi.fn();
+    remounted.subscribeReports(currentReports);
+    await staticSource.emit(staticEvent)[0];
+    void remounted.waitUntilSatisfied({ kind: "event", ...dynamicEvent }, new AbortController());
+
+    if (order === "registry first") {
+      registry.dispose();
+      remounted.dispose();
+    } else {
+      remounted.dispose();
+      registry.dispose();
+    }
+    expect(oldReports).toHaveBeenCalledTimes(2);
+    expect(currentReports).toHaveBeenCalledOnce();
+    expect(cancelled).not.toHaveBeenCalled();
+    expect(
+      [staticSource, originalSource, replacementSource].map((source) => [
+        source.subscriptionsStarted,
+        source.unsubscriptionsCompleted,
+        source.listenerCount,
+      ]),
+    ).toEqual([
+      [2, 2, 0],
+      [1, 1, 0],
+      [2, 2, 0],
+    ]);
+  },
+);

@@ -65,8 +65,7 @@ let dbPromise: Promise<IDBPDatabase<BrowserStorageSchema>> | null = null;
 
 /**
  * Lazily open the singleton DB. Both ports share one instance so the
- * connection pool doesn't multiply and so a reset can close + delete in one
- * place. Safe to call repeatedly; the promise is cached.
+ * connection pool doesn't multiply. A failed open can be retried.
  *
  * In environments without IndexedDB (SSR, some test runners), returns null.
  * Callers should treat that as a no-op storage layer.
@@ -88,15 +87,88 @@ export function getBrowserStorageDb(): Promise<IDBPDatabase<BrowserStorageSchema
         }
       },
     });
+    void dbPromise.catch(() => {
+      dbPromise = null;
+    });
   }
   return dbPromise;
 }
 
-/**
- * Wipe all stores. Used by the playground's Reset
- * action. Re-opening happens lazily on next access.
- */
+type BrowserArtifactResetFailure =
+  | { reason: "storage-unavailable"; artifactId: string; cause: unknown }
+  | { reason: "delete-aborted"; artifactId: string; cause: unknown };
+
+type BrowserArtifactResetResult = { ok: true } | { ok: false; error: BrowserArtifactResetFailure };
+
+const artifactResets = new Map<string, Promise<BrowserArtifactResetResult>>();
+
+export function isBrowserArtifactResetting(artifactId: string): boolean {
+  return artifactResets.has(artifactId);
+}
+
+/** Fence writes from this page until reload, or reopen the artifact after failure. */
+export function resetBrowserArtifact(artifactId: string): Promise<BrowserArtifactResetResult> {
+  const existing = artifactResets.get(artifactId);
+  if (existing) return existing;
+
+  const reset = deleteBrowserArtifact(artifactId).then(
+    (result) => {
+      if (!result.ok) artifactResets.delete(artifactId);
+      return result;
+    },
+    (cause: unknown) => {
+      artifactResets.delete(artifactId);
+      throw cause;
+    },
+  );
+  artifactResets.set(artifactId, reset);
+  return reset;
+}
+
+async function deleteBrowserArtifact(artifactId: string): Promise<BrowserArtifactResetResult> {
+  try {
+    const db = await getBrowserStorageDb();
+    if (!db) {
+      return {
+        ok: false,
+        error: {
+          reason: "storage-unavailable",
+          artifactId,
+          cause: new Error("IndexedDB is unavailable"),
+        },
+      };
+    }
+    const transaction = db.transaction([ARTIFACT_STORE, PUBLICATION_STORE], "readwrite");
+    const pending = [transaction.done];
+    try {
+      pending.push(transaction.objectStore(ARTIFACT_STORE).delete(artifactId));
+      pending.push(transaction.objectStore(PUBLICATION_STORE).delete(artifactId));
+    } catch (cause) {
+      transaction.abort();
+      await Promise.allSettled(pending);
+      throw cause;
+    }
+    await Promise.all(pending);
+    return { ok: true };
+  } catch (cause) {
+    if (cause instanceof DOMException) {
+      switch (cause.name) {
+        case "AbortError":
+        case "UnknownError":
+          return { ok: false, error: { reason: "delete-aborted", artifactId, cause } };
+        case "InvalidStateError":
+        case "NotSupportedError":
+        case "SecurityError":
+          return { ok: false, error: { reason: "storage-unavailable", artifactId, cause } };
+      }
+    }
+    throw cause;
+  }
+}
+
+/** Clear the entire database between isolated storage tests. */
 export async function resetBrowserStorage(): Promise<void> {
+  artifactResets.clear();
   const db = await getBrowserStorageDb();
   if (!db) return;
   await Promise.all([db.clear(ARTIFACT_STORE), db.clear(PUBLICATION_STORE), db.clear(MEDIA_STORE)]);

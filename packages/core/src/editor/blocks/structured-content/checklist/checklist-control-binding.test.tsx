@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { requirePresent } from "../require-present.test-helper";
+import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import type { EmbeddedNodeId, LearnerActivitySnapshot } from "@scaffold/contracts";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
@@ -39,9 +41,9 @@ import {
 
 const application = createScaffoldApplication();
 const editors: Editor[] = [];
-const OWNER_ID = "checklistCtl" as EmbeddedNodeId;
-const FIRST_ITEM_ID = "checkitemC01" as EmbeddedNodeId;
-const SECOND_ITEM_ID = "checkitemC02" as EmbeddedNodeId;
+const OWNER_ID = EmbeddedNodeIdSchema.parse("checklistCtl");
+const FIRST_ITEM_ID = EmbeddedNodeIdSchema.parse("checkitemC01");
+const SECOND_ITEM_ID = EmbeddedNodeIdSchema.parse("checkitemC02");
 
 afterEach(() => {
   cleanup();
@@ -105,18 +107,18 @@ describe("Checklist Control Binding", () => {
     expect(binding.stateReader?.read({ targetId: FIRST_ITEM_ID, key: "checked" })).toBe(false);
     expect(events).toEqual([]);
 
-    await user.click(screen.getAllByRole("checkbox", { name: "Mark item as complete" })[0]!);
+    await user.click(screen.getByRole("checkbox", { name: "First item", checked: false }));
     await waitFor(() => expect(events).toEqual([{ targetId: FIRST_ITEM_ID, type: "checked" }]));
-    await user.click(screen.getByRole("checkbox", { name: "Mark item as not complete" }));
+    await user.click(screen.getByRole("checkbox", { name: "First item", checked: true }));
     await waitFor(() =>
       expect(events.at(-1)).toEqual({ targetId: FIRST_ITEM_ID, type: "unchecked" }),
     );
 
-    await user.click(screen.getAllByRole("checkbox", { name: "Mark item as complete" })[0]!);
+    await user.click(screen.getByRole("checkbox", { name: "First item", checked: false }));
     await waitFor(() =>
       expect(events.at(-1)).toEqual({ targetId: FIRST_ITEM_ID, type: "checked" }),
     );
-    await user.click(screen.getAllByRole("checkbox", { name: "Mark item as complete" })[0]!);
+    await user.click(screen.getByRole("checkbox", { name: "Second item", checked: false }));
     await waitFor(() => {
       expect(binding.stateReader?.read({ targetId: OWNER_ID, key: "completed" })).toBe(true);
       expect(events.slice(-2)).toEqual([
@@ -125,7 +127,7 @@ describe("Checklist Control Binding", () => {
       ]);
     });
 
-    await user.click(screen.getAllByRole("checkbox", { name: "Mark item as not complete" })[1]!);
+    await user.click(screen.getByRole("checkbox", { name: "Second item", checked: true }));
     await waitFor(() => {
       expect(binding.stateReader?.read({ targetId: OWNER_ID, key: "completed" })).toBe(false);
       expect(events.at(-1)).toEqual({ targetId: SECOND_ITEM_ID, type: "unchecked" });
@@ -133,7 +135,7 @@ describe("Checklist Control Binding", () => {
     expect(events.filter((event) => event.type === "completed")).toHaveLength(1);
     expect(stateAtEvent).toEqual([true, false, true, true, true, false]);
 
-    await user.click(screen.getAllByRole("checkbox", { name: "Mark item as complete" })[0]!);
+    await user.click(screen.getByRole("checkbox", { name: "Second item", checked: false }));
     await waitFor(() => {
       expect(binding.stateReader?.read({ targetId: OWNER_ID, key: "completed" })).toBe(true);
       expect(events.slice(-2)).toEqual([
@@ -158,6 +160,25 @@ describe("Checklist Control Binding", () => {
       `Control Binding for owner "${OWNER_ID}" is no longer mounted.`,
     );
     unsubscribe?.();
+  });
+
+  it("returns keyboard focus to the first checkbox when Reset disappears", async () => {
+    const user = userEvent.setup();
+    const editor = createRuntimeEditor();
+    const rendered = renderRuntimeEditor(editor, {
+      save: async ({ record }) => ({ ...record, updatedAt: "2026-08-27T13:00:00Z" }),
+      accept: async () => undefined,
+    });
+    await requireChecklistBinding(editor);
+    const [first, second] = screen.getAllByRole("checkbox");
+    await user.click(requirePresent(second, "second checkbox"));
+    const reset = await screen.findByRole("button", { name: "Reset checklist" });
+    reset.focus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(reset).not.toBeInTheDocument());
+    expect(second).toHaveAttribute("aria-checked", "false");
+    expect(first).toHaveFocus();
+    rendered.unmount();
   });
 
   it("reads hydrated authority and remains silent across host reconciliation and item revisions", async () => {
@@ -190,12 +211,13 @@ describe("Checklist Control Binding", () => {
       `Duplicate Control Binding for owner "${OWNER_ID}".`,
     );
     expect(() =>
-      binding.stateReader?.read({ targetId: "foreignItem1" as EmbeddedNodeId, key: "checked" }),
+      binding.stateReader?.read({
+        targetId: EmbeddedNodeIdSchema.parse("foreignItem1"),
+        key: "checked",
+      }),
     ).toThrow(`Control target "foreignItem1" does not belong to owner "${OWNER_ID}".`);
 
-    await userEvent.click(
-      screen.getAllByRole("checkbox", { name: "Mark item as not complete" })[0]!,
-    );
+    await userEvent.click(screen.getByRole("checkbox", { name: "First item", checked: true }));
     await waitFor(() => expect(save).toHaveBeenCalledOnce());
     await waitFor(() =>
       expect(binding.stateReader?.read({ targetId: FIRST_ITEM_ID, key: "checked" })).toBe(false),
@@ -205,7 +227,7 @@ describe("Checklist Control Binding", () => {
     const secondPosition = requireNodePosition(editor, SECOND_ITEM_ID);
     const secondItem = editor.state.doc.nodeAt(secondPosition);
     if (!secondItem) throw new Error("Expected the second Checklist item node.");
-    const replacementId = "checkitemC03" as EmbeddedNodeId;
+    const replacementId = EmbeddedNodeIdSchema.parse("checkitemC03");
     editor.view.dispatch(
       editor.state.tr
         .setNodeMarkup(secondPosition, undefined, { ...secondItem.attrs, id: replacementId })

@@ -82,22 +82,20 @@ describe("SlideCategoriseQuestionSurfaceRuntimeView", () => {
     const editor = createRuntimeEditor();
     let assessmentStore: AssessmentStoreApi | null = null;
     const submit = vi.fn<AssessmentPort["submit"]>(async (request) => {
-      const firstPlacement =
-        request.response.kind === "classify" ? request.response.placements[0] : undefined;
+      const placements = request.response.kind === "classify" ? request.response.placements : [];
       return assessmentProblemOutcome(
         {
           feedback: null,
           isCorrect: false,
           score: { scaled: 0 },
-          items: firstPlacement
-            ? {
-                [firstPlacement.itemId]: {
-                  correct: false,
-                  expected: firstPlacement.categoryId,
-                  given: firstPlacement.categoryId,
-                },
-              }
-            : {},
+          items: Object.fromEntries(
+            placements
+              .slice(0, 2)
+              .map((placement, index) => [
+                placement.itemId,
+                { correct: index === 0, given: placement.categoryId },
+              ]),
+          ),
         },
         { response: request.response },
       );
@@ -152,6 +150,7 @@ describe("SlideCategoriseQuestionSurfaceRuntimeView", () => {
 
       const submitButton = await screen.findByRole("button", { name: "Submit" });
       await waitFor(() => expect(submitButton).not.toBeDisabled());
+      expect(document.querySelector(".sc-course-categorise__item-correctness")).toBeNull();
       fireEvent.click(submitButton);
 
       await waitFor(() => expect(submit).toHaveBeenCalledOnce());
@@ -164,6 +163,21 @@ describe("SlideCategoriseQuestionSurfaceRuntimeView", () => {
       await waitFor(() => {
         expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
       });
+      fireEvent.click(screen.getByRole("button", { name: /^Review category 1,/ }));
+      const review = await screen.findByRole("dialog", { name: "Items in category 1" });
+      const placedItems = Array.from(review.querySelectorAll<HTMLElement>("[data-placed-item-id]"));
+      const correct = placedItems.find((item) => item.dataset["courseState"] === "correct");
+      const incorrect = placedItems.find((item) => item.dataset["courseState"] === "incorrect");
+      const correctIcon = correct?.querySelector(".sc-course-categorise__item-correctness");
+      const incorrectIcon = incorrect?.querySelector(".sc-course-categorise__item-correctness");
+      expect(correct).toHaveAttribute("data-course-state", "correct");
+      expect(incorrect).toHaveAttribute("data-course-state", "incorrect");
+      expect(correctIcon).toHaveAttribute("aria-hidden", "true");
+      expect(incorrectIcon).toHaveAttribute("aria-hidden", "true");
+      expect(correctIcon?.innerHTML).not.toBe(incorrectIcon?.innerHTML);
+      for (const item of placedItems.filter((item) => !item.dataset["courseState"])) {
+        expect(item.querySelector(".sc-course-categorise__item-correctness")).toBeNull();
+      }
     } finally {
       editor.destroy();
     }

@@ -80,13 +80,7 @@ export function createCategoriseNode(options: CategoriseNodeOptions = {}) {
       return ["div", mergeAttributes(HTMLAttributes, { "data-node": "categorise" }), 0];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView } : {}),
   });
 }
 

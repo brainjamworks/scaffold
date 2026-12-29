@@ -67,9 +67,7 @@ describe("Checklist presentation", () => {
     expect(checklist.scrollWidth).toBeLessThanOrEqual(checklist.clientWidth);
 
     checkbox.focus();
-    await waitForCondition(
-      () => getComputedStyle(checkbox, "::before").outlineStyle === "solid",
-    );
+    await waitForCondition(() => getComputedStyle(checkbox, "::before").outlineStyle === "solid");
     expect(getComputedStyle(checkbox, "::before").outlineWidth).toBe("3px");
     expect(document.activeElement).toBe(checkbox);
   });
@@ -234,7 +232,7 @@ describe("Checklist presentation", () => {
 
   it("preserves Pocket Atlas reset and checkbox accessibility states", () => {
     const activeReset = requiredStyleRule(
-      ".sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-checklist__reset:active:not(:disabled)",
+      ":where(.sc-course.sc-course-theme-pocket-atlas-v1) .sc-course-checklist__reset:active:not(:disabled)",
     );
     const reducedMotionReset = requiredStyleRule(
       ".sc-course.sc-course-theme-pocket-atlas-v1 .sc-course-checklist__reset",

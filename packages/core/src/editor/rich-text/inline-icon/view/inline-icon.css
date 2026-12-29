@@ -22,7 +22,11 @@
     --sc-inline-icon-size: 2em;
   }
 
-  .sc-inline-icon[data-icon-size="sm"],
+  .sc-inline-icon[data-icon-size="sm"] {
+    /* Align the glyph centre with the surrounding capital letters. */
+    vertical-align: calc(0.5cap - var(--sc-inline-icon-size) / 2);
+  }
+
   .sc-inline-icon-static[data-icon-size="sm"] {
     vertical-align: text-bottom;
   }

@@ -48,6 +48,8 @@ import type {
   LearningEventTimestamp,
   LearningEventUuid,
   LearningEventVerb,
+  LearnerPublicationDestination,
+  LearnerPublicationDestinationComposition,
   LearnerPublicationPayload,
   LearnerPublicationPort,
   LearnerPublicationStatus,
@@ -117,6 +119,8 @@ type PortsTypeSurface = {
   learningEventTimestamp: LearningEventTimestamp;
   learningEventUuid: LearningEventUuid;
   learningEventVerb: LearningEventVerb;
+  learnerPublicationDestination: LearnerPublicationDestination;
+  learnerPublicationDestinationComposition: LearnerPublicationDestinationComposition;
   learnerPublicationPayload: LearnerPublicationPayload;
   learnerPublicationPort: LearnerPublicationPort;
   learnerPublicationStatus: LearnerPublicationStatus;
@@ -144,6 +148,7 @@ describe("@scaffold/core/ports", () => {
       "LearningEventIriSchema",
       "LearningEventSchema",
       "MEDIA_UPLOAD_TYPES",
+      "QuizQuestionNotDispatchedError",
       "SCAFFOLD_MEDIA_CONTEXTS",
       "artifactSaveFailed",
       "artifactSaveSucceeded",
@@ -151,6 +156,7 @@ describe("@scaffold/core/ports", () => {
       "learnerPublicationStatusSucceeded",
       "learnerPublishFailed",
       "learnerPublishSucceeded",
+      "resolveUiLocale",
     ]);
     expect(Object.values(ports).every((value) => value !== undefined)).toBe(true);
     expect(ports.SCAFFOLD_MEDIA_CONTEXTS).toEqual(["authoring", "preview", "runtime"]);

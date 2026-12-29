@@ -23,6 +23,17 @@ export interface SemanticSurfacePresentationPort {
 export interface SemanticTargetInteractionOptions {
   readonly origin: SemanticInteractionOrigin;
   readonly signal?: AbortSignal;
+  /**
+   * Checks strict ancestor reachability for a target command owned by `commandOwnerId`
+   * without activating `commandOwnerId`'s own direct child (`ownerId === commandOwnerId`
+   * and `childId === requestedId` for non-Layer owners) and without mutating ancestors.
+   */
+  readonly commandOwnerId?: EmbeddedNodeId;
+  /**
+   * Declared Layer selections at a cue's scheduled position, used to evaluate Layer
+   * ancestors without reading pre-seek/post-tick DOM or transiently publishing Layers.
+   */
+  readonly selectedLayerByOwnerId?: ReadonlyMap<EmbeddedNodeId, EmbeddedNodeId>;
 }
 
 export type SemanticTargetInteractionResult =
@@ -108,12 +119,20 @@ export function createSemanticTargetInteractionCoordinator({
           presentedSurfaceId = surfaceId;
         }
 
+        const reachabilityOnly =
+          options.commandOwnerId !== undefined || options.selectedLayerByOwnerId !== undefined;
+
         while (true) {
           if (operationSignal.signal.aborted) return interrupted(requestedId);
           const semantics = getSemantics();
           const target = resolveTarget(semantics, requestedId);
           if (!target) return missingTarget(requestedId);
-          const relationship = nextActivation(target, completedBindings, registry);
+          const relationship = nextActivation(
+            target,
+            completedBindings,
+            registry,
+            options.commandOwnerId,
+          );
           if (!relationship) return reached(requestedId);
 
           const resolution = registry.resolve(relationship.ownerId);
@@ -128,6 +147,10 @@ export function createSemanticTargetInteractionCoordinator({
             origin: options.origin,
             causationId,
             signal: operationSignal.signal,
+            ...(reachabilityOnly ? { reachabilityOnly: true as const } : {}),
+            ...(options.selectedLayerByOwnerId
+              ? { selectedLayerByOwnerId: options.selectedLayerByOwnerId }
+              : {}),
           });
           assertOutcomeIdentity(outcome, relationship);
           if (operationSignal.signal.aborted) return interrupted(requestedId);
@@ -137,7 +160,12 @@ export function createSemanticTargetInteractionCoordinator({
           if (outcome.kind === "revealed" || outcome.kind === "already-visible") {
             completedBindings.set(activationKey(relationship), binding);
           }
-          const currentRelationship = nextActivation(currentTarget, completedBindings, registry);
+          const currentRelationship = nextActivation(
+            currentTarget,
+            completedBindings,
+            registry,
+            options.commandOwnerId,
+          );
           if (!currentRelationship || !sameActivation(currentRelationship, relationship)) {
             continue;
           }
@@ -211,8 +239,12 @@ function nextActivation(
   target: ResolvedSemanticTarget,
   completedBindings: ReadonlyMap<string, MountedSemanticActivationBinding>,
   registry: SemanticActivationRegistryResolver,
+  commandOwnerId: EmbeddedNodeId | undefined,
 ): DocumentItemActivation | null {
   for (const relationship of target.location.activationPath) {
+    if (isSkippedCommandOwnerChild(relationship, target.id, commandOwnerId)) {
+      continue;
+    }
     const resolution = registry.resolve(relationship.ownerId);
     if (
       resolution.kind === "resolved" &&
@@ -223,6 +255,22 @@ function nextActivation(
     return relationship;
   }
   return null;
+}
+
+function isSkippedCommandOwnerChild(
+  relationship: DocumentItemActivation,
+  requestedId: EmbeddedNodeId,
+  commandOwnerId: EmbeddedNodeId | undefined,
+): boolean {
+  if (!commandOwnerId) return false;
+  if (relationship.ownerId !== commandOwnerId || relationship.childId !== requestedId) {
+    return false;
+  }
+  return (
+    relationship.ownerKind !== "region" &&
+    relationship.ownerKind !== "section" &&
+    relationship.ownerKind !== "cell"
+  );
 }
 
 function assertOutcomeIdentity(
@@ -240,10 +288,7 @@ function activationKey(relationship: DocumentItemActivation): string {
   return `${relationship.ownerKind}:${relationship.ownerId}:${relationship.childId}`;
 }
 
-function sameActivation(
-  left: DocumentItemActivation,
-  right: DocumentItemActivation,
-): boolean {
+function sameActivation(left: DocumentItemActivation, right: DocumentItemActivation): boolean {
   return (
     left.ownerKind === right.ownerKind &&
     left.ownerId === right.ownerId &&

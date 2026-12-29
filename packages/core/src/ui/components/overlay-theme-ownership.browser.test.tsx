@@ -1,6 +1,7 @@
 import { createRoot, type Root } from "react-dom/client";
 import type { CSSProperties, ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vite-plus/test";
+import { requirePresent } from "@/ui/testing/require-present";
 
 import "@/styles/globals.css";
 
@@ -49,22 +50,27 @@ describe("overlay theme ownership", () => {
     expectThemeOwner(popover, "course");
     expectThemeOwner(tooltip, "course");
     expect(
-      getComputedStyle(popover.querySelector(".sc-course-popover-surface")!).backgroundColor,
+      getComputedStyle(requirePresent(popover.querySelector(".sc-course-popover-surface")))
+        .backgroundColor,
     ).toBe("rgb(18, 52, 86)");
     expect(getComputedStyle(tooltip).backgroundColor).toBe("rgb(18, 52, 86)");
     expect(getComputedStyle(tooltip).color).toBe("rgb(35, 69, 103)");
     expect(
-      getComputedStyle(popover.querySelector(".sc-course-popover-surface")!).borderTopWidth,
+      getComputedStyle(requirePresent(popover.querySelector(".sc-course-popover-surface")))
+        .borderTopWidth,
     ).toBe("3px");
     expect(
-      getComputedStyle(popover.querySelector(".sc-course-popover-surface")!).borderRadius,
+      getComputedStyle(requirePresent(popover.querySelector(".sc-course-popover-surface")))
+        .borderRadius,
     ).toBe("18px");
-    expect(getComputedStyle(popover.querySelector(".sc-course-popover-surface")!).paddingTop).toBe(
-      "17.5px",
-    );
-    expect(getComputedStyle(popover.querySelector(".sc-course-popover-surface")!).boxShadow).toBe(
-      "rgb(1, 2, 3) 0px 4px 12px 0px",
-    );
+    expect(
+      getComputedStyle(requirePresent(popover.querySelector(".sc-course-popover-surface")))
+        .paddingTop,
+    ).toBe("17.5px");
+    expect(
+      getComputedStyle(requirePresent(popover.querySelector(".sc-course-popover-surface")))
+        .boxShadow,
+    ).toBe("rgb(1, 2, 3) 0px 4px 12px 0px");
     expect(popover.closest("[data-scaffold-overlay-host]")?.parentElement).toBe(
       fixture.boundaryContainer,
     );
@@ -96,7 +102,7 @@ describe("overlay theme ownership", () => {
     fixture.boundaryContainer.classList.remove("sc-course", "sc-course-theme-scaffold-flow-v1");
     const surface = positioned.querySelector<HTMLElement>(".sc-course-popover-surface");
     expect(surface).not.toBeNull();
-    expect(getComputedStyle(surface!).borderRadius).toBe("18px");
+    expect(getComputedStyle(requirePresent(surface)).borderRadius).toBe("18px");
     expect(getComputedStyle(positioned).borderRadius).toBe("18px");
   });
 
@@ -124,9 +130,10 @@ describe("overlay theme ownership", () => {
     const portalHost = popover.closest<HTMLElement>(".sc-course-theme-portal-scope");
 
     expect(portalHost).not.toBeNull();
-    expect(getComputedStyle(portalHost!).fontFamily).toContain("Course Body");
+    expect(getComputedStyle(requirePresent(portalHost)).fontFamily).toContain("Course Body");
     expect(
-      getComputedStyle(popover.querySelector(".sc-course-popover-surface")!).fontFamily,
+      getComputedStyle(requirePresent(popover.querySelector(".sc-course-popover-surface")))
+        .fontFamily,
     ).toContain("Course Body");
   });
 
@@ -225,7 +232,7 @@ describe("overlay theme ownership", () => {
     expectThemeOwner(popover, "application");
     expect(surface).not.toBeNull();
     expect(popover.querySelector(".sc-course-popover-surface")).toBeNull();
-    expect(getComputedStyle(surface!).backgroundColor).toBe("rgb(10, 20, 30)");
+    expect(getComputedStyle(requirePresent(surface)).backgroundColor).toBe("rgb(10, 20, 30)");
   });
 });
 

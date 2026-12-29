@@ -129,6 +129,7 @@ export function PaginatedLayoutRuntimeView(props: LayoutRuntimeViewProps) {
         layoutId={layoutId}
         onActivate={commitLearnerSelection}
         pages={pages}
+        runtime
       >
         <NodeViewContent className="sc-course-paginated__content" />
       </PaginatedLayoutShell>

@@ -143,7 +143,11 @@ export function deterministicShuffle<T extends { id: string }>(
   const shuffled = input.slice();
   for (let index = shuffled.length - 1; index > 0; index -= 1) {
     const swapIndex = Math.floor(random() * (index + 1));
-    [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex]!, shuffled[index]!];
+    const current = shuffled[index];
+    const swapped = shuffled[swapIndex];
+    if (current === undefined || swapped === undefined) throw new Error("Invalid shuffle index.");
+    shuffled[index] = swapped;
+    shuffled[swapIndex] = current;
   }
   return shuffled;
 }
@@ -192,7 +196,11 @@ export function resolveAuthorizedCategoriseReveal({
   if (reveal && hasCompleteExactPlacements(reveal.placements, identity)) {
     return {
       placements: Object.fromEntries(
-        identity.itemIds.map((itemId) => [itemId, reveal.placements[itemId]!] as const),
+        identity.itemIds.map((itemId) => {
+          const categoryId = reveal.placements[itemId];
+          if (categoryId === undefined) throw new Error("Validated placement is missing.");
+          return [itemId, categoryId] as const;
+        }),
       ),
       feedbackByItemId: Object.fromEntries(
         identity.itemIds.flatMap((itemId) => {
@@ -314,13 +322,7 @@ export function createCategoriseBinNode(options: CategoriseFieldNodeOptions = {}
       return ["div", mergeAttributes(HTMLAttributes, { "data-node": "categorise-bin" }), 0];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }
 
@@ -343,13 +345,7 @@ export function createCategoriseBinTitleNode(options: CategoriseFieldNodeOptions
       ];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }
 
@@ -375,13 +371,7 @@ export function createCategoriseBinsGroupNode(options: CategoriseFieldNodeOption
       ];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }
 
@@ -404,13 +394,7 @@ export function createCategoriseItemBodyNode(options: CategoriseFieldNodeOptions
       ];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }
 
@@ -431,13 +415,7 @@ export function createCategoriseItemNode(options: CategoriseFieldNodeOptions = {
       return ["div", mergeAttributes(HTMLAttributes, { "data-node": "categorise-item" }), 0];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }
 
@@ -463,13 +441,7 @@ export function createCategoriseItemsGroupNode(options: CategoriseFieldNodeOptio
       ];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }
 
@@ -498,12 +470,6 @@ export function createCategoriseContentNode(options: CategoriseFieldNodeOptions 
       ];
     },
 
-    ...(options.addNodeView
-      ? {
-          addNodeView() {
-            return options.addNodeView!();
-          },
-        }
-      : {}),
+    ...(options.addNodeView ? { addNodeView: options.addNodeView.bind(options) } : {}),
   });
 }

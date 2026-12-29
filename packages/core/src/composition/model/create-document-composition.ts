@@ -1,5 +1,4 @@
 import { type AnyExtension, type Extensions, type Node as TiptapNode } from "@tiptap/core";
-import UniqueID from "@tiptap/extension-unique-id";
 import Highlight from "@tiptap/extension-highlight";
 import Link from "@tiptap/extension-link";
 import { InlineMath } from "@tiptap/extension-mathematics";
@@ -9,7 +8,6 @@ import { Color, FontSize, TextStyle } from "@tiptap/extension-text-style";
 import Underline from "@tiptap/extension-underline";
 import StarterKit from "@tiptap/starter-kit";
 
-import { createEmbeddedNodeId } from "@/document/model/identity/stable-ids";
 import { LayerNode } from "@/document/model/layers/layer-node";
 import { SemanticLabel } from "@/composition/model/semantic-label-extension";
 import {
@@ -99,7 +97,7 @@ export function createCourseDocumentBaseExtensions({
   studentGuardExtension,
   regionNode = RegionNode,
   resizableBlockNodeTypes,
-  updateDocumentIds,
+  nodeIdentityExtension,
   vocabularyTermNode,
 }: {
   assessmentActionsGroupNode: TiptapNode;
@@ -120,7 +118,7 @@ export function createCourseDocumentBaseExtensions({
   sectionNode: TiptapNode;
   surfaceNode: TiptapNode;
   studentGuardExtension?: AnyExtension;
-  updateDocumentIds: boolean;
+  nodeIdentityExtension: AnyExtension;
   vocabularyTermNode: TiptapNode;
 }): Extensions {
   return [
@@ -158,12 +156,7 @@ export function createCourseDocumentBaseExtensions({
     ExtendedParagraph,
     createRuntimeBlockFrameAttributesExtension(resizableBlockNodeTypes),
     SemanticLabel,
-    UniqueID.configure({
-      types: "all",
-      attributeName: "id",
-      updateDocument: updateDocumentIds,
-      generateID: () => createEmbeddedNodeId(),
-    }),
+    nodeIdentityExtension,
     ExtendedHeading,
     ...createCourseDocumentInlineContentExtensions({
       inlineIconNode,

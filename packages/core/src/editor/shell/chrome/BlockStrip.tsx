@@ -10,7 +10,7 @@ import {
   TextAaIcon as TextAa,
 } from "@phosphor-icons/react";
 import type { Editor } from "@tiptap/react";
-import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 
 import * as Tooltip from "@/ui/components/Tooltip/Tooltip";
 import type { BlockDefinitionLookup } from "@/editor/blocks/block-registry";
@@ -183,6 +183,7 @@ export function BlockStrip({
                   align="start"
                   aria-label={categoryPanelLabel(category)}
                   authoringChrome
+                  onOpenAutoFocus={focusFirstRowWhenVisible}
                   onCloseAutoFocus={handleCategoryCloseAutoFocus}
                   className="sc-block-strip-popover"
                 >
@@ -241,18 +242,20 @@ function CategoryHeader({ label, count }: { label: string; count: number }) {
 function BlockRow({
   disabled,
   endAdornment,
+  expanded,
   item,
   onSelect,
-  onFocus,
   onKeyDown,
   onPointerEnter,
+  buttonRef,
 }: {
   disabled?: boolean | undefined;
   endAdornment?: ReactNode;
+  expanded?: boolean;
   item: InsertAction;
-  onFocus?: () => void;
   onKeyDown?: (event: KeyboardEvent<HTMLButtonElement>) => void;
   onPointerEnter?: () => void;
+  buttonRef?: Ref<HTMLButtonElement>;
   onSelect: () => void;
 }): ReactNode {
   const Icon = item.icon;
@@ -270,7 +273,9 @@ function BlockRow({
       aria-label={endAdornment ? `${item.title}, opens variants` : item.title}
       aria-describedby={describedBy}
       aria-haspopup={endAdornment ? "dialog" : undefined}
-      onFocus={onFocus}
+      aria-expanded={expanded}
+      aria-keyshortcuts={endAdornment ? "ArrowRight" : undefined}
+      ref={buttonRef}
       onKeyDown={onKeyDown}
       onClick={onSelect}
       onPointerEnter={onPointerEnter}
@@ -337,21 +342,40 @@ function DrillInBlockRow({
   variants: InsertAction[];
 }): ReactNode {
   const [open, setOpen] = useState(false);
+  const row = useRef<HTMLButtonElement>(null);
+  const variantList = useRef<HTMLUListElement>(null);
+  const keyboardEntry = useRef(false);
+  const returnFocus = useRef(false);
 
   return (
     <EditorFloating.Root open={open} onOpenChange={setOpen}>
       <EditorFloating.Anchor asChild>
-        <div onPointerLeave={() => setOpen(false)}>
+        <div
+          onPointerLeave={() => {
+            if (!keyboardEntry.current) setOpen(false);
+          }}
+        >
           <BlockRow
             item={item}
             disabled={disabled}
             onSelect={() => onSelect(item)}
-            onFocus={() => setOpen(true)}
+            buttonRef={row}
+            expanded={open}
             onPointerEnter={() => setOpen(true)}
             onKeyDown={(event) => {
-              if (event.key === "ArrowRight") {
+              if (
+                event.key === "ArrowRight" &&
+                variants.some((variant) => insertableItemIds.has(variant.id))
+              ) {
                 event.preventDefault();
-                setOpen(true);
+                keyboardEntry.current = true;
+                if (open) {
+                  variantList.current
+                    ?.querySelector<HTMLButtonElement>("button:not(:disabled)")
+                    ?.focus();
+                } else {
+                  setOpen(true);
+                }
               }
             }}
             endAdornment={
@@ -362,14 +386,31 @@ function DrillInBlockRow({
       </EditorFloating.Anchor>
       <EditorFloating.Portal>
         <EditorFloating.Content
-          side="right"
-          sideOffset={8}
+          side="bottom"
+          sideOffset={0}
           align="start"
           aria-label={variantPanelLabel(item.title)}
           authoringChrome
           onPointerEnter={() => setOpen(true)}
-          onPointerLeave={() => setOpen(false)}
-          onFocusCapture={() => setOpen(true)}
+          onPointerLeave={() => {
+            if (!keyboardEntry.current) setOpen(false);
+          }}
+          onOpenAutoFocus={(event) => {
+            if (keyboardEntry.current) {
+              focusFirstRowWhenVisible(event);
+            } else {
+              event.preventDefault();
+            }
+          }}
+          onEscapeKeyDown={() => {
+            returnFocus.current = keyboardEntry.current;
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            keyboardEntry.current = false;
+            if (returnFocus.current) row.current?.focus();
+            returnFocus.current = false;
+          }}
           className="sc-block-strip-variant-popover"
         >
           <div className="sc-block-strip-variant-header">
@@ -379,6 +420,7 @@ function DrillInBlockRow({
             role="list"
             aria-label={variantPanelLabel(item.title)}
             className="sc-block-strip-variant-list"
+            ref={variantList}
             onKeyDown={handleBlockRowListKeyDown}
           >
             {variants.map((variant) => (
@@ -386,10 +428,7 @@ function DrillInBlockRow({
                 <BlockRow
                   item={variant}
                   disabled={!insertableItemIds.has(variant.id)}
-                  onSelect={() => {
-                    onSelect(variant);
-                    setOpen(false);
-                  }}
+                  onSelect={() => onSelect(variant)}
                 />
               </li>
             ))}
@@ -398,6 +437,30 @@ function DrillInBlockRow({
       </EditorFloating.Portal>
     </EditorFloating.Root>
   );
+}
+
+function focusFirstRowWhenVisible(event: Event): void {
+  event.preventDefault();
+  if (!(event.target instanceof HTMLElement)) return;
+  const panel = event.target;
+  const owner = panel.ownerDocument;
+  if (!owner.defaultView) return;
+  const view = owner.defaultView;
+  const opener = owner.activeElement;
+
+  function focusWhenVisible(): void {
+    if (!panel.isConnected || owner.activeElement !== opener) return;
+
+    // The focus scope mounts before positioned overlays become visible.
+    if (view.getComputedStyle(panel).visibility === "hidden") {
+      view.requestAnimationFrame(focusWhenVisible);
+      return;
+    }
+
+    (panel.querySelector<HTMLButtonElement>("button:not(:disabled)") ?? panel).focus();
+  }
+
+  focusWhenVisible();
 }
 
 function handleBlockRowListKeyDown(event: KeyboardEvent<HTMLUListElement>): void {

@@ -6,7 +6,7 @@ import { createDefaultPersistedCourseTheme } from "@/theme/course/default-course
 import { CourseThemeProvider } from "@/theme/course/CourseThemeProvider";
 import "@/styles/globals.css";
 import "@/editor/blocks/assessment/fill-blanks/FillBlanks.css";
-import "@/editor/blocks/assessment/shared/chrome/assessment-feedback-popover.css";
+import "@/editor/assessment/shared/chrome/assessment-feedback-popover.css";
 import "./theme.css";
 
 const mountedRoots: Root[] = [];
@@ -89,15 +89,14 @@ describe("Fill-in-the-blanks authoring control ownership", () => {
       </AppThemeProvider>,
     );
 
-    await waitForCondition(() => host.querySelectorAll(".sc-app-fill-blank__author-trigger").length === 2);
+    await waitForCondition(
+      () => host.querySelectorAll(".sc-app-fill-blank__author-trigger").length === 2,
+    );
     const light = requireElement<HTMLButtonElement>(
       host,
       '[data-author-trigger-appearance="light"]',
     );
-    const dark = requireElement<HTMLButtonElement>(
-      host,
-      '[data-author-trigger-appearance="dark"]',
-    );
+    const dark = requireElement<HTMLButtonElement>(host, '[data-author-trigger-appearance="dark"]');
     const lightProbe = appendAppTokenProbe(light);
     const darkProbe = appendAppTokenProbe(dark);
     const lightStyle = getComputedStyle(light);
@@ -225,7 +224,10 @@ async function mountRuntimeFill(appearance: "light" | "dark") {
   const input = requireElement<HTMLInputElement>(host, ".sc-course-fill-blank__input");
   const body = requireElement<HTMLElement>(host, ".sc-course-fill-blanks__body");
   const shell = requireElement<HTMLElement>(host, ".sc-course-fill-blanks");
-  const feedbackInput = requireElement<HTMLInputElement>(host, '[aria-label="Blank with feedback"]');
+  const feedbackInput = requireElement<HTMLInputElement>(
+    host,
+    '[aria-label="Blank with feedback"]',
+  );
   const feedbackAction = requireElement<HTMLButtonElement>(
     host,
     ".sc-course-assessment-feedback-action",

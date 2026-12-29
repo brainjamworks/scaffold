@@ -1,3 +1,4 @@
+import { requirePresent } from "@/document/authoring/testing/require-present";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { page } from "vite-plus/test/browser/context";
 
@@ -117,11 +118,11 @@ describe("bounded image hotspot layout", () => {
     expect(
       authorMarkers.map((marker) => getComputedStyle(marker, "::before").borderTopColor),
     ).toEqual([
-      getComputedStyle(authorMarkers[0]!, "::before").borderTopColor,
-      getComputedStyle(authorMarkers[0]!, "::before").borderTopColor,
+      getComputedStyle(requirePresent(authorMarkers[0]), "::before").borderTopColor,
+      getComputedStyle(requirePresent(authorMarkers[0]), "::before").borderTopColor,
     ]);
-    expect(getComputedStyle(runtimeMarkers[0]!).borderRadius).not.toBe(
-      getComputedStyle(runtimeMarkers[1]!).borderRadius,
+    expect(getComputedStyle(requirePresent(runtimeMarkers[0])).borderRadius).not.toBe(
+      getComputedStyle(requirePresent(runtimeMarkers[1])).borderRadius,
     );
   });
 

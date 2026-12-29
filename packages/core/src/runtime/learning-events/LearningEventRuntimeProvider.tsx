@@ -67,9 +67,11 @@ function createUuid(): string {
   }
 
   const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
-  bytes[6] = (bytes[6]! & 0x0f) | 0x40;
-  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
-  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0"));
+  const hex = Array.from(bytes, (byte, index) => {
+    const formatted =
+      index === 6 ? (byte & 0x0f) | 0x40 : index === 8 ? (byte & 0x3f) | 0x80 : byte;
+    return formatted.toString(16).padStart(2, "0");
+  });
 
   return `${hex.slice(0, 4).join("")}-${hex.slice(4, 6).join("")}-${hex
     .slice(6, 8)
@@ -130,7 +132,9 @@ export function LearningEventRuntimeProvider({
     port,
     contentTitle,
   });
-  requestedScopeRef.current = { artifactId, port, contentTitle };
+  useLayoutEffect(() => {
+    requestedScopeRef.current = { artifactId, port, contentTitle };
+  }, [artifactId, port, contentTitle]);
   const [activeScope, setActiveScope] = useState<LearningEventRuntimeScope | null>(() =>
     createLearningEventRuntimeScope(artifactId, port, contentTitle),
   );

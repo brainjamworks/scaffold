@@ -4,7 +4,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { Editor, Node } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import StarterKit from "@tiptap/starter-kit";
-import type { ReactNode } from "react";
+import { useLayoutEffect, type ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import { mcqResponseCodec } from "@/editor/assessment/mcq/assessment";
@@ -51,7 +51,10 @@ const editors: Editor[] = [];
 let capturedStore: AssessmentStoreApi | null = null;
 
 function StoreCapture() {
-  capturedStore = useAssessmentStoreApi();
+  const store = useAssessmentStoreApi();
+  useLayoutEffect(() => {
+    capturedStore = store;
+  }, [store]);
   return null;
 }
 

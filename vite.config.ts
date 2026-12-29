@@ -1,4 +1,5 @@
 import { defineConfig } from "vite-plus";
+import { lintRules } from "./scripts/lint-rules";
 
 const coreSourceRestrictedImportPaths = [
   {
@@ -18,38 +19,54 @@ export default defineConfig({
     fmt: false,
   },
   fmt: {
-    ignorePatterns: [
-      "adapters/moodle/scaffold/amd/build/**",
-      "adapters/moodle/scaffold/amd/src/**/*.js",
-      "adapters/moodle/scaffold/styles.css",
+    ignorePatterns: ["adapters/moodle/scaffold/amd/build/**"],
+    overrides: [
+      {
+        files: ["adapters/moodle/scaffold/amd/src/bootstrap.js"],
+        options: { tabWidth: 4, bracketSpacing: false },
+      },
+      {
+        files: ["adapters/moodle/scaffold/styles.css"],
+        options: { tabWidth: 4 },
+      },
     ],
   },
   lint: {
-    plugins: ["typescript"],
+    plugins: ["typescript", "react"],
+    jsPlugins: ["./scripts/scaffold-lint-plugin.mjs"],
     options: {
+      reportUnusedDisableDirectives: "warn",
       typeAware: true,
       typeCheck: true,
     },
-    rules: {
-      "typescript/no-floating-promises": [
-        "warn",
-        {
-          allowForKnownSafeCalls: [
-            {
-              from: "package",
-              name: "test",
-              package: "node:test",
-            },
-          ],
-        },
-      ],
-    },
+    rules: lintRules,
     overrides: [
       {
-        files: ["packages/core/src/**/*.{ts,tsx}", "adapters/**/*.{ts,tsx}", "apps/**/*.{ts,tsx}"],
-        plugins: ["typescript", "react"],
+        files: [
+          "packages/*/src/**/*.{ts,tsx}",
+          "apps/*/src/**/*.{ts,tsx}",
+          "adapters/*/frontend/src/**/*.{ts,tsx}",
+        ],
+        excludeFiles: [
+          "**/*.{test,spec}.{ts,tsx}",
+          "**/{__tests__,testing}/**",
+          "**/*.test-harness.{ts,tsx}",
+        ],
         rules: {
-          "react/exhaustive-deps": "error",
+          "scaffold/no-placeholder-throw": "warn",
+          "scaffold/no-direct-fallible-unwrap": "warn",
+          "scaffold/no-fake-control-binding": "warn",
+        },
+      },
+      {
+        files: ["packages/core/src/editor/shell/**/*.{ts,tsx}"],
+        excludeFiles: [
+          "**/*.{test,spec}.{ts,tsx}",
+          "**/{__tests__,testing}/**",
+          "**/*.test-harness.{ts,tsx}",
+        ],
+        rules: {
+          "scaffold/use-checked-structural-edit": "warn",
         },
       },
       {
@@ -85,7 +102,10 @@ export default defineConfig({
         },
       },
       {
-        files: ["packages/core/src/editor/blocks/assessment/**/*.{ts,tsx}"],
+        files: [
+          "packages/core/src/editor/blocks/assessment/**/*.{ts,tsx}",
+          "packages/core/src/editor/assessment/shared/chrome/**/*.{ts,tsx}",
+        ],
         excludeFiles: [
           "packages/core/src/**/*.{test,spec}.{ts,tsx}",
           "packages/core/src/**/__tests__/**",
@@ -111,21 +131,6 @@ export default defineConfig({
                     "Assessment block runtime values belong behind the shared assessment runtime bridge.",
                 },
               ],
-            },
-          ],
-        },
-      },
-      {
-        files: [
-          "packages/core/src/editor/blocks/assessment/shared/runtime/use-assessment-block-setup.ts",
-          "packages/core/src/editor/blocks/assessment/shared/runtime/use-assessment-runtime.ts",
-          "packages/core/src/editor/blocks/assessment/quiz/use-quiz-runtime-controller.ts",
-        ],
-        rules: {
-          "no-restricted-imports": [
-            "error",
-            {
-              paths: coreSourceRestrictedImportPaths,
             },
           ],
         },
@@ -224,19 +229,28 @@ export default defineConfig({
       },
       "verify:architecture": {
         command:
-          "vp exec node --test scripts/drag-architecture.test.mjs scripts/mounted-capability-boundary.test.mjs && vp exec depcruise --config .dependency-cruiser.cjs --output-type err-long packages/contracts/src packages/grading/src packages/core/src apps/playground/src adapters",
+          "vp exec node --test scripts/drag-architecture.test.mjs scripts/mounted-capability-boundary.test.mjs scripts/product-boundary.test.mjs && vp exec node scripts/verify-architecture.mjs",
+        cache: false,
+      },
+      "check:guards": {
+        command: "vp exec node scripts/check-guards.mjs",
         cache: false,
       },
       "verify:agent": "vp exec node scripts/verify-agent.mjs",
       "verify:artifacts":
         "vp exec node scripts/generate-third-party-notices.mjs --check && vp run @scaffold/contracts#check:assessment-schema && vp run @scaffold/contracts#check:learner-activity-schema && vp run @scaffold/adapter-xblock#check:assessment-artifacts && vp run @scaffold/adapter-xblock#check:learner-activity-artifact && vp run @scaffold/adapter-moodle#check:assessment-artifacts && vp run @scaffold/adapter-moodle#check:learner-activity-artifact",
       "verify:tooling":
-        "vp exec node --test scripts/dependency-cruiser.test.mjs scripts/repository-metadata.test.mjs scripts/generate-third-party-notices.test.mjs scripts/prepare-release-candidate.test.mjs scripts/publish-pypi-workflow.test.mjs scripts/release-workflow.behavior.test.mjs scripts/release-workflow.test.mjs scripts/ci-workflow.test.mjs scripts/verify-agent.test.mjs",
+        "vp exec node --test scripts/asset-budgets.test.mjs scripts/guard-css.test.mjs scripts/guard-policy.test.mjs scripts/dependency-cruiser.test.mjs scripts/lint-config.test.mjs scripts/repository-metadata.test.mjs scripts/capture-functional-scenario.test.mjs scripts/contracts-schema-artifacts.test.mjs scripts/generate-third-party-notices.test.mjs scripts/prepare-release-candidate.test.mjs scripts/publish-pypi-workflow.test.mjs scripts/release-workflow.behavior.test.mjs scripts/release-workflow.test.mjs scripts/ci-workflow.test.mjs scripts/verify-agent.test.mjs",
       "verify:unit": "vp run -r test",
       "verify:build": "vp run -r build",
+      "verify:assets": {
+        dependsOn: ["verify:build"],
+        command: "vp exec node scripts/verify-asset-budgets.mjs",
+        cache: false,
+      },
       "verify:release": {
         command:
-          "vp run verify:static && vp run verify:architecture && vp run verify:artifacts && vp run verify:tooling && vp run verify:unit && vp run verify:build",
+          "vp run verify:static && vp run verify:architecture && vp run verify:artifacts && vp run verify:tooling && vp run verify:unit && vp run verify:assets",
         cache: false,
       },
       "dev:playground": {

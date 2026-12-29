@@ -152,12 +152,12 @@ function controlledScheduler() {
 
 function installResizeObserver() {
   const original = Object.getOwnPropertyDescriptor(window, "ResizeObserver");
-  let callback: ResizeObserverCallback | null = null;
+  let notify: (() => void) | null = null;
   let elements: Element[] = [];
   let didDisconnect = false;
-  class ControlledResizeObserver {
+  class ControlledResizeObserver implements ResizeObserver {
     constructor(nextCallback: ResizeObserverCallback) {
-      callback = nextCallback;
+      notify = () => nextCallback([], this);
     }
     observe(element: Element) {
       elements.push(element);
@@ -176,7 +176,7 @@ function installResizeObserver() {
   });
   return {
     disconnected: () => didDisconnect,
-    notify: () => callback?.([], {} as ResizeObserver),
+    notify: () => notify?.(),
     observed: () => [...elements],
     restore: () => {
       if (original) Object.defineProperty(window, "ResizeObserver", original);

@@ -16,7 +16,7 @@ import {
   requireFixedQuestionDefinition,
   SURFACE_REGIONS_SECTION_ID,
 } from "../../authoring/assessment-surface-draft";
-import { builtInSurfaceVariantRegistry } from "../../model/built-in-surface-variant-definitions";
+import { slideImageHotspotQuestionSurfaceDefinition } from "../../model/templates/assessment/slide-image-hotspot-question";
 
 /**
  * Explicit surface configuration for the slide image hotspot question.
@@ -28,10 +28,7 @@ import { builtInSurfaceVariantRegistry } from "../../model/built-in-surface-vari
  * helpers. If the block definition drifts from this pairing, add the
  * missing controls here by hand: nothing projects them automatically.
  */
-const surfaceDefinition = builtInSurfaceVariantRegistry.get("slide-image-hotspot-question");
-if (!surfaceDefinition)
-  throw new Error('Surface variant "slide-image-hotspot-question" is not registered.');
-const expectedQuestion = requireFixedQuestionDefinition(surfaceDefinition);
+const expectedQuestion = requireFixedQuestionDefinition(slideImageHotspotQuestionSurfaceDefinition);
 
 const questionEditSchema = imageHotspotConfiguration.editSchema ?? imageHotspotConfiguration.schema;
 
@@ -94,18 +91,18 @@ const slideHotspotQuestionControls = [
 export const slideImageHotspotQuestionSurfaceConfiguration: ConfigurationDefinition =
   defineConfiguration({
     attr: "settings",
-    schema: surfaceDefinition.settingsSchema,
+    schema: slideImageHotspotQuestionSurfaceDefinition.settingsSchema,
     editSchema: slideHotspotEditSchema,
     read: ({ target }) =>
       readAssessmentSurfaceDraft({
-        surfaceDefinition,
+        surfaceDefinition: slideImageHotspotQuestionSurfaceDefinition,
         questionConfiguration: imageHotspotConfiguration,
         expectedQuestion,
         target,
       }),
     apply: ({ tr, target, value }) =>
       applyAssessmentSurfaceDraft({
-        surfaceDefinition,
+        surfaceDefinition: slideImageHotspotQuestionSurfaceDefinition,
         questionConfiguration: imageHotspotConfiguration,
         expectedQuestion,
         editSchema: slideHotspotEditSchema,

@@ -16,7 +16,7 @@ import {
   requireFixedQuestionDefinition,
   SURFACE_REGIONS_SECTION_ID,
 } from "../../authoring/assessment-surface-draft";
-import { builtInSurfaceVariantRegistry } from "../../model/built-in-surface-variant-definitions";
+import { slideMultiselectQuestionSurfaceDefinition } from "../../model/templates/assessment/slide-multiselect-question";
 
 /**
  * Explicit surface configuration for the slide multiselect question.
@@ -28,10 +28,7 @@ import { builtInSurfaceVariantRegistry } from "../../model/built-in-surface-vari
  * helpers. If the block definition drifts from this pairing, add the
  * missing controls here by hand: nothing projects them automatically.
  */
-const surfaceDefinition = builtInSurfaceVariantRegistry.get("slide-multiselect-question");
-if (!surfaceDefinition)
-  throw new Error('Surface variant "slide-multiselect-question" is not registered.');
-const expectedQuestion = requireFixedQuestionDefinition(surfaceDefinition);
+const expectedQuestion = requireFixedQuestionDefinition(slideMultiselectQuestionSurfaceDefinition);
 
 const questionEditSchema = multiselectConfiguration.editSchema ?? multiselectConfiguration.schema;
 
@@ -105,18 +102,18 @@ const slideMultiselectQuestionControls = [
 export const slideMultiselectQuestionSurfaceConfiguration: ConfigurationDefinition =
   defineConfiguration({
     attr: "settings",
-    schema: surfaceDefinition.settingsSchema,
+    schema: slideMultiselectQuestionSurfaceDefinition.settingsSchema,
     editSchema: slideMultiselectEditSchema,
     read: ({ target }) =>
       readAssessmentSurfaceDraft({
-        surfaceDefinition,
+        surfaceDefinition: slideMultiselectQuestionSurfaceDefinition,
         questionConfiguration: multiselectConfiguration,
         expectedQuestion,
         target,
       }),
     apply: ({ tr, target, value }) =>
       applyAssessmentSurfaceDraft({
-        surfaceDefinition,
+        surfaceDefinition: slideMultiselectQuestionSurfaceDefinition,
         questionConfiguration: multiselectConfiguration,
         expectedQuestion,
         editSchema: slideMultiselectEditSchema,

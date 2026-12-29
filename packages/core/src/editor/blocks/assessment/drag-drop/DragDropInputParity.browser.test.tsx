@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { EmbeddedDataIdSchema } from "@scaffold/contracts";
+import { requirePresent } from "./require-present.test-helper";
 
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { useMemo } from "react";
@@ -19,7 +21,10 @@ import { TestInteractionDragEnvironment } from "@/editor/interactions/drag/testi
 
 import { DragDropInlineCourseWorkspace } from "@/editor/assessment/drag-drop/drag-drop-course-interaction";
 import type { DragDropCourseContent } from "@/editor/assessment/drag-drop/drag-drop-course-content";
-import { dragDropResponseCodec, toDragDropContractResponse } from "@/editor/assessment/drag-drop/drag-drop-response-codec";
+import {
+  dragDropResponseCodec,
+  toDragDropContractResponse,
+} from "@/editor/assessment/drag-drop/drag-drop-response-codec";
 
 const assessmentTargetId = "target000001";
 const problemId = `artifact:artifact-1/block:${assessmentTargetId}`;
@@ -46,7 +51,7 @@ const content: DragDropCourseContent = {
   imageAspectRatio: 2,
   defaultMarkerVisual: { kind: "preset", preset: "dot" },
   markers: points.map((_, index) => ({
-    id: `marker${String(index + 1).padStart(6, "0")}` as never,
+    id: EmbeddedDataIdSchema.parse(`marker${String(index + 1).padStart(6, "0")}`),
     label:
       index === points.length - 1
         ? "A very long terminal marker label at the lower image edge"
@@ -110,7 +115,9 @@ describe("Drag and Drop canonical input parity", () => {
 
 async function completeBy(mode: "mouse" | "touch" | "keyboard", missingIndex: number) {
   let store: AssessmentStoreApi | null = null;
-  let runtime: AssessmentRuntimeController<"spatial-placement"> | null = null;
+  const captured: { runtime: AssessmentRuntimeController<"spatial-placement"> | null } = {
+    runtime: null,
+  };
   const dragRoot = elementWithRect({ left: 0, top: 0, width: 1400, height: 900 });
   const overlayHost = elementWithRect({ left: 0, top: 0, width: 1400, height: 900 });
   const rendered = render(
@@ -135,7 +142,7 @@ async function completeBy(mode: "mouse" | "touch" | "keyboard", missingIndex: nu
             <TargetRegistration />
             <RuntimeCapture
               onRuntime={(value) => {
-                runtime = value;
+                captured.runtime = value;
               }}
             />
             <DragDropInlineCourseWorkspace
@@ -153,12 +160,12 @@ async function completeBy(mode: "mouse" | "touch" | "keyboard", missingIndex: nu
   const inlineSurface = await readySurface(inline);
   let inlineRect = rect({ left: 20, top: 20, width: 300, height: 150 });
   inlineSurface.getBoundingClientRect = () => inlineRect;
-  await waitFor(() => expect(runtime).not.toBeNull());
+  await waitFor(() => expect(captured.runtime).not.toBeNull());
   await act(async () => {
-    (runtime as AssessmentRuntimeController<"spatial-placement"> | null)?.response.setValue({
+    captured.runtime?.response.setValue({
       placements: Object.fromEntries(
         content.markers.flatMap((marker, index) =>
-          index === missingIndex ? [] : [[marker.id, points[index]!]],
+          index === missingIndex ? [] : [[marker.id, requirePresent(points[index])]],
         ),
       ),
     });
@@ -166,7 +173,7 @@ async function completeBy(mode: "mouse" | "touch" | "keyboard", missingIndex: nu
   await waitFor(() =>
     expect(
       within(inline).getByRole("button", {
-        name: `Select ${content.markers[missingIndex]!.label} for placement`,
+        name: `Select ${requirePresent(content.markers[missingIndex]).label} for placement`,
       }),
     ).toBeEnabled(),
   );
@@ -175,8 +182,8 @@ async function completeBy(mode: "mouse" | "touch" | "keyboard", missingIndex: nu
   await place(
     mode,
     inline,
-    content.markers[missingIndex]!.label,
-    points[missingIndex]!,
+    requirePresent(content.markers[missingIndex]).label,
+    requirePresent(points[missingIndex]),
     inlineRect,
   );
 
@@ -239,7 +246,7 @@ async function place(
     const cursor = await waitFor(() => {
       const element = presentation.querySelector<HTMLElement>("[data-drag-drop-keyboard-cursor]");
       expect(element).not.toBeNull();
-      return element!;
+      return requirePresent(element);
     });
     moveKeyboardCursor(cursor, point);
     fireEvent.keyDown(cursor, { code: "Enter", key: "Enter" });
@@ -259,7 +266,7 @@ async function place(
       pointerType: mode,
     });
     await waitFor(() =>
-      expect(document.querySelector("[data-interaction-drag-overlay]")).toBeNull(),
+      expect(document.querySelector("[data-drag-drop-active-preview]")).toBeNull(),
     );
   }
   await waitFor(() =>
@@ -306,9 +313,13 @@ async function startPointerDrag(source: HTMLElement, pointerType: "mouse" | "tou
   });
   await movePointer({ x: 50, y: 50 }, pointerType, pointerId);
   await waitFor(() => {
-    const overlay = document.querySelector("[data-interaction-drag-overlay]");
-    expect(overlay).not.toBeNull();
-    expect(overlay).toHaveTextContent(sourceLabel);
+    const preview = document.querySelector("[data-drag-drop-active-preview]");
+    expect(preview).not.toBeNull();
+    expect(preview?.querySelector("[data-marker-preset]")).not.toBeNull();
+    expect(source.closest("[data-drag-drop-pointer-placeholder]")).not.toBeNull();
+    expect(document.querySelector('[role="status"]')).toHaveTextContent(
+      `${sourceLabel} picked up.`,
+    );
   });
   return pointerId;
 }
@@ -446,8 +457,8 @@ function findStyleRule(
       const nested = findStyleRule(rule.cssRules, selector);
       if (nested) return nested;
     }
-    if ("cssRules" in rule) {
-      const nested = findStyleRule((rule as CSSGroupingRule).cssRules, selector, mediaCondition);
+    if (rule instanceof CSSGroupingRule) {
+      const nested = findStyleRule(rule.cssRules, selector, mediaCondition);
       if (nested) return nested;
     }
   }

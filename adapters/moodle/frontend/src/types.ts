@@ -9,6 +9,7 @@ interface MoodleApplicationBaseConfig {
   scaffoldid: number;
   wwwroot: string;
   sesskey: string;
+  uiLocale?: string;
 }
 
 export type MoodleApplicationConfig = MoodleApplicationBaseConfig &
@@ -22,6 +23,8 @@ export type MoodleApplicationConfig = MoodleApplicationBaseConfig &
         returnUrl?: never;
       }
   );
+
+export type MoodleInnerInitConfig = MoodleApplicationConfig & { uiLocaleCandidates?: unknown };
 
 export type MoodleOuterBootstrapConfig = MoodleApplicationConfig & {
   bundleUrl: string;
@@ -41,10 +44,6 @@ export type MoodleArtifactAccess =
     }
   | {
       readonly status: "not-published";
-      readonly artifact: MoodleArtifactMetadata;
-    }
-  | {
-      readonly status: "requires-scaffold-plus";
       readonly artifact: MoodleArtifactMetadata;
     }
   | {

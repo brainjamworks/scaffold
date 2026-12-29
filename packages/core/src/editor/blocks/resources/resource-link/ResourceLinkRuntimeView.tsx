@@ -63,7 +63,12 @@ export function ResourceLinkRuntimeView(props: NodeViewProps) {
     });
 
   return (
-    <ResourceLinkSurface data={data} editable={false} onOpen={recordLaunch}>
+    <ResourceLinkSurface
+      data={data}
+      editable={false}
+      onOpen={recordLaunch}
+      title={props.node.firstChild?.textContent ?? ""}
+    >
       <NodeViewContent />
     </ResourceLinkSurface>
   );

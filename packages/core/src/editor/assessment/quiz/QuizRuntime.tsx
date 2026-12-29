@@ -10,7 +10,15 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { AssessmentRequestState } from "@/runtime/assessment/types";
 import { CourseButton } from "@/ui/components/course/CourseActions/CourseActions";
-import type { QuizStartSummary } from "@/editor/assessment/quiz/quiz-shared";
+import {
+  formatQuizCountdown,
+  formatQuizQuestionPosition,
+  formatQuizRatio,
+  formatQuizResultPercent,
+  formatQuizTimeAnnouncement,
+  type QuizStartSummary,
+} from "@/editor/assessment/quiz/quiz-presentation";
+import { useUiLocale } from "@/host/providers/UiLocaleProvider";
 
 /**
  * Learner-facing runtime surfaces of a quiz attempt. Five small shapes,
@@ -118,6 +126,7 @@ export function QuizReviewableControls({
             emphasis="outlined"
             className="sc-course-quiz__secondary-action"
             aria-label="Previous question"
+            data-quiz-question-navigation=""
             disabled={!canPrevious}
             onClick={onPrevious}
           >
@@ -132,6 +141,7 @@ export function QuizReviewableControls({
             emphasis="outlined"
             className="sc-course-quiz__secondary-action"
             aria-label="Next question"
+            data-quiz-question-navigation=""
             disabled={!canNext}
             onClick={onNext}
           >
@@ -248,6 +258,7 @@ export function QuizAnswerReviewContext({
   activeIndex: number;
   total: number;
 }) {
+  const locale = useUiLocale();
   return (
     <div
       className="sc-course-quiz__review-context"
@@ -260,7 +271,7 @@ export function QuizAnswerReviewContext({
         aria-live="polite"
         aria-atomic="true"
       >
-        Question {activeIndex + 1} of {total}
+        {formatQuizQuestionPosition(activeIndex + 1, total, locale)}
       </span>
     </div>
   );
@@ -294,6 +305,7 @@ export function QuizAnswerReviewControls({
           emphasis="outlined"
           className="sc-course-quiz__secondary-action"
           aria-label="Previous question"
+          data-quiz-question-navigation=""
           disabled={!canPrev}
           onClick={() => onNavigate(activeIndex - 1)}
         >
@@ -306,6 +318,7 @@ export function QuizAnswerReviewControls({
           emphasis="outlined"
           className="sc-course-quiz__secondary-action"
           aria-label="Next question"
+          data-quiz-question-navigation=""
           disabled={!canNext}
           onClick={() => onNavigate(activeIndex + 1)}
         >
@@ -318,18 +331,24 @@ export function QuizAnswerReviewControls({
 }
 
 export function QuizTimer({ remainingSeconds }: { remainingSeconds: number }) {
-  const [announcement, setAnnouncement] = useState("");
-  const lastAnnouncedThreshold = useRef<number | null>(null);
-  const minutes = Math.floor(remainingSeconds / 60);
-  const seconds = remainingSeconds % 60;
-  const display = `${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`;
+  const locale = useUiLocale();
+  const [announcedSeconds, setAnnouncedSeconds] = useState<number | null>(null);
+  const previousRemainingSeconds = useRef(remainingSeconds);
+  const lastAnnouncedThreshold = useRef(Infinity);
+  const display = formatQuizCountdown(remainingSeconds, locale);
   const courseState = remainingSeconds <= 10 ? "error" : remainingSeconds <= 30 ? "warning" : null;
 
   useEffect(() => {
-    if (remainingSeconds !== 30 && remainingSeconds !== 10) return;
-    if (lastAnnouncedThreshold.current === remainingSeconds) return;
-    lastAnnouncedThreshold.current = remainingSeconds;
-    setAnnouncement(`${remainingSeconds} seconds remaining.`);
+    const previous = previousRemainingSeconds.current;
+    previousRemainingSeconds.current = remainingSeconds;
+    if (remainingSeconds <= 0) return;
+
+    const threshold = [10, 30].find(
+      (value) => remainingSeconds === value || (previous > value && remainingSeconds < value),
+    );
+    if (threshold === undefined || threshold >= lastAnnouncedThreshold.current) return;
+    lastAnnouncedThreshold.current = threshold;
+    setAnnouncedSeconds(remainingSeconds);
   }, [remainingSeconds]);
 
   return (
@@ -350,20 +369,30 @@ export function QuizTimer({ remainingSeconds }: { remainingSeconds: number }) {
         aria-live="polite"
         aria-atomic="true"
       >
-        {announcement}
+        {remainingSeconds > 0 && announcedSeconds !== null
+          ? formatQuizTimeAnnouncement(announcedSeconds, locale)
+          : ""}
       </span>
     </>
   );
 }
 
-export function QuizRequestFeedback({ request }: { request: AssessmentRequestState | null }) {
+export function QuizRequestFeedback({
+  request,
+  canReadAttempt,
+}: {
+  request: AssessmentRequestState | null;
+  canReadAttempt: boolean;
+}) {
   if (!request) return null;
-  const feedback = quizRequestFeedback(request);
+  const feedback = quizRequestFeedback(request, canReadAttempt);
   return (
     <div
       className="sc-course-quiz__request-feedback"
       data-course-state={request.status === "error" ? "error" : "info"}
       data-quiz-request-operation={request.operation}
+      data-quiz-focus={request.status === "error" ? "request-error" : undefined}
+      tabIndex={request.status === "error" ? -1 : undefined}
       role="status"
       aria-live="polite"
       aria-atomic="true"
@@ -374,12 +403,44 @@ export function QuizRequestFeedback({ request }: { request: AssessmentRequestSta
   );
 }
 
+export function QuizSubmissionStatusButton({ onCheck }: { onCheck: () => void }) {
+  return (
+    <CourseButton
+      type="button"
+      size="large"
+      emphasis="strong"
+      className="sc-course-quiz__primary-action"
+      data-quiz-focus="recovery"
+      onClick={onCheck}
+    >
+      Check submission status
+    </CourseButton>
+  );
+}
+
+export function QuizExpiryRetryButton({ onRetry }: { onRetry: () => void }) {
+  return (
+    <CourseButton
+      type="button"
+      size="large"
+      emphasis="strong"
+      className="sc-course-quiz__primary-action"
+      data-quiz-focus="recovery"
+      onClick={onRetry}
+    >
+      Retry ending timed attempt
+    </CourseButton>
+  );
+}
+
 export function QuizTimesUpOverlay() {
   return (
     <div
       className="sc-course-quiz__timesup"
       contentEditable={false}
       data-testid="quiz-times-up"
+      data-quiz-focus="times-up"
+      tabIndex={-1}
       data-course-state="warning"
       role="status"
       aria-live="assertive"
@@ -399,6 +460,7 @@ export function QuizExpired({
   score: Score | null;
   resultsVisible: boolean;
 }) {
+  const locale = useUiLocale();
   return (
     <div
       className="sc-course-quiz__expired"
@@ -409,16 +471,20 @@ export function QuizExpired({
       <span className="sc-course-quiz__expired-mark" aria-hidden>
         <Timer size={20} weight="regular" />
       </span>
-      <h3 className="sc-course-quiz__expired-title">Time's up</h3>
+      <h3 className="sc-course-quiz__expired-title" data-quiz-focus="summary" tabIndex={-1}>
+        Time's up
+      </h3>
       <p className="sc-course-quiz__expired-meta">Your attempt ended when the timer ran out.</p>
       {resultsVisible && score !== null ? (
         <>
           {"raw" in score ? (
             <span className="sc-course-quiz__expired-score">
-              {score.raw} / {score.max}
+              {formatQuizRatio(score.raw, score.max, locale)}
             </span>
           ) : null}
-          <span className="sc-course-quiz__expired-percent">{Math.round(score.scaled * 100)}%</span>
+          <span className="sc-course-quiz__expired-percent">
+            {formatQuizResultPercent(score.scaled, locale)}
+          </span>
         </>
       ) : null}
     </div>
@@ -432,6 +498,7 @@ export function QuizCompletion({
   score: Score | null;
   resultsVisible: boolean;
 }) {
+  const locale = useUiLocale();
   return (
     <div
       className="sc-course-quiz__completion"
@@ -442,23 +509,34 @@ export function QuizCompletion({
       <span className="sc-course-quiz__completion-mark" aria-hidden>
         <CheckCircle size={20} weight="regular" />
       </span>
-      <h3 className="sc-course-quiz__completion-title">Quiz complete</h3>
+      <h3 className="sc-course-quiz__completion-title" data-quiz-focus="summary" tabIndex={-1}>
+        Quiz complete
+      </h3>
       {resultsVisible && score !== null ? (
         <>
           {"raw" in score ? (
             <span className="sc-course-quiz__completion-score">
-              {score.raw} / {score.max}
+              {formatQuizRatio(score.raw, score.max, locale)}
             </span>
           ) : null}
-          <span className="sc-course-quiz__completion-meta">{Math.round(score.scaled * 100)}%</span>
+          <span className="sc-course-quiz__completion-meta">
+            {formatQuizResultPercent(score.scaled, locale)}
+          </span>
         </>
       ) : null}
     </div>
   );
 }
 
-function quizRequestFeedback(request: AssessmentRequestState): string {
-  const copy = {
+function quizRequestFeedback(request: AssessmentRequestState, canReadAttempt: boolean): string {
+  if (request.status === "error" && request.answerDeliveryUnconfirmed) {
+    return canReadAttempt
+      ? "Couldn’t confirm whether your timed answer was received."
+      : "Couldn’t confirm whether your timed answer was received. Contact course support to check your attempt.";
+  }
+  const copy: Partial<
+    Record<AssessmentRequestState["operation"], Record<AssessmentRequestState["status"], string>>
+  > = {
     "quiz-start": {
       pending: "Starting quiz…",
       error: "Couldn’t start the quiz. Try again.",
@@ -466,6 +544,10 @@ function quizRequestFeedback(request: AssessmentRequestState): string {
     "quiz-submit-question": {
       pending: "Submitting answer…",
       error: "Couldn’t submit this answer. Try again.",
+    },
+    "quiz-read-attempt": {
+      pending: "Checking submission status…",
+      error: "Couldn’t check submission status.",
     },
     "quiz-finish": {
       pending: "Submitting quiz…",
@@ -479,10 +561,12 @@ function quizRequestFeedback(request: AssessmentRequestState): string {
       pending: "Loading answer review…",
       error: "Couldn’t load answer review.",
     },
-  } as const;
+  };
 
-  if (!(request.operation in copy)) return request.status === "pending" ? "Working…" : "Try again.";
-  return copy[request.operation as keyof typeof copy][request.status];
+  return (
+    copy[request.operation]?.[request.status] ??
+    (request.status === "pending" ? "Working…" : "Try again.")
+  );
 }
 
 /**

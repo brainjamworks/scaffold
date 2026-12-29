@@ -82,8 +82,10 @@ const editors: Editor[] = [];
 
 afterEach(() => {
   for (const editor of editors.splice(0)) {
-    editor.view.dom.remove();
-    editor.destroy();
+    if (!editor.isDestroyed) {
+      editor.view.dom.remove();
+      editor.destroy();
+    }
   }
   Reflect.deleteProperty(document, "execCommand");
 });
@@ -154,6 +156,74 @@ describe("CopySurface", () => {
     expect(clipboard.execCommand).not.toHaveBeenCalled();
     expect(clipboard.written).toEqual({});
     expect(editor.getJSON()).toEqual(before);
+  });
+
+  it("renders disabled without accessing editor.state when the editor is already destroyed", () => {
+    const editor = createEditor("slideshow");
+    editor.view.dom.remove();
+    editor.destroy();
+
+    const stateGetter = vi.fn(() => {
+      throw new Error("editor.state must not be accessed after destroy");
+    });
+    Object.defineProperty(editor, "state", {
+      configurable: true,
+      get: stateGetter,
+    });
+
+    expect(() => renderAction(editor)).not.toThrow();
+    expect(screen.getByRole("button", { name: "Copy slide" })).toHaveProperty("disabled", true);
+    expect(stateGetter).not.toHaveBeenCalled();
+  });
+
+  it("safely no-ops on click without accessing editor.state if the editor is destroyed after render", () => {
+    const editor = createEditor("slideshow");
+    const clipboard = installSynchronousCopyEvent(editor);
+    renderAction(editor);
+    const button = screen.getByRole("button", { name: "Copy slide" });
+    expect(button).toHaveProperty("disabled", false);
+
+    editor.view.dom.remove();
+    editor.destroy();
+
+    const stateGetter = vi.fn(() => {
+      throw new Error("editor.state must not be accessed after destroy");
+    });
+    Object.defineProperty(editor, "state", {
+      configurable: true,
+      get: stateGetter,
+    });
+
+    expect(() => fireEvent.click(button)).not.toThrow();
+    expect(stateGetter).not.toHaveBeenCalled();
+    expect(clipboard.execCommand).not.toHaveBeenCalled();
+    expect(clipboard.written).toEqual({});
+  });
+
+  it("renders disabled and does not access editor.state when editor.view is unavailable", () => {
+    const editor = createEditor("slideshow");
+    const stateGetter = vi.fn(() => {
+      throw new Error("editor.state must not be accessed when view is unavailable");
+    });
+    Object.defineProperty(editor, "view", {
+      configurable: true,
+      get: () => {
+        throw new Error("[tiptap error]: The editor view is not available.");
+      },
+    });
+    Object.defineProperty(editor, "state", {
+      configurable: true,
+      get: stateGetter,
+    });
+
+    try {
+      expect(() => renderAction(editor)).not.toThrow();
+      expect(screen.getByRole("button", { name: "Copy slide" })).toHaveProperty("disabled", true);
+      expect(stateGetter).not.toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(editor, "view");
+      Reflect.deleteProperty(editor, "state");
+    }
   });
 });
 

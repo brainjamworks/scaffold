@@ -1,5 +1,8 @@
 // @vitest-environment happy-dom
 
+import { setMalformedSurfaceVerticalPosition } from "../../testing/malformed-vertical-position.mjs";
+import { requireSurfaceFixtureRecord } from "../../testing/surface-fixture-values";
+
 import { Editor, Node, type JSONContent } from "@tiptap/core";
 import UniqueID from "@tiptap/extension-unique-id";
 import StarterKit from "@tiptap/starter-kit";
@@ -137,7 +140,7 @@ function surfaceContentTypes(editor: Editor): string[] {
 function surfaceSettings(editor: Editor): Record<string, unknown> {
   const course = editor.getJSON().content?.[0] as JSONContent | undefined;
   const surface = course?.content?.[0] as JSONContent | undefined;
-  return (surface?.attrs?.["settings"] as Record<string, unknown>) ?? {};
+  return requireSurfaceFixtureRecord(surface?.attrs?.["settings"]) ?? {};
 }
 
 function surfaceContent(editor: Editor): JSONContent[] {
@@ -365,12 +368,12 @@ describe("updateSurfaceSettingsChecked", () => {
     };
     const editor = makeEditor({
       variant: "slide-content",
-      settings: created.attrs?.["settings"] as Record<string, unknown>,
+      settings: requireSurfaceFixtureRecord(created.attrs?.["settings"]),
       content,
     });
     const beforeContent = surfaceContent(editor);
     const nextSettings = slideContentSurfaceDefinition.settingsSchema.parse({
-      ...(created.attrs?.["settings"] as Record<string, unknown>),
+      ...requireSurfaceFixtureRecord(created.attrs?.["settings"]),
       slideTitle: { enabled: false },
     });
 
@@ -393,12 +396,12 @@ describe("updateSurfaceSettingsChecked", () => {
     });
     const editor = makeEditor({
       variant: slideTwoColumnsSurfaceDefinition.id,
-      settings: created.attrs?.["settings"] as Record<string, unknown>,
+      settings: requireSurfaceFixtureRecord(created.attrs?.["settings"]),
       content: created.content ?? [],
     });
     const beforeContent = surfaceContent(editor);
     const nextSettings = slideTwoColumnsSurfaceDefinition.settingsSchema.parse({
-      ...(created.attrs?.["settings"] as Record<string, unknown>),
+      ...requireSurfaceFixtureRecord(created.attrs?.["settings"]),
       orientation: "reversed",
       proportion: "two-thirds-one-third",
     });
@@ -425,12 +428,12 @@ describe("updateSurfaceSettingsChecked", () => {
     });
     const editor = makeEditor({
       variant: slideSideTitleSurfaceDefinition.id,
-      settings: created.attrs?.["settings"] as Record<string, unknown>,
+      settings: requireSurfaceFixtureRecord(created.attrs?.["settings"]),
       content: created.content ?? [],
     });
     const beforeContent = surfaceContent(editor);
     const nextSettings = slideSideTitleSurfaceDefinition.settingsSchema.parse({
-      ...(created.attrs?.["settings"] as Record<string, unknown>),
+      ...requireSurfaceFixtureRecord(created.attrs?.["settings"]),
       orientation: "reversed",
       proportion: "two-thirds-one-third",
     });
@@ -680,12 +683,7 @@ describe("Surface vertical content position", () => {
       setSurfaceVerticalPositionInTransaction(editor.state.tr, 999, "middle", surfaceVariants),
     ).toBeNull();
     expect(
-      setSurfaceVerticalPositionInTransaction(
-        editor.state.tr,
-        surfacePos,
-        "sideways" as never,
-        surfaceVariants,
-      ),
+      setMalformedSurfaceVerticalPosition(editor.state.tr, surfacePos, surfaceVariants),
     ).toBeNull();
     expect(
       setSurfaceVerticalPositionInTransaction(

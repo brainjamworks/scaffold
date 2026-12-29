@@ -210,15 +210,12 @@ function frameElement(editor: Editor, id: string): Element {
 }
 
 function mouseDown(target: EventTarget | null, overrides: Partial<MouseEvent> = {}): MouseEvent {
-  return {
-    altKey: false,
-    button: 0,
-    ctrlKey: false,
-    metaKey: false,
-    shiftKey: false,
-    target,
-    ...overrides,
-  } as unknown as MouseEvent;
+  const eventTarget = overrides.target === undefined ? target : overrides.target;
+  return new (class extends MouseEvent {
+    override get target() {
+      return eventTarget;
+    }
+  })("mousedown", overrides);
 }
 
 function nodePosById(editor: Editor, id: string): number {

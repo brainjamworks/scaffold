@@ -1,7 +1,7 @@
 @layer sc-reset, sc-base, sc-components, sc-overlays, sc-adapters;
 
 @layer sc-components {
-  .sc-assessment-node-view[data-bounded-placement="fill"]
+  :where(.sc-assessment-node-view)[data-bounded-placement="fill"]
     > .sc-course-mcq
     [data-slot="assessment-choices-group"] {
     position: relative;
@@ -13,27 +13,27 @@
     justify-self: center;
   }
 
-  .sc-assessment-node-view[data-bounded-placement="fill"]
+  :where(.sc-assessment-node-view)[data-bounded-placement="fill"]
     > .sc-course-mcq
-    [data-slot="assessment-choices-group"]
+    :where([data-slot="assessment-choices-group"])
     .sc-course-assessment-choices-scroll {
     justify-content: safe center;
   }
 
-  .sc-assessment-node-view[data-bounded-placement="fill"]
+  :where(.sc-assessment-node-view[data-bounded-placement="fill"])
     > .sc-course-mcq
-    [data-slot="assessment-choices-group"]
+    :where([data-slot="assessment-choices-group"])
     .sc-course-assessment-choices-scroll[data-bounded-scroll-overflow] {
     justify-content: flex-start;
   }
 
-  .sc-assessment-node-view[data-bounded-placement="fill"]
+  :where(.sc-assessment-node-view)[data-bounded-placement="fill"]
     > .sc-course-mcq
-    [data-slot="assessment-choices-group"]
+    :where([data-slot="assessment-choices-group"])
     .sc-course-assessment-choices-fieldset,
-  .sc-assessment-node-view[data-bounded-placement="fill"]
+  :where(.sc-assessment-node-view)[data-bounded-placement="fill"]
     > .sc-course-mcq
-    [data-slot="assessment-choices-group"]
+    :where([data-slot="assessment-choices-group"])
     .sc-course-assessment-choices-list {
     width: 100%;
   }

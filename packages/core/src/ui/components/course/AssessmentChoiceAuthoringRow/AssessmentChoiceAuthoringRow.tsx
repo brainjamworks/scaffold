@@ -88,6 +88,8 @@ export interface AssessmentChoiceAuthoringRowProps {
     unavailableReason?: string;
   };
   feedbackControl?: ReactNode;
+  layout?: "list" | "visual-cards";
+  media?: ReactNode;
   movementControl?: ReactNode;
   onToggleCorrect: () => void;
   surfaceOwner?: "app" | "course";
@@ -101,6 +103,8 @@ export function AssessmentChoiceAuthoringRow({
   correctnessUnavailableReason,
   deleteAction,
   feedbackControl,
+  layout = "list",
+  media,
   movementControl,
   onToggleCorrect,
   surfaceOwner = "course",
@@ -115,6 +119,8 @@ export function AssessmentChoiceAuthoringRow({
           : "sc-app-assessment-choice-authoring-surface--workspace",
       )}
       data-author-correct={correct || undefined}
+      data-choice-layout={layout === "visual-cards" ? "visual-cards" : undefined}
+      data-has-media={media ? "true" : undefined}
     >
       {movementControl ? (
         <div className="sc-app-assessment-choice__authoring-movement">{movementControl}</div>
@@ -133,6 +139,7 @@ export function AssessmentChoiceAuthoringRow({
       >
         <Check size={iconSm} weight="bold" aria-hidden />
       </AssessmentChoiceAuthoringAction>
+      {media ? <div className="sc-course-assessment-choice__authoring-media">{media}</div> : null}
       <div className="sc-course-assessment-choice__authoring-content">{children}</div>
       {feedbackControl ? (
         <div className="sc-app-assessment-choice__authoring-feedback">{feedbackControl}</div>

@@ -17,9 +17,13 @@ import {
   builtInSurfaceVariantDefinitions,
 } from "@/editor/surfaces/model/built-in-surface-variant-definitions";
 import { validateSurfaceVariantFactories } from "@/editor/surfaces/model/surface-variant-registry";
-import { createSurfaceRuntimeViewMap, type SurfaceRuntimeViewMap,  } from "@/editor/surfaces/runtime/surface-runtime-view-registry";
-import { type SurfaceRuntimeViewBinding } from "../../editor/surfaces/shared/surface-view-props";;
+import {
+  createSurfaceRuntimeViewMap,
+  type SurfaceRuntimeViewMap,
+} from "@/editor/surfaces/runtime/surface-runtime-view-registry";
+import { type SurfaceRuntimeViewBinding } from "../../editor/surfaces/shared/surface-view-props";
 import { builtInSurfaceRuntimeViewBindings } from "@/editor/surfaces/runtime/surface-runtime-views";
+import { createCourseThemeRegistries, type CourseThemeRegistries } from "@/theme/course/registries";
 
 export interface ScaffoldRuntimeBlockComposition {
   readonly extensions: readonly AnyExtension[];
@@ -35,6 +39,7 @@ export interface ScaffoldRuntimeSurfaceComposition {
 
 export interface ScaffoldRuntimeComposition {
   readonly capabilities: ResolvedScaffoldCapabilities;
+  readonly courseThemes: CourseThemeRegistries;
   readonly documentTree: DocumentTreeDefinitionLookup;
   readonly blocks: ScaffoldRuntimeBlockComposition;
   readonly layouts: ScaffoldRuntimeLayoutComposition;
@@ -46,9 +51,11 @@ export function createScaffoldRuntimeComposition(
   blockExtensions: readonly AnyExtension[],
   layoutViews: readonly LayoutRuntimeViewRegistration[],
   surfaceViews: readonly SurfaceRuntimeViewBinding[],
+  courseThemes: CourseThemeRegistries = createCourseThemeRegistries(),
 ): ScaffoldRuntimeComposition {
   return Object.freeze({
     capabilities,
+    courseThemes,
     documentTree: capabilities.documentTree,
     blocks: Object.freeze({
       extensions: Object.freeze([...blockExtensions]),

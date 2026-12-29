@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { requirePresent } from "../drag-drop/require-present.test-helper";
 
 import { Editor, Node as TiptapNode, type JSONContent } from "@tiptap/core";
 import UniqueID from "@tiptap/extension-unique-id";
@@ -156,15 +157,10 @@ function authoringMovementFixture(editor: Editor, children: ReturnType<typeof cr
     },
     children,
   );
-  const dragEnvironment = createElement(InteractionDragEnvironmentProvider, {
-    children: movementLayer,
-    coordinateRoot,
-    coordinateSpace,
-  });
-  const overlayBoundary = createElement(AuthoringOverlayBoundary, {
-    children: dragEnvironment,
-    ownerRoot: coordinateRoot,
-  });
+  const dragEnvironmentProps = { coordinateRoot, coordinateSpace, children: movementLayer };
+  const dragEnvironment = createElement(InteractionDragEnvironmentProvider, dragEnvironmentProps);
+  const overlayProps = { children: dragEnvironment, ownerRoot: coordinateRoot };
+  const overlayBoundary = createElement(AuthoringOverlayBoundary, overlayProps);
   return createElement(
     InteractionProvider,
     { store: getInteractionFacadeStoreForEditor(editor) },
@@ -329,7 +325,7 @@ describe("composite sequencing node", () => {
       );
       expect(element).toBeInstanceOf(HTMLElement);
       expect(element).not.toHaveAttribute("data-id");
-      return element as HTMLElement;
+      return requirePresent(element);
     });
     await user.click(within(item).getByRole("button", { name: "Add feedback" }));
     const feedbackEditor = await screen.findByLabelText("Feedback editor");
@@ -380,7 +376,7 @@ describe("composite sequencing node", () => {
         '[data-node="sequencing-item"][data-item-id="seqitm_00001"]',
       );
       expect(element).toBeInstanceOf(HTMLElement);
-      return element as HTMLElement;
+      return requirePresent(element);
     });
     const movement = within(firstItem).getByRole("button", {
       name: "Move ‘Alpha’, position 1 of 3 within its group",
@@ -451,7 +447,7 @@ describe("composite sequencing node", () => {
       }
     });
 
-    expect(moveSiblingNode(editor, itemBPos!, "up")).toBe(true);
+    expect(moveSiblingNode(editor, requirePresent(itemBPos), "up")).toBe(true);
 
     editor.destroy();
   });
@@ -1035,9 +1031,7 @@ describe("composite sequencing node", () => {
     fireEvent.click(screen.getByText("Submit"));
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Show answer" })).toBeInstanceOf(
-        HTMLButtonElement,
-      );
+      expect(screen.getByRole("button", { name: "Show answer" })).toBeInstanceOf(HTMLButtonElement);
     });
     fireEvent.click(screen.getByRole("button", { name: "Show answer" }));
 

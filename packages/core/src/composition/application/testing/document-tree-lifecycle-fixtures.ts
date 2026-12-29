@@ -1,3 +1,4 @@
+import { cloneCourseDocumentJSON } from "@/document/model/validation/course-document-json";
 import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import type { JSONContent } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
@@ -424,6 +425,8 @@ function fixtureId(familyIndex: number, ordinal: number): EmbeddedNodeId {
   );
 }
 
-function deepClone<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T;
+function deepClone(value: JSONContent): JSONContent {
+  const clone = cloneCourseDocumentJSON(value);
+  if (!clone) throw new Error("Expected cloneable lifecycle fixture content.");
+  return clone;
 }

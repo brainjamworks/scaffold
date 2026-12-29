@@ -21,6 +21,7 @@ export interface AuthoringNodeTarget {
       tr: Transaction,
       target: ResolvedAuthoringNode,
     ) => CheckedMutationResult<Transaction>,
+    dispatch?: (transaction: Transaction) => void,
   ): CheckedMutationResult<Transaction>;
 }
 
@@ -38,7 +39,7 @@ export function createAuthoringNodeTarget(
       const resolution = resolveStableNode(editor.state.doc, ref);
       return resolution.status === "ready" ? resolution : null;
     },
-    transact(mutation) {
+    transact(mutation, dispatch) {
       if (editor.isDestroyed) return destroyedEditorFailure();
 
       const resolution = resolveStableNode(editor.state.doc, ref);
@@ -49,10 +50,41 @@ export function createAuthoringNodeTarget(
       if (!result.ok) return result;
       if (editor.isDestroyed) return destroyedEditorFailure();
 
-      editor.view.dispatch(result.tr);
-      return result;
+      if (dispatch) {
+        // An injected dispatcher may stage the transaction for its caller to commit.
+        dispatch(result.tr);
+        return result;
+      }
+      return dispatchAuthoringTransaction(editor, result.tr);
     },
   };
+}
+
+function dispatchAuthoringTransaction(
+  editor: Editor,
+  tr: Transaction,
+): CheckedMutationResult<Transaction> {
+  // Tiptap emits transaction only after applying the root transaction.
+  let applied = false;
+  const onTransaction = ({ transaction }: { transaction: Transaction }) => {
+    if (transaction === tr) applied = true;
+  };
+  editor.on("transaction", onTransaction);
+  try {
+    editor.view.dispatch(tr);
+  } finally {
+    editor.off("transaction", onTransaction);
+  }
+
+  return applied
+    ? { ok: true, tr }
+    : {
+        ok: false,
+        issue: {
+          code: "authoring_transaction_refused",
+          message: "The editor rejected this change. Try saving again.",
+        },
+      };
 }
 
 function missingTargetFailure(): CheckedMutationResult<Transaction> {

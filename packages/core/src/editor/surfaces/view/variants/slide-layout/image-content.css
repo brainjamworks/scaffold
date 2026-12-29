@@ -59,12 +59,12 @@
     [data-slide-layout-composition="image-content-split"],
     [data-slide-layout-composition="image-content-stacked"]
   )
-  > [data-node-view-content-react],
+  > :where([data-node-view-content-react]),
 .sc-slide-layout-surface-view[data-slide-layout-title="hidden"]:is(
     [data-slide-layout-composition="image-content-split"],
     [data-slide-layout-composition="image-content-stacked"]
   )
-  [data-surface-content] {
+  :where([data-surface-content]) {
   grid-template: "main" minmax(0, 1fr) / minmax(0, 1fr);
 }
 
@@ -76,9 +76,11 @@
   grid-area: title;
 }
 
-.sc-slide-layout-surface-view[data-slide-layout-title="hidden"]:is(
-    [data-slide-layout-composition="image-content-split"],
-    [data-slide-layout-composition="image-content-stacked"]
+.sc-slide-layout-surface-view[data-slide-layout-title="hidden"]:where(
+    :is(
+      [data-slide-layout-composition="image-content-split"],
+      [data-slide-layout-composition="image-content-stacked"]
+    )
   )
   [data-slot="slide-title"] {
   grid-area: 1 / 1 / 2 / 2;

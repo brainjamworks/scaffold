@@ -19,7 +19,6 @@ namespace mod_scaffold;
 use mod_scaffold\local\grader;
 use mod_scaffold\local\json_schema_validator;
 
-
 /**
  * Tests canonical assessment grading.
  *
@@ -500,8 +499,8 @@ final class grader_test extends \basic_testcase {
         if (!($corpus instanceof \stdClass) || !is_array($corpus->cases ?? null)) {
             throw new \RuntimeException('Moodle assessment grading corpus is malformed');
         }
-        if (count($corpus->cases) !== 33) {
-            throw new \RuntimeException('Moodle assessment grading corpus must contain 33 cases');
+        if (count($corpus->cases) !== 35) {
+            throw new \RuntimeException('Moodle assessment grading corpus must contain 35 cases');
         }
 
         $cases = [];

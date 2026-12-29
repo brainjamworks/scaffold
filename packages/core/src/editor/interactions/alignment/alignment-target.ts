@@ -120,11 +120,14 @@ export function createAlignmentTargetPort({
         };
       }
 
-      if (descriptor.target.kind !== InteractionTargetKind.Block) {
+      if (
+        descriptor.target.kind !== InteractionTargetKind.Block ||
+        !("capabilities" in descriptor)
+      ) {
         return { target: descriptor.target, horizontal: unavailable, vertical: unavailable };
       }
 
-      const blockDescriptor = descriptor as BlockChromeTargetDescriptor;
+      const blockDescriptor = descriptor;
       if (!blockDescriptor.capabilities?.supportsResize) {
         return { target: descriptor.target, horizontal: unavailable, vertical: unavailable };
       }
@@ -229,7 +232,7 @@ export function createAlignmentTargetPort({
             blockDefinitions,
             layoutDefinitions,
           );
-        default:
+        case InteractionTargetKind.Layout:
           return false;
       }
     },

@@ -1,4 +1,4 @@
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-resource-link {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-resource-link {
   gap: var(--space-4);
   padding: var(--space-4);
   border: var(--sc-course-author-stroke-width) solid var(--gray-a6);
@@ -11,16 +11,17 @@
     border-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-resource-link--interactive {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-resource-link--interactive {
   color: inherit;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-resource-link--interactive:focus-visible {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  .sc-course-resource-link--interactive:focus-visible {
   outline: 2px solid var(--accent-8);
   outline-offset: 3px;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-resource-link__kind-icon {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-resource-link__kind-icon {
   width: 2.5rem;
   height: 2.5rem;
   border-radius: var(--radius-3);
@@ -28,11 +29,11 @@
   color: var(--accent-11);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-resource-link__body {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-resource-link__body {
   gap: var(--space-1);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-resource-link__title {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-resource-link__title {
   color: var(--gray-12);
   font-family: var(--heading-font-family);
   font-size: var(--font-size-4);
@@ -43,14 +44,14 @@
   text-wrap: balance;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-resource-link__description {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-resource-link__description {
   color: var(--gray-11);
   font-size: var(--font-size-2);
   font-weight: var(--sc-course-author-body-weight);
   line-height: var(--line-height-3);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-resource-link__meta {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-resource-link__meta {
   gap: var(--space-2);
   color: var(--gray-10);
   font-size: var(--font-size-1);
@@ -59,32 +60,33 @@
   text-transform: uppercase;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-resource-link__host {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-resource-link__host {
   letter-spacing: normal;
   text-transform: none;
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-resource-link__open-icon {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-resource-link__open-icon {
   width: 1.5rem;
   height: 1.5rem;
   margin-top: var(--space-1);
   color: var(--gray-10);
 }
 
-.sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-resource-link__open-icon--interactive {
+:where(.sc-course).sc-course-theme-scaffold-flow-v1
+  .sc-course-resource-link__open-icon--interactive {
   transition:
     color 150ms cubic-bezier(0.16, 1, 0.3, 1),
     transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-resource-link--interactive:hover {
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-resource-link--interactive:hover {
     border-color: var(--gray-a8);
     background: var(--gray-a2);
   }
 
-  .sc-course.sc-course-theme-scaffold-flow-v1
-    .sc-course-resource-link--interactive:hover
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
+    :where(.sc-course-resource-link--interactive):hover
     .sc-course-resource-link__open-icon--interactive {
     color: var(--accent-11);
     transform: translate(0.125rem, -0.125rem);
@@ -92,15 +94,16 @@
 }
 
 @container sc-course-resource-link (max-width: 22rem) {
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-resource-link {
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-resource-link {
     gap: var(--space-3);
     padding: var(--space-3);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-resource-link,
-  .sc-course.sc-course-theme-scaffold-flow-v1 .sc-course-resource-link__open-icon--interactive {
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1 .sc-course-resource-link,
+  :where(.sc-course).sc-course-theme-scaffold-flow-v1
+    .sc-course-resource-link__open-icon--interactive {
     transition: none;
   }
 }

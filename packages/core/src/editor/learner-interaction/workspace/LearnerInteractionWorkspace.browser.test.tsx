@@ -1,3 +1,4 @@
+import { requirePresent } from "@/document/authoring/testing/require-present";
 import {
   EmbeddedDataIdSchema,
   EmbeddedNodeIdSchema,
@@ -28,13 +29,14 @@ describe("LearnerInteractionWorkspace browser behavior", () => {
     host.style.height = "240px";
     document.body.append(host);
     const controller = new LearnerInteractionWorkspaceController({
-      saveDraft: (draft) => Result.ok(draft.ruleId!),
+      saveDraft: (draft) => Result.ok(requirePresent(draft.ruleId)),
     });
     const reportListener: {
       current: ((report: LearnerInteractionTurnReport) => void) | null;
     } = { current: null };
+    const snapshot = { status: "ready" as const, surfaceId: SURFACE_ID };
     const previewReports: AuthorPreviewReports = {
-      getSnapshot: () => ({ status: "ready", surfaceId: SURFACE_ID }),
+      getSnapshot: () => snapshot,
       subscribe: () => () => undefined,
       subscribeReports(listener: (report: LearnerInteractionTurnReport) => void) {
         reportListener.current = listener;
@@ -58,12 +60,12 @@ describe("LearnerInteractionWorkspace browser behavior", () => {
 
     try {
       await userEvent.click(page.getByRole("button", { name: "Edit Rule 1", exact: true }));
-      const triggerGroup = host.querySelector<HTMLElement>(
-        ".sc-learner-interactions-trigger-group",
-      )!;
-      const responseGroup = host.querySelector<HTMLElement>(
-        ".sc-learner-interactions-response-group",
-      )!;
+      const triggerGroup = requirePresent(
+        host.querySelector<HTMLElement>(".sc-learner-interactions-trigger-group"),
+      );
+      const responseGroup = requirePresent(
+        host.querySelector<HTMLElement>(".sc-learner-interactions-response-group"),
+      );
       expect(triggerGroup.getBoundingClientRect().right).toBeLessThanOrEqual(
         responseGroup.getBoundingClientRect().left + 1,
       );
@@ -75,10 +77,12 @@ describe("LearnerInteractionWorkspace browser behavior", () => {
       reportListener.current?.({
         turnNumber: 1,
         event: { targetId: TARGET_ID, type: "activated" },
-        ruleEvaluations: [{ kind: "matched", ruleId: value.rules[0]!.rule.id, conditions: [] }],
+        ruleEvaluations: [
+          { kind: "matched", ruleId: requirePresent(value.rules[0]).rule.id, conditions: [] },
+        ],
         commandExecutions: [
           {
-            address: { ruleId: value.rules[0]!.rule.id, commandIndex: 0 },
+            address: { ruleId: requirePresent(value.rules[0]).rule.id, commandIndex: 0 },
             outcome: { kind: "succeeded" },
           },
         ],
@@ -91,8 +95,12 @@ describe("LearnerInteractionWorkspace browser behavior", () => {
       await userEvent.click(page.getByText("Turn 1 · Turn completed."));
       await userEvent.click(page.getByRole("button", { name: "Inspect Rule 1 command 1" }));
       await expect.element(page.getByRole("heading", { name: "Rule 1" })).toBeVisible();
-      const editor = host.querySelector<HTMLElement>(".sc-learner-interactions-editor")!;
-      const command = host.querySelector<HTMLElement>('[aria-label="Command 1 reveal target"]')!;
+      const editor = requirePresent(
+        host.querySelector<HTMLElement>(".sc-learner-interactions-editor"),
+      );
+      const command = requirePresent(
+        host.querySelector<HTMLElement>('[aria-label="Command 1 reveal target"]'),
+      );
       expect(editor.clientHeight).toBeGreaterThanOrEqual(100);
       expect(command.getBoundingClientRect().top).toBeGreaterThanOrEqual(
         editor.getBoundingClientRect().top,
@@ -123,7 +131,7 @@ describe("LearnerInteractionWorkspace browser behavior", () => {
     document.body.append(host);
     const value = projection(14);
     const controller = new LearnerInteractionWorkspaceController({
-      saveDraft: (draft) => Result.ok(draft.ruleId!),
+      saveDraft: (draft) => Result.ok(requirePresent(draft.ruleId)),
     });
     const previewReports = idlePreviewReports();
     const rendered = await renderBrowserReact(
@@ -139,12 +147,16 @@ describe("LearnerInteractionWorkspace browser behavior", () => {
     );
 
     try {
-      const list = host.querySelector<HTMLOListElement>(".sc-learner-interactions-list")!;
+      const list = requirePresent(
+        host.querySelector<HTMLOListElement>(".sc-learner-interactions-list"),
+      );
       expect(getComputedStyle(list).overflowY).toBe("auto");
       expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
 
       await userEvent.click(page.getByRole("button", { name: "Edit Rule 1", exact: true }));
-      const ruleEditor = host.querySelector<HTMLElement>(".sc-learner-interactions-editor")!;
+      const ruleEditor = requirePresent(
+        host.querySelector<HTMLElement>(".sc-learner-interactions-editor"),
+      );
       expect(ruleEditor.closest("li")).not.toBeNull();
       expect(ruleEditor.querySelector("fieldset > legend")?.textContent).not.toBe("If all");
       await userEvent.click(page.getByLabelText("Rule enabled"));
@@ -183,8 +195,9 @@ describe("LearnerInteractionWorkspace browser behavior", () => {
 });
 
 function idlePreviewReports(): AuthorPreviewReports {
+  const snapshot = { status: "idle" as const };
   return {
-    getSnapshot: () => ({ status: "idle" }),
+    getSnapshot: () => snapshot,
     subscribe: () => () => undefined,
     subscribeReports: () => () => undefined,
   };

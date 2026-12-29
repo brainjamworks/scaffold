@@ -9,6 +9,12 @@
     padding: 0;
   }
 
+  .sc-page-player[data-page-presentation="compact"] {
+    --sc-page-player-content-max-width: 44rem;
+    --sc-page-activity-content-inset: clamp(0.5rem, 2cqi, 1rem);
+    --sc-surface-flow-gap: 1rem;
+  }
+
   .sc-page-player__content {
     width: 100%;
     max-width: var(--sc-page-player-content-max-width);

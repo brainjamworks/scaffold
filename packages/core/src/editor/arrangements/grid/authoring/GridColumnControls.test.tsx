@@ -135,6 +135,60 @@ describe("GridColumnControls", () => {
     expect(releasePointerCapture).toHaveBeenCalledWith(1);
   });
 
+  it("cancels a queued preview and removes gesture listeners on unmount", () => {
+    const { gridElement, handle, onCommitResize, unmount } = renderResizableGrid();
+    const release = mockPointerCaptureRelease(handle);
+    const requestFrame = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(42);
+    const cancelFrame = vi.spyOn(window, "cancelAnimationFrame");
+    const windowAdd = vi.spyOn(window, "addEventListener");
+    const windowRemove = vi.spyOn(window, "removeEventListener");
+    const handleAdd = vi.spyOn(handle, "addEventListener");
+    const handleRemove = vi.spyOn(handle, "removeEventListener");
+
+    fireEvent.pointerDown(handle, { clientX: 10, pointerId: 1 });
+    fireEvent.pointerMove(window, { clientX: 20, pointerId: 1 });
+    expect(requestFrame).toHaveBeenCalledOnce();
+
+    unmount();
+
+    expect(cancelFrame).toHaveBeenCalledWith(42);
+    expect(release).toHaveBeenCalledExactlyOnceWith(1);
+    for (const type of ["pointermove", "pointerup", "pointercancel"]) {
+      const registrations = windowAdd.mock.calls.filter(([event]) => event === type);
+      expect(registrations).toHaveLength(1);
+      expect(windowRemove).toHaveBeenCalledWith(type, registrations[0]?.[1]);
+    }
+    expect(handleAdd).toHaveBeenCalledExactlyOnceWith("lostpointercapture", expect.any(Function));
+    expect(handleRemove).toHaveBeenCalledWith("lostpointercapture", handleAdd.mock.calls[0]?.[1]);
+    fireEvent.pointerUp(window, { clientX: 30, pointerId: 1 });
+    expect(onCommitResize).not.toHaveBeenCalled();
+    expectGridRestored(gridElement, handle);
+  });
+
+  it("keeps the gesture with its original pointer through unrelated events", async () => {
+    const { gridElement, handle, onCommitResize } = renderResizableGrid();
+    const release = mockPointerCaptureRelease(handle);
+    const requestFrame = vi.spyOn(window, "requestAnimationFrame");
+
+    fireEvent.pointerDown(handle, { clientX: 10, pointerId: 1 });
+    fireEvent.pointerDown(handle, { clientX: 30, pointerId: 2 });
+    fireEvent.pointerMove(window, { clientX: 80, pointerId: 2 });
+    fireEvent.pointerUp(window, { clientX: 80, pointerId: 2 });
+    fireEvent.pointerCancel(window, { pointerId: 2 });
+    fireEvent(handle, new PointerEvent("lostpointercapture", { pointerId: 2 }));
+    expect(onCommitResize).not.toHaveBeenCalled();
+    expect(release).not.toHaveBeenCalled();
+    expect(requestFrame).not.toHaveBeenCalled();
+
+    fireEvent.pointerMove(window, { clientX: 20, pointerId: 1 });
+    await expectPreview(gridElement, handle);
+    fireEvent.pointerUp(window, { clientX: 0, pointerId: 1 });
+
+    expect(release).toHaveBeenCalledExactlyOnceWith(1);
+    expect(onCommitResize).toHaveBeenCalledOnce();
+    expect(onCommitResize.mock.calls[0]?.[1]).toBeCloseTo(-0.2);
+  });
+
   it("restores the preview when the resize commit is rejected", async () => {
     const onCommitResize = createCommitResizeMock(false);
     const { gridElement, handle } = renderResizableGrid(onCommitResize);
@@ -160,7 +214,7 @@ describe("GridColumnControls", () => {
 
     await expectPreview(gridElement, handle);
 
-    fireEvent(handle, new Event("lostpointercapture"));
+    fireEvent(handle, new PointerEvent("lostpointercapture", { pointerId: 1 }));
     fireEvent.pointerMove(window, { clientX: 40, pointerId: 1 });
     fireEvent.pointerUp(window, { clientX: 40, pointerId: 1 });
 
@@ -181,7 +235,7 @@ function renderResizableGrid(
   columnGap = 0,
 ) {
   const commitResize = onCommitResize ?? createCommitResizeMock();
-  const { container } = render(
+  const { container, unmount } = render(
     <div
       data-authoring-frame="grid"
       style={{ gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", columnGap }}
@@ -190,7 +244,8 @@ function renderResizableGrid(
     </div>,
   );
 
-  const gridElement = container.firstElementChild as HTMLElement;
+  const gridElement = container.firstElementChild;
+  if (!(gridElement instanceof HTMLElement)) throw new Error("Expected the grid element.");
   vi.spyOn(gridElement, "getBoundingClientRect").mockReturnValue({
     bottom: 100,
     height: 100,
@@ -207,7 +262,7 @@ function renderResizableGrid(
     name: "Resize columns 1 and 2",
   });
 
-  return { gridElement, handle, onCommitResize: commitResize };
+  return { gridElement, handle, onCommitResize: commitResize, unmount };
 }
 
 function mockPointerCaptureRelease(handle: HTMLElement) {

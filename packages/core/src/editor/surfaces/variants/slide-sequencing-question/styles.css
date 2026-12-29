@@ -1,12 +1,22 @@
 @layer sc-reset, sc-base, sc-components, sc-overlays, sc-adapters;
 
 @layer sc-components {
-  [data-full-slide-question-family="sequencing"] [data-assessment-interaction-content] {
+  :where(
+      .sc-assessment-slide-surface-view *,
+      .sc-slide-quiz-surface-view *,
+      .sc-assessment-slide-surface-authoring-view
+    )[data-full-slide-question-family="sequencing"]
+    [data-assessment-interaction-content] {
     min-block-size: 0;
     overflow: hidden;
   }
 
-  [data-full-slide-question-family="sequencing"] .sc-course-sequencing__content,
+  :where(
+      .sc-assessment-slide-surface-view *,
+      .sc-slide-quiz-surface-view *,
+      .sc-assessment-slide-surface-authoring-view
+    )[data-full-slide-question-family="sequencing"]
+    .sc-course-sequencing__content,
   .sc-course-sequencing__group[data-sequencing-presentation="full-slide"],
   .sc-course-sequencing__group[data-sequencing-presentation="full-slide"]
     .sc-course-sequencing__scroll {
@@ -43,13 +53,23 @@
     margin-inline: auto;
   }
 
-  [data-full-slide-question-family="sequencing"] .sc-app-sequencing-add-item {
+  :where(
+      .sc-assessment-slide-surface-view *,
+      .sc-slide-quiz-surface-view *,
+      .sc-assessment-slide-surface-authoring-view
+    )[data-full-slide-question-family="sequencing"]
+    .sc-app-sequencing-add-item {
     inline-size: 100%;
     max-inline-size: 64rem;
     margin-inline: auto;
   }
 
-  [data-full-slide-question-family="sequencing"] .sc-app-sequencing-add-item__position {
+  :where(
+      .sc-assessment-slide-surface-view *,
+      .sc-slide-quiz-surface-view *,
+      .sc-assessment-slide-surface-authoring-view
+    )[data-full-slide-question-family="sequencing"]
+    .sc-app-sequencing-add-item__position {
     margin-inline-start: calc(var(--sc-course-sequencing-route-offset) - 1.8125rem);
   }
 
@@ -102,17 +122,21 @@
     z-index: 2;
   }
 
-  :is(
-      [data-full-slide-question-family="sequencing"] [data-sequencing-density="compact"],
-      .sc-course-sequencing__group[data-sequencing-presentation="full-slide"][data-sequencing-density="compact"]
+  :where(
+      :is(
+        [data-full-slide-question-family="sequencing"] [data-sequencing-density="compact"],
+        .sc-course-sequencing__group[data-sequencing-presentation="full-slide"][data-sequencing-density="compact"]
+      )
     )
     .sc-course-sequencing__item {
     min-block-size: 3.75rem;
   }
 
-  :is(
-      [data-full-slide-question-family="sequencing"] [data-sequencing-density="compact"],
-      .sc-course-sequencing__group[data-sequencing-presentation="full-slide"][data-sequencing-density="compact"]
+  :where(
+      :is(
+        [data-full-slide-question-family="sequencing"] [data-sequencing-density="compact"],
+        .sc-course-sequencing__group[data-sequencing-presentation="full-slide"][data-sequencing-density="compact"]
+      )
     )
     .sc-course-sequencing__list {
     --sc-course-sequencing-route-cap: 1.9375rem;
@@ -126,7 +150,7 @@
     overflow: hidden;
   }
 
-  .sc-assessment-slide-surface-authoring-view
+  :where(.sc-assessment-slide-surface-authoring-view)
     [data-full-slide-question-family="sequencing"]
     [data-slot="sequencing-items-group"]
     > .sc-course-sequencing__scroll {

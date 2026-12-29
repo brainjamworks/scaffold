@@ -1,6 +1,7 @@
 export {
   AssessmentProblemCommandOutcomeSchema,
   AssessmentQuizCommandOutcomeSchema,
+  QuizQuestionNotDispatchedError,
 } from "./assessment";
 export type {
   AssessmentProblemCommandOutcome,
@@ -28,6 +29,8 @@ export type {
 export { artifactSaveFailed, artifactSaveSucceeded } from "./artifact-persistence";
 export type {
   ArtifactRevision,
+  LearnerPublicationDestination,
+  LearnerPublicationDestinationComposition,
   LearnerPublicationRefusal,
   LearnerPublicationPayload,
   LearnerPublicationPort,

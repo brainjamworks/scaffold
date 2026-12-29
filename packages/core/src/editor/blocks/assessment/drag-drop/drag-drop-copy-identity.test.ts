@@ -1,5 +1,6 @@
+import { requirePresent } from "./require-present.test-helper";
 import type { JSONContent } from "@tiptap/core";
-import { EmbeddedDataIdSchema } from "@scaffold/contracts";
+import { DragDropCanvasDataSchema, EmbeddedDataIdSchema } from "@scaffold/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { createScaffoldApplication } from "@/composition/application/create-scaffold-application";
@@ -50,7 +51,7 @@ describe("Drag and Drop copy identity", () => {
         EmbeddedDataIdSchema.parse(`copynew00${ownerIndex}01`),
         EmbeddedDataIdSchema.parse(`copynew00${ownerIndex}02`),
       ];
-      const createDataId = vi.fn(() => nextIds.shift()!);
+      const createDataId = vi.fn(() => requirePresent(nextIds.shift()));
       const copy = cloneJsonWithNewStableIds(source, { identityRewrites: rewrites, createDataId });
       expect(createDataId).toHaveBeenCalledTimes(2);
       return copy;
@@ -63,9 +64,11 @@ describe("Drag and Drop copy identity", () => {
       expect(copiedMarkerIds).toEqual([`copynew00${index}01`, `copynew00${index}02`]);
       expect(owner.attrs?.["assessment"]).toMatchObject({
         correctPlacements: [{ markerId: copiedMarkerIds[0] }, { markerId: copiedMarkerIds[1] }],
-        feedbackByMarkerId: { [copiedMarkerIds[1]!]: expect.anything() },
+        feedbackByMarkerId: { [requirePresent(copiedMarkerIds[1])]: expect.anything() },
       });
-      expect(stableIds(copy).some((id) => stableIds(sources[index]!).includes(id))).toBe(false);
+      expect(
+        stableIds(copy).some((id) => stableIds(requirePresent(sources[index])).includes(id)),
+      ).toBe(false);
     }
     expect(new Set(copies.flatMap((copy) => markerIds(dragDropOwner(copy)))).size).toBe(6);
   });
@@ -90,7 +93,7 @@ describe("Drag and Drop copy identity", () => {
     if (!assessment || typeof assessment !== "object") {
       throw new Error("Expected private Drag and Drop assessment attrs.");
     }
-    (assessment as { correctPlacements: unknown[] }).correctPlacements = [];
+    source.attrs = { ...source.attrs, assessment: { ...assessment, correctPlacements: [] } };
     const snapshot = structuredClone(source);
 
     expect(() =>
@@ -188,11 +191,8 @@ function stableIds(root: JSONContent): string[] {
 }
 
 function markerIds(node: JSONContent): string[] {
-  const data = node.content?.find((child) => child.type === "drag_drop_canvas")?.attrs?.["data"] as
-    | { markers: Array<{ id: string }> }
-    | undefined;
-  if (!data) throw new Error("Expected Drag and Drop canvas data");
-  return data.markers.map(({ id }) => id);
+  const data = node.content?.find((child) => child.type === "drag_drop_canvas")?.attrs?.["data"];
+  return DragDropCanvasDataSchema.parse(data).markers.map(({ id }) => id);
 }
 
 function richFeedback(text: string) {

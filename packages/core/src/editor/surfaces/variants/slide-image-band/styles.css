@@ -9,7 +9,7 @@
 
   .scaffold-authoring-surface-view [data-surface].sc-slide-image-band-surface-view,
   .scaffold-runtime-surface-view
-    [data-surface][data-surface-variant="slide-image-band"]
+    :where([data-surface])[data-surface-variant="slide-image-band"]
     .sc-slide-image-band-surface-view {
     box-sizing: border-box;
     display: grid;
@@ -27,10 +27,10 @@
   }
 
   .scaffold-authoring-surface-view
-    [data-surface].sc-slide-image-band-surface-view
+    :where([data-surface]).sc-slide-image-band-surface-view
     [data-node-view-content-react],
   .scaffold-runtime-surface-view
-    [data-surface][data-surface-variant="slide-image-band"]
+    :where([data-surface])[data-surface-variant="slide-image-band"]
     [data-surface-content] {
     z-index: 1;
     display: grid;
@@ -46,20 +46,24 @@
   }
 
   .scaffold-authoring-surface-view
-    [data-surface].sc-slide-image-band-surface-view[data-vertical-content-position="top"]
-    [data-node-view-content-react],
+    :where([data-surface]).sc-slide-image-band-surface-view[data-vertical-content-position="top"]
+    :where([data-node-view-content-react]),
   .scaffold-runtime-surface-view
-    [data-surface][data-surface-variant="slide-image-band"][data-vertical-content-position="top"]
-    [data-surface-content] {
+    :where(
+      [data-surface]
+    )[data-surface-variant="slide-image-band"][data-vertical-content-position="top"]
+    :where([data-surface-content]) {
     align-content: start;
   }
 
   .scaffold-authoring-surface-view
-    [data-surface].sc-slide-image-band-surface-view[data-vertical-content-position="bottom"]
-    [data-node-view-content-react],
+    :where([data-surface]).sc-slide-image-band-surface-view[data-vertical-content-position="bottom"]
+    :where([data-node-view-content-react]),
   .scaffold-runtime-surface-view
-    [data-surface][data-surface-variant="slide-image-band"][data-vertical-content-position="bottom"]
-    [data-surface-content] {
+    :where(
+      [data-surface]
+    )[data-surface-variant="slide-image-band"][data-vertical-content-position="bottom"]
+    :where([data-surface-content]) {
     align-content: end;
   }
 

@@ -450,12 +450,16 @@ describe("Pocket Atlas Course theme", () => {
         expect(style.marginLeft).toBe("0px");
         expect(contrastRatio(style.color, style.backgroundColor)).toBeGreaterThanOrEqual(4.5);
       }
-      for (let index = 1; index < supportButtons.length; index += 1) {
-        const previous = supportButtons[index - 1]!.getBoundingClientRect();
-        const current = supportButtons[index]!.getBoundingClientRect();
-        expect(current.left >= previous.right || current.top >= previous.bottom).toBe(true);
+      let previous: DOMRect | undefined;
+      for (const button of supportButtons) {
+        const current = button.getBoundingClientRect();
+        if (previous) {
+          expect(current.left >= previous.right || current.top >= previous.bottom).toBe(true);
+        }
+        previous = current;
       }
-      const answerToggle = supportButtons[2]!;
+      const answerToggle = supportButtons[2];
+      if (!answerToggle) throw new Error("Expected the answer toggle as the third support button");
       expect(answerToggle.getAttribute("aria-pressed")).toBe("true");
       expect(getComputedStyle(answerToggle).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
       const submissionStyle = getComputedStyle(submissionStatus);
@@ -998,6 +1002,7 @@ describe("Pocket Atlas Course theme", () => {
       expect(getComputedStyle(navigationButton).backgroundColor).not.toBe(restingBackground);
       expect(getComputedStyle(disabledNavigationButton).cursor).toBe("not-allowed");
       expect(getComputedStyle(disabledNavigationButton).boxShadow).toBe("none");
+      await userEvent.unhover(navigationButton);
     },
   );
 
@@ -1414,12 +1419,16 @@ function contrastRatio(foreground: string, background: string): number {
 }
 
 function contrastRatioWithOpacity(foreground: string, background: string, opacity: number): number {
-  const foregroundChannels = parseRgb(foreground);
+  const [foregroundRed, foregroundGreen, foregroundBlue] = parseRgb(foreground);
   const backgroundChannels = parseRgb(background);
-  const composited = foregroundChannels.map((channel, index) =>
-    Math.round(channel * opacity + backgroundChannels[index]! * (1 - opacity)),
-  ) as [number, number, number];
-  const foregroundLuminance = relativeLuminance(composited);
+  const [backgroundRed, backgroundGreen, backgroundBlue] = backgroundChannels;
+  const composite = (channel: number, backdrop: number) =>
+    Math.round(channel * opacity + backdrop * (1 - opacity));
+  const foregroundLuminance = relativeLuminance([
+    composite(foregroundRed, backgroundRed),
+    composite(foregroundGreen, backgroundGreen),
+    composite(foregroundBlue, backgroundBlue),
+  ]);
   const backgroundLuminance = relativeLuminance(backgroundChannels);
   const lighter = Math.max(foregroundLuminance, backgroundLuminance);
   const darker = Math.min(foregroundLuminance, backgroundLuminance);
@@ -1431,15 +1440,17 @@ function parseRgb(value: string): [number, number, number] {
     .match(/[\d.]+/g)
     ?.slice(0, 3)
     .map(Number);
-  if (!channels || channels.length !== 3)
+  const [red, green, blue] = channels ?? [];
+  if (red === undefined || green === undefined || blue === undefined) {
     throw new Error(`Expected an RGB colour, received ${value}`);
-  return channels as [number, number, number];
+  }
+  return [red, green, blue];
 }
 
 function relativeLuminance([red, green, blue]: [number, number, number]): number {
-  const [r, g, b] = [red, green, blue].map((channel) => {
+  const linearize = (channel: number) => {
     const normalized = channel / 255;
     return normalized <= 0.04045 ? normalized / 12.92 : Math.pow((normalized + 0.055) / 1.055, 2.4);
-  }) as [number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  return 0.2126 * linearize(red) + 0.7152 * linearize(green) + 0.0722 * linearize(blue);
 }

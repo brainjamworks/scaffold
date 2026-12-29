@@ -1,6 +1,10 @@
 // @vitest-environment happy-dom
 
-import type { CourseThemeRef, PersistedCourseTheme } from "@scaffold/contracts";
+import {
+  PersistedCourseThemeSchema,
+  type CourseThemeRef,
+  type PersistedCourseTheme,
+} from "@scaffold/contracts";
 import { Editor, Node, type JSONContent } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { afterEach, describe, expect, it } from "vite-plus/test";
@@ -481,11 +485,21 @@ function reference(definition: { id: string; revision: string }): CourseThemeRef
 }
 
 function readTheme(editor: Editor): PersistedCourseTheme {
-  return structuredClone(editor.getJSON().content![0]!.attrs!["theme"]);
+  const theme: unknown = readCourseDocumentFixture(editor).attrs?.["theme"];
+  const parsed = PersistedCourseThemeSchema.parse(theme);
+  expect(theme).toStrictEqual(parsed);
+  return parsed;
+}
+
+function readCourseDocumentFixture(editor: Editor): JSONContent {
+  const courseDocument = editor.getJSON().content?.[0];
+  if (!courseDocument) throw new Error("Expected a Course document fixture");
+  return courseDocument;
 }
 
 function replaceThemeAttr(editor: Editor, theme: unknown): void {
-  const courseDocument = editor.state.doc.firstChild!;
+  const courseDocument = editor.state.doc.firstChild;
+  if (!courseDocument) throw new Error("Expected a Course document fixture");
   editor.view.dispatch(
     editor.state.tr.setNodeMarkup(0, undefined, {
       ...courseDocument.attrs,

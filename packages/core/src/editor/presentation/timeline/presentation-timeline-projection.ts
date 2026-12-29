@@ -1,7 +1,9 @@
 import {
+  isPresentationNarrationTranscriptStale,
   PresentationConfigurationV1Schema,
   type EmbeddedDataId,
   type EmbeddedNodeId,
+  type MediaSource,
   type PresentationConfigurationV1,
   type PresentationVisualCapabilityId,
   type SurfacePresentationNarrationV1,
@@ -66,6 +68,12 @@ export type PresentationTimelineProjectionDiagnostic =
       readonly surfaceId: EmbeddedNodeId;
       readonly actionId: EmbeddedDataId;
       readonly destinationSurfaceId: EmbeddedNodeId;
+    }
+  | {
+      readonly reason: "narration-transcript-stale";
+      readonly surfaceId: EmbeddedNodeId;
+      readonly narrationSource: MediaSource;
+      readonly transcriptSource: MediaSource;
     };
 
 export interface PresentationTimelineProjection {
@@ -80,6 +88,7 @@ export interface PresentationTimelineProjection {
 }
 
 const EMPTY_STRINGS = Object.freeze([]) as readonly string[];
+const EMPTY_VISUAL_ACTION_IDS = Object.freeze([]) as readonly PresentationVisualCapabilityId[];
 
 /** Derives one current-Surface authoring view without creating or changing portable data. */
 export function projectPresentationTimeline(
@@ -113,6 +122,19 @@ export function projectPresentationTimeline(
   const diagnostics: PresentationTimelineProjectionDiagnostic[] = [];
   if (configuration && !timeline) {
     diagnostics.push(Object.freeze({ reason: "surface-timeline-not-found", surfaceId }));
+  }
+  if (
+    timeline?.narration?.transcript &&
+    isPresentationNarrationTranscriptStale(timeline.narration)
+  ) {
+    diagnostics.push(
+      Object.freeze({
+        reason: "narration-transcript-stale",
+        surfaceId,
+        narrationSource: Object.freeze({ ...timeline.narration.source }),
+        transcriptSource: Object.freeze({ ...timeline.narration.transcript.source }),
+      }),
+    );
   }
 
   const actionsByTargetId = new Map<EmbeddedNodeId, TimelineActionV1[]>();
@@ -171,7 +193,10 @@ export function projectPresentationTimeline(
     else appendAction(actionsByTargetId, targetId, action);
     if (action.kind === "animate") {
       const target = requireDocumentTreeItem(semanticSnapshot, targetId);
-      if (!target.presentation.actionIds.includes(action.visual.kind)) {
+      if (
+        target.presentation.disabledReason !== null ||
+        !target.presentation.actionIds.includes(action.visual.kind)
+      ) {
         diagnostics.push(
           Object.freeze({
             reason: "visual-capability-not-declared",
@@ -216,6 +241,7 @@ function visitRows(
   const nextDepth = included ? depth + 1 : depth;
 
   if (included) {
+    const isDisabled = item.presentation.disabledReason !== null;
     rows.push(
       Object.freeze({
         targetId: item.id,
@@ -225,9 +251,10 @@ function visitRows(
         label: item.label,
         summary: item.summary,
         capabilities: Object.freeze({
-          visualActionIds: item.presentation.actionIds,
-          reconstructableCommandTypes:
-            item.presentation.reconstructableCommandTypes ?? EMPTY_STRINGS,
+          visualActionIds: isDisabled ? EMPTY_VISUAL_ACTION_IDS : item.presentation.actionIds,
+          reconstructableCommandTypes: isDisabled
+            ? EMPTY_STRINGS
+            : (item.presentation.reconstructableCommandTypes ?? EMPTY_STRINGS),
           disabledReason: item.presentation.disabledReason,
         }),
         actions: Object.freeze([...(actionsByTargetId.get(item.id) ?? [])]),

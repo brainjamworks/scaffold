@@ -27,8 +27,8 @@ export function assertParsedMountedNodeIdentity(
     { node: document, path: [] },
   ];
 
-  while (stack.length > 0) {
-    const { node, path } = stack.pop()!;
+  for (let current = stack.pop(); current !== undefined; current = stack.pop()) {
+    const { node, path } = current;
     const name = node.type.name;
     if (name !== "doc" && name !== "text") {
       const id = node.attrs["id"];

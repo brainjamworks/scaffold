@@ -1,3 +1,7 @@
+import {
+  defineAssessmentWithoutProjection,
+  defineAssessmentWithUnknownInteraction,
+} from "./malformed-publication-cases.mjs";
 import type { JSONContent } from "@tiptap/core";
 import { AssessmentGroupContractSchema, AssessmentTargetContractSchema } from "@scaffold/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -85,7 +89,8 @@ describe("authoring publication document projection", () => {
   it.each([
     {
       readiness: {
-        status: "requires-scaffold-plus" as const,
+        status: "unknown-destination" as const,
+        destinationId: "unverified-lms",
       },
     },
     {
@@ -110,8 +115,8 @@ describe("authoring publication document projection", () => {
     {
       readiness: {
         status: "unsupported-core-format" as const,
-        documentVersion: 5,
-        supportedVersion: 4,
+        documentVersion: 7,
+        supportedVersion: 6,
         message: "This document uses a future Core format.",
       },
     },
@@ -214,7 +219,7 @@ describe("authoring publication document projection", () => {
 
   it("keeps an unsupported Categorise question Surface structure observable", () => {
     const document = categoriseQuestionDocument("categorise01");
-    document.content![0]!.content!.push({ type: "paragraph" });
+    requirePresent(document.content?.[0]?.content).push({ type: "paragraph" });
 
     expect(() => projectBuiltInAssessmentDocument(document)).toThrow(
       'Surface "slide-categorise-question" must contain exactly one categorise question.',
@@ -224,9 +229,23 @@ describe("authoring publication document projection", () => {
   it("keeps invalid Surface-owned assessment contract data observable", () => {
     const document = categoriseQuestionDocument("categorise01");
     const question = firstDescendant(document, "surface_categorise_question");
-    question.attrs = { ...question.attrs, settings: { feedbackMode: "after_quiz" } };
+    question.attrs = {
+      ...question.attrs,
+      settings: { ...question.attrs?.["settings"], feedbackMode: "after_quiz" },
+    };
 
-    expect(() => projectBuiltInAssessmentDocument(document)).toThrow();
+    expect(() => projectBuiltInAssessmentDocument(document)).toThrow(
+      expect.objectContaining({
+        name: "ZodError",
+        issues: [
+          expect.objectContaining({
+            code: "invalid_enum_value",
+            path: ["feedbackMode"],
+            received: "after_quiz",
+          }),
+        ],
+      }),
+    );
   });
 
   it("keeps unexpected Surface projection defects observable", () => {
@@ -678,7 +697,7 @@ describe("authoring publication document projection", () => {
       nodeType: "missing_projection_assessment",
       title: "Missing projection assessment",
       capabilities: {
-        assessment: defineAssessmentCapability({
+        assessment: defineAssessmentWithoutProjection({
           interactionKind: "single-select",
           experience: {
             submit: true,
@@ -689,7 +708,6 @@ describe("authoring publication document projection", () => {
             perItemFeedback: true,
           },
           response: mcqResponseCodec,
-          projection: undefined as never,
         }),
       },
     });
@@ -795,7 +813,7 @@ describe("authoring publication document projection", () => {
         title: "Invalid projection settings",
       }),
       capabilities: {
-        assessment: defineAssessmentCapability({
+        assessment: defineAssessmentWithUnknownInteraction({
           interactionKind: "single-select",
           experience: {
             submit: true,
@@ -807,7 +825,6 @@ describe("authoring publication document projection", () => {
           },
           response: mcqResponseCodec,
           projection: {
-            projectInteraction: () => ({ kind: "not-a-real-kind" }) as never,
             projectAssessment: () => ({
               kind: "single-select",
               correctOptionId: null,
@@ -883,8 +900,8 @@ describe("authoring publication document projection", () => {
                 {
                   type: "assessment_choices_group",
                   content: [
-                    selectableChoice("option000001", false, "No"),
-                    selectableChoice("option000002", true, "Yes"),
+                    selectableChoice("option000001", "No"),
+                    selectableChoice("option000002", "Yes"),
                   ],
                 },
                 {
@@ -999,20 +1016,18 @@ describe("authoring publication document projection", () => {
         },
       ],
     });
-    expect(
-      (
-        (canvasAttrs["data"] as Record<string, unknown>)["hotspots"] as Array<
-          Record<string, unknown>
-        >
-      )[0],
-    ).not.toHaveProperty("isCorrect");
-    expect(
-      (
-        (canvasAttrs["data"] as Record<string, unknown>)["hotspots"] as Array<
-          Record<string, unknown>
-        >
-      )[0],
-    ).not.toHaveProperty("feedback");
+    const data: unknown = canvasAttrs["data"];
+    if (
+      typeof data !== "object" ||
+      data === null ||
+      !("hotspots" in data) ||
+      !Array.isArray(data.hotspots) ||
+      data.hotspots.length === 0
+    ) {
+      throw new Error("Expected projected hotspot data.");
+    }
+    expect(data.hotspots[0]).not.toHaveProperty("isCorrect");
+    expect(data.hotspots[0]).not.toHaveProperty("feedback");
 
     expect(targets).toMatchObject([
       {
@@ -1178,7 +1193,7 @@ describe("authoring publication document projection", () => {
     const reorderedGroup = reordered.content?.find(
       (child) => child.type === "matching_pairs_group",
     );
-    reorderedGroup!.content = [...(reorderedGroup?.content ?? [])].reverse();
+    requirePresent(reorderedGroup).content = [...(reorderedGroup?.content ?? [])].reverse();
 
     const wrap = (block: JSONContent): JSONContent => ({
       type: "courseDocument",
@@ -1301,9 +1316,7 @@ async function withBlockDefinitions<T>(
   }
 }
 
-function selectableChoice(id: string, isCorrect: boolean, label: string): JSONContent {
-  void isCorrect;
-
+function selectableChoice(id: string, label: string): JSONContent {
   return {
     type: "selectable_choice",
     attrs: { id },
@@ -1340,10 +1353,7 @@ function mcqBlock(id: string, correctOptionId: string): JSONContent {
       emptyField("assessment_prompt"),
       {
         type: "assessment_choices_group",
-        content: [
-          selectableChoice("option000001", correctOptionId === "option000001", "A"),
-          selectableChoice("option000002", correctOptionId === "option000002", "B"),
-        ],
+        content: [selectableChoice("option000001", "A"), selectableChoice("option000002", "B")],
       },
       {
         type: "assessment_actions_group",
@@ -1684,4 +1694,9 @@ function attrsOf(node: JSONContent): Record<string, unknown> {
 function textBetween(node: JSONContent): string {
   if (typeof node.text === "string") return node.text;
   return (node.content ?? []).map(textBetween).join(" ");
+}
+
+function requirePresent<T>(value: T): NonNullable<T> {
+  if (value == null) throw new Error("Expected a fixture value.");
+  return value;
 }

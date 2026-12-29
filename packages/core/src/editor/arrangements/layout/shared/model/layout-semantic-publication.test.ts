@@ -1,4 +1,4 @@
-import type { EmbeddedNodeId } from "@scaffold/contracts";
+import { EmbeddedNodeIdSchema } from "@scaffold/contracts";
 import { Schema } from "@tiptap/pm/model";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -18,9 +18,9 @@ describe("hidden Layout Section semantic publication", () => {
   it.each(["accordion", "paginated", "tabs"] as const)(
     "publishes direct %s Sections in order with exact Layout activation relationships",
     (variant) => {
-      const ownerId = "layout000001" as EmbeddedNodeId;
-      const firstId = "section00001" as EmbeddedNodeId;
-      const secondId = "section00002" as EmbeddedNodeId;
+      const ownerId = EmbeddedNodeIdSchema.parse("layout000001");
+      const firstId = EmbeddedNodeIdSchema.parse("section00001");
+      const secondId = EmbeddedNodeIdSchema.parse("section00002");
       const owner = schema.node("layout", { id: ownerId }, [
         schema.node("section", { id: firstId }, [schema.node("paragraph")]),
         schema.node("section", { id: secondId }, [schema.node("paragraph")]),

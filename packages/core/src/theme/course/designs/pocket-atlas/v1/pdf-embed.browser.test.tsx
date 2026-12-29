@@ -115,9 +115,7 @@ describe("Pocket Atlas PDF recipe", () => {
 
       const restingBackground = getComputedStyle(next).backgroundColor;
       await userEvent.hover(next);
-      await waitForCondition(
-        () => getComputedStyle(next).backgroundColor !== restingBackground,
-      );
+      await waitForCondition(() => getComputedStyle(next).backgroundColor !== restingBackground);
       expect(getComputedStyle(next).backgroundColor).not.toBe(restingBackground);
 
       next.focus();
@@ -156,18 +154,17 @@ function parseRgb(value: string): [number, number, number] {
     .match(/[\d.]+/g)
     ?.slice(0, 3)
     .map(Number);
-  if (!channels || channels.length !== 3) {
+  const [red, green, blue] = channels ?? [];
+  if (red === undefined || green === undefined || blue === undefined) {
     throw new Error(`Expected an RGB colour, received ${value}`);
   }
-  return channels as [number, number, number];
+  return [red, green, blue];
 }
 
 function relativeLuminance([red, green, blue]: [number, number, number]): number {
-  const [r, g, b] = [red, green, blue].map((channel) => {
+  const linearize = (channel: number) => {
     const normalized = channel / 255;
-    return normalized <= 0.04045
-      ? normalized / 12.92
-      : Math.pow((normalized + 0.055) / 1.055, 2.4);
-  });
-  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    return normalized <= 0.04045 ? normalized / 12.92 : Math.pow((normalized + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * linearize(red) + 0.7152 * linearize(green) + 0.0722 * linearize(blue);
 }

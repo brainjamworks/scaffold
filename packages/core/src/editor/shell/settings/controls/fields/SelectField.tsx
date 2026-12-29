@@ -136,6 +136,7 @@ function MenuSelectField({ descriptor, error }: SelectFieldProps) {
         value={typeof field.value === "string" ? field.value : ""}
         onChange={field.onChange}
         options={options}
+        triggerProps={{ ref: field.ref, onBlur: field.onBlur }}
         invalid={Boolean(error)}
         disabled={disabled || options.length === 0}
         {...(descriptor.placeholder ? { placeholder: descriptor.placeholder } : {})}

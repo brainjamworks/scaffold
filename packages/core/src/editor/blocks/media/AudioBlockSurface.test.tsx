@@ -12,7 +12,7 @@ describe("AudioBlockSurface ownership", () => {
     const { container } = render(
       <AudioBlockSurface
         data={{ mode: "external", src: "https://example.com/audio.mp3", title: "Example" }}
-        errorMessage={null}
+        failure={null}
         resolvedUrl="https://example.com/audio.mp3"
       />,
     );
@@ -23,7 +23,7 @@ describe("AudioBlockSurface ownership", () => {
   });
 
   it("keeps the learner missing state semantic", () => {
-    render(<AudioBlockSurface data={null} errorMessage={null} resolvedUrl={null} />);
+    render(<AudioBlockSurface data={null} failure={null} resolvedUrl={null} />);
 
     expect(screen.getByRole("status")).toHaveTextContent("No audio");
   });

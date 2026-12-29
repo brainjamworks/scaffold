@@ -3,11 +3,12 @@ import { describe, expect, it } from "vite-plus/test";
 import { toPortableCourseDocumentAttrs } from "./course-document-attrs";
 
 describe("toPortableCourseDocumentAttrs", () => {
-  it("omits ProseMirror null sentinels for absent orchestration values", () => {
+  it("omits ProseMirror null sentinels for absent working attrs", () => {
     expect(
       toPortableCourseDocumentAttrs({
-        schemaVersion: 5,
-        requiresScaffoldPlus: false,
+        id: null,
+        semanticLabel: null,
+        schemaVersion: 6,
         mode: "slideshow",
         surfaceSize: "16x9",
         overflowMode: "clip",
@@ -17,8 +18,7 @@ describe("toPortableCourseDocumentAttrs", () => {
         presentation: null,
       }),
     ).toEqual({
-      schemaVersion: 5,
-      requiresScaffoldPlus: false,
+      schemaVersion: 6,
       mode: "slideshow",
       surfaceSize: "16x9",
       overflowMode: "clip",

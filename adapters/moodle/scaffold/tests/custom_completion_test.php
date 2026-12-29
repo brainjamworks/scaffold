@@ -19,7 +19,6 @@ namespace mod_scaffold;
 use mod_scaffold\completion\custom_completion;
 use mod_scaffold\local\assessment_state_repository;
 
-
 /**
  * Tests Scaffold custom completion against Moodle completion and DML.
  *
@@ -71,7 +70,7 @@ final class custom_completion_test extends \advanced_testcase {
             (int) $learner->id,
             $artifactid,
             static function (\stdClass $snapshot): \stdClass {
-                $snapshot->problems->{'question-1'} = self::problem(null);
+                $snapshot->problems->{'question-001'} = self::problem(null);
                 return $snapshot;
             },
         );
@@ -85,7 +84,7 @@ final class custom_completion_test extends \advanced_testcase {
             (int) $learner->id,
             $artifactid,
             static function (\stdClass $snapshot): \stdClass {
-                $snapshot->problems->{'question-1'} = self::problem(1.0);
+                $snapshot->problems->{'question-001'} = self::problem(1.0);
                 return $snapshot;
             },
         );
@@ -192,16 +191,16 @@ final class custom_completion_test extends \advanced_testcase {
     private static function target(): array {
         return [
             'schemaVersion' => 2,
-            'targetId' => 'question-1',
-            'blockId' => 'block-question-1',
+            'targetId' => 'question-001',
+            'blockId' => 'block-q-0001',
             'blockType' => 'mcq',
             'interaction' => [
                 'kind' => 'single-select',
-                'options' => [['id' => 'option-a'], ['id' => 'option-b']],
+                'options' => [['id' => 'option-a-001'], ['id' => 'option-b-001']],
             ],
             'assessment' => [
                 'kind' => 'single-select',
-                'correctOptionId' => 'option-b',
+                'correctOptionId' => 'option-b-001',
                 'feedbackByOptionId' => (object) [],
             ],
             'settings' => [

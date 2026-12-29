@@ -212,6 +212,15 @@ export interface NestedOwnerDocumentTreeFixture {
   readonly ownerIds: readonly EmbeddedNodeId[];
 }
 
+export interface ActivationScaleDocumentTreeFixture {
+  readonly doc: ProseMirrorNode;
+  readonly courseStructure: ProjectedCourseStructure;
+  readonly definitions: DocumentTreeDefinitionLookup;
+  readonly ownerIds: readonly EmbeddedNodeId[];
+  readonly childIds: readonly EmbeddedNodeId[];
+  readonly ownerIdByChildId: ReadonlyMap<EmbeddedNodeId, EmbeddedNodeId>;
+}
+
 export function createScaleDocumentTreeFixture(input: {
   readonly surfaceCount: number;
   readonly blocksPerSurface: number;
@@ -319,6 +328,90 @@ export function createNestedOwnerDocumentTreeFixture(input: {
     courseStructure: requireCourseStructure(doc),
     definitions,
     ownerIds: Object.freeze(ownerIds),
+  };
+}
+
+export function createActivationScaleDocumentTreeFixture(input: {
+  readonly blockCount: number;
+  readonly childrenPerBlock: number;
+}): ActivationScaleDocumentTreeFixture {
+  if (!Number.isSafeInteger(input.blockCount) || input.blockCount < 1) {
+    throw new RangeError("Activation scale fixture blockCount must be a positive integer.");
+  }
+  if (!Number.isSafeInteger(input.childrenPerBlock) || input.childrenPerBlock < 1) {
+    throw new RangeError("Activation scale fixture childrenPerBlock must be a positive integer.");
+  }
+
+  const ownerIds: EmbeddedNodeId[] = [];
+  const childIds: EmbeddedNodeId[] = [];
+  const ownerIdByChildId = new Map<EmbeddedNodeId, EmbeddedNodeId>();
+
+  const blocks = Array.from({ length: input.blockCount }, (_, blockIndex) => {
+    const ownerId = makeNodeId("ab", blockIndex + 1);
+    ownerIds.push(ownerId);
+    const children = Array.from({ length: input.childrenPerBlock }, (_, childIndex) => {
+      const ordinal = blockIndex * input.childrenPerBlock + childIndex + 1;
+      const childId = makeNodeId("ac", ordinal);
+      childIds.push(childId);
+      ownerIdByChildId.set(childId, ownerId);
+      return schema.node("published_container", { id: childId });
+    });
+    return schema.node("owner_block", { id: ownerId }, children);
+  });
+
+  const surface = schema.node(
+    "surface",
+    {
+      id: makeNodeId("sf", 1),
+      variant: "activation-scale-surface",
+    },
+    blocks,
+  );
+  const doc = documentNode("page", [surface]);
+  const definitions = lookup(
+    new Map([
+      [
+        "owner_block",
+        {
+          nodeType: "owner_block",
+          title: "Activating block",
+          isAssessment: false,
+          documentTree: {
+            projectChildren: ({ helpers, ownerId }) =>
+              helpers.projectDirectOwnedMembers({
+                nodeType: "published_container",
+                describe: ({ node, ordinal }) => ({
+                  label: `Member ${ordinal + 1}`,
+                  authoringAnchorId: ownerId,
+                  activation: [
+                    {
+                      ownerId,
+                      childId: EmbeddedNodeIdSchema.parse(node.attrs["id"]),
+                      ownerKind: "block" as const,
+                    },
+                  ],
+                }),
+              }),
+          },
+        },
+      ],
+    ] as const),
+    new Map(),
+    new Map([
+      [
+        "activation-scale-surface",
+        { id: "activation-scale-surface", title: "Activation scale Surface" },
+      ],
+    ] as const),
+  );
+
+  return {
+    doc,
+    courseStructure: requireCourseStructure(doc),
+    definitions,
+    ownerIds: Object.freeze(ownerIds),
+    childIds: Object.freeze(childIds),
+    ownerIdByChildId,
   };
 }
 

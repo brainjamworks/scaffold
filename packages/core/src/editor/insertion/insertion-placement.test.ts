@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { Editor, type JSONContent } from "@tiptap/core";
-import type { Icon } from "@phosphor-icons/react";
+import { ArticleIcon } from "@phosphor-icons/react";
 import { Schema, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { EditorState, TextSelection } from "@tiptap/pm/state";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -34,13 +34,12 @@ import { resolveInsertActionPlacement } from "./insertion-placement";
 
 const editors: Editor[] = [];
 const coreAuthoringComposition = createCoreScaffoldAuthoringComposition();
-const TestIcon = (() => null) as unknown as Icon;
 const ordinaryInsertAction: InsertAction = Object.freeze({
   id: "test-paragraph",
   nodeType: "paragraph",
   title: "Paragraph",
   description: "Test paragraph",
-  icon: TestIcon,
+  icon: ArticleIcon,
   category: "content",
   content: () => ({ type: "paragraph" }),
 });
@@ -535,13 +534,13 @@ function requireDirectLayer(owner: JSONContent): JSONContent {
   return layer;
 }
 
-function editorFacade(doc: ProseMirrorNode, paragraphId: string): Editor {
+function editorFacade(doc: ProseMirrorNode, paragraphId: string) {
   const paragraph = nodeRangeById(doc, paragraphId);
   const state = EditorState.create({
     doc,
     selection: TextSelection.create(doc, paragraph.from + 1),
   });
-  return { state, schema: layerSchema } as Editor;
+  return { state, schema: layerSchema };
 }
 
 function layerContext(entries: readonly (readonly [string, string])[]): LayerEditingContext {

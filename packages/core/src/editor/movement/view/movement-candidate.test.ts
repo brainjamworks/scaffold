@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { requirePresent } from "../require-present.test-helper";
 import { Editor, Node, mergeAttributes, type JSONContent } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
@@ -921,14 +922,12 @@ describe("contained authored movement policy", () => {
 describe("movement candidate construction", () => {
   it("constructs and semantically keys a movement intent from a cached query result", () => {
     const editor = makeEditor([block("a"), block("b")]);
-    const source = resolveMovementNodeContext(
-      editor.state.doc,
-      nodePos(editor, "test_block", "a"),
-    )!;
-    const targetContext = resolveMovementNodeContext(
-      editor.state.doc,
-      nodePos(editor, "test_block", "b"),
-    )!;
+    const source = requirePresent(
+      resolveMovementNodeContext(editor.state.doc, nodePos(editor, "test_block", "a")),
+    );
+    const targetContext = requirePresent(
+      resolveMovementNodeContext(editor.state.doc, nodePos(editor, "test_block", "b")),
+    );
     const target = createMovementTarget(targetContext, rect());
 
     const candidate = deriveMovementCandidateWithLookup({
@@ -945,14 +944,12 @@ describe("movement candidate construction", () => {
 
   it("keeps final movement policy authoritative after a cached geometry hit", () => {
     const editor = makeEditor([block("a"), block("b")]);
-    const source = resolveMovementNodeContext(
-      editor.state.doc,
-      nodePos(editor, "test_block", "a"),
-    )!;
-    const targetContext = resolveMovementNodeContext(
-      editor.state.doc,
-      nodePos(editor, "test_block", "b"),
-    )!;
+    const source = requirePresent(
+      resolveMovementNodeContext(editor.state.doc, nodePos(editor, "test_block", "a")),
+    );
+    const targetContext = requirePresent(
+      resolveMovementNodeContext(editor.state.doc, nodePos(editor, "test_block", "b")),
+    );
 
     expect(
       deriveMovementCandidateWithLookup({
@@ -976,14 +973,12 @@ describe("movement candidate construction", () => {
         containedChild("selectable_choice", "b"),
       ]),
     ]);
-    const source = resolveMovementNodeContext(
-      editor.state.doc,
-      nodePos(editor, "selectable_choice", "a"),
-    )!;
-    const targetContext = resolveMovementNodeContext(
-      editor.state.doc,
-      nodePos(editor, "selectable_choice", "b"),
-    )!;
+    const source = requirePresent(
+      resolveMovementNodeContext(editor.state.doc, nodePos(editor, "selectable_choice", "a")),
+    );
+    const targetContext = requirePresent(
+      resolveMovementNodeContext(editor.state.doc, nodePos(editor, "selectable_choice", "b")),
+    );
     const target = new ContainedMovementTarget(targetContext, rect());
 
     const candidate = deriveContainedMovementCandidate({
@@ -998,14 +993,12 @@ describe("movement candidate construction", () => {
 
   it("compares semantic target keys plus intent instead of rectangle identity", () => {
     const editor = makeEditor([block("a"), block("b")]);
-    const source = resolveMovementNodeContext(
-      editor.state.doc,
-      nodePos(editor, "test_block", "a"),
-    )!;
-    const targetContext = resolveMovementNodeContext(
-      editor.state.doc,
-      nodePos(editor, "test_block", "b"),
-    )!;
+    const source = requirePresent(
+      resolveMovementNodeContext(editor.state.doc, nodePos(editor, "test_block", "a")),
+    );
+    const targetContext = requirePresent(
+      resolveMovementNodeContext(editor.state.doc, nodePos(editor, "test_block", "b")),
+    );
     const first = deriveMovementCandidateWithLookup({
       point: { x: 100, y: 125 },
       queryResult: {
@@ -1038,8 +1031,13 @@ describe("indexed structure movement integration", () => {
     const framedCell = cell([framedBlock("framed")]);
     const editor = makeEditor([block("source"), grid([emptyCell, framedCell])]);
     const sourcePos = nodePos(editor, "test_block", "source");
-    const emptyCellPos = nodePos(editor, "cell", emptyCell.attrs?.["id"] as string);
-    const framedCellPos = nodePos(editor, "cell", framedCell.attrs?.["id"] as string);
+    const emptyCellId: unknown = emptyCell.attrs?.["id"];
+    const framedCellId: unknown = framedCell.attrs?.["id"];
+    if (typeof emptyCellId !== "string" || typeof framedCellId !== "string") {
+      throw new Error("Expected movement fixture cell IDs");
+    }
+    const emptyCellPos = nodePos(editor, "cell", emptyCellId);
+    const framedCellPos = nodePos(editor, "cell", framedCellId);
     const framedPos = nodePos(editor, "test_framed_block", "framed");
     const harness = indexedMovementHarness(
       editor,

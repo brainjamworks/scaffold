@@ -87,7 +87,6 @@ describe("surface view settings", () => {
           mode: "slideshow",
           surfaceSize: "16x9",
           overflowMode: "clip",
-          requiresScaffoldPlus: false,
           branching: null,
           learnerInteractions: null,
           presentation: null,

@@ -7,7 +7,9 @@ from xblock.fields import Float, Integer, Scope, String
 from xblock.scorable import ScorableXBlockMixin, Score
 
 from .activity import (
+    LEARNER_ACTIVITY_ERROR_MALFORMED_STATE,
     LearnerActivityOperationValidationError,
+    extract_authorized_learner_activities,
     load_learner_activity_snapshot,
     save_learner_activity_snapshot,
 )
@@ -34,8 +36,11 @@ from .quiz import (
     finalize_expired_quiz_attempt as finalize_expired_quiz_attempt_state,
     finish_quiz_attempt as finish_quiz_attempt_state,
     iso_has_expired,
+    public_quiz_attempt,
     quiz_attempt_expires_at,
+    quiz_attempt_for_request,
     quiz_group_by_id,
+    quiz_group_for_request,
     quiz_settings,
     public_quiz_problems_by_target_id,
     reveal_quiz_answers as reveal_quiz_answers_state,
@@ -53,6 +58,7 @@ from .scorebook import (
 )
 from .state import (
     AssessmentStorageValidationError,
+    PUBLICATION_VERSION,
     PublicationStorageValidationError,
     artifact_revision,
     artifact_from_json,
@@ -74,6 +80,7 @@ from .validation.content_save import (
     ContentSaveValidationError,
     validate_artifact_save,
 )
+from .validation.course_requirement import SCAFFOLD_DOCUMENT_FORMAT_VERSION
 from .validation.learning_event import (
     LearningEventValidationError,
     validate_learning_event_request,
@@ -82,7 +89,7 @@ from .validation.publication import (
     PublicationValidationError,
     validate_publication_payload,
 )
-from .views import add_scaffold_view_resources
+from .views import add_scaffold_view_resources, classify_learner_publication_access
 
 try:
     from web_fragments.fragment import Fragment
@@ -263,8 +270,16 @@ class ScaffoldXBlock(ScorableXBlockMixin, XBlock):
             self._artifact_id(),
         )
 
+    def _learner_activity_map(self):
+        publication = self._learner_publication()
+        if publication is None:
+            return {}
+        return extract_authorized_learner_activities(
+            publication["learnerContent"],
+        )
+
     def _learner_activity_block_ids(self):
-        return _learner_activity_block_ids(self._learner_content())
+        return set(self._learner_activity_map())
 
     def _course_key(self):
         return resolve_course_key(
@@ -341,7 +356,7 @@ class ScaffoldXBlock(ScorableXBlockMixin, XBlock):
             published_at = utc_now_iso()
             publication_json = serialize_learner_publication_envelope(
                 {
-                    "publicationVersion": 1,
+                    "publicationVersion": PUBLICATION_VERSION,
                     "sourceArtifactRevision": current_revision,
                     "publishedAt": published_at,
                     "artifact": bundle["artifact"],
@@ -470,6 +485,38 @@ class ScaffoldXBlock(ScorableXBlockMixin, XBlock):
             {"success": True, "hintsShown": problem["hintsShown"]},
             canonical_problem_snapshot(problems, target_id),
             target,
+        )
+
+    @XBlock.json_handler
+    def read_quiz_attempt(self, data, suffix=""):
+        try:
+            publication = self._learner_publication()
+        except PublicationStorageValidationError:
+            publication = None
+        if (
+            publication is None
+            or classify_learner_publication_access(publication)["status"] != "supported"
+        ):
+            return {"success": False, "error": "Scaffold content access is unavailable."}
+
+        assessment_groups = self._assessment_groups()
+        group, target_ids, settings, error = quiz_group_for_request(
+            data, assessment_groups,
+        )
+        if error is not None:
+            return {"success": False, "error": error}
+
+        snapshot = self._assessment_snapshot()
+        group_id = group["groupId"]
+        attempt, _, error = quiz_attempt_for_request(data, group_id, snapshot["quizzes"])
+        if error is not None:
+            return {"success": False, "error": error}
+
+        return _quiz_command_response(
+            public_quiz_attempt(attempt, group_id, settings, success=True),
+            snapshot["problems"],
+            target_ids,
+            assessment_groups,
         )
 
     @XBlock.json_handler
@@ -632,12 +679,19 @@ class ScaffoldXBlock(ScorableXBlockMixin, XBlock):
                 self._learner_activity_snapshot(),
                 _without_protocol_version(data),
                 self._artifact_id(),
+                self._learner_activity_map(),
             )
+        except LearnerActivityOperationValidationError as exc:
+            return {"success": False, "error": str(exc), "errorCode": exc.code}
         except (
-            LearnerActivityOperationValidationError,
             LearnerActivityStorageValidationError,
+            PublicationStorageValidationError,
         ) as exc:
-            return {"success": False, "error": str(exc)}
+            return {
+                "success": False,
+                "error": str(exc),
+                "errorCode": LEARNER_ACTIVITY_ERROR_MALFORMED_STATE,
+            }
 
     @XBlock.json_handler
     def save_learner_activity(self, data, suffix=""):
@@ -646,15 +700,21 @@ class ScaffoldXBlock(ScorableXBlockMixin, XBlock):
                 self._learner_activity_snapshot(),
                 _without_protocol_version(data),
                 self._artifact_id(),
-                self._learner_activity_block_ids(),
+                self._learner_activity_map(),
             )
             self._set_learner_activity_snapshot(snapshot)
             return record
+        except LearnerActivityOperationValidationError as exc:
+            return {"success": False, "error": str(exc), "errorCode": exc.code}
         except (
-            LearnerActivityOperationValidationError,
             LearnerActivityStorageValidationError,
+            PublicationStorageValidationError,
         ) as exc:
-            return {"success": False, "error": str(exc)}
+            return {
+                "success": False,
+                "error": str(exc),
+                "errorCode": LEARNER_ACTIVITY_ERROR_MALFORMED_STATE,
+            }
 
     @XBlock.json_handler
     def accept_learning_event(self, data, suffix=""):
@@ -1061,29 +1121,6 @@ def _replace_active_publication(block, replacements):
         raise
 
 
-def _learner_activity_block_ids(content):
-    block_ids = set()
-
-    def visit(value):
-        if isinstance(value, list):
-            for item in value:
-                visit(item)
-            return
-        if not isinstance(value, dict):
-            return
-
-        if value.get("type") in {"checklist", "flashcard"}:
-            attrs = value.get("attrs")
-            block_id = attrs.get("id") if isinstance(attrs, dict) else None
-            if isinstance(block_id, str) and block_id.strip():
-                block_ids.add(block_id)
-
-        visit(value.get("content"))
-
-    visit(content)
-    return block_ids
-
-
 def _create_empty_artifact_bundle(artifact_id, title, mode):
     content = _create_empty_course_document(mode)
     artifact_title = (
@@ -1121,8 +1158,7 @@ def _create_empty_course_document(mode):
             {
                 "type": "courseDocument",
                 "attrs": {
-                    "schemaVersion": 4,
-                    "requiresScaffoldPlus": False,
+                    "schemaVersion": SCAFFOLD_DOCUMENT_FORMAT_VERSION,
                     "mode": mode,
                     "surfaceSize": "fluid",
                     "overflowMode": "grow",

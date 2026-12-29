@@ -191,7 +191,7 @@ describe("key-value list block", () => {
 
     expect(add.classList.contains("sc-app-block-add--item")).toBe(true);
     expect(add.classList.contains("sc-app-key-value-list-add")).toBe(true);
-    expect(add).toHaveTextContent(/^Add item$/);
+    expect(add.textContent?.replace(/\s+/g, " ").trim()).toMatch(/^Add item$/);
     expect(add.querySelector("svg")).toBeNull();
     expect(add.querySelector('[class*="sc-app-key-value-list-add__"]')).toBeNull();
     fixture.destroy();

@@ -17,27 +17,27 @@
     "sync:learner-activity-artifact": "node scripts/sync-learner-activity-artifact.mjs --write",
     "sync:third-party-libraries": "node scripts/sync-third-party-libraries.mjs --write",
     "test": "vp run check:artifacts && vp run test:unchecked",
-    "test:unchecked": "vp test run --passWithNoTests && node --test tests/moodle-amd.node.mjs tests/repository-contracts.node.mjs tests/third-party-libraries.node.mjs && python3 -m unittest tests/test_package.py",
+    "test:unchecked": "vp test run && node --test tests/moodle-amd.node.mjs tests/repository-contracts.node.mjs tests/third-party-libraries.node.mjs && python3 -m unittest tests/test_package.py",
     "verify": "vp run check:artifacts && vp run php:lint && vp run test:unchecked && vp run build:unchecked"
   },
   "dependencies": {
     "@scaffold/contracts": "workspace:*",
     "@scaffold/core": "workspace:*",
-    "katex": "^0.16.47",
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "katex": "0.18.10",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.6.1",
     "@types/node": "catalog:",
-    "@types/react": "^19.2.0",
-    "@types/react-dom": "^19.2.0",
-    "@vitejs/plugin-react": "^6.0.2",
-    "happy-dom": "^20.10.2",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "happy-dom": "21.0.4",
     "typescript": "~5.9.3",
-    "vite": "npm:@voidzero-dev/vite-plus-core@0.2.4",
-    "vite-plus": "0.2.4"
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
+    "vite-plus": "1.12.0"
   }
 }

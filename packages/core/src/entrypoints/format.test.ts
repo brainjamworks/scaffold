@@ -16,6 +16,9 @@ import type {
   CreateScaffoldArtifactInput,
   CreateScaffoldDocumentContentInput,
   OverflowMode,
+  InteractionsFixtureArtifact,
+  InteractionsFixtureIds,
+  ProjectedInteractionsFixture,
   ProjectedCourseSection,
   ProjectedCourseStructure,
   ProjectedCourseSurface,
@@ -28,6 +31,8 @@ import type {
   SurfaceId,
   SurfaceSize,
 } from "@scaffold/core/format";
+
+import * as sourceFormat from "./format";
 
 type FormatTypeSurface = {
   authoringEstablishment: AuthoringDocumentEstablishmentResult;
@@ -78,6 +83,7 @@ describe("@scaffold/core/format", () => {
       "readCourseDocumentMode",
     ]);
     expect(Object.values(format).every((value) => value !== undefined)).toBe(true);
+    expect(Object.keys(sourceFormat).sort()).toEqual(Object.keys(format).sort());
   });
 
   it("publishes every format input, result, document, and schema-derived type", () => {
@@ -100,6 +106,42 @@ describe("@scaffold/core/format", () => {
       surfaceIds: ["surface-page"],
     });
     expect(format).not.toHaveProperty("applyCourseStructureCommand");
+  });
+
+  it("projects the saved Tabs rule and reports unavailable commands through Format", () => {
+    const artifact: InteractionsFixtureArtifact = sourceFormat.createInteractionsFixtureArtifact();
+    const ids: InteractionsFixtureIds = sourceFormat.INTERACTIONS_FIXTURE_IDS;
+    expect(artifact).toMatchObject({
+      id: sourceFormat.INTERACTIONS_FIXTURE_ARTIFACT_ID,
+      title: "Interactions fixture",
+      mode: "slideshow",
+    });
+
+    const report: ProjectedInteractionsFixture = sourceFormat.projectInteractionsFixture(
+      artifact.content,
+    );
+    expect(report.courseStructure.surfaceIds).toEqual([ids.coverSurface, ids.contentSurface]);
+    expect(report.projection.rules).toMatchObject([
+      {
+        rule: { id: ids.rule, isEnabled: true },
+        diagnostics: [],
+        when: { option: { availability: "available", targetId: ids.tabOne, type: "selected" } },
+        commands: [{ option: { availability: "available", targetId: ids.tabTwo, type: "select" } }],
+      },
+    ]);
+
+    const command =
+      artifact.content.content?.[0]?.attrs?.["learnerInteractions"].surfaces[0].rules[0].commands[0]
+        .command;
+    if (!command) throw new Error("Expected the fixture's saved Tabs command");
+    command.type = "unavailable-command";
+    const unavailable = sourceFormat.projectInteractionsFixture(artifact.content);
+    expect(unavailable.projection.rules[0]?.commands[0]).toMatchObject({
+      option: { availability: "unavailable", targetId: ids.tabTwo, type: "unavailable-command" },
+      diagnostics: [
+        { reason: "command-not-declared", targetId: ids.tabTwo, type: "unavailable-command" },
+      ],
+    });
   });
 
   it("keeps authoring preparation and compatibility working state off the format seam", () => {

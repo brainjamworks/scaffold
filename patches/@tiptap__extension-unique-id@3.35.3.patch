@@ -1,0 +1,194 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index 2f6304e82ec989847cb14e24b621eb02a802162b..59f888423bcbc8bfad2e119647bed7b7c534a521 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -6,7 +6,6 @@ let _tiptap_core = require("@tiptap/core");
+ let _tiptap_pm_model = require("@tiptap/pm/model");
+ let _tiptap_pm_state = require("@tiptap/pm/state");
+ let uuid = require("uuid");
+-let _tiptap_pm_transform = require("@tiptap/pm/transform");
+ // src/helpers/findDuplicates.ts
+ /**
+ * Returns a list of duplicated items within an array.
+@@ -20,54 +19,6 @@ function findDuplicates(items) {
+ 	});
+ 	return Array.from(duplicates);
+ }
+-// src/helpers/updatePrependedTextblockIds.ts
+-function findPasteStart(paste) {
+-	const step = paste === null || paste === void 0 ? void 0 : paste.steps[0];
+-	if (!(paste === null || paste === void 0 ? void 0 : paste.getMeta("paste")) || paste.steps.length !== 1 || !(step instanceof _tiptap_pm_transform.ReplaceStep)) return;
+-	const before = paste.before.resolve(step.to);
+-	if (!before.parent.isTextblock || before.parentOffset !== 0 || !before.parent.content.size || (step.from === step.to ? step.slice.openStart === 0 : step.from !== before.before())) return;
+-	return before;
+-}
+-function findRetainedTextblock(before, { mapping, doc }) {
+-	const start = mapping.mapResult(before.pos, 1);
+-	const end = mapping.mapResult(before.end(), -1);
+-	if (start.deleted || end.deleted) return;
+-	const after = doc.resolve(start.pos);
+-	if (after.depth !== before.depth || after.end() !== end.pos) return;
+-	if (after.parent.type !== before.parent.type || !_tiptap_pm_model.Mark.sameSet(after.parent.marks, before.parent.marks) || !after.parent.content.cut(after.parentOffset).eq(before.parent.content)) return;
+-	return after;
+-}
+-function findPrependedTextblock(paste, transform) {
+-	const before = findPasteStart(paste);
+-	if (!before) return;
+-	const { mapping, doc } = transform;
+-	const after = findRetainedTextblock(before, transform);
+-	if (!after || !after.node(-1).sameMarkup(before.node(-1)) || after.start(-1) !== mapping.map(before.start(-1), -1)) return;
+-	const first = doc.resolve(mapping.map(before.before(), -1));
+-	if (!first.nodeAfter || first.parent !== after.node(-1) || first.index() >= after.index(-1)) return;
+-	return {
+-		original: before.parent,
+-		prependedFrom: first.pos,
+-		retained: {
+-			node: after.parent,
+-			pos: after.before()
+-		}
+-	};
+-}
+-function updatePrependedTextblockIds(tr, paste, transform, types, { attributeName, generateID }) {
+-	const prepend = findPrependedTextblock(paste, transform);
+-	if (!prepend || !types.includes(prepend.original.type.name)) return;
+-	const { original, prependedFrom, retained } = prepend;
+-	const originalId = original.attrs[attributeName];
+-	if (originalId == null) return;
+-	tr.doc.nodesBetween(prependedFrom, retained.pos, (node, pos) => {
+-		if (pos >= prependedFrom && types.includes(node.type.name) && node.attrs[attributeName] === originalId) tr.setNodeAttribute(pos, attributeName, generateID({
+-			node,
+-			pos
+-		}));
+-	});
+-	if (retained.node.attrs[attributeName] !== originalId) tr.setNodeAttribute(retained.pos, attributeName, originalId);
+-}
+ // src/unique-id.ts
+ const resolveTypes = (types, extensions) => {
+ 	if (types !== "all") return types;
+@@ -231,10 +182,9 @@ const UniqueID = _tiptap_core.Extension.create({
+ 				const { attributeName, generateID } = this.options;
+ 				const transform = (0, _tiptap_core.combineTransactionSteps)(oldState.doc, transactions);
+ 				const { mapping } = transform;
+-				updatePrependedTextblockIds(tr, transactions[0], transform, types, this.options);
+-				const docAfterPrepend = tr.doc;
++				// Preserve Scaffold’s stable paragraph ID through the normal paste mapping.
+ 				(0, _tiptap_core.getChangedRanges)(transform).forEach(({ newRange }) => {
+-					const newNodes = (0, _tiptap_core.findChildrenInRange)(docAfterPrepend, newRange, (node) => {
++					const newNodes = (0, _tiptap_core.findChildrenInRange)(newState.doc, newRange, (node) => {
+ 						return types.includes(node.type.name);
+ 					});
+ 					const newIds = newNodes.map(({ node }) => node.attrs[attributeName]).filter((id) => id !== null);
+diff --git a/dist/index.js b/dist/index.js
+index cbd4ef0fccd3a2c487600133394b3c103aafc966..113e46f4c4a679d262a92cf195fe87e2c50eb314 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1,8 +1,7 @@
+ import { Extension, combineTransactionSteps, findChildren, findChildrenInRange, getChangedRanges, getSchema, splitExtensions } from "@tiptap/core";
+-import { Fragment, Mark, Node, Slice } from "@tiptap/pm/model";
++import { Fragment, Node, Slice } from "@tiptap/pm/model";
+ import { EditorState, Plugin, PluginKey } from "@tiptap/pm/state";
+ import { v4 } from "uuid";
+-import { ReplaceStep } from "@tiptap/pm/transform";
+ // src/helpers/findDuplicates.ts
+ /**
+ * Returns a list of duplicated items within an array.
+@@ -16,54 +15,6 @@ function findDuplicates(items) {
+ 	});
+ 	return Array.from(duplicates);
+ }
+-// src/helpers/updatePrependedTextblockIds.ts
+-function findPasteStart(paste) {
+-	const step = paste === null || paste === void 0 ? void 0 : paste.steps[0];
+-	if (!(paste === null || paste === void 0 ? void 0 : paste.getMeta("paste")) || paste.steps.length !== 1 || !(step instanceof ReplaceStep)) return;
+-	const before = paste.before.resolve(step.to);
+-	if (!before.parent.isTextblock || before.parentOffset !== 0 || !before.parent.content.size || (step.from === step.to ? step.slice.openStart === 0 : step.from !== before.before())) return;
+-	return before;
+-}
+-function findRetainedTextblock(before, { mapping, doc }) {
+-	const start = mapping.mapResult(before.pos, 1);
+-	const end = mapping.mapResult(before.end(), -1);
+-	if (start.deleted || end.deleted) return;
+-	const after = doc.resolve(start.pos);
+-	if (after.depth !== before.depth || after.end() !== end.pos) return;
+-	if (after.parent.type !== before.parent.type || !Mark.sameSet(after.parent.marks, before.parent.marks) || !after.parent.content.cut(after.parentOffset).eq(before.parent.content)) return;
+-	return after;
+-}
+-function findPrependedTextblock(paste, transform) {
+-	const before = findPasteStart(paste);
+-	if (!before) return;
+-	const { mapping, doc } = transform;
+-	const after = findRetainedTextblock(before, transform);
+-	if (!after || !after.node(-1).sameMarkup(before.node(-1)) || after.start(-1) !== mapping.map(before.start(-1), -1)) return;
+-	const first = doc.resolve(mapping.map(before.before(), -1));
+-	if (!first.nodeAfter || first.parent !== after.node(-1) || first.index() >= after.index(-1)) return;
+-	return {
+-		original: before.parent,
+-		prependedFrom: first.pos,
+-		retained: {
+-			node: after.parent,
+-			pos: after.before()
+-		}
+-	};
+-}
+-function updatePrependedTextblockIds(tr, paste, transform, types, { attributeName, generateID }) {
+-	const prepend = findPrependedTextblock(paste, transform);
+-	if (!prepend || !types.includes(prepend.original.type.name)) return;
+-	const { original, prependedFrom, retained } = prepend;
+-	const originalId = original.attrs[attributeName];
+-	if (originalId == null) return;
+-	tr.doc.nodesBetween(prependedFrom, retained.pos, (node, pos) => {
+-		if (pos >= prependedFrom && types.includes(node.type.name) && node.attrs[attributeName] === originalId) tr.setNodeAttribute(pos, attributeName, generateID({
+-			node,
+-			pos
+-		}));
+-	});
+-	if (retained.node.attrs[attributeName] !== originalId) tr.setNodeAttribute(retained.pos, attributeName, originalId);
+-}
+ // src/unique-id.ts
+ const resolveTypes = (types, extensions) => {
+ 	if (types !== "all") return types;
+@@ -227,10 +178,9 @@ const UniqueID = Extension.create({
+ 				const { attributeName, generateID } = this.options;
+ 				const transform = combineTransactionSteps(oldState.doc, transactions);
+ 				const { mapping } = transform;
+-				updatePrependedTextblockIds(tr, transactions[0], transform, types, this.options);
+-				const docAfterPrepend = tr.doc;
++				// Preserve Scaffold’s stable paragraph ID through the normal paste mapping.
+ 				getChangedRanges(transform).forEach(({ newRange }) => {
+-					const newNodes = findChildrenInRange(docAfterPrepend, newRange, (node) => {
++					const newNodes = findChildrenInRange(newState.doc, newRange, (node) => {
+ 						return types.includes(node.type.name);
+ 					});
+ 					const newIds = newNodes.map(({ node }) => node.attrs[attributeName]).filter((id) => id !== null);
+diff --git a/src/helpers/updatePrependedTextblockIds.ts b/src/helpers/updatePrependedTextblockIds.ts
+deleted file mode 100644
+index a7da376b82228a55310a843f7534ef517732008b..0000000000000000000000000000000000000000
+diff --git a/src/unique-id.ts b/src/unique-id.ts
+index 3aa79b92597816f8f0dd2e865b4cbb62f6ca3774..0fc36873c6fd11e486341e8710782b6a31febc0a 100644
+--- a/src/unique-id.ts
++++ b/src/unique-id.ts
+@@ -14,7 +14,6 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
+ import { v4 as uuidv4 } from 'uuid'
+ 
+ import { findDuplicates } from './helpers/findDuplicates.js'
+-import { updatePrependedTextblockIds } from './helpers/updatePrependedTextblockIds.js'
+ 
+ export type UniqueIDGenerationContext = {
+   node: ProseMirrorNode
+@@ -346,14 +345,13 @@ export const UniqueID = Extension.create<UniqueIDOptions>({
+           const { attributeName, generateID } = this.options
+           const transform = combineTransactionSteps(oldState.doc, transactions as Transaction[])
+           const { mapping } = transform
+-          updatePrependedTextblockIds(tr, transactions[0], transform, types, this.options)
+-          const docAfterPrepend = tr.doc
++          // Preserve Scaffold’s stable paragraph ID through the normal paste mapping.
+ 
+           // get changed ranges based on the old state
+           const changes = getChangedRanges(transform)
+ 
+           changes.forEach(({ newRange }) => {
+-            const newNodes = findChildrenInRange(docAfterPrepend, newRange, node => {
++            const newNodes = findChildrenInRange(newState.doc, newRange, node => {
+               return types.includes(node.type.name)
+             })
+ 

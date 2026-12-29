@@ -27,6 +27,10 @@ const supportedSemantics = new Set([scoreSemanticVersion, spatialPlacementSemant
 
 type JsonSchemaObject = Record<string, unknown>;
 
+function isSchemaObject(value: unknown): value is JsonSchemaObject {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
 function auditSemanticProtocol(schema: JsonSchemaObject): void {
   const manifest = schema[semanticManifestKeyword];
   const declared = new Set<string>();
@@ -67,10 +71,10 @@ function auditSemanticProtocol(schema: JsonSchemaObject): void {
 
     for (const keyword of ["definitions", "properties"] as const) {
       const children = node[keyword];
-      if (children && typeof children === "object" && !Array.isArray(children)) {
+      if (isSchemaObject(children)) {
         for (const [name, child] of Object.entries(children)) {
-          if (child && typeof child === "object" && !Array.isArray(child)) {
-            visit(child as JsonSchemaObject, `${path}/${keyword}/${name}`);
+          if (isSchemaObject(child)) {
+            visit(child, `${path}/${keyword}/${name}`);
           }
         }
       }
@@ -79,16 +83,16 @@ function auditSemanticProtocol(schema: JsonSchemaObject): void {
       const children = node[keyword];
       if (Array.isArray(children)) {
         children.forEach((child, index) => {
-          if (child && typeof child === "object" && !Array.isArray(child)) {
-            visit(child as JsonSchemaObject, `${path}/${keyword}/${index}`);
+          if (isSchemaObject(child)) {
+            visit(child, `${path}/${keyword}/${index}`);
           }
         });
       }
     }
     for (const keyword of ["items", "propertyNames", "additionalProperties"] as const) {
       const child = node[keyword];
-      if (child && typeof child === "object" && !Array.isArray(child)) {
-        visit(child as JsonSchemaObject, `${path}/${keyword}`);
+      if (isSchemaObject(child)) {
+        visit(child, `${path}/${keyword}`);
       }
     }
   };
@@ -154,23 +158,25 @@ function replaceRefs(value: unknown, from: string, to: string): void {
 }
 
 function schemaDefinition(schema: JsonSchemaObject, definitionName: string): JsonSchemaObject {
-  const definitions = schema.definitions as Record<string, JsonSchemaObject>;
+  const definitions = schema.definitions;
+  if (!isSchemaObject(definitions)) throw new Error("Missing schema definitions");
   const definition = definitions[definitionName];
-  if (!definition) throw new Error(`Missing schema definition: ${definitionName}`);
+  if (!isSchemaObject(definition)) throw new Error(`Missing schema definition: ${definitionName}`);
   return definition;
 }
 
 function renamedScoreSchema(): JsonSchemaObject {
-  const schema = structuredClone(assessmentJsonSchema) as unknown as JsonSchemaObject;
+  const schema: JsonSchemaObject = structuredClone(assessmentJsonSchema);
   schema[semanticManifestKeyword] = [scoreSemanticVersion, spatialPlacementSemanticVersion];
-  const definitions = schema.definitions as Record<string, JsonSchemaObject>;
+  const definitions = schema.definitions;
+  if (!isSchemaObject(definitions)) throw new Error("Missing schema definitions");
   definitions.CanonicalScore = schemaDefinition(schema, "Score");
   Reflect.deleteProperty(definitions, "Score");
   replaceRefs(schema, "#/definitions/Score", "#/definitions/CanonicalScore");
   return schema;
 }
 
-const ajv = createSemanticAjv(assessmentJsonSchema as unknown as JsonSchemaObject);
+const ajv = createSemanticAjv(assessmentJsonSchema);
 
 function validatorFor(definitionName: string): ValidateFunction {
   const validator = ajv.getSchema(`${assessmentJsonSchema.$id}#/definitions/${definitionName}`);
@@ -334,7 +340,7 @@ describe("generated assessment JSON Schema", () => {
       "Score",
     ]);
     expect(assessmentJsonSchema.$comment).toContain("x-scaffold-semantic");
-    expect((assessmentJsonSchema as unknown as JsonSchemaObject)[semanticManifestKeyword]).toEqual([
+    expect(assessmentJsonSchema[semanticManifestKeyword]).toEqual([
       scoreSemanticVersion,
       spatialPlacementSemanticVersion,
     ]);
@@ -595,6 +601,36 @@ describe("generated assessment JSON Schema", () => {
     });
   });
 
+  it("rejects a partially covered spatial-placement graph at the semantic boundary", () => {
+    const incompleteTarget = {
+      ...spatialPlacementTarget,
+      interaction: {
+        ...spatialPlacementTarget.interaction,
+        markers: [
+          ...spatialPlacementTarget.interaction.markers,
+          { id: "marker_00002", label: "Harbour" },
+        ],
+      },
+    };
+
+    const parsed = AssessmentTargetContractSchema.safeParse(incompleteTarget);
+    expect(parsed.success).toBe(false);
+    if (parsed.success) throw new Error("Expected a marker coverage diagnostic");
+    expect(parsed.error.issues).toEqual([
+      {
+        code: "custom",
+        path: ["assessment", "correctPlacements"],
+        message: "Correct placements must cover every interaction marker",
+      },
+    ]);
+
+    const validate = validatorFor("AssessmentTargetContract");
+    expect(validate(incompleteTarget)).toBe(false);
+    expect(validate.errors).toContainEqual(
+      expect.objectContaining({ instancePath: "", keyword: scoreSemanticKeyword }),
+    );
+  });
+
   it("accepts every canonical response family and rejects malformed discriminants", () => {
     const responses = [
       { kind: "single-select", optionId: null },
@@ -661,7 +697,9 @@ describe("generated assessment JSON Schema", () => {
       const nestedValidator = validatorFor("AssessmentResult");
       const nested = { ...result, score };
 
-      expect(ScoreSchema.safeParse(score).success, testCase.name).toBe(testCase.valid);
+      const parsedScore = ScoreSchema.safeParse(score);
+      expect(parsedScore.success, testCase.name).toBe(testCase.valid);
+      if (parsedScore.success) expect(parsedScore.data, testCase.name).toStrictEqual(score);
       expect(
         rootValidator(score),
         `${testCase.name}: ${JSON.stringify(rootValidator.errors)}`,

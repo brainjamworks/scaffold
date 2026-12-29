@@ -1,18 +1,11 @@
-import type { JSONContent } from "@tiptap/core";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { AssessmentGroupContract, AssessmentTargetContract } from "@scaffold/contracts";
 
 import type { ScaffoldApplication } from "@/composition/application/create-scaffold-application";
 import { createCourseDocumentAuthoringEnvironment } from "@/composition/authoring/create-authoring-composition";
 import { prepareScaffoldArtifactForAuthoring } from "@/document/authoring/prepare-scaffold-artifact-for-authoring";
-import type { EditorShellScrollModel } from "@/editor/shell/chrome/EditorShell";
 import { createShellLayoutStore } from "@/editor/shell/layout/shell-layout-store";
 import { ShellLayoutProvider } from "@/editor/shell/layout/ShellLayoutProvider";
-import type { ScaffoldAuthoringArtifact, ScaffoldAuthoringHostServices } from "@/host/contracts";
-import type { ScaffoldProductAccess } from "@/host/contracts/product-access";
-import type { ArtifactRevision } from "@/host/ports";
 import { AppThemeProvider } from "@/theme/app/AppThemeProvider";
-import type { ScaffoldColorMode } from "@/theme/state/color-mode";
 import { useAuthoringColorMode } from "@/theme/state/authoring-color-mode";
 import { AppNotificationsProvider } from "@/ui/components/app/AppNotifications/AppNotifications";
 import { AppShellState } from "@/ui/components/app/AppShellState/AppShellState";
@@ -21,65 +14,23 @@ import { cn } from "@/lib/cn";
 
 import { AuthoringSession } from "./AuthoringSession";
 import type {
-  ScaffoldAuthoringHostActionSlots,
-  ScaffoldAuthoringHostActionsContext,
-} from "./AuthoringHeaderActions";
-import type { AuthorPreviewHostServices } from "./author-preview-preparation";
+  ScaffoldAuthoringAppProps,
+  ScaffoldAuthoringAppEntryProps,
+  ScaffoldAuthoringAppSessionContentProps,
+} from "./scaffold-authoring-app-props";
 import "./ScaffoldAuthoringApp.css";
 
-export interface ScaffoldLearnerPreviewContent {
-  assessmentGroups: AssessmentGroupContract[];
-  assessmentTargets: AssessmentTargetContract[];
-  learnerContent: JSONContent;
-}
-
-export interface PrepareScaffoldLearnerPreviewArgs {
-  artifactId: string | null;
-  authorContent: JSONContent;
-  title: string;
-}
-
-type ScaffoldPreviewHostServices = AuthorPreviewHostServices;
-
-export type ScaffoldPreviewServicesFactory = (
-  content: ScaffoldLearnerPreviewContent,
-) => ScaffoldPreviewHostServices | Promise<ScaffoldPreviewHostServices>;
-
-export interface ScaffoldAuthoringAppProps {
-  application: ScaffoldApplication;
-  artifact: ScaffoldAuthoringArtifact;
-  productAccess: ScaffoldProductAccess;
-  services: ScaffoldAuthoringHostServices;
-  /**
-   * Host-owned utility and publication-adjacent actions. Publication state and
-   * commands intentionally remain private to the Core app shell.
-   */
-  hostHeaderActions?: (
-    context: ScaffoldAuthoringHostActionsContext,
-  ) => ScaffoldAuthoringHostActionSlots;
-  agentOpen?: boolean;
-  onAgentOpenChange?: (open: boolean) => void;
-  onAgentClose?: () => void;
-  enablePreview?: boolean;
-  onPreviewChange?: (preview: boolean) => void;
-  onPreviewContentChange?: (content: ScaffoldLearnerPreviewContent | null) => void;
-  createPreviewServices?: ScaffoldPreviewServicesFactory;
-  /**
-   * `page` for window/document scrolling, `contained` when this authoring app
-   * owns an internal scrollport below its header.
-   */
-  scrollModel?: EditorShellScrollModel;
-  className?: string;
-  mainClassName?: string;
-  workspaceClassName?: string;
-}
+export type {
+  ScaffoldLearnerPreviewContent,
+  PrepareScaffoldLearnerPreviewArgs,
+  ScaffoldPreviewServicesFactory,
+  ScaffoldAuthoringAppProps,
+  ScaffoldAuthoringAppEntryProps,
+  ScaffoldAuthoringAppSessionContentProps,
+} from "./scaffold-authoring-app-props";
 
 export function ScaffoldAuthoringApp(props: ScaffoldAuthoringAppProps) {
   return <ScaffoldAuthoringAppSession {...props} initialSavedArtifactRevision={null} />;
-}
-
-export interface ScaffoldAuthoringAppEntryProps extends ScaffoldAuthoringAppProps {
-  readonly initialSavedArtifactRevision: ArtifactRevision | null;
 }
 
 export function ScaffoldAuthoringAppForEntry(props: ScaffoldAuthoringAppEntryProps) {
@@ -113,18 +64,13 @@ function ScaffoldAuthoringAppSession(props: ScaffoldAuthoringAppEntryProps) {
   );
 }
 
-export interface ScaffoldAuthoringAppSessionContentProps extends ScaffoldAuthoringAppEntryProps {
-  readonly applicationColorMode: ScaffoldColorMode;
-  readonly applicationElement: HTMLDivElement | null;
-  readonly toggleApplicationColorMode: () => void;
-}
-
 function ScaffoldAuthoringAppSessionContent(props: ScaffoldAuthoringAppSessionContentProps) {
   const { agentOpen = false, onAgentOpenChange } = props;
   const [store] = useState(() => createShellLayoutStore({ rightDock: agentOpen ? "agent" : null }));
   const agentOpenRef = useRef(agentOpen);
-  agentOpenRef.current = agentOpen;
+
   useEffect(() => {
+    agentOpenRef.current = agentOpen;
     if (!onAgentOpenChange) return;
     const wanted = agentOpen ? "agent" : null;
     if (store.getState().rightDock !== wanted) {
@@ -148,14 +94,14 @@ function ScaffoldAuthoringAppSessionContent(props: ScaffoldAuthoringAppSessionCo
 }
 
 function ScaffoldAuthoringAppSessionLayout(props: ScaffoldAuthoringAppSessionContentProps) {
-  const { application, applicationElement, artifact, productAccess } = props;
+  const { application, applicationElement, artifact } = props;
   const authoringEnvironment = useMemo(
     () => createScaffoldAuthoringAppEnvironment(application),
     [application],
   );
   const preparedArtifact = useMemo(
-    () => prepareScaffoldArtifactForAuthoring(artifact, authoringEnvironment, productAccess),
-    [artifact, authoringEnvironment, productAccess],
+    () => prepareScaffoldArtifactForAuthoring(artifact, authoringEnvironment),
+    [artifact, authoringEnvironment],
   );
   if (preparedArtifact.status === "supported" || preparedArtifact.status === "unavailable") {
     return (
@@ -169,23 +115,18 @@ function ScaffoldAuthoringAppSessionLayout(props: ScaffoldAuthoringAppSessionCon
   }
 
   const unavailable =
-    preparedArtifact.status === "requires-scaffold-plus"
+    preparedArtifact.status === "unsupported-core-format"
       ? {
-          title: "Scaffold Plus is required",
-          description: "This course requires Scaffold Plus.",
+          title: "This document couldn’t be opened",
+          description: "This document uses a Scaffold format this editor does not support.",
         }
-      : preparedArtifact.status === "unsupported-core-format"
-        ? {
-            title: "This document couldn’t be opened",
-            description: "This document uses a Scaffold format this editor does not support.",
-          }
-        : {
-            title: "This document couldn’t be opened",
-            description:
-              preparedArtifact.status === "invalid"
-                ? "The saved course structure is invalid."
-                : "This document does not contain Scaffold content.",
-          };
+      : {
+          title: "This document couldn’t be opened",
+          description:
+            preparedArtifact.status === "invalid"
+              ? "The saved course structure is invalid."
+              : "This document does not contain Scaffold content.",
+        };
 
   return (
     <OverlayBoundary container={applicationElement} kind="viewport">

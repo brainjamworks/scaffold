@@ -6,6 +6,7 @@ import Superscript from "@tiptap/extension-superscript";
 import { Color, FontSize, TextStyle } from "@tiptap/extension-text-style";
 import Underline from "@tiptap/extension-underline";
 import StarterKit from "@tiptap/starter-kit";
+import { useMemo } from "react";
 
 import { resolveStableNode } from "@/document/model/identity/resolve-stable-node";
 import type { NestedRichTextContentTarget } from "@/editor/prosemirror/nested-rich-text-editor";
@@ -72,6 +73,20 @@ export function createAnnotatedFigureCaptionEditorExtensions(): Extensions {
     VocabularyTermAuthoringNode,
     AnnotatedFigureCaptionEnter,
   ];
+}
+
+export function useAnnotatedFigureCaptionTarget(
+  editor: Editor,
+  figureId: string | null,
+  annotationId: string | null,
+): NestedRichTextContentTarget | null {
+  return useMemo(
+    () =>
+      figureId && annotationId
+        ? createAnnotatedFigureCaptionTarget({ editor, figureId, annotationId })
+        : null,
+    [annotationId, editor, figureId],
+  );
 }
 
 export function createAnnotatedFigureCaptionTarget({

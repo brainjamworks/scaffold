@@ -3,7 +3,6 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import { useMemo } from "react";
 import { AssessmentInteractionContractSchema } from "@scaffold/contracts";
 import type {
-  AssessmentAnswerKey,
   AssessmentInteractionKind,
   AssessmentItemDetail,
   AssessmentProblemSnapshot,
@@ -11,7 +10,7 @@ import type {
   AssessmentResult,
   AssessmentTargetSettings,
 } from "@scaffold/contracts";
-import type { AssessmentAnswerView } from "@/runtime/assessment/types";
+import type { AssessmentStoreApi } from "@/runtime/assessment/types";
 
 import {
   getBlockAttrSchema,
@@ -41,52 +40,19 @@ import {
 import { assessmentResponseName } from "./assessment-response-name";
 import { useAssessmentControlBinding } from "./assessment-control-binding";
 
-export type ChoiceMode = "single" | "multiple";
+import type {
+  AnswerReveal,
+  ChoiceMode,
+  ProblemScope,
+  ProblemState,
+} from "./assessment-problem-scope";
 
-export interface AnswerReveal {
-  answers: AssessmentAnswerKey;
-}
-
-export interface ProblemState extends AssessmentBlockSetupConfig {
-  kind: AssessmentInteractionKind;
-  choiceMode: ChoiceMode | null;
-  maxSelect: number | null;
-  responseName: string;
-  legend: string;
-  placeholder: string;
-  response: ProblemResponse;
-  submitted: boolean;
-  attemptNumber: number;
-  hintsShown: number;
-  checkResult: AssessmentResult | null;
-  submissionResult: AssessmentResult | null;
-  revealedAnswer: AnswerReveal | null;
-}
-
-export interface ProblemScope {
-  state: ProblemState;
-  context: "standalone" | "quiz";
-  exhausted: boolean;
-  /**
-   * One interaction lock contract for both behavior and native control state.
-   * Review keeps feedback actions reachable while response controls leave the tab order.
-   */
-  interactionLocked: boolean;
-  canRetry: boolean;
-  hasMoreHints: boolean;
-  hasResponse: boolean;
-  answerKeyVisible: boolean;
-  answerView: AssessmentAnswerView;
-  canRevealAnswer: boolean;
-  feedbackResult: AssessmentResult | null;
-  officialResult: AssessmentResult | null;
-  check: () => Promise<AssessmentResult | null>;
-  submit: () => Promise<AssessmentResult | null>;
-  reset: () => void;
-  revealHint: () => void;
-  revealAnswer: () => Promise<AnswerReveal | null>;
-  toggleAnswerView: () => Promise<boolean>;
-}
+export type {
+  AnswerReveal,
+  ChoiceMode,
+  ProblemScope,
+  ProblemState,
+} from "./assessment-problem-scope";
 
 export function shouldShowAnswerToggle(problem: ProblemScope | null | undefined): boolean {
   const result = problem?.officialResult ?? problem?.feedbackResult ?? null;
@@ -175,6 +141,19 @@ const EMPTY_PROJECTED_RESPONSE: AssessmentResponseValue = {
   optionId: null,
 };
 
+let nextDurableResponseRevision = 1;
+const durableResponseRevisions = new WeakMap<AssessmentResponseValue, number>();
+
+function durableResponseRevision(response: AssessmentResponseValue | null): number {
+  if (response === null) return 0;
+  const existing = durableResponseRevisions.get(response);
+  if (existing !== undefined) return existing;
+  const assigned = nextDurableResponseRevision;
+  nextDurableResponseRevision += 1;
+  durableResponseRevisions.set(response, assigned);
+  return assigned;
+}
+
 export function useAssessmentRuntime({
   definition: blockDefinition,
   editor,
@@ -252,12 +231,12 @@ export function useAssessmentRuntimeById<K extends AssessmentInteractionKind>(
   authoredBlockId: string | null | undefined,
   expectedKind: K,
 ): AssessmentRuntimeController<K> | null;
-export function useAssessmentRuntimeById<K extends AssessmentInteractionKind>(
+export function useAssessmentRuntimeById(
   authoredBlockId: string | null | undefined,
-  expectedKind?: K,
-): AssessmentRuntimeController<K> | null {
+  expectedKind?: AssessmentInteractionKind,
+): AssessmentRuntimeController | null {
   const facade = useAssessmentProblemFacadeById(authoredBlockId, expectedKind);
-  const runtime = useAssessmentRuntimeFacade<K>({
+  const runtime = useAssessmentRuntimeFacade({
     facade,
     ...(expectedKind === undefined ? {} : { expectedKind }),
     hasUnsafeIdentity: false,
@@ -267,9 +246,7 @@ export function useAssessmentRuntimeById<K extends AssessmentInteractionKind>(
   return authoredBlockId ? runtime : null;
 }
 
-function useAssessmentRuntimeFacade<
-  K extends AssessmentInteractionKind = AssessmentInteractionKind,
->({
+function useAssessmentRuntimeFacade({
   facade,
   expectedKind,
   fallbackConfig,
@@ -277,23 +254,27 @@ function useAssessmentRuntimeFacade<
   problemId,
 }: {
   facade: AssessmentProblemFacade;
-  expectedKind?: K;
+  expectedKind?: AssessmentInteractionKind;
   fallbackConfig?: AssessmentRuntimeProblemConfig;
   hasUnsafeIdentity: boolean;
   problemId: AssessmentProblemId | null;
-}): AssessmentRuntimeController<K> | null {
-  const problemConfig = fallbackConfig ?? runtimeProblemConfigFromFacade(facade);
+}): AssessmentRuntimeController | null {
+  const store = useAssessmentStoreApi();
+  const derivedConfig = useMemo(
+    () => (fallbackConfig ? undefined : runtimeProblemConfigFromFacade(facade)),
+    [facade, fallbackConfig],
+  );
+  const problemConfig = fallbackConfig ?? derivedConfig;
   const problem = useMemo(
-    () => (problemConfig ? problemScopeFromFacade(facade, problemConfig) : null),
-    [facade, problemConfig],
+    () => (problemConfig ? problemScopeFromFacade(facade, problemConfig, store) : null),
+    [facade, problemConfig, store],
   );
   const interaction = useAssessmentInteractionRuntime(facade, problem, expectedKind);
   const fallbackInteraction = useMemo(
     () => (fallbackConfig ? createPendingAssessmentInteractionRuntime(fallbackConfig.kind) : null),
     [fallbackConfig],
   );
-  const runtimeInteraction = (interaction ??
-    fallbackInteraction) as AssessmentInteractionRuntime<K> | null;
+  const runtimeInteraction = interaction ?? fallbackInteraction;
 
   const responseValue = problem?.state.response ?? EMPTY_PROBLEM_RESPONSE;
   const responseCodec = problemConfig?.responseCodec;
@@ -304,7 +285,7 @@ function useAssessmentRuntimeFacade<
   const durableResponse = facade.problem?.response ?? null;
   const feedbackSummary = problem?.officialResult ?? problem?.feedbackResult ?? null;
 
-  return useMemo<AssessmentRuntimeController<K> | null>(() => {
+  return useMemo<AssessmentRuntimeController | null>(() => {
     if (!problemConfig || !runtimeInteraction) return null;
 
     return {
@@ -353,6 +334,7 @@ function useAssessmentRuntimeFacade<
 function problemScopeFromFacade(
   facade: AssessmentProblemFacade,
   config: AssessmentRuntimeProblemConfig,
+  store: AssessmentStoreApi | null,
 ): ProblemScope | null {
   if (facade.status !== "registered") return null;
   const snapshot: AssessmentProblemSnapshot = facade.problem ?? {
@@ -399,9 +381,16 @@ function problemScopeFromFacade(
       Boolean(facade.quiz?.attempt?.answerReviewAuthorized && rawFeedbackResult));
   const answerView = answerKeyVisible ? facade.answerView : "submitted";
 
+  const activeRequest = () =>
+    store && facade.problemId
+      ? (store.getState().requests[facade.problemId] ?? null)
+      : facade.request;
+
   return {
     state,
     context,
+    request: facade.request,
+    responseRevision: durableResponseRevision(snapshot.response),
     exhausted,
     interactionLocked,
     canRetry: snapshot.submitted && !exhausted && snapshot.submissionResult?.isCorrect !== true,
@@ -415,8 +404,20 @@ function problemScopeFromFacade(
       config.showAnswerEnabled,
     feedbackResult,
     officialResult,
-    check: facade.actions.check,
-    submit: facade.actions.submit,
+    check: () => {
+      const request = activeRequest();
+      if (request?.status === "pending" && request.operation === "check") {
+        return Promise.resolve(null);
+      }
+      return facade.actions.check();
+    },
+    submit: () => {
+      const request = activeRequest();
+      if (request?.status === "pending" && request.operation === "submit") {
+        return Promise.resolve(null);
+      }
+      return facade.actions.submit();
+    },
     reset: () => {
       const retainedSpatialResponse =
         config.kind === "spatial-placement" && snapshot.submitted && !exhausted ? response : null;
@@ -436,7 +437,14 @@ function problemScopeFromFacade(
       if (answerView === "correct") return facade.actions.setAnswerView("submitted");
       if (!answerKeyVisible) {
         const reveal = await facade.actions.revealAnswer();
-        if (!reveal) return false;
+        // Reset or a response change can invalidate the reveal during store publication.
+        if (
+          !reveal ||
+          !facade.problemId ||
+          store?.getState().transient.revealedAnswers[facade.problemId] !== reveal
+        ) {
+          return false;
+        }
       }
       return facade.actions.setAnswerView("correct");
     },

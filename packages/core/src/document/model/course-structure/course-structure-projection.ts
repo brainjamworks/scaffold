@@ -139,17 +139,20 @@ function projectSlideshow(
     );
   }
 
-  if (!finishActiveSection() || courseSections.length === 0) return null;
+  if (!finishActiveSection()) return null;
+  const [firstSection, ...remainingSections] = courseSections;
+  if (!firstSection) return null;
+  const nonemptySections: [ProjectedCourseSection, ...ProjectedCourseSection[]] = [
+    firstSection,
+    ...remainingSections,
+  ];
   return Object.freeze({
     kind: "slideshow",
     mode: "slideshow",
     surfaceIds: Object.freeze(surfaces.map(({ id }) => id)),
     surfaces: Object.freeze(surfaces),
     surfaceById: freezeLookup(surfaces),
-    courseSections: Object.freeze(courseSections) as readonly [
-      ProjectedCourseSection,
-      ...ProjectedCourseSection[],
-    ],
+    courseSections: Object.freeze(nonemptySections),
     courseSectionById: freezeLookup(courseSections),
   });
 }

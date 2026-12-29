@@ -1,7 +1,7 @@
 import { EmbeddedNodeIdSchema, type EmbeddedNodeId } from "@scaffold/contracts";
 import type { Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 import type { SemanticActivationOutcome } from "@/document/semantic-target-interaction";
 
@@ -37,7 +37,9 @@ export function useScrollableBlockSemanticActivationBinding({
   const registry = semanticActivationRegistryForEditor(editor);
   const behaviorRef = useRef({ axis, getChildElement, getScrollOwner });
   const pendingRef = useRef<PendingActivation | null>(null);
-  behaviorRef.current = { axis, getChildElement, getScrollOwner };
+  useLayoutEffect(() => {
+    behaviorRef.current = { axis, getChildElement, getScrollOwner };
+  });
 
   useEffect(() => {
     const semanticOwnerId = EmbeddedNodeIdSchema.safeParse(ownerId);

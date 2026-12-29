@@ -33,6 +33,14 @@ test("keeps Moodle third-party metadata equal to the generated frontend bundle",
       `${cssPackage} must include its compiled root stylesheet location`,
     );
   }
+  const stylesFor = (name) =>
+    libraries.find((lib) => lib.name === name).outputFiles.filter((file) => file.endsWith(".css"));
+  assert.equal(stylesFor("react-pdf").length, 1);
+  // MathLive and KaTeX share font assets across the two stylesheets.
+  assert.ok(stylesFor("katex").includes(stylesFor("react-pdf")[0]));
+  assert.deepEqual(stylesFor("katex"), stylesFor("mathlive"));
+  assert.ok(stylesFor("mathlive").some((file) => !stylesFor("react-pdf").includes(file)));
+  assert.ok(!stylesFor("mathlive").some((file) => file.includes("ScaffoldAuthoringApp")));
   assert.ok(libraries.every(({ name }) => !name.startsWith("@scaffold/")));
   assert.ok(
     libraries.every(({ repository }) => /^https?:\/\//.test(repository)),

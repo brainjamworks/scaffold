@@ -69,7 +69,10 @@ describe("Authoring document shell cascade layering", () => {
     const probe = document.createElement("div");
     probe.className = "sc-theme-probe";
     editor.append(paragraph, heading, probe);
-    scope.append(editor);
+    const content = document.createElement("div");
+    content.className = "sc-course-document-editor__content";
+    content.append(editor);
+    scope.append(content);
     application.append(scope);
     document.body.append(application);
 

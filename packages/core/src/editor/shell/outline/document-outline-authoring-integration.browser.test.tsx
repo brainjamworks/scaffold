@@ -36,10 +36,11 @@ describe("Document Outline authoring integration", () => {
           mode: "page",
           content,
         }}
-        productAccess={{ scaffoldPlusAuthorized: false }}
         services={{
           artifactPersistence: {
-            saveArtifact: vi.fn(async () => Result.ok({ artifactRevision: "outline-test-revision" })),
+            saveArtifact: vi.fn(async () =>
+              Result.ok({ artifactRevision: "outline-test-revision" }),
+            ),
           },
           learnerPublication: createTestLearnerPublicationPort(),
           media: null,
@@ -116,10 +117,11 @@ describe("Document Outline authoring integration", () => {
           mode: "slideshow",
           content,
         }}
-        productAccess={{ scaffoldPlusAuthorized: false }}
         services={{
           artifactPersistence: {
-            saveArtifact: vi.fn(async () => Result.ok({ artifactRevision: "outline-test-revision" })),
+            saveArtifact: vi.fn(async () =>
+              Result.ok({ artifactRevision: "outline-test-revision" }),
+            ),
           },
           learnerPublication: createTestLearnerPublicationPort(),
           media: null,
@@ -208,10 +210,11 @@ describe("Document Outline authoring integration", () => {
           mode: "page",
           content,
         }}
-        productAccess={{ scaffoldPlusAuthorized: false }}
         services={{
           artifactPersistence: {
-            saveArtifact: vi.fn(async () => Result.ok({ artifactRevision: "outline-test-revision" })),
+            saveArtifact: vi.fn(async () =>
+              Result.ok({ artifactRevision: "outline-test-revision" }),
+            ),
           },
           learnerPublication: createTestLearnerPublicationPort(),
           media: null,
@@ -277,10 +280,11 @@ describe("Document Outline authoring integration", () => {
           mode: "page",
           content,
         }}
-        productAccess={{ scaffoldPlusAuthorized: false }}
         services={{
           artifactPersistence: {
-            saveArtifact: vi.fn(async () => Result.ok({ artifactRevision: "outline-test-revision" })),
+            saveArtifact: vi.fn(async () =>
+              Result.ok({ artifactRevision: "outline-test-revision" }),
+            ),
           },
           learnerPublication: createTestLearnerPublicationPort(),
           media: null,
@@ -338,10 +342,11 @@ describe("Document Outline authoring integration", () => {
             mode: "page",
             content,
           }}
-          productAccess={{ scaffoldPlusAuthorized: false }}
           services={{
             artifactPersistence: {
-              saveArtifact: vi.fn(async () => Result.ok({ artifactRevision: "outline-test-revision" })),
+              saveArtifact: vi.fn(async () =>
+                Result.ok({ artifactRevision: "outline-test-revision" }),
+              ),
             },
             learnerPublication: createTestLearnerPublicationPort(),
             media: null,
@@ -391,7 +396,6 @@ describe("Document Outline authoring integration", () => {
           mode: "page",
           content,
         }}
-        productAccess={{ scaffoldPlusAuthorized: false }}
         services={{
           artifactPersistence: { saveArtifact },
           learnerPublication: createTestLearnerPublicationPort(),
@@ -425,7 +429,6 @@ describe("Document Outline authoring integration", () => {
         <ScaffoldAuthoringApp
           application={createScaffoldApplication()}
           artifact={saved}
-          productAccess={{ scaffoldPlusAuthorized: false }}
           services={{
             artifactPersistence: { saveArtifact },
             learnerPublication: createTestLearnerPublicationPort(),
@@ -458,16 +461,18 @@ function multipleChoiceOutlineCount(): number {
 
 function createTestLearnerPublicationPort(): LearnerPublicationPort {
   return {
-    getStatus: async () => Result.ok({
-      currentArtifactRevision: "outline-test-revision",
-      publishedArtifactRevision: null,
-      publishedAt: null,
-    }),
-    publish: async (payload) => Result.ok({
-      currentArtifactRevision: payload.sourceArtifactRevision,
-      publishedArtifactRevision: payload.sourceArtifactRevision,
-      publishedAt: "2026-08-10T12:00:00.000Z",
-    }),
+    getStatus: async () =>
+      Result.ok({
+        currentArtifactRevision: "outline-test-revision",
+        publishedArtifactRevision: null,
+        publishedAt: null,
+      }),
+    publish: async (payload) =>
+      Result.ok({
+        currentArtifactRevision: payload.sourceArtifactRevision,
+        publishedArtifactRevision: payload.sourceArtifactRevision,
+        publishedAt: "2026-08-10T12:00:00.000Z",
+      }),
   };
 }
 
@@ -494,7 +499,8 @@ function mountedMcq(content: JSONContent): JSONContent {
 function mountedContent(content: JSONContent): JSONContent {
   const pending = [content];
   while (pending.length > 0) {
-    const node = pending.pop()!;
+    const node = pending.pop();
+    if (!node) throw new Error("Expected a pending document node.");
     if (node.type !== "text" && !node.attrs?.["id"]) {
       node.attrs = { ...node.attrs, id: createEmbeddedNodeId() };
     }

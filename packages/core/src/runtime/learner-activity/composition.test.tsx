@@ -11,15 +11,15 @@ import { createCoreScaffoldRuntimeComposition } from "@/composition/runtime/scaf
 
 import { ContentRuntimeHost } from "../app/ContentRuntimeHost";
 import { ScaffoldServicesProvider } from "@/host/providers/ScaffoldServicesProvider";
+import { scopeAssessmentProblemId } from "../assessment/assessment-store";
 import type { AssessmentStoreApi } from "../assessment/types";
 import type { LearnerActivityStoreApi } from "./types";
 
 const runtimeComposition = createCoreScaffoldRuntimeComposition();
-const coreProductAccess = { scaffoldPlusAuthorized: false } as const;
 
 const capturedStores = vi.hoisted(() => ({
-  assessment: new Map<string, unknown>(),
-  learnerActivity: new Map<string, unknown>(),
+  assessment: new Map<string, AssessmentStoreApi | null>(),
+  learnerActivity: new Map<string, LearnerActivityStoreApi | null>(),
 }));
 
 vi.mock("../players/page/PagePlayer", async () => {
@@ -58,10 +58,8 @@ function runtimePublication(surfaceId: string) {
 }
 
 function storesFor(surfaceId: string) {
-  const assessment = capturedStores.assessment.get(surfaceId) as AssessmentStoreApi | undefined;
-  const learnerActivity = capturedStores.learnerActivity.get(surfaceId) as
-    | LearnerActivityStoreApi
-    | undefined;
+  const assessment = capturedStores.assessment.get(surfaceId);
+  const learnerActivity = capturedStores.learnerActivity.get(surfaceId);
 
   if (!assessment || !learnerActivity) {
     throw new Error(`runtime stores were not captured for ${surfaceId}`);
@@ -130,7 +128,7 @@ function ensureChecklist(store: LearnerActivityStoreApi, blockId: string) {
   store.getState().ensureActivity({
     blockId,
     activityKind: "checklist",
-    initial: { data: { checked: false }, completed: false },
+    initial: { data: { checked: { "item-1": false } }, completed: false },
   });
 }
 
@@ -141,7 +139,6 @@ describe("learner activity runtime composition", () => {
         <ContentRuntimeHost
           composition={runtimeComposition}
           artifactId="artifact-one"
-          productAccess={coreProductAccess}
           publication={runtimePublication("noport000001")}
         />
       </ScaffoldServicesProvider>,
@@ -190,7 +187,6 @@ describe("learner activity runtime composition", () => {
         <ContentRuntimeHost
           composition={runtimeComposition}
           artifactId="artifact-one"
-          productAccess={coreProductAccess}
           publication={runtimePublication("failure00001")}
         />
       </ScaffoldServicesProvider>,
@@ -210,13 +206,13 @@ describe("learner activity runtime composition", () => {
     await expect(assessment.getState().submit(assessmentIdentity)).resolves.toBeNull();
 
     const requests = assessment.getState().requests;
-    expect(requests[assessmentIdentity.authoredBlockId as keyof typeof requests]).toBeUndefined();
+    expect(Object.keys(requests)).not.toContain(assessmentIdentity.authoredBlockId);
     expect(Object.values(assessment.getState().requests)[0]).toMatchObject({
       status: "error",
       error: "assessment submit denied",
     });
     expect(learnerActivity.getState().activities["check0000001"]?.data).toEqual({
-      checked: false,
+      checked: { "item-1": false },
     });
     expect(learnerActivity.getState().saves["check0000001"]?.error).toBe("activity save denied");
   });
@@ -227,7 +223,6 @@ describe("learner activity runtime composition", () => {
         <ContentRuntimeHost
           composition={runtimeComposition}
           artifactId="shared-artifact"
-          productAccess={coreProductAccess}
           publication={runtimePublication("firstsurf001")}
         />
       </ScaffoldServicesProvider>,
@@ -237,7 +232,6 @@ describe("learner activity runtime composition", () => {
         <ContentRuntimeHost
           composition={runtimeComposition}
           artifactId="shared-artifact"
-          productAccess={coreProductAccess}
           publication={runtimePublication("secondsurf01")}
         />
       </ScaffoldServicesProvider>,
@@ -250,22 +244,47 @@ describe("learner activity runtime composition", () => {
     expect(firstStores.assessment).not.toBe(secondStores.assessment);
     expect(firstStores.learnerActivity).not.toBe(secondStores.learnerActivity);
 
-    ensureChecklist(firstStores.learnerActivity, "check0000002");
-    registerAssessment(firstStores.assessment, "problem000002");
+    const blockId = "check0000002";
+    const problemId = "problem000002";
+    const scopedId = scopeAssessmentProblemId("shared-artifact", problemId);
+    ensureChecklist(firstStores.learnerActivity, blockId);
+    const firstIdentity = registerAssessment(firstStores.assessment, problemId);
+    const expectFirstRoot = () => {
+      expect(firstStores.learnerActivity.getState().activities[blockId]).toMatchObject({
+        completed: false,
+        data: { checked: { "item-1": false } },
+      });
+      expect(Object.values(firstStores.assessment.getState().registrations)).toMatchObject([
+        {
+          problemId: scopedId,
+          targetId: firstIdentity.targetId,
+          interactionKind: firstIdentity.interactionKind,
+        },
+      ]);
+    };
+    expectFirstRoot();
     expect(secondStores.learnerActivity.getState().activities).toEqual({});
     expect(secondStores.assessment.getState().registrations).toEqual({});
 
     first.unmount();
-    expect(firstStores.learnerActivity.getState().activities["check0000002"]).toBeDefined();
-    expect(firstStores.assessment.getState().registrations).not.toEqual({});
+    expectFirstRoot();
     expect(secondStores.learnerActivity.getState().activities).toEqual({});
     expect(secondStores.assessment.getState().registrations).toEqual({});
 
-    ensureChecklist(secondStores.learnerActivity, "check0000002");
-    registerAssessment(secondStores.assessment, "problem000002");
-    expect(secondStores.learnerActivity.getState().activities["check0000002"]).toBeDefined();
-    expect(secondStores.assessment.getState().registrations).not.toEqual({});
-    expect(firstStores.learnerActivity.getState().activities["check0000002"]).toBeDefined();
-    expect(firstStores.assessment.getState().registrations).not.toEqual({});
+    ensureChecklist(secondStores.learnerActivity, blockId);
+    secondStores.learnerActivity.getState().setCompleted(blockId, true);
+    const secondIdentity = registerAssessment(secondStores.assessment, problemId);
+    expect(secondStores.learnerActivity.getState().activities[blockId]).toMatchObject({
+      completed: true,
+      data: { checked: { "item-1": false } },
+    });
+    expect(Object.values(secondStores.assessment.getState().registrations)).toMatchObject([
+      {
+        problemId: scopedId,
+        targetId: secondIdentity.targetId,
+        interactionKind: secondIdentity.interactionKind,
+      },
+    ]);
+    expectFirstRoot();
   });
 });
