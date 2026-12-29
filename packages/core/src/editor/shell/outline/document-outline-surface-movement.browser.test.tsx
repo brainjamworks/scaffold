@@ -546,11 +546,9 @@ describe("Course Outline Surface movement", () => {
           pointerForSourceCenter(start, sourceCenter, centerOf(validGap.getBoundingClientRect())),
           1,
         );
-        expect(sectionVisualSurfaceIds("Section 1")).toEqual([
-          "surface00002",
-          "surface00001",
-          "surface00003",
-        ]);
+        await expect
+          .poll(() => sectionVisualSurfaceIds("Section 1"))
+          .toEqual(["surface00002", "surface00001", "surface00003"]);
         expect(sectionMemberSurfaceIds("Section 1")).toEqual(expectedOrder);
       }
       const bounds = target.getBoundingClientRect();
@@ -564,15 +562,17 @@ describe("Course Outline Surface movement", () => {
       }
       await movePointer(dropPoint, 1);
 
+      const dropOrder = moves ? ["surface00002", "surface00001", "surface00003"] : expectedOrder;
+      await expect.poll(() => sectionVisualSurfaceIds("Section 1")).toEqual(dropOrder);
+      expect(sectionMemberSurfaceIds("Section 1")).toEqual(expectedOrder);
+      expect(saveArtifact).not.toHaveBeenCalled();
       expect(visibleGenericCues).toEqual([]);
       expect(activeDestination()).not.toBe("before:surface00002");
-      const dropOrder = moves ? ["surface00002", "surface00001", "surface00003"] : expectedOrder;
       if (moves) {
         expect(["after:surface00002", "before:surface00003"]).toContain(activeDestination());
       } else {
         expect(activeDestination()).toBeNull();
       }
-      expect(sectionVisualSurfaceIds("Section 1")).toEqual(dropOrder);
       // Flush any debounced save scheduled by the drop before checking persistence.
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       try {
