@@ -344,12 +344,13 @@ final class content_service {
         if ($scope->capability !== 'mod/scaffold:editcontent') {
             throw new \invalid_parameter_exception('Content publication is not authorized by activity scope');
         }
-        foreach ([
+        $payloads = [
             'artifactmetadatajson' => $artifactmetadatajson,
             'learnercontentjson' => $learnercontentjson,
             'assessmenttargetsjson' => $assessmenttargetsjson,
             'assessmentgroupsjson' => $assessmentgroupsjson,
-        ] as $name => $raw) {
+        ];
+        foreach ($payloads as $name => $raw) {
             self::validate_save_payload_size($name, $raw);
         }
         if ($sourceartifactrevision === '') {

@@ -63,11 +63,11 @@ final class page_activity_lifecycle_test extends \advanced_testcase {
         $artifactid = 'moodle-cm-' . $activity->cmid;
 
         $teacher = $this->getDataGenerator()->create_user();
-        $learnerA = $this->getDataGenerator()->create_user();
-        $learnerB = $this->getDataGenerator()->create_user();
+        $learnera = $this->getDataGenerator()->create_user();
+        $learnerb = $this->getDataGenerator()->create_user();
         $this->enrol_as($teacher, $course, 'editingteacher');
-        $this->enrol_as($learnerA, $course, 'student');
-        $this->enrol_as($learnerB, $course, 'student');
+        $this->enrol_as($learnera, $course, 'student');
+        $this->enrol_as($learnerb, $course, 'student');
 
         $contentservice = new content_service();
         $activityservice = new learner_activity_service();
@@ -109,23 +109,23 @@ final class page_activity_lifecycle_test extends \advanced_testcase {
         );
 
         // Learner A opens the published activity: no canonical artifact or answer keys leak.
-        $this->setUser($learnerA);
-        $scopeA = activity_access::require((int) $activity->cmid, 'mod/scaffold:view');
-        $payloadA = $contentservice->payload($scopeA, 'learner');
-        $this->assertSame('null', $payloadA['artifactJson']);
-        $this->assertStringNotContainsString('correctOptionId', $payloadA['learnerPublicationJson']);
-        $this->assertStringNotContainsString(self::SECRET_FEEDBACK, $payloadA['learnerPublicationJson']);
-        $this->assertStringNotContainsString('correctOptionId', $payloadA['assessmentSnapshotJson']);
-        $this->assertStringNotContainsString(self::SECRET_FEEDBACK, $payloadA['assessmentSnapshotJson']);
+        $this->setUser($learnera);
+        $scopea = activity_access::require((int) $activity->cmid, 'mod/scaffold:view');
+        $payloada = $contentservice->payload($scopea, 'learner');
+        $this->assertSame('null', $payloada['artifactJson']);
+        $this->assertStringNotContainsString('correctOptionId', $payloada['learnerPublicationJson']);
+        $this->assertStringNotContainsString(self::SECRET_FEEDBACK, $payloada['learnerPublicationJson']);
+        $this->assertStringNotContainsString('correctOptionId', $payloada['assessmentSnapshotJson']);
+        $this->assertStringNotContainsString(self::SECRET_FEEDBACK, $payloada['assessmentSnapshotJson']);
 
-        $completionA = new custom_completion($cm, (int) $learnerA->id);
-        $completionB = new custom_completion($cm, (int) $learnerB->id);
-        $this->assertSame(COMPLETION_INCOMPLETE, $completionA->get_state('completionactivitystatus'));
-        $this->assertSame(COMPLETION_INCOMPLETE, $completionB->get_state('completionactivitystatus'));
+        $completiona = new custom_completion($cm, (int) $learnera->id);
+        $completionb = new custom_completion($cm, (int) $learnerb->id);
+        $this->assertSame(COMPLETION_INCOMPLETE, $completiona->get_state('completionactivitystatus'));
+        $this->assertSame(COMPLETION_INCOMPLETE, $completionb->get_state('completionactivitystatus'));
 
         // Learner A completes Flashcards; Moodle completion remains incomplete until assessment submission.
-        $flashcardrecordA = $activityservice->save(
-            $scopeA,
+        $flashcardrecorda = $activityservice->save(
+            $scopea,
             $artifactid,
             self::FLASHCARD_ID,
             json_encode([
@@ -147,104 +147,104 @@ final class page_activity_lifecycle_test extends \advanced_testcase {
                 'completed' => true,
             ], JSON_THROW_ON_ERROR),
         );
-        $this->assertTrue($flashcardrecordA['completed']);
-        $this->assertSame(COMPLETION_INCOMPLETE, $completionA->get_state('completionactivitystatus'));
+        $this->assertTrue($flashcardrecorda['completed']);
+        $this->assertSame(COMPLETION_INCOMPLETE, $completiona->get_state('completionactivitystatus'));
 
         // Learner A submits the correct MCQ answer server-side; real gradebook and completion services update.
-        $submitscopeA = activity_access::require((int) $activity->cmid, 'mod/scaffold:submit');
-        $submitA = $assessmentservice->submit(
-            $submitscopeA,
+        $submitscopea = activity_access::require((int) $activity->cmid, 'mod/scaffold:submit');
+        $submita = $assessmentservice->submit(
+            $submitscopea,
             sprintf('artifact:%s/block:%s', $artifactid, self::MCQ_ID),
             self::MCQ_ID,
             'single-select',
             ['kind' => 'single-select', 'optionId' => self::CORRECT_OPTION_ID],
             0,
         );
-        $this->assertTrue($submitA['outcome']->problem->submitted);
-        $this->assertTrue($submitA['outcome']->problem->submissionResult->isCorrect);
-        $this->assertSame(1.0, (float) $submitA['outcome']->problem->submissionResult->score->scaled);
-        $this->assertNull($submitA['outcome']->problem->submissionResult->feedback);
-        $this->assertSame('published', $submitA['gradePublication']->status);
-        $serializedsubmitA = json_encode($submitA, JSON_THROW_ON_ERROR);
-        $this->assertStringNotContainsString('correctOptionId', $serializedsubmitA);
-        $this->assertStringNotContainsString(self::SECRET_FEEDBACK, $serializedsubmitA);
-        $this->assertSame(COMPLETION_COMPLETE, $completionA->get_state('completionactivitystatus'));
-        $this->assertSame(COMPLETION_INCOMPLETE, $completionB->get_state('completionactivitystatus'));
+        $this->assertTrue($submita['outcome']->problem->submitted);
+        $this->assertTrue($submita['outcome']->problem->submissionResult->isCorrect);
+        $this->assertSame(1.0, (float) $submita['outcome']->problem->submissionResult->score->scaled);
+        $this->assertNull($submita['outcome']->problem->submissionResult->feedback);
+        $this->assertSame('published', $submita['gradePublication']->status);
+        $serializedsubmita = json_encode($submita, JSON_THROW_ON_ERROR);
+        $this->assertStringNotContainsString('correctOptionId', $serializedsubmita);
+        $this->assertStringNotContainsString(self::SECRET_FEEDBACK, $serializedsubmita);
+        $this->assertSame(COMPLETION_COMPLETE, $completiona->get_state('completionactivitystatus'));
+        $this->assertSame(COMPLETION_INCOMPLETE, $completionb->get_state('completionactivitystatus'));
         $this->assertSame(
             COMPLETION_COMPLETE,
             (int) $DB->get_field(
                 'course_modules_completion',
                 'completionstate',
-                ['coursemoduleid' => $cm->id, 'userid' => $learnerA->id],
+                ['coursemoduleid' => $cm->id, 'userid' => $learnera->id],
                 MUST_EXIST,
             ),
         );
         $this->assertFalse($DB->record_exists('course_modules_completion', [
             'coursemoduleid' => $cm->id,
-            'userid' => $learnerB->id,
+            'userid' => $learnerb->id,
             'completionstate' => COMPLETION_COMPLETE,
         ]));
-        $gradeA = \grade_grade::fetch(['itemid' => $gradeitem->id, 'userid' => $learnerA->id]);
-        $this->assertInstanceOf(\grade_grade::class, $gradeA);
-        $this->assertEqualsWithDelta(100.0, (float) $gradeA->rawgrade, 0.00001);
-        $this->assertFalse(\grade_grade::fetch(['itemid' => $gradeitem->id, 'userid' => $learnerB->id]));
+        $gradea = \grade_grade::fetch(['itemid' => $gradeitem->id, 'userid' => $learnera->id]);
+        $this->assertInstanceOf(\grade_grade::class, $gradea);
+        $this->assertEqualsWithDelta(100.0, (float) $gradea->rawgrade, 0.00001);
+        $this->assertFalse(\grade_grade::fetch(['itemid' => $gradeitem->id, 'userid' => $learnerb->id]));
 
         // Reopen Learner A payload: both Flashcards completion and MCQ score resume without leaking feedback.
-        $resumedA = $contentservice->payload(
+        $resumeda = $contentservice->payload(
             activity_access::require((int) $activity->cmid, 'mod/scaffold:view'),
             'learner',
         );
-        $this->assertStringNotContainsString('correctOptionId', $resumedA['assessmentSnapshotJson']);
-        $this->assertStringNotContainsString(self::SECRET_FEEDBACK, $resumedA['assessmentSnapshotJson']);
-        $resumedactivityA = json_decode($resumedA['learnerActivitySnapshotJson'], true, 512, JSON_THROW_ON_ERROR);
-        $resumedassessmentA = json_decode($resumedA['assessmentSnapshotJson'], true, 512, JSON_THROW_ON_ERROR);
-        $this->assertTrue($resumedactivityA['activities'][self::FLASHCARD_ID]['completed']);
-        $this->assertTrue($resumedassessmentA['problems'][self::MCQ_ID]['submissionResult']['isCorrect']);
-        $this->assertNull($resumedassessmentA['problems'][self::MCQ_ID]['submissionResult']['feedback']);
+        $this->assertStringNotContainsString('correctOptionId', $resumeda['assessmentSnapshotJson']);
+        $this->assertStringNotContainsString(self::SECRET_FEEDBACK, $resumeda['assessmentSnapshotJson']);
+        $resumedactivitya = json_decode($resumeda['learnerActivitySnapshotJson'], true, 512, JSON_THROW_ON_ERROR);
+        $resumedassessmenta = json_decode($resumeda['assessmentSnapshotJson'], true, 512, JSON_THROW_ON_ERROR);
+        $this->assertTrue($resumedactivitya['activities'][self::FLASHCARD_ID]['completed']);
+        $this->assertTrue($resumedassessmenta['problems'][self::MCQ_ID]['submissionResult']['isCorrect']);
+        $this->assertNull($resumedassessmenta['problems'][self::MCQ_ID]['submissionResult']['feedback']);
 
         // Cross-learner isolation: Learner B starts clean and grades independently.
-        $this->setUser($learnerB);
-        $scopeB = activity_access::require((int) $activity->cmid, 'mod/scaffold:view');
-        $payloadB = $contentservice->payload($scopeB, 'learner');
-        $activityB = json_decode($payloadB['learnerActivitySnapshotJson'], true, 512, JSON_THROW_ON_ERROR);
-        $assessmentB = json_decode($payloadB['assessmentSnapshotJson'], true, 512, JSON_THROW_ON_ERROR);
-        $this->assertSame([], $activityB['activities']);
-        $this->assertSame([], $assessmentB['problems']);
+        $this->setUser($learnerb);
+        $scopeb = activity_access::require((int) $activity->cmid, 'mod/scaffold:view');
+        $payloadb = $contentservice->payload($scopeb, 'learner');
+        $activityb = json_decode($payloadb['learnerActivitySnapshotJson'], true, 512, JSON_THROW_ON_ERROR);
+        $assessmentb = json_decode($payloadb['assessmentSnapshotJson'], true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame([], $activityb['activities']);
+        $this->assertSame([], $assessmentb['problems']);
 
-        $submitscopeB = activity_access::require((int) $activity->cmid, 'mod/scaffold:submit');
-        $submitB = $assessmentservice->submit(
-            $submitscopeB,
+        $submitscopeb = activity_access::require((int) $activity->cmid, 'mod/scaffold:submit');
+        $submitb = $assessmentservice->submit(
+            $submitscopeb,
             sprintf('artifact:%s/block:%s', $artifactid, self::MCQ_ID),
             self::MCQ_ID,
             'single-select',
             ['kind' => 'single-select', 'optionId' => self::WRONG_OPTION_ID],
             0,
         );
-        $this->assertTrue($submitB['outcome']->problem->submitted);
-        $this->assertFalse($submitB['outcome']->problem->submissionResult->isCorrect);
-        $this->assertSame(0.0, (float) $submitB['outcome']->problem->submissionResult->score->scaled);
-        $this->assertNull($submitB['outcome']->problem->submissionResult->feedback);
-        $this->assertSame('published', $submitB['gradePublication']->status);
-        $serializedsubmitB = json_encode($submitB, JSON_THROW_ON_ERROR);
-        $this->assertStringNotContainsString('correctOptionId', $serializedsubmitB);
-        $this->assertStringNotContainsString(self::SECRET_FEEDBACK, $serializedsubmitB);
-        $gradeB = \grade_grade::fetch(['itemid' => $gradeitem->id, 'userid' => $learnerB->id]);
-        $this->assertInstanceOf(\grade_grade::class, $gradeB);
-        $this->assertEqualsWithDelta(0.0, (float) $gradeB->rawgrade, 0.00001);
+        $this->assertTrue($submitb['outcome']->problem->submitted);
+        $this->assertFalse($submitb['outcome']->problem->submissionResult->isCorrect);
+        $this->assertSame(0.0, (float) $submitb['outcome']->problem->submissionResult->score->scaled);
+        $this->assertNull($submitb['outcome']->problem->submissionResult->feedback);
+        $this->assertSame('published', $submitb['gradePublication']->status);
+        $serializedsubmitb = json_encode($submitb, JSON_THROW_ON_ERROR);
+        $this->assertStringNotContainsString('correctOptionId', $serializedsubmitb);
+        $this->assertStringNotContainsString(self::SECRET_FEEDBACK, $serializedsubmitb);
+        $gradeb = \grade_grade::fetch(['itemid' => $gradeitem->id, 'userid' => $learnerb->id]);
+        $this->assertInstanceOf(\grade_grade::class, $gradeb);
+        $this->assertEqualsWithDelta(0.0, (float) $gradeb->rawgrade, 0.00001);
         // Submitting all standalone targets completes activitystatus under Moodle's host rule even on a 0 score.
-        $this->assertSame(COMPLETION_COMPLETE, $completionB->get_state('completionactivitystatus'));
+        $this->assertSame(COMPLETION_COMPLETE, $completionb->get_state('completionactivitystatus'));
         $this->assertSame(
             COMPLETION_COMPLETE,
             (int) $DB->get_field(
                 'course_modules_completion',
                 'completionstate',
-                ['coursemoduleid' => $cm->id, 'userid' => $learnerB->id],
+                ['coursemoduleid' => $cm->id, 'userid' => $learnerb->id],
                 MUST_EXIST,
             ),
         );
-        $gradeAafter = \grade_grade::fetch(['itemid' => $gradeitem->id, 'userid' => $learnerA->id]);
-        $this->assertInstanceOf(\grade_grade::class, $gradeAafter);
-        $this->assertEqualsWithDelta(100.0, (float) $gradeAafter->rawgrade, 0.00001);
+        $gradeaafter = \grade_grade::fetch(['itemid' => $gradeitem->id, 'userid' => $learnera->id]);
+        $this->assertInstanceOf(\grade_grade::class, $gradeaafter);
+        $this->assertEqualsWithDelta(100.0, (float) $gradeaafter->rawgrade, 0.00001);
         $this->assertSame(2, $DB->count_records('scaffold_assessment_state', ['scaffoldid' => $activity->id]));
         $this->assertSame(1, $DB->count_records('scaffold_learner_activity', ['scaffoldid' => $activity->id]));
         $this->assertSame(2, $DB->count_records('scaffold_grade_publications', [
@@ -262,11 +262,11 @@ final class page_activity_lifecycle_test extends \advanced_testcase {
         $artifactid = 'moodle-cm-' . $activity->cmid;
 
         $teacher = $this->getDataGenerator()->create_user();
-        $learnerA = $this->getDataGenerator()->create_user();
-        $learnerB = $this->getDataGenerator()->create_user();
+        $learnera = $this->getDataGenerator()->create_user();
+        $learnerb = $this->getDataGenerator()->create_user();
         $this->enrol_as($teacher, $course, 'editingteacher');
-        $this->enrol_as($learnerA, $course, 'student');
-        $this->enrol_as($learnerB, $course, 'student');
+        $this->enrol_as($learnera, $course, 'student');
+        $this->enrol_as($learnerb, $course, 'student');
 
         $contentservice = new content_service();
         $activityservice = new learner_activity_service();
@@ -286,6 +286,13 @@ final class page_activity_lifecycle_test extends \advanced_testcase {
         $secretfeedback1 = self::SECRET_FEEDBACK . '_COPY_1';
         $secretfeedback2 = self::SECRET_FEEDBACK . '_COPY_2';
 
+        $mcqsettings = [
+            'feedbackMode' => 'on_submit',
+            'isGraded' => true,
+            'showAnswer' => false,
+            'points' => 1,
+            'maxAttempts' => 2,
+        ];
         $learnercontent = [
             'type' => 'doc',
             'content' => [[
@@ -308,7 +315,7 @@ final class page_activity_lifecycle_test extends \advanced_testcase {
                                 self::flashcard_card($card1, 'mcpyfrt10001', 'mcpybck10001', 'Copy 1 front', 'Copy 1 back'),
                             ],
                         ],
-                        ['type' => 'mcq', 'attrs' => ['id' => $mcq1, 'settings' => ['feedbackMode' => 'on_submit', 'isGraded' => true, 'showAnswer' => false, 'points' => 1, 'maxAttempts' => 2]], 'content' => []],
+                        ['type' => 'mcq', 'attrs' => ['id' => $mcq1, 'settings' => $mcqsettings], 'content' => []],
                         [
                             'type' => 'flashcard',
                             'attrs' => ['id' => $flashcard2, 'data' => ['type' => 'flashcard', 'shuffle' => false]],
@@ -316,7 +323,7 @@ final class page_activity_lifecycle_test extends \advanced_testcase {
                                 self::flashcard_card($card2, 'mcpyfrt20001', 'mcpybck20001', 'Copy 2 front', 'Copy 2 back'),
                             ],
                         ],
-                        ['type' => 'mcq', 'attrs' => ['id' => $mcq2, 'settings' => ['feedbackMode' => 'on_submit', 'isGraded' => true, 'showAnswer' => false, 'points' => 1, 'maxAttempts' => 2]], 'content' => []],
+                        ['type' => 'mcq', 'attrs' => ['id' => $mcq2, 'settings' => $mcqsettings], 'content' => []],
                     ],
                 ]],
             ]],
@@ -353,7 +360,7 @@ final class page_activity_lifecycle_test extends \advanced_testcase {
                     ],
                     'summaryFeedback' => self::rich_feedback($secretfeedback1),
                 ],
-                'settings' => ['feedbackMode' => 'on_submit', 'isGraded' => true, 'showAnswer' => false, 'points' => 1, 'maxAttempts' => 2],
+                'settings' => $mcqsettings,
             ],
             [
                 'schemaVersion' => 2,
@@ -369,14 +376,19 @@ final class page_activity_lifecycle_test extends \advanced_testcase {
                     ],
                     'summaryFeedback' => self::rich_feedback($secretfeedback2),
                 ],
-                'settings' => ['feedbackMode' => 'on_submit', 'isGraded' => true, 'showAnswer' => false, 'points' => 1, 'maxAttempts' => 2],
+                'settings' => $mcqsettings,
             ],
         ];
 
         $this->setUser($teacher);
         $saved = $contentservice->save(
             activity_access::require((int) $activity->cmid, 'mod/scaffold:editcontent'),
-            json_encode(['id' => $artifactid, 'title' => 'Multi-copy activity', 'mode' => 'page', 'content' => $canonicalcontent], JSON_THROW_ON_ERROR),
+            json_encode([
+                'id' => $artifactid,
+                'title' => 'Multi-copy activity',
+                'mode' => 'page',
+                'content' => $canonicalcontent,
+            ], JSON_THROW_ON_ERROR),
         );
         $published = $contentservice->publish(
             activity_access::require((int) $activity->cmid, 'mod/scaffold:editcontent'),
@@ -399,141 +411,205 @@ final class page_activity_lifecycle_test extends \advanced_testcase {
         $this->assertStringContainsString($secretfeedback1, $authorpayload['artifactJson']);
         $this->assertStringContainsString($secretfeedback2, $authorpayload['artifactJson']);
 
-        $completionA = new custom_completion($cm, (int) $learnerA->id);
-        $completionB = new custom_completion($cm, (int) $learnerB->id);
-        $this->assertSame(COMPLETION_INCOMPLETE, $completionA->get_state('completionactivitystatus'));
-        $this->assertSame(COMPLETION_INCOMPLETE, $completionB->get_state('completionactivitystatus'));
+        $completiona = new custom_completion($cm, (int) $learnera->id);
+        $completionb = new custom_completion($cm, (int) $learnerb->id);
+        $this->assertSame(COMPLETION_INCOMPLETE, $completiona->get_state('completionactivitystatus'));
+        $this->assertSame(COMPLETION_INCOMPLETE, $completionb->get_state('completionactivitystatus'));
 
         // Learner A opens published payload: canonical artifact, answer keys, and both secrets are withheld.
-        $this->setUser($learnerA);
-        $scopeA = activity_access::require((int) $activity->cmid, 'mod/scaffold:view');
-        $payloadA = $contentservice->payload($scopeA, 'learner');
-        $this->assertSame('null', $payloadA['artifactJson']);
-        $this->assertStringContainsString($flashcard1, $payloadA['learnerPublicationJson']);
-        $this->assertStringContainsString($flashcard2, $payloadA['learnerPublicationJson']);
-        $this->assertStringContainsString($mcq1, $payloadA['learnerPublicationJson']);
-        $this->assertStringContainsString($mcq2, $payloadA['learnerPublicationJson']);
-        $this->assertStringNotContainsString('correctOptionId', $payloadA['learnerPublicationJson']);
-        $this->assertStringNotContainsString('feedbackByOptionId', $payloadA['learnerPublicationJson']);
-        $this->assertStringNotContainsString('summaryFeedback', $payloadA['learnerPublicationJson']);
-        $this->assertStringNotContainsString($secretfeedback1, $payloadA['learnerPublicationJson']);
-        $this->assertStringNotContainsString($secretfeedback2, $payloadA['learnerPublicationJson']);
-        $this->assertStringNotContainsString('correctOptionId', $payloadA['assessmentSnapshotJson']);
-        $this->assertStringNotContainsString($secretfeedback1, $payloadA['assessmentSnapshotJson']);
-        $this->assertStringNotContainsString($secretfeedback2, $payloadA['assessmentSnapshotJson']);
+        $this->setUser($learnera);
+        $scopea = activity_access::require((int) $activity->cmid, 'mod/scaffold:view');
+        $payloada = $contentservice->payload($scopea, 'learner');
+        $this->assertSame('null', $payloada['artifactJson']);
+        $this->assertStringContainsString($flashcard1, $payloada['learnerPublicationJson']);
+        $this->assertStringContainsString($flashcard2, $payloada['learnerPublicationJson']);
+        $this->assertStringContainsString($mcq1, $payloada['learnerPublicationJson']);
+        $this->assertStringContainsString($mcq2, $payloada['learnerPublicationJson']);
+        $this->assertStringNotContainsString('correctOptionId', $payloada['learnerPublicationJson']);
+        $this->assertStringNotContainsString('feedbackByOptionId', $payloada['learnerPublicationJson']);
+        $this->assertStringNotContainsString('summaryFeedback', $payloada['learnerPublicationJson']);
+        $this->assertStringNotContainsString($secretfeedback1, $payloada['learnerPublicationJson']);
+        $this->assertStringNotContainsString($secretfeedback2, $payloada['learnerPublicationJson']);
+        $this->assertStringNotContainsString('correctOptionId', $payloada['assessmentSnapshotJson']);
+        $this->assertStringNotContainsString($secretfeedback1, $payloada['assessmentSnapshotJson']);
+        $this->assertStringNotContainsString($secretfeedback2, $payloada['assessmentSnapshotJson']);
 
         // Learner A: Copy 1 Flashcards complete, Copy 2 Flashcards in-progress; MCQ 1 right, MCQ 2 wrong.
-        $submitA = activity_access::require((int) $activity->cmid, 'mod/scaffold:submit');
+        $submita = activity_access::require((int) $activity->cmid, 'mod/scaffold:submit');
         $activityservice->save(
-            $scopeA,
+            $scopea,
             $artifactid,
             $flashcard1,
-            json_encode(['activityKind' => 'flashcard', 'data' => ['currentCardId' => $card1, 'flipped' => [$card1 => true], 'mastery' => [$card1 => 'gotIt'], 'total' => 1], 'completed' => true], JSON_THROW_ON_ERROR),
+            json_encode([
+                'activityKind' => 'flashcard',
+                'data' => [
+                    'currentCardId' => $card1,
+                    'flipped' => [$card1 => true],
+                    'mastery' => [$card1 => 'gotIt'],
+                    'total' => 1,
+                ],
+                'completed' => true,
+            ], JSON_THROW_ON_ERROR),
         );
         $activityservice->save(
-            $scopeA,
+            $scopea,
             $artifactid,
             $flashcard2,
-            json_encode(['activityKind' => 'flashcard', 'data' => ['currentCardId' => $card2, 'flipped' => [$card2 => true], 'mastery' => (object) [], 'total' => 1], 'completed' => false], JSON_THROW_ON_ERROR),
+            json_encode([
+                'activityKind' => 'flashcard',
+                'data' => [
+                    'currentCardId' => $card2,
+                    'flipped' => [$card2 => true],
+                    'mastery' => (object) [],
+                    'total' => 1,
+                ],
+                'completed' => false,
+            ], JSON_THROW_ON_ERROR),
         );
-        $resA1 = $assessmentservice->submit($submitA, sprintf('artifact:%s/block:%s', $artifactid, $mcq1), $mcq1, 'single-select', ['kind' => 'single-select', 'optionId' => $opt1right], 0);
-        $this->assertTrue($resA1['outcome']->problem->submissionResult->isCorrect);
-        $this->assertSame('published', $resA1['gradePublication']->status);
+        $resa1 = $assessmentservice->submit(
+            $submita,
+            sprintf('artifact:%s/block:%s', $artifactid, $mcq1),
+            $mcq1,
+            'single-select',
+            ['kind' => 'single-select', 'optionId' => $opt1right],
+            0,
+        );
+        $this->assertTrue($resa1['outcome']->problem->submissionResult->isCorrect);
+        $this->assertSame('published', $resa1['gradePublication']->status);
         // After 1 of 2 standalone targets, grade is 50/100 and completion remains incomplete.
-        $gradeApartial = \grade_grade::fetch(['itemid' => $gradeitem->id, 'userid' => $learnerA->id]);
-        $this->assertInstanceOf(\grade_grade::class, $gradeApartial);
-        $this->assertEqualsWithDelta(50.0, (float) $gradeApartial->rawgrade, 0.00001);
-        $this->assertSame(COMPLETION_INCOMPLETE, $completionA->get_state('completionactivitystatus'));
+        $gradeapartial = \grade_grade::fetch(['itemid' => $gradeitem->id, 'userid' => $learnera->id]);
+        $this->assertInstanceOf(\grade_grade::class, $gradeapartial);
+        $this->assertEqualsWithDelta(50.0, (float) $gradeapartial->rawgrade, 0.00001);
+        $this->assertSame(COMPLETION_INCOMPLETE, $completiona->get_state('completionactivitystatus'));
         $this->assertFalse($DB->record_exists('course_modules_completion', [
             'coursemoduleid' => $cm->id,
-            'userid' => $learnerA->id,
+            'userid' => $learnera->id,
             'completionstate' => COMPLETION_COMPLETE,
         ]));
 
-        $resA2 = $assessmentservice->submit($submitA, sprintf('artifact:%s/block:%s', $artifactid, $mcq2), $mcq2, 'single-select', ['kind' => 'single-select', 'optionId' => $opt2wrong], 0);
-        $this->assertFalse($resA2['outcome']->problem->submissionResult->isCorrect);
-        $this->assertSame('published', $resA2['gradePublication']->status);
-        $this->assertStringNotContainsString('correctOptionId', json_encode($resA1, JSON_THROW_ON_ERROR));
-        $this->assertStringNotContainsString($secretfeedback1, json_encode($resA1, JSON_THROW_ON_ERROR));
-        $this->assertStringNotContainsString($secretfeedback2, json_encode($resA1, JSON_THROW_ON_ERROR));
-        $this->assertStringNotContainsString('correctOptionId', json_encode($resA2, JSON_THROW_ON_ERROR));
-        $this->assertStringNotContainsString($secretfeedback1, json_encode($resA2, JSON_THROW_ON_ERROR));
-        $this->assertStringNotContainsString($secretfeedback2, json_encode($resA2, JSON_THROW_ON_ERROR));
+        $resa2 = $assessmentservice->submit(
+            $submita,
+            sprintf('artifact:%s/block:%s', $artifactid, $mcq2),
+            $mcq2,
+            'single-select',
+            ['kind' => 'single-select', 'optionId' => $opt2wrong],
+            0,
+        );
+        $this->assertFalse($resa2['outcome']->problem->submissionResult->isCorrect);
+        $this->assertSame('published', $resa2['gradePublication']->status);
+        $this->assertStringNotContainsString('correctOptionId', json_encode($resa1, JSON_THROW_ON_ERROR));
+        $this->assertStringNotContainsString($secretfeedback1, json_encode($resa1, JSON_THROW_ON_ERROR));
+        $this->assertStringNotContainsString($secretfeedback2, json_encode($resa1, JSON_THROW_ON_ERROR));
+        $this->assertStringNotContainsString('correctOptionId', json_encode($resa2, JSON_THROW_ON_ERROR));
+        $this->assertStringNotContainsString($secretfeedback1, json_encode($resa2, JSON_THROW_ON_ERROR));
+        $this->assertStringNotContainsString($secretfeedback2, json_encode($resa2, JSON_THROW_ON_ERROR));
         // After both targets (1/2 right), expected half grade is 50/100 and Moodle completion becomes complete.
-        $gradeA = \grade_grade::fetch(['itemid' => $gradeitem->id, 'userid' => $learnerA->id]);
-        $this->assertInstanceOf(\grade_grade::class, $gradeA);
-        $this->assertEqualsWithDelta(50.0, (float) $gradeA->rawgrade, 0.00001);
-        $this->assertSame(COMPLETION_COMPLETE, $completionA->get_state('completionactivitystatus'));
+        $gradea = \grade_grade::fetch(['itemid' => $gradeitem->id, 'userid' => $learnera->id]);
+        $this->assertInstanceOf(\grade_grade::class, $gradea);
+        $this->assertEqualsWithDelta(50.0, (float) $gradea->rawgrade, 0.00001);
+        $this->assertSame(COMPLETION_COMPLETE, $completiona->get_state('completionactivitystatus'));
         $this->assertSame(
             COMPLETION_COMPLETE,
             (int) $DB->get_field(
                 'course_modules_completion',
                 'completionstate',
-                ['coursemoduleid' => $cm->id, 'userid' => $learnerA->id],
+                ['coursemoduleid' => $cm->id, 'userid' => $learnera->id],
                 MUST_EXIST,
             ),
         );
-        $this->assertSame(COMPLETION_INCOMPLETE, $completionB->get_state('completionactivitystatus'));
-        $this->assertFalse(\grade_grade::fetch(['itemid' => $gradeitem->id, 'userid' => $learnerB->id]));
+        $this->assertSame(COMPLETION_INCOMPLETE, $completionb->get_state('completionactivitystatus'));
+        $this->assertFalse(\grade_grade::fetch(['itemid' => $gradeitem->id, 'userid' => $learnerb->id]));
 
         // Learner B starts clean with withheld keys/secrets, then records opposite states across both copies.
-        $this->setUser($learnerB);
-        $scopeB = activity_access::require((int) $activity->cmid, 'mod/scaffold:view');
-        $payloadB = $contentservice->payload($scopeB, 'learner');
-        $this->assertSame('null', $payloadB['artifactJson']);
-        $this->assertStringNotContainsString('correctOptionId', $payloadB['learnerPublicationJson']);
-        $this->assertStringNotContainsString($secretfeedback1, $payloadB['learnerPublicationJson']);
-        $this->assertStringNotContainsString($secretfeedback2, $payloadB['learnerPublicationJson']);
-        $initialActivityB = json_decode($payloadB['learnerActivitySnapshotJson'], true, 512, JSON_THROW_ON_ERROR);
-        $initialAssessmentB = json_decode($payloadB['assessmentSnapshotJson'], true, 512, JSON_THROW_ON_ERROR);
-        $this->assertSame([], $initialActivityB['activities']);
-        $this->assertSame([], $initialAssessmentB['problems']);
+        $this->setUser($learnerb);
+        $scopeb = activity_access::require((int) $activity->cmid, 'mod/scaffold:view');
+        $payloadb = $contentservice->payload($scopeb, 'learner');
+        $this->assertSame('null', $payloadb['artifactJson']);
+        $this->assertStringNotContainsString('correctOptionId', $payloadb['learnerPublicationJson']);
+        $this->assertStringNotContainsString($secretfeedback1, $payloadb['learnerPublicationJson']);
+        $this->assertStringNotContainsString($secretfeedback2, $payloadb['learnerPublicationJson']);
+        $initialactivityb = json_decode($payloadb['learnerActivitySnapshotJson'], true, 512, JSON_THROW_ON_ERROR);
+        $initialassessmentb = json_decode($payloadb['assessmentSnapshotJson'], true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame([], $initialactivityb['activities']);
+        $this->assertSame([], $initialassessmentb['problems']);
 
-        $submitB = activity_access::require((int) $activity->cmid, 'mod/scaffold:submit');
+        $submitb = activity_access::require((int) $activity->cmid, 'mod/scaffold:submit');
         $activityservice->save(
-            $scopeB,
+            $scopeb,
             $artifactid,
             $flashcard1,
-            json_encode(['activityKind' => 'flashcard', 'data' => ['currentCardId' => $card1, 'flipped' => [$card1 => true], 'mastery' => (object) [], 'total' => 1], 'completed' => false], JSON_THROW_ON_ERROR),
+            json_encode([
+                'activityKind' => 'flashcard',
+                'data' => [
+                    'currentCardId' => $card1,
+                    'flipped' => [$card1 => true],
+                    'mastery' => (object) [],
+                    'total' => 1,
+                ],
+                'completed' => false,
+            ], JSON_THROW_ON_ERROR),
         );
         $activityservice->save(
-            $scopeB,
+            $scopeb,
             $artifactid,
             $flashcard2,
-            json_encode(['activityKind' => 'flashcard', 'data' => ['currentCardId' => $card2, 'flipped' => [$card2 => true], 'mastery' => [$card2 => 'gotIt'], 'total' => 1], 'completed' => true], JSON_THROW_ON_ERROR),
+            json_encode([
+                'activityKind' => 'flashcard',
+                'data' => [
+                    'currentCardId' => $card2,
+                    'flipped' => [$card2 => true],
+                    'mastery' => [$card2 => 'gotIt'],
+                    'total' => 1,
+                ],
+                'completed' => true,
+            ], JSON_THROW_ON_ERROR),
         );
-        $resB1 = $assessmentservice->submit($submitB, sprintf('artifact:%s/block:%s', $artifactid, $mcq1), $mcq1, 'single-select', ['kind' => 'single-select', 'optionId' => $opt1wrong], 0);
-        $this->assertFalse($resB1['outcome']->problem->submissionResult->isCorrect);
-        $this->assertSame('published', $resB1['gradePublication']->status);
-        $gradeBpartial = \grade_grade::fetch(['itemid' => $gradeitem->id, 'userid' => $learnerB->id]);
-        $this->assertInstanceOf(\grade_grade::class, $gradeBpartial);
-        $this->assertEqualsWithDelta(0.0, (float) $gradeBpartial->rawgrade, 0.00001);
-        $this->assertSame(COMPLETION_INCOMPLETE, $completionB->get_state('completionactivitystatus'));
+        $resb1 = $assessmentservice->submit(
+            $submitb,
+            sprintf('artifact:%s/block:%s', $artifactid, $mcq1),
+            $mcq1,
+            'single-select',
+            ['kind' => 'single-select', 'optionId' => $opt1wrong],
+            0,
+        );
+        $this->assertFalse($resb1['outcome']->problem->submissionResult->isCorrect);
+        $this->assertSame('published', $resb1['gradePublication']->status);
+        $gradebpartial = \grade_grade::fetch(['itemid' => $gradeitem->id, 'userid' => $learnerb->id]);
+        $this->assertInstanceOf(\grade_grade::class, $gradebpartial);
+        $this->assertEqualsWithDelta(0.0, (float) $gradebpartial->rawgrade, 0.00001);
+        $this->assertSame(COMPLETION_INCOMPLETE, $completionb->get_state('completionactivitystatus'));
         $this->assertFalse($DB->record_exists('course_modules_completion', [
             'coursemoduleid' => $cm->id,
-            'userid' => $learnerB->id,
+            'userid' => $learnerb->id,
             'completionstate' => COMPLETION_COMPLETE,
         ]));
 
-        $resB2 = $assessmentservice->submit($submitB, sprintf('artifact:%s/block:%s', $artifactid, $mcq2), $mcq2, 'single-select', ['kind' => 'single-select', 'optionId' => $opt2right], 0);
-        $this->assertTrue($resB2['outcome']->problem->submissionResult->isCorrect);
-        $this->assertSame('published', $resB2['gradePublication']->status);
-        $this->assertStringNotContainsString('correctOptionId', json_encode($resB1, JSON_THROW_ON_ERROR));
-        $this->assertStringNotContainsString($secretfeedback1, json_encode($resB1, JSON_THROW_ON_ERROR));
-        $this->assertStringNotContainsString($secretfeedback2, json_encode($resB1, JSON_THROW_ON_ERROR));
-        $this->assertStringNotContainsString('correctOptionId', json_encode($resB2, JSON_THROW_ON_ERROR));
-        $this->assertStringNotContainsString($secretfeedback1, json_encode($resB2, JSON_THROW_ON_ERROR));
-        $this->assertStringNotContainsString($secretfeedback2, json_encode($resB2, JSON_THROW_ON_ERROR));
-        $gradeB = \grade_grade::fetch(['itemid' => $gradeitem->id, 'userid' => $learnerB->id]);
-        $this->assertInstanceOf(\grade_grade::class, $gradeB);
-        $this->assertEqualsWithDelta(50.0, (float) $gradeB->rawgrade, 0.00001);
-        $this->assertSame(COMPLETION_COMPLETE, $completionB->get_state('completionactivitystatus'));
+        $resb2 = $assessmentservice->submit(
+            $submitb,
+            sprintf('artifact:%s/block:%s', $artifactid, $mcq2),
+            $mcq2,
+            'single-select',
+            ['kind' => 'single-select', 'optionId' => $opt2right],
+            0,
+        );
+        $this->assertTrue($resb2['outcome']->problem->submissionResult->isCorrect);
+        $this->assertSame('published', $resb2['gradePublication']->status);
+        $this->assertStringNotContainsString('correctOptionId', json_encode($resb1, JSON_THROW_ON_ERROR));
+        $this->assertStringNotContainsString($secretfeedback1, json_encode($resb1, JSON_THROW_ON_ERROR));
+        $this->assertStringNotContainsString($secretfeedback2, json_encode($resb1, JSON_THROW_ON_ERROR));
+        $this->assertStringNotContainsString('correctOptionId', json_encode($resb2, JSON_THROW_ON_ERROR));
+        $this->assertStringNotContainsString($secretfeedback1, json_encode($resb2, JSON_THROW_ON_ERROR));
+        $this->assertStringNotContainsString($secretfeedback2, json_encode($resb2, JSON_THROW_ON_ERROR));
+        $gradeb = \grade_grade::fetch(['itemid' => $gradeitem->id, 'userid' => $learnerb->id]);
+        $this->assertInstanceOf(\grade_grade::class, $gradeb);
+        $this->assertEqualsWithDelta(50.0, (float) $gradeb->rawgrade, 0.00001);
+        $this->assertSame(COMPLETION_COMPLETE, $completionb->get_state('completionactivitystatus'));
         $this->assertSame(
             COMPLETION_COMPLETE,
             (int) $DB->get_field(
                 'course_modules_completion',
                 'completionstate',
-                ['coursemoduleid' => $cm->id, 'userid' => $learnerB->id],
+                ['coursemoduleid' => $cm->id, 'userid' => $learnerb->id],
                 MUST_EXIST,
             ),
         );
@@ -548,66 +624,66 @@ final class page_activity_lifecycle_test extends \advanced_testcase {
         ]));
 
         // Reload Learner A via real services and verify both MCQ results and both Flashcard states resumed independently.
-        $this->setUser($learnerA);
-        $reloadScopeA = activity_access::require((int) $activity->cmid, 'mod/scaffold:view');
-        $reloadedPayloadA = $contentservice->payload($reloadScopeA, 'learner');
-        $this->assertSame('null', $reloadedPayloadA['artifactJson']);
-        $this->assertStringNotContainsString('correctOptionId', $reloadedPayloadA['learnerPublicationJson']);
-        $this->assertStringNotContainsString($secretfeedback1, $reloadedPayloadA['learnerPublicationJson']);
-        $this->assertStringNotContainsString($secretfeedback2, $reloadedPayloadA['learnerPublicationJson']);
-        $this->assertStringNotContainsString('correctOptionId', $reloadedPayloadA['assessmentSnapshotJson']);
-        $this->assertStringNotContainsString($secretfeedback1, $reloadedPayloadA['assessmentSnapshotJson']);
-        $this->assertStringNotContainsString($secretfeedback2, $reloadedPayloadA['assessmentSnapshotJson']);
+        $this->setUser($learnera);
+        $reloadscopea = activity_access::require((int) $activity->cmid, 'mod/scaffold:view');
+        $reloadedpayloada = $contentservice->payload($reloadscopea, 'learner');
+        $this->assertSame('null', $reloadedpayloada['artifactJson']);
+        $this->assertStringNotContainsString('correctOptionId', $reloadedpayloada['learnerPublicationJson']);
+        $this->assertStringNotContainsString($secretfeedback1, $reloadedpayloada['learnerPublicationJson']);
+        $this->assertStringNotContainsString($secretfeedback2, $reloadedpayloada['learnerPublicationJson']);
+        $this->assertStringNotContainsString('correctOptionId', $reloadedpayloada['assessmentSnapshotJson']);
+        $this->assertStringNotContainsString($secretfeedback1, $reloadedpayloada['assessmentSnapshotJson']);
+        $this->assertStringNotContainsString($secretfeedback2, $reloadedpayloada['assessmentSnapshotJson']);
 
-        $resumedAssessmentA = json_decode($reloadedPayloadA['assessmentSnapshotJson'], true, 512, JSON_THROW_ON_ERROR);
-        $this->assertTrue($resumedAssessmentA['problems'][$mcq1]['submitted']);
-        $this->assertTrue($resumedAssessmentA['problems'][$mcq1]['submissionResult']['isCorrect']);
-        $this->assertSame($opt1right, $resumedAssessmentA['problems'][$mcq1]['response']['optionId']);
-        $this->assertTrue($resumedAssessmentA['problems'][$mcq2]['submitted']);
-        $this->assertFalse($resumedAssessmentA['problems'][$mcq2]['submissionResult']['isCorrect']);
-        $this->assertSame($opt2wrong, $resumedAssessmentA['problems'][$mcq2]['response']['optionId']);
+        $resumedassessmenta = json_decode($reloadedpayloada['assessmentSnapshotJson'], true, 512, JSON_THROW_ON_ERROR);
+        $this->assertTrue($resumedassessmenta['problems'][$mcq1]['submitted']);
+        $this->assertTrue($resumedassessmenta['problems'][$mcq1]['submissionResult']['isCorrect']);
+        $this->assertSame($opt1right, $resumedassessmenta['problems'][$mcq1]['response']['optionId']);
+        $this->assertTrue($resumedassessmenta['problems'][$mcq2]['submitted']);
+        $this->assertFalse($resumedassessmenta['problems'][$mcq2]['submissionResult']['isCorrect']);
+        $this->assertSame($opt2wrong, $resumedassessmenta['problems'][$mcq2]['response']['optionId']);
 
-        $resumedActivityA = json_decode($reloadedPayloadA['learnerActivitySnapshotJson'], true, 512, JSON_THROW_ON_ERROR);
-        $this->assertTrue($resumedActivityA['activities'][$flashcard1]['completed']);
-        $this->assertTrue($resumedActivityA['activities'][$flashcard1]['data']['flipped'][$card1]);
-        $this->assertFalse($resumedActivityA['activities'][$flashcard2]['completed']);
-        $this->assertTrue($resumedActivityA['activities'][$flashcard2]['data']['flipped'][$card2]);
-        $loadedActivityA = $activityservice->load($reloadScopeA);
-        $this->assertTrue($loadedActivityA['activities']->{$flashcard1}->completed);
-        $this->assertTrue($loadedActivityA['activities']->{$flashcard1}->data->flipped->{$card1});
-        $this->assertFalse($loadedActivityA['activities']->{$flashcard2}->completed);
-        $this->assertTrue($loadedActivityA['activities']->{$flashcard2}->data->flipped->{$card2});
+        $resumedactivitya = json_decode($reloadedpayloada['learnerActivitySnapshotJson'], true, 512, JSON_THROW_ON_ERROR);
+        $this->assertTrue($resumedactivitya['activities'][$flashcard1]['completed']);
+        $this->assertTrue($resumedactivitya['activities'][$flashcard1]['data']['flipped'][$card1]);
+        $this->assertFalse($resumedactivitya['activities'][$flashcard2]['completed']);
+        $this->assertTrue($resumedactivitya['activities'][$flashcard2]['data']['flipped'][$card2]);
+        $loadedactivitya = $activityservice->load($reloadscopea);
+        $this->assertTrue($loadedactivitya['activities']->{$flashcard1}->completed);
+        $this->assertTrue($loadedactivitya['activities']->{$flashcard1}->data->flipped->{$card1});
+        $this->assertFalse($loadedactivitya['activities']->{$flashcard2}->completed);
+        $this->assertTrue($loadedactivitya['activities']->{$flashcard2}->data->flipped->{$card2});
 
         // Reload Learner B via real services and verify both MCQ results and both Flashcard states resumed independently.
-        $this->setUser($learnerB);
-        $reloadScopeB = activity_access::require((int) $activity->cmid, 'mod/scaffold:view');
-        $reloadedPayloadB = $contentservice->payload($reloadScopeB, 'learner');
-        $this->assertSame('null', $reloadedPayloadB['artifactJson']);
-        $this->assertStringNotContainsString('correctOptionId', $reloadedPayloadB['learnerPublicationJson']);
-        $this->assertStringNotContainsString($secretfeedback1, $reloadedPayloadB['learnerPublicationJson']);
-        $this->assertStringNotContainsString($secretfeedback2, $reloadedPayloadB['learnerPublicationJson']);
-        $this->assertStringNotContainsString('correctOptionId', $reloadedPayloadB['assessmentSnapshotJson']);
-        $this->assertStringNotContainsString($secretfeedback1, $reloadedPayloadB['assessmentSnapshotJson']);
-        $this->assertStringNotContainsString($secretfeedback2, $reloadedPayloadB['assessmentSnapshotJson']);
+        $this->setUser($learnerb);
+        $reloadscopeb = activity_access::require((int) $activity->cmid, 'mod/scaffold:view');
+        $reloadedpayloadb = $contentservice->payload($reloadscopeb, 'learner');
+        $this->assertSame('null', $reloadedpayloadb['artifactJson']);
+        $this->assertStringNotContainsString('correctOptionId', $reloadedpayloadb['learnerPublicationJson']);
+        $this->assertStringNotContainsString($secretfeedback1, $reloadedpayloadb['learnerPublicationJson']);
+        $this->assertStringNotContainsString($secretfeedback2, $reloadedpayloadb['learnerPublicationJson']);
+        $this->assertStringNotContainsString('correctOptionId', $reloadedpayloadb['assessmentSnapshotJson']);
+        $this->assertStringNotContainsString($secretfeedback1, $reloadedpayloadb['assessmentSnapshotJson']);
+        $this->assertStringNotContainsString($secretfeedback2, $reloadedpayloadb['assessmentSnapshotJson']);
 
-        $resumedAssessmentB = json_decode($reloadedPayloadB['assessmentSnapshotJson'], true, 512, JSON_THROW_ON_ERROR);
-        $this->assertTrue($resumedAssessmentB['problems'][$mcq1]['submitted']);
-        $this->assertFalse($resumedAssessmentB['problems'][$mcq1]['submissionResult']['isCorrect']);
-        $this->assertSame($opt1wrong, $resumedAssessmentB['problems'][$mcq1]['response']['optionId']);
-        $this->assertTrue($resumedAssessmentB['problems'][$mcq2]['submitted']);
-        $this->assertTrue($resumedAssessmentB['problems'][$mcq2]['submissionResult']['isCorrect']);
-        $this->assertSame($opt2right, $resumedAssessmentB['problems'][$mcq2]['response']['optionId']);
+        $resumedassessmentb = json_decode($reloadedpayloadb['assessmentSnapshotJson'], true, 512, JSON_THROW_ON_ERROR);
+        $this->assertTrue($resumedassessmentb['problems'][$mcq1]['submitted']);
+        $this->assertFalse($resumedassessmentb['problems'][$mcq1]['submissionResult']['isCorrect']);
+        $this->assertSame($opt1wrong, $resumedassessmentb['problems'][$mcq1]['response']['optionId']);
+        $this->assertTrue($resumedassessmentb['problems'][$mcq2]['submitted']);
+        $this->assertTrue($resumedassessmentb['problems'][$mcq2]['submissionResult']['isCorrect']);
+        $this->assertSame($opt2right, $resumedassessmentb['problems'][$mcq2]['response']['optionId']);
 
-        $resumedActivityB = json_decode($reloadedPayloadB['learnerActivitySnapshotJson'], true, 512, JSON_THROW_ON_ERROR);
-        $this->assertFalse($resumedActivityB['activities'][$flashcard1]['completed']);
-        $this->assertTrue($resumedActivityB['activities'][$flashcard1]['data']['flipped'][$card1]);
-        $this->assertTrue($resumedActivityB['activities'][$flashcard2]['completed']);
-        $this->assertTrue($resumedActivityB['activities'][$flashcard2]['data']['flipped'][$card2]);
-        $loadedActivityB = $activityservice->load($reloadScopeB);
-        $this->assertFalse($loadedActivityB['activities']->{$flashcard1}->completed);
-        $this->assertTrue($loadedActivityB['activities']->{$flashcard1}->data->flipped->{$card1});
-        $this->assertTrue($loadedActivityB['activities']->{$flashcard2}->completed);
-        $this->assertTrue($loadedActivityB['activities']->{$flashcard2}->data->flipped->{$card2});
+        $resumedactivityb = json_decode($reloadedpayloadb['learnerActivitySnapshotJson'], true, 512, JSON_THROW_ON_ERROR);
+        $this->assertFalse($resumedactivityb['activities'][$flashcard1]['completed']);
+        $this->assertTrue($resumedactivityb['activities'][$flashcard1]['data']['flipped'][$card1]);
+        $this->assertTrue($resumedactivityb['activities'][$flashcard2]['completed']);
+        $this->assertTrue($resumedactivityb['activities'][$flashcard2]['data']['flipped'][$card2]);
+        $loadedactivityb = $activityservice->load($reloadscopeb);
+        $this->assertFalse($loadedactivityb['activities']->{$flashcard1}->completed);
+        $this->assertTrue($loadedactivityb['activities']->{$flashcard1}->data->flipped->{$card1});
+        $this->assertTrue($loadedactivityb['activities']->{$flashcard2}->completed);
+        $this->assertTrue($loadedactivityb['activities']->{$flashcard2}->data->flipped->{$card2});
     }
 
     public function test_missing_media_and_persistence_failures_reject_cleanly(): void {

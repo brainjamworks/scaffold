@@ -101,7 +101,7 @@ final class external_api_test extends \advanced_testcase {
             512,
             JSON_THROW_ON_ERROR,
         );
-        $this->assertSame('https://w3id.org/xapi/verbs/progressed', $statement->verb->id);
+        $this->assertSame('http://adlnet.gov/expapi/verbs/progressed', $statement->verb->id);
         $this->assertSame('choice-a', $statement->result->response);
         $this->assertSame(
             'core',
@@ -564,9 +564,9 @@ final class external_api_test extends \advanced_testcase {
         $artifact['title'] = 'Explicitly published title';
 
         $saved = save_content::execute($cmid, json_encode($artifact, JSON_THROW_ON_ERROR));
-        $afterSave = $DB->get_record('scaffold', ['id' => $scaffoldid], '*', MUST_EXIST);
-        $this->assertSame('External API fixture', $afterSave->name);
-        $this->assertSame($stored->learnercontentjson, $afterSave->learnercontentjson);
+        $aftersave = $DB->get_record('scaffold', ['id' => $scaffoldid], '*', MUST_EXIST);
+        $this->assertSame('External API fixture', $aftersave->name);
+        $this->assertSame($stored->learnercontentjson, $aftersave->learnercontentjson);
 
         $published = publish_content::execute(
             $cmid,
@@ -577,13 +577,13 @@ final class external_api_test extends \advanced_testcase {
                 'mode' => 'page',
             ], JSON_THROW_ON_ERROR),
             json_encode($this->learner_content(), JSON_THROW_ON_ERROR),
-            $afterSave->assessmenttargetsjson,
-            $afterSave->assessmentgroupsjson,
+            $aftersave->assessmenttargetsjson,
+            $aftersave->assessmentgroupsjson,
         );
         $status = $this->decode($published['publicationStatusJson']);
         $this->assertSame($saved['artifactRevision'], $status->publishedArtifactRevision);
-        $afterPublish = $DB->get_record('scaffold', ['id' => $scaffoldid], '*', MUST_EXIST);
-        $this->assertSame('Explicitly published title', $afterPublish->name);
+        $afterpublish = $DB->get_record('scaffold', ['id' => $scaffoldid], '*', MUST_EXIST);
+        $this->assertSame('Explicitly published title', $afterpublish->name);
 
         $this->setUser($learner);
         $this->expectException(\required_capability_exception::class);
@@ -820,7 +820,7 @@ final class external_api_test extends \advanced_testcase {
             'id' => '550e8400-e29b-41d4-a716-446655440100',
             'timestamp' => '2026-07-25T10:15:30.123Z',
             'verb' => [
-                'id' => 'https://w3id.org/xapi/verbs/progressed',
+                'id' => 'http://adlnet.gov/expapi/verbs/progressed',
                 'display' => ['en' => 'progressed'],
             ],
             'object' => [

@@ -63,7 +63,8 @@ final class assessment_contract_test extends \advanced_testcase {
         $invalidreveal = (object) ['answerKey' => $this->copy($case->target->assessment)];
         $invalidreveal->answerKey->imageAspectRatio = null;
 
-        foreach ([
+        foreach (
+            [
             ['AssessmentTargetContract', $duplicatemarkers],
             ['AssessmentTargetContract', $missinganswer],
             ['AssessmentTargetContract', $missingaspect],
@@ -71,21 +72,25 @@ final class assessment_contract_test extends \advanced_testcase {
             ['AssessmentTargetContract', $blanklabel],
             ['AssessmentResponseValue', $duplicateresponse],
             ['AnswerReveal', $invalidreveal],
-        ] as [$definition, $value]) {
+            ] as [$definition, $value]
+        ) {
             $this->assert_contract_rejected($definition, $value, $validator);
         }
     }
 
     public function test_score_boundary_accepts_only_the_canonical_shapes(): void {
         $validator = new json_schema_validator();
-        foreach ([
+        foreach (
+            [
             (object) ['scaled' => 0.25],
             (object) ['scaled' => 0.5, 'raw' => 1, 'min' => 0, 'max' => 2],
-        ] as $score) {
+            ] as $score
+        ) {
             $validator->validate_definition('Score', $score, 'score');
         }
 
-        foreach ([
+        foreach (
+            [
             (object) [],
             (object) ['scaled' => -0.1],
             (object) ['scaled' => 1.1],
@@ -93,7 +98,8 @@ final class assessment_contract_test extends \advanced_testcase {
             (object) ['scaled' => 0.5, 'raw' => 0.5, 'min' => 0, 'max' => 1],
             (object) ['scaled' => 0.5, 'raw' => 3, 'min' => 0, 'max' => 2],
             (object) ['scaled' => 0.5, 'raw' => 1, 'min' => 2, 'max' => 2],
-        ] as $score) {
+            ] as $score
+        ) {
             $this->assert_contract_rejected('Score', $score, $validator);
         }
     }
@@ -453,7 +459,8 @@ JSON);
                 '{"x-scaffold-semantics":["score-v1"],"definitions":{"Canonical":{"type":"object","x-scaffold-semantic":1}}}',
             ],
             'unknown marker' => [
-                '{"x-scaffold-semantics":["score-v1"],"definitions":{"Canonical":{"type":"object","x-scaffold-semantic":"score-v2"}}}',
+                '{"x-scaffold-semantics":["score-v1"],"definitions":{"Canonical":{"type":"object",'
+                    . '"x-scaffold-semantic":"score-v2"}}}',
             ],
             'marker on bundle root' => [
                 '{"x-scaffold-semantics":["score-v1"],"x-scaffold-semantic":"score-v1","definitions":{"Probe":{"type":"object"}}}',

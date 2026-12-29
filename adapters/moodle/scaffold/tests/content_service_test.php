@@ -43,7 +43,10 @@ final class content_service_test extends \advanced_testcase {
         $access = json_decode($payload['artifactAccessJson'], false, 512, JSON_THROW_ON_ERROR);
 
         $this->assertSame('supported', $access->status);
-        $this->assertSame('author-only', $artifact->content->content[0]->attrs->audience);
+        $this->assertSame(
+            'author-only',
+            $artifact->content->content[0]->content[0]->content[0]->content[0]->text,
+        );
         $this->assertSame('null', $payload['assessmentSnapshotJson']);
         $status = json_decode($payload['publicationStatusJson'], false, 512, JSON_THROW_ON_ERROR);
         $this->assertNotSame('', $status->currentArtifactRevision);
@@ -76,7 +79,7 @@ final class content_service_test extends \advanced_testcase {
         $this->assertSame('supported', $publication->status);
         $this->assertSame(
             'learner-safe',
-            $publication->learnerContent->content[0]->attrs->audience,
+            $publication->learnerContent->content[0]->content[0]->content[0]->content[0]->text,
         );
         $this->assertStringNotContainsString('author-only', $payload['learnerPublicationJson']);
         $this->assertNotSame('null', $payload['assessmentSnapshotJson']);
@@ -580,6 +583,15 @@ final class content_service_test extends \advanced_testcase {
             }
 
             /**
+             * Supplies the database prefix for Moodle's test table tracking.
+             *
+             * @return string
+             */
+            public function get_prefix(): string {
+                return $this->database->get_prefix();
+            }
+
+            /**
              * Starts a real delegated transaction.
              *
              * @return \moodle_transaction
@@ -714,7 +726,7 @@ final class content_service_test extends \advanced_testcase {
         );
 
         $moodledb = $DB;
-        $databaseproxy = new class($moodledb, $stalerecord) {
+        $databaseproxy = new class ($moodledb, $stalerecord) {
             /** @var \stdClass|null Last update supplied by Publish. */
             public ?\stdClass $updatedrecord = null;
             /** @var \moodle_database Real Moodle database. */
@@ -752,6 +764,15 @@ final class content_service_test extends \advanced_testcase {
                 int $strictness = IGNORE_MISSING,
             ): \stdClass {
                 return clone $this->stalerecord;
+            }
+
+            /**
+             * Supplies the database prefix for Moodle's test table tracking.
+             *
+             * @return string
+             */
+            public function get_prefix(): string {
+                return $this->database->get_prefix();
             }
 
             /**
@@ -848,7 +869,7 @@ final class content_service_test extends \advanced_testcase {
         $before = $DB->get_record('scaffold', ['id' => $activity->id], '*', MUST_EXIST);
 
         $moodledb = $DB;
-        $databaseproxy = new class($moodledb) {
+        $databaseproxy = new class ($moodledb) {
             /** @var \stdClass|null Last update supplied by Save. */
             public ?\stdClass $updatedrecord = null;
             /** @var \moodle_database Real Moodle database. */
@@ -861,6 +882,15 @@ final class content_service_test extends \advanced_testcase {
              */
             public function __construct(\moodle_database $database) {
                 $this->database = $database;
+            }
+
+            /**
+             * Supplies the database prefix for Moodle's test table tracking.
+             *
+             * @return string
+             */
+            public function get_prefix(): string {
+                return $this->database->get_prefix();
             }
 
             /**
@@ -897,7 +927,8 @@ final class content_service_test extends \advanced_testcase {
         $stored = $DB->get_record('scaffold', ['id' => $activity->id], '*', MUST_EXIST);
         $this->assertSame('New canonical draft', json_decode($stored->artifactjson)->title);
         $this->assertNotSame('', $result['artifactRevision']);
-        foreach ([
+        foreach (
+            [
             'name',
             'learnercontentjson',
             'assessmenttargetsjson',
@@ -910,7 +941,8 @@ final class content_service_test extends \advanced_testcase {
             'gradeitemretrycount',
             'gradeitemretryafter',
             'gradeitemtimemodified',
-        ] as $field) {
+            ] as $field
+        ) {
             $this->assertSame($before->{$field}, $stored->{$field}, $field);
         }
         $this->assertInstanceOf(\stdClass::class, $databaseproxy->updatedrecord);

@@ -38,6 +38,25 @@ final class quiz_expiry_test extends \advanced_testcase {
         $this->resetAfterTest();
         [$scaffold, $cm, $user, $course] = $this->create_fixture();
         $artifactid = artifact_identity::for_course_module((int) $cm->id);
+        $scaffold->learnercontentjson = json_encode([
+            'publicationVersion' => 2,
+            'sourceArtifactRevision' => 'quiz-expiry-fixture',
+            'publishedAt' => '2026-07-18T09:00:00Z',
+            'artifact' => [
+                'id' => $artifactid,
+                'title' => $scaffold->name,
+                'mode' => 'page',
+            ],
+            'learnerContent' => [
+                'type' => 'doc',
+                'content' => [[
+                    'type' => 'courseDocument',
+                    'attrs' => ['mode' => 'page', 'schemaVersion' => 6],
+                    'content' => [],
+                ]],
+            ],
+        ], JSON_THROW_ON_ERROR);
+        $DB->set_field('scaffold', 'learnercontentjson', $scaffold->learnercontentjson, ['id' => $scaffold->id]);
         $repository = self::tracking_repository();
         $repository->mutate_state(
             (int) $scaffold->id,

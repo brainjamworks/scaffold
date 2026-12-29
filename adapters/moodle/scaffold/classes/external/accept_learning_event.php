@@ -68,7 +68,9 @@ class accept_learning_event extends \core_external\external_api {
 
         $statement = statement::create_from_data($statementdata);
         $result = handler::create('mod_scaffold')->process_statements([$statement]);
-        if (($result[0] ?? false) !== true) throw new \invalid_parameter_exception('Learning Event was not accepted');
+        if (($result[0] ?? false) !== true) {
+            throw new \invalid_parameter_exception('Learning Event was not accepted');
+        }
         return ['success' => true];
     }
 

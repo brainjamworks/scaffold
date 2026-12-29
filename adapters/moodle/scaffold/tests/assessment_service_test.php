@@ -535,7 +535,7 @@ final class assessment_service_test extends \advanced_testcase {
 
         $this->resetAfterTest();
         [$scope] = $this->create_scope('immediate', 2, false, 2);
-        $v5layeredcontent = [
+        $layeredcontent = [
             'type' => 'doc',
             'content' => [[
                 'type' => 'courseDocument',
@@ -596,7 +596,7 @@ final class assessment_service_test extends \advanced_testcase {
                 'title' => 'Assessment service fixture',
                 'mode' => 'slideshow',
             ],
-            'learnerContent' => $v5layeredcontent,
+            'learnerContent' => $layeredcontent,
         ], JSON_THROW_ON_ERROR), ['id' => $scope->instance->id]);
         $scope = activity_access::require($scope->cm->id, 'mod/scaffold:submit');
 
@@ -607,7 +607,7 @@ final class assessment_service_test extends \advanced_testcase {
             'single-select',
             1,
         );
-        $this->assertSame(1, $result['outcome']->hintsShown);
+        $this->assertSame(1, $result['outcome']->problem->hintsShown);
     }
 
     /**

@@ -67,12 +67,14 @@ final class learner_activity_contract_test extends \advanced_testcase {
         );
 
         // Accept maximum bounded reveal_reflect reflection (4000 code points, BMP and astral) and reject 4001.
-        foreach ([
+        foreach (
+            [
             str_repeat('x', 4000),
             str_repeat('é', 4000),
             str_repeat('a', 3999) . '😀',
             str_repeat('😀', 4000),
-        ] as $validreflection) {
+            ] as $validreflection
+        ) {
             $maxreflect = $this->decode(json_encode([
                 'activityKind' => 'reveal_reflect',
                 'data' => ['reflection' => $validreflection, 'revealed' => true],
@@ -84,12 +86,14 @@ final class learner_activity_contract_test extends \advanced_testcase {
             $this->addToAssertionCount(2);
         }
 
-        foreach ([
+        foreach (
+            [
             str_repeat('x', 4001),
             str_repeat('é', 4001),
             str_repeat('a', 4000) . '😀',
             str_repeat('😀', 4001),
-        ] as $overreflection) {
+            ] as $overreflection
+        ) {
             $overreflect = $this->decode(json_encode([
                 'activityKind' => 'reveal_reflect',
                 'data' => ['reflection' => $overreflection, 'revealed' => true],

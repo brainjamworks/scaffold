@@ -118,7 +118,7 @@ class json_schema_validator {
         $this->declaredsemantics = $this->read_semantic_manifest();
         $this->audit_learner_activities_metadata();
         $this->audit_schema($schema, '#');
-        foreach ($this->declaredsemantics as $semantic => $_unused) {
+        foreach (array_keys($this->declaredsemantics) as $semantic) {
             if (!isset($this->observedsemantics[$semantic])) {
                 throw new \invalid_parameter_exception(
                     'Required JSON schema semantic marker is missing: ' . $semantic,

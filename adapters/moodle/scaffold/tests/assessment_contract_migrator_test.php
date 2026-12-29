@@ -83,11 +83,11 @@ final class assessment_contract_migrator_test extends \advanced_testcase {
         [$v2targets, $v2groups] = self::definitions(2, null);
         [$futuretargets, $futuregroups] = self::definitions(3);
 
-        $missingtargetversion = self::copy($v1targets);
+        [$missingtargetversion] = self::definitions(1);
         unset($missingtargetversion[0]->schemaVersion);
-        $missinggroupversion = self::copy($v1groups);
+        [, $missinggroupversion] = self::definitions(1);
         unset($missinggroupversion[0]->schemaVersion);
-        $v1withpassing = self::copy($v1groups);
+        [, $v1withpassing] = self::definitions(1);
         $v1withpassing[0]->settings->passingScore = null;
 
         return [
@@ -253,15 +253,5 @@ final class assessment_contract_migrator_test extends \advanced_testcase {
                 ],
             ],
         ];
-    }
-
-    /**
-     * Deep copies JSON-shaped values.
-     *
-     * @param mixed $value Value.
-     * @return mixed
-     */
-    private static function copy(mixed $value): mixed {
-        return unserialize(serialize($value));
     }
 }

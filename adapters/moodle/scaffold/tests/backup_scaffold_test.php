@@ -81,7 +81,7 @@ final class backup_scaffold_test extends advanced_testcase {
         [$activity, $cmid] = $this->create_activity();
         $firstuser = $this->getDataGenerator()->create_user();
         $seconduser = $this->getDataGenerator()->create_user();
-        $this->insert_learner_state((int) $activity->id, (int) $firstuser->id, $cmid, 'first-block');
+        $this->insert_learner_state((int) $activity->id, (int) $firstuser->id, $cmid, 'first-block0');
         $this->insert_learner_state((int) $activity->id, (int) $seconduser->id, $cmid, 'second-block');
 
         $sources = self::sources(
