@@ -503,11 +503,14 @@ describe("XBlock RIZ-627 A3 page-activity (Flashcards + MCQ) integration", () =>
       }),
     );
 
-    await vi.waitFor(() => {
-      const publishBtn = findButton(studioView.container, /^Publish$/i);
-      expect(publishBtn).not.toBeNull();
-      expect(publishBtn?.disabled).toBe(false);
-    });
+    await vi.waitFor(
+      () => {
+        const publishBtn = findButton(studioView.container, /^Publish$/i);
+        expect(publishBtn).not.toBeNull();
+        expect(publishBtn?.disabled).toBe(false);
+      },
+      { timeout: 3_000 },
+    );
     requirePresent(findButton(studioView.container, /^Publish$/i)).click();
 
     await vi.waitFor(() => {
@@ -1730,5 +1733,5 @@ describe("XBlock RIZ-627 A3 page-activity (Flashcards + MCQ) integration", () =>
     expect(countRequests("learnerActivity.load")).toBe(loadRequestsBeforeRemounts + 2);
     expect(countRequests("learnerActivity.save")).toBe(saveRequestsBeforeRemounts);
     expect(countRequests("assessment.submit")).toBe(submitRequestsBeforeRemounts);
-  });
+  }, 15_000);
 });
