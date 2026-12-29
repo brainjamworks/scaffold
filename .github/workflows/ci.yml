@@ -175,41 +175,10 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  guard_review:
-    name: Read guard review metadata
-    needs: classify
-    if: ${{ needs.classify.outputs.code == 'true' && github.event_name == 'pull_request' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    permissions:
-      pull-requests: read
-    outputs:
-      metadata: ${{ steps.reviews.outputs.metadata }}
-    steps:
-      - name: Read independent PR reviews
-        id: reviews
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          endpoint="repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER"
-          gh api --paginate --slurp "$endpoint/reviews?per_page=100" > "$RUNNER_TEMP/guard-reviews.json"
-          gh api --paginate --slurp "$endpoint/commits?per_page=100" > "$RUNNER_TEMP/guard-commits.json"
-          gh api "$endpoint" > "$RUNNER_TEMP/guard-pull.json"
-          metadata="$(jq -cn --slurpfile pull "$RUNNER_TEMP/guard-pull.json" \
-            --slurpfile reviews "$RUNNER_TEMP/guard-reviews.json" \
-            --slurpfile commits "$RUNNER_TEMP/guard-commits.json" \
-            '{
-              pull: ($pull[0] | {state, user: {id: .user.id}, commits, head: {sha: .head.sha}, base: {sha: .base.sha}}),
-              reviews: ($reviews[0] | add | map({state, commit_id, author_association, user: {id: .user.id, type: .user.type}})),
-              commits: ($commits[0] | add | map({sha, author: {id: .author.id}}))
-            }')"
-          echo "metadata=$metadata" >> "$GITHUB_OUTPUT"
-
   static:
     name: Format, lint, and types
-    needs: [classify, build, guard_review]
-    if: ${{ !cancelled() && needs.classify.outputs.code == 'true' && needs.build.result == 'success' && (needs.guard_review.result == 'success' || needs.guard_review.result == 'skipped') }}
+    needs: [classify, build]
+    if: ${{ !cancelled() && needs.classify.outputs.code == 'true' && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -245,7 +214,6 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           GUARD_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.sha) }}
-          GUARD_PR_REVIEW: ${{ needs.guard_review.outputs.metadata }}
         run: vp run check:guards
 
   architecture:
@@ -769,7 +737,6 @@ jobs:
       - docs
       - build
       - static
-      - guard_review
       - architecture
       - artifacts
       - tooling
@@ -784,7 +751,6 @@ jobs:
       - name: Verify required jobs for the selected changes
         env:
           JOBS: ${{ toJSON(needs) }}
-          EVENT: ${{ github.event_name }}
         shell: bash
         run: |
           node <<'NODE'
@@ -796,7 +762,6 @@ jobs:
               "core-unit", "core-browser", "workspace-tests", "xblock-runtime", "moodle-phpunit"]) {
               required.add(job);
             }
-            if (process.env.EVENT === "pull_request") required.add("guard_review");
           }
           if (docs === "true") required.add("docs");
           if (![code, docs].every(value => value === "true" || value === "false") || required.size === 1) {

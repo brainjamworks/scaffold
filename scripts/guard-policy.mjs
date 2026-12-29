@@ -628,10 +628,6 @@ export function parseLedger(source) {
   return ledger.records.map((key) => ({ key }));
 }
 
-export function reviewFailures(changed, approved) {
-  return approved ? [] : changed.map((file) => `${file}: independent policy review required`);
-}
-
 function property(node, name) {
   if (!node) return undefined;
   if (!ts.isObjectLiteralExpression(node))

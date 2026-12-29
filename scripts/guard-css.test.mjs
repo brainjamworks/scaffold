@@ -204,7 +204,7 @@ test("trusted policy comparison covers CSS guard rules, documentation and ignore
   );
 });
 
-test("live CSS moves preserve coverage and trusted removal review", (t) => {
+test("live CSS moves preserve coverage and report removed stylesheets", (t) => {
   const root = mkdtempSync(join(tmpdir(), "scaffold-guard-css-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const put = (file, source, mode) => writeFileSync(join(root, file), source, { mode });
@@ -222,7 +222,6 @@ test("live CSS moves preserve coverage and trusted removal review", (t) => {
     "guard-css-policy",
     "guard-policy",
     "guard-lint-context",
-    "guard-review",
   ]) {
     const name = `scripts/${script}.mjs`;
     put(name, readFileSync(new URL(`../${name}`, import.meta.url)));
@@ -245,16 +244,15 @@ test("live CSS moves preserve coverage and trusted removal review", (t) => {
   git("add", ".");
   git("commit", "-qm", "Trusted CSS");
   const base = git("rev-parse", "HEAD");
-  function guard(args = [], review) {
+  function guard(args = []) {
     const result = spawnSync(process.execPath, ["scripts/check-guards.mjs", ...args], {
       cwd: root,
       encoding: "utf8",
       env: {
         ...process.env,
         PATH: `${join(root, "bin")}:${process.env.PATH}`,
-        CI: review ? "true" : "",
+        CI: "true",
         GUARD_BASE: base,
-        GUARD_PR_REVIEW: review ? JSON.stringify(review) : "",
         GUARD_REPORT_NAME: "fixture",
       },
     });
@@ -270,13 +268,13 @@ test("live CSS moves preserve coverage and trusted removal review", (t) => {
     ["new.css", "untouched.css"],
   );
   const unstaged = guard();
-  assert.equal(unstaged.status, 1);
-  assert.equal(unstaged.stderr.trim(), "old.css: independent policy review required");
+  assert.equal(unstaged.status, 0, unstaged.stderr);
+  assert.match(unstaged.stdout, /Guard policy changed: old\.css/);
 
   rmSync(join(root, "new.css"));
   const deletion = guard();
-  assert.equal(deletion.status, 1);
-  assert.equal(deletion.stderr.trim(), "old.css: independent policy review required");
+  assert.equal(deletion.status, 0, deletion.stderr);
+  assert.match(deletion.stdout, /Guard policy changed: old\.css/);
   mkdirSync(join(root, "old.css"));
   const invalid = guard(["--report"]);
   assert.equal(invalid.status, 1);
@@ -288,29 +286,12 @@ test("live CSS moves preserve coverage and trusted removal review", (t) => {
   git("commit", "-qm", "Move stylesheet");
   const candidate = git("rev-parse", "HEAD");
   const committed = guard();
-  assert.equal(committed.status, 1);
-  assert.equal(committed.stderr.trim(), "old.css: independent policy review required");
+  assert.equal(committed.status, 0, committed.stderr);
+  assert.match(committed.stdout, /Guard policy changed: old\.css/);
 
   git("checkout", "-q", "--detach", base);
   git("merge", "-q", "--no-ff", "-m", "Fixture PR merge", candidate);
-  const approved = guard([], {
-    pull: {
-      head: { sha: candidate },
-      base: { sha: base },
-      state: "open",
-      user: { id: 1 },
-      commits: 1,
-    },
-    commits: [{ sha: candidate, author: { id: 1 } }],
-    reviews: [
-      {
-        state: "APPROVED",
-        user: { id: 2, type: "User" },
-        author_association: "MEMBER",
-        commit_id: candidate,
-      },
-    ],
-  });
-  assert.equal(approved.status, 0, approved.stderr);
-  assert.match(approved.stdout, /0 CSS findings across 2 checked stylesheets/);
+  const merged = guard();
+  assert.equal(merged.status, 0, merged.stderr);
+  assert.match(merged.stdout, /0 CSS findings across 2 checked stylesheets/);
 });

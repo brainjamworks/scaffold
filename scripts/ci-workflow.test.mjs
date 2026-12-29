@@ -729,15 +729,10 @@ test("CI runs the three-engine component matrix once alongside the Chromium shar
   );
 });
 
-test("guard review metadata comes from an isolated read-only job", () => {
+test("static checks enforce guard policy and debt without PR review metadata", () => {
   const { workflow } = loadWorkflow();
-  const review = workflow.jobs.guard_review;
-  assert.deepEqual(review.permissions, { "pull-requests": "read" });
-  assert.equal(review.steps.length, 1);
-  assert.equal(review.steps[0].uses, undefined);
-  assert.match(review.steps[0].run, /gh api --paginate --slurp.*\/reviews/);
-  assert.match(review.steps[0].run, /gh api --paginate --slurp.*\/commits/);
-  assert.ok(workflow.jobs.status.needs.includes("guard_review"));
+  assert.equal(workflow.jobs.guard_review, undefined);
+  assert.deepEqual(workflow.jobs.static.needs, ["classify", "build"]);
   const check = workflow.jobs.static.steps.find(
     (step) => step.name === "Check guard policy and debt",
   );
@@ -745,7 +740,7 @@ test("guard review metadata comes from an isolated read-only job", () => {
   assert.equal(check.if, "${{ !cancelled() }}");
   assert.equal(check["continue-on-error"], undefined);
   assert.match(check.env.GUARD_BASE, /pull_request\.base\.sha/);
-  assert.match(check.env.GUARD_PR_REVIEW, /needs\.guard_review\.outputs\.metadata/);
+  assert.deepEqual(Object.keys(check.env), ["GUARD_BASE"]);
   assert.equal(Object.hasOwn(workflow.on, "pull_request_target"), false);
 });
 
@@ -760,7 +755,7 @@ test("Required CI rejects missing, skipped and failed jobs for the selected chan
   assert.equal(step.shell, "bash");
   assert.equal(step.if, undefined);
   assert.equal(step["continue-on-error"], undefined);
-  assert.deepEqual(step.env, { JOBS: "${{ toJSON(needs) }}", EVENT: "${{ github.event_name }}" });
+  assert.deepEqual(step.env, { JOBS: "${{ toJSON(needs) }}" });
   for (const name of jobs) assert.equal(workflow.jobs[name]["continue-on-error"], undefined);
 
   function check(results, event = "pull_request") {
@@ -788,8 +783,8 @@ test("Required CI rejects missing, skipped and failed jobs for the selected chan
     ...all,
     classify: { result: "success", outputs: { code: "true", docs: "false" } },
     docs: { result: "skipped" },
-    guard_review: { result: "skipped" },
   };
+  assert.equal(check(push).status, 0);
   assert.equal(check(push, "push").status, 0);
   assert.equal(check(push, "workflow_dispatch").status, 0);
   assert.equal(check({ ...push, build: undefined }, "push").status, 1);

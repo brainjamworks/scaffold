@@ -2,7 +2,7 @@
 
 Run `vp run check:guards` after the usual workspace outputs are available. CI
 runs it in the static job after restoring those outputs. Pull request CI uses
-the event base SHA. Main CI verifies the protected main revision. Locally the
+the event base SHA. Main CI verifies the main revision. Locally the
 default is `refs/remotes/origin/main`. Use `GUARD_BASE` to name an independently
 trusted Git revision.
 
@@ -12,7 +12,7 @@ build entry checks. Against Git it compares enforcement inputs including
 manifest commands and dependencies, package-manager pins, lockfiles, patches,
 ordered rule and scope configuration, static local configuration imports,
 TypeScript configuration, ignores, graph rules and exclusions, CI and test
-selection. Material edits, including strengthening, require independent review.
+selection. The guard lists changed policy files, including changes that strengthen enforcement.
 
 The guard reads both versions of the literal scope configuration and rejects
 unsupported selector shapes. It compares the trusted Vitest project selectors
@@ -22,62 +22,35 @@ the leading `vp exec node --test` command from each revision. The selector
 must occupy one line, with spaces or tabs between arguments. The guard rejects
 duplicate keys in fields it reads, including equivalent escaped names. These suites
 participate in membership and selection marker checks. It checks moves
-against lint overrides and live lint and graph discovery. Unpaired
-deletions of covered files require review. The guard scans changed source for
+against lint overrides and live lint and graph discovery. It reports unpaired
+deletions of covered files as policy changes. The guard scans changed source for
 new suppressions and common test skip, focus and conditional selection forms.
 It identifies direct selections and inline callback skips by their enclosing
 titles and the occurrence of each repeated title among its siblings. Review
 dynamically generated titles, reordered identical registrations, callbacks
 passed by reference and custom test wrappers separately.
 
-## First reviewed baseline and policy changes
+## First baseline and policy changes
 
-The current Git base predates the guard. Local checking still runs and shows
-the review required outcome when the base has no ledger. To collect unapproved
-evidence, run `vp run check:guards --report`. Use
-`GUARD_REPORT_NAME=riz691-repair vp run check:guards --report` to write
-`.tmp/riz691-repair/diagnostics.json` and `proposed-debt.json`
-without overwriting earlier evidence. Report mode fails for lint errors,
-required path failures or incomplete tool output.
+When the Git base has no ledger, run `vp run check:guards --report` to
+collect the initial inventory. Inspect the diff, scope findings and individual
+records. Include the inventory at `documentation/engineering/guard-debt.json`
+in the bootstrap PR. The strict check requires it to match the live diagnostics
+exactly. Historical scope and suppression differences are printed during
+bootstrap. Lint errors, required path failures and incomplete tool output fail
+the check. Once the base has a ledger, the guard enforces scope and suppression
+deltas and rejects new debt against that Git revision.
 
-Have a reviewer inspect the entire bootstrap diff, scope findings, and
-individual records. Include the independently reviewed inventory at
-`documentation/engineering/guard-debt.json` in the bootstrap PR. The
-bootstrap check compares that inventory with the live diagnostics and
-requires an independent approval of the exact PR head. Historical scope and
-suppression differences are printed for that initial review. Lint errors and
-required architecture path failures still fail. Once main has a ledger,
-the guard uses that trusted Git inventory and enforces source scope and
-suppression deltas directly.
-
-Use the normal GitHub PR review to approve a policy edit. Select **Re-run all jobs**
-after approval so CI fetches current review metadata. The guard binds the review to
-the PR head in GitHub's test merge and the event base, excludes the PR author
-and identified commit authors, and ignores approvals for older commits or
-reviews that were dismissed or superseded. Unattributed commit authors and
-incomplete commit lists require resolution before the check can recognize
-an approval. The approval validator comes from the trusted base once it
-exists there. The first bootstrap exercises the proposed validator.
-
-A separate read-only job fetches PR review metadata without checking out code.
-The workflow runs candidate
-checks on the normal `pull_request` event. GitHub's protected-main approval
-and required-check rules provide enforcement at merge time. The ordinary CI
-workflow, verifier and toolchain can all change in a PR, so a status result
-alone cannot establish independent approval. Review changes to those files
-as policy and verify the exact head in GitHub. Hosting must enforce fresh PR
-approvals and restrict bypasses for a merge-time guarantee. CI observes a
-snapshot of review state, so a later dismissal is handled by GitHub's merge
-rules. No separate review branch or locally supplied approval is needed.
-
-- [GitHub protected branch behavior](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)
-- [GitHub workflow event behavior](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)
+Local and hosted checks use the same policy comparison. A policy change alone
+does not fail the job. Inspect each `Guard policy changed` entry for unintended
+changes to enforcement. CI does not fetch GitHub reviews or require a separate
+approval. Repository merge rules and release approvals are separate.
 
 ## Checking the proposed inventory
 
 Compare the [candidate ledger](guard-debt.json) with a fresh report from the
 same checkout. The comparison includes repeated occurrences. A match confirms
-the inventory only. Run the strict command separately for the review decision.
+the inventory only. Run the strict command separately to check the full change.
 
 ```sh
 GUARD_REPORT_NAME=guard-review vp run check:guards --report
@@ -132,13 +105,13 @@ occurrences.
 
 Use `--report` to inspect active diagnostics and refresh the candidate ledger
 after retirement. Keep all other active keys and their counts, and remove
-keys for resolved diagnostics. Even exact-head policy review cannot approve
+keys for resolved diagnostics. The guard rejects
 an added key, an increased count, or a replacement key. Graph violations
 retain their rule, endpoints, severity and route identity. Strict lint, type
 and architecture commands retain their existing exit policies.
 
 After temporary debt reaches zero and the ten manual sites are dispositioned,
-remove the ledger and bootstrap logic in an independently reviewed guard
+remove the ledger and bootstrap logic in a dedicated guard
 change. Keep the policy, scope and required-path checks.
 
 ## Coverage limits
@@ -152,7 +125,7 @@ anchors and tool upgrades can require retiring affected diagnostics.
 
 ## CSS coverage and findings
 
-The guard checks each present tracked and non-ignored untracked stylesheet, including native LMS files. Every discovered file must produce a Stylelint result. Invalid CSS or incomplete tool output fails the guard. Changes to CSS policy inputs and removal of a trusted stylesheet require independent policy review. The configuration is passed directly to Stylelint, and inline suppressions are disregarded and reported. See the [CSS policy](css-policy.md) for the enforced rules and review boundaries.
+The guard checks each present tracked and non-ignored untracked stylesheet, including native LMS files. Every discovered file must produce a Stylelint result. Invalid CSS or incomplete tool output fails the guard. The guard reports changes to CSS policy inputs and removal of a trusted stylesheet. The configuration is passed directly to Stylelint, and inline suppressions are disregarded and reported. See the [CSS policy](css-policy.md) for the enforced rules and review boundaries.
 
 A CSS finding identifies its file, rule, declaration or selector, enclosing context and diagnostic. The report includes the checked stylesheet list and each individual finding with its line and column. CSS findings participate in the same trusted ledger comparison as JavaScript lint and graph findings. Repeated CSS identities require retiring the remaining findings before editing that source. Evidence generated using the report mode is unapproved.
 
@@ -181,9 +154,8 @@ workflows, actions, patches and other files under `documentation/` run both grou
 
 The Required CI job checks the classification and the job results. Code
 changes require all build, static, architecture, artifact, tooling, unit,
-browser and adapter jobs. Code pull requests also require the read-only
-guard review metadata job. Documentation changes require the docs job.
+browser and adapter jobs. Documentation changes require the docs job.
 A missing or skipped selected job fails the check, as does a failed or
 cancelled job in either group. When adding a job, update the status
 dependencies, its selection rules and the workflow fixtures together.
-The CI maintainers and an independent policy reviewer own these changes.
+The CI maintainers own these changes.

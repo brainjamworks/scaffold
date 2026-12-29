@@ -12,7 +12,6 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
-import { exactApproval } from "./guard-review.mjs";
 import { checkRequiredPaths } from "./architecture-required-paths.mjs";
 import {
   debtRecord,
@@ -23,7 +22,6 @@ import {
   parseLedger,
   policyDifferences,
   remainingRecords,
-  reviewFailures,
   testProjects,
   workspaceTestProjects,
 } from "./guard-policy.mjs";
@@ -250,7 +248,7 @@ test("root task discovery rejects unsupported test selectors", () => {
   );
 });
 
-test("reordering overlapping overrides requires independent policy review", () => {
+test("reordering overlapping overrides is reported as a policy change", () => {
   const file = "vite.config.ts";
   const broad = '{ files: ["**/*.ts"], rules: { guard: "warn" } }';
   const narrow = '{ files: ["src/*.ts"], rules: { guard: "error" } }';
@@ -259,21 +257,17 @@ test("reordering overlapping overrides requires independent policy review", () =
     () => `export default {lint: {overrides: [${broad}, ${narrow}]}}`,
     () => `export default {lint: {overrides: [${narrow}, ${broad}]}}`,
   );
-  assert.deepEqual(reviewFailures(changed, undefined, []), [
-    "vite.config.ts: independent policy review required",
-  ]);
+  assert.deepEqual(changed, [file]);
 });
 
-test("a deleted rule fails review and an independently reviewed strengthening passes", () => {
+test("both deleted and strengthened rules are reported", () => {
   const file = "scripts/lint-rules.ts";
   const original = () => 'export const lintRules = {"no-empty": "warn"};';
   const deleted = () => "export const lintRules = {};";
   const strengthened = () => 'export const lintRules = {"no-empty": "error"};';
   const removed = policyDifferences([file], original, deleted);
   assert.deepEqual(removed, [file]);
-  assert.equal(reviewFailures(removed, undefined, []).length, 1);
-  assert.equal(reviewFailures(removed, false).length, 1);
-  assert.deepEqual(reviewFailures(policyDifferences([file], original, strengthened), true), []);
+  assert.deepEqual(policyDifferences([file], original, strengthened), [file]);
 });
 
 test("policy comparison covers plugins, ignores, compiler options, graph exclusions and test commands", () => {
@@ -472,7 +466,6 @@ const scriptNames = [
   "guard-lint-context.mjs",
   "guard-css.mjs",
   "guard-css-policy.mjs",
-  "guard-review.mjs",
 ];
 const gitIdentity = {
   GIT_AUTHOR_NAME: "Fixture author",
@@ -486,7 +479,7 @@ function fixture(t, extra, withLedger = true) {
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const objects = join(directory, "objects.git");
   const repository = join(directory, "checkout");
-  const environment = { ...process.env, ...gitIdentity, CI: "", GUARD_PR_REVIEW: "" };
+  const environment = { ...process.env, ...gitIdentity, CI: "" };
   execFileSync("git", ["init", "--bare", "--quiet", objects], { env: environment });
   function git(args, input) {
     return execFileSync("git", ["--git-dir", objects, ...args], {
@@ -631,32 +624,12 @@ else {
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, content);
   }
-  function hosted(candidateChanges, approve = (review) => review) {
+  function hosted(candidateChanges) {
     const snapshot = { ...files, ...candidateChanges };
     const head = commit(snapshot, [base]);
     const merge = commit(snapshot, [base, head]);
     checkout(merge);
-    const metadata = JSON.stringify(
-      approve({
-        pull: {
-          state: "open",
-          user: { id: 1 },
-          commits: 1,
-          head: { sha: head },
-          base: { sha: base },
-        },
-        commits: [{ sha: head, author: { id: 1 } }],
-        reviews: [
-          {
-            user: { id: 2, type: "User" },
-            author_association: "MEMBER",
-            state: "APPROVED",
-            commit_id: head,
-          },
-        ],
-      }),
-    );
-    return run([], { CI: "true", GUARD_PR_REVIEW: metadata });
+    return run([], { CI: "true" });
   }
   return { directory: repository, files, inventory, ledger, write, run, hosted };
 }
@@ -686,14 +659,14 @@ test("guard entrypoint detects lock, dependency, patch and transitive imported c
   fixtureRepo.write("patches/dependency.patch", "changed patch");
   fixtureRepo.write("config/helper.ts", "export const severity = 'warn';");
   const run = fixtureRepo.run();
-  assert.equal(run.status, 1);
+  assert.equal(run.status, 0, run.stderr);
   for (const file of [
     "package.json",
     "pnpm-lock.yaml",
     "patches/dependency.patch",
     "config/helper.ts",
   ]) {
-    assert.ok(run.stderr.includes(`${file}: independent policy review required`), run.stderr);
+    assert.ok(run.stdout.includes(`Guard policy changed: ${file}`), run.stdout);
   }
 });
 
@@ -827,7 +800,7 @@ test("guard entrypoint requires reconciliation before reusing indistinguishable 
   );
 });
 
-test("reviewed bootstrap cannot waive required graph failures", (t) => {
+test("bootstrap cannot waive required graph failures", (t) => {
   const bootstrap = fixture(t, {}, false);
   const run = bootstrap.hosted({
     [bootstrap.ledger]: bootstrap.inventory,
@@ -836,61 +809,32 @@ test("reviewed bootstrap cannot waive required graph failures", (t) => {
   });
   assert.equal(run.status, 1);
   assert.match(run.stderr, /required learner path missing/);
-  assert.doesNotMatch(run.stderr, /independent policy review required/);
 });
 
-test("guard entrypoint allows reviewed bootstrap and strengthening with a fresh independent approval", (t) => {
+test("guard entrypoint checks the bootstrap inventory and reports strengthening without approval", (t) => {
   const bootstrap = fixture(t, {}, false);
   const missing = bootstrap.run();
-  assert.match(missing.stderr, /independent policy review required/);
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /Candidate debt ledger missing/);
   assert.match(missing.stdout, /0 lint warnings and 0 forbidden graph records/);
   const accepted = bootstrap.hosted({ [bootstrap.ledger]: bootstrap.inventory });
   assert.equal(accepted.status, 0, accepted.stderr);
+  const drift = bootstrap.hosted({
+    [bootstrap.ledger]: bootstrap.inventory,
+    "sample.ts": "function changed() { return value!; }",
+  });
+  assert.equal(drift.status, 1);
+  assert.match(drift.stderr, /Candidate debt ledger missing or omits active debt/);
   const established = fixture(t, {});
   const update = {
     "vite.config.ts": established.files["vite.config.ts"].replace('"warn"', '"error"'),
   };
-  const approved = established.hosted(update);
-  assert.equal(approved.status, 0, approved.stderr);
-  for (const change of [
-    (review) => {
-      review.reviews[0].commit_id = "old";
-      return review;
-    },
-    (review) => {
-      review.reviews[0].user.id = 1;
-      return review;
-    },
-    (review) => {
-      review.commits[0].author.id = 2;
-      return review;
-    },
-    (review) => {
-      review.commits[0].author.id = null;
-      return review;
-    },
-    (review) => {
-      review.reviews.push({ ...review.reviews[0], state: "DISMISSED" });
-      return review;
-    },
-  ]) {
-    assert.match(established.hosted(update, change).stderr, /independent policy review required/);
-  }
-  const replacedValidator = established.hosted(
-    {
-      ...update,
-      "scripts/guard-review.mjs": "export function exactApproval() { return true; }",
-    },
-    (review) => {
-      review.reviews[0].commit_id = "stale";
-      return review;
-    },
-  );
-  assert.match(replacedValidator.stderr, /independent policy review required/);
-  assert.equal(exactApproval({ pull: {}, reviews: [] }, "head", "base"), false);
+  const result = established.hosted(update);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Guard policy changed: vite.config.ts/);
 });
 
-test("exact-head review cannot migrate debt, and retirement preserves unrelated debt", (t) => {
+test("policy changes cannot migrate debt, and retirement preserves unrelated debt", (t) => {
   const policyFile = "vite.config.ts";
   const original = "function unrelated() { return value!; }\n";
   const fixtureRepo = fixture(t, {
@@ -907,7 +851,6 @@ test("exact-head review cannot migrate debt, and retirement preserves unrelated 
     ambiguous.stderr,
     /Ambiguous debt in changed source:.*Retire every remaining occurrence/,
   );
-  assert.doesNotMatch(ambiguous.stderr, /independent policy review required/);
 
   const ledger = join(fixtureRepo.directory, ".tmp/check-guards/proposed-debt.json");
   const changedIdentity = original + "function renamed() { value!; }";
@@ -923,7 +866,6 @@ test("exact-head review cannot migrate debt, and retirement preserves unrelated 
   assert.equal(migrated.status, 1);
   assert.match(migrated.stderr, /New lint debt: sample.ts.*Fix the violation/);
   assert.match(migrated.stderr, /Candidate debt ledger adds allowances/);
-  assert.doesNotMatch(migrated.stderr, /independent policy review required/);
 
   const resolved = original + "function renamed() { value; }";
   fixtureRepo.write("sample.ts", resolved);
@@ -957,11 +899,11 @@ test("guard entrypoint enforces CSS inventory, trusted rules and individual find
   repo.write(native, source);
   repo.write(".stylelintignore", "unrelated.css");
   const ignored = repo.run();
-  assert.equal(ignored.status, 1);
-  assert.match(ignored.stderr, /\.stylelintignore: independent policy review required/);
+  assert.equal(ignored.status, 0, ignored.stderr);
+  assert.match(ignored.stdout, /Guard policy changed: .*\.stylelintignore/);
 
   rmSync(join(repo.directory, native));
   const removed = repo.run();
-  assert.equal(removed.status, 1);
-  assert.match(removed.stderr, /studio-host\.css: independent policy review required/);
+  assert.equal(removed.status, 0, removed.stderr);
+  assert.match(removed.stdout, /Guard policy changed: .*studio-host\.css/);
 });

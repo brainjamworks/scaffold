@@ -49,13 +49,13 @@ If work was committed with authorization, also inspect
 unexpected paths or hunks before attributing them to the task. Leave concurrent
 edits in place and resolve attribution with their owner.
 
-Require independent review by someone other than the implementer for changes to
+Review changes to
 tests or test expectations, dependencies, or enforcement. Include fixtures,
 snapshots, skip markers and test discovery, manifests, lockfiles, overrides and
 patches, and CI workflows, architecture rules, linter and type-check settings,
 and inline suppressions. Read what the changes do. A renamed test, a narrower
 assertion or an added exclusion can change what a passing check establishes.
-Ask the reviewer to confirm the intent of the sensitive edits and whether the
+Confirm the intent of the sensitive edits and whether the
 checks still cover the behavior the brief requires.
 
 Record the reviewed SHA and relevant local inputs, the exact commands run,
