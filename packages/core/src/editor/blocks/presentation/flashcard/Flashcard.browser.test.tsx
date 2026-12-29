@@ -137,40 +137,43 @@ describe("Flashcard authoring filmstrip", () => {
     const strip = requiredElement<HTMLElement>(pair.authoring.frame, "[data-flashcard-filmstrip]");
     const source = filmstripHandle(strip, "flashcard002");
 
-    source.focus({ preventScroll: true });
-    fireEvent.keyDown(source, { code: "Space", key: " " });
-    await nextLayoutFrames(2);
-    expect(filmstripCard(strip, "flashcard002")).toHaveAttribute(
-      "data-interaction-drag-placeholder",
-    );
+    const originalOrder = ["flashcard001", "flashcard002", "flashcard003"];
+    const movedRight = ["flashcard001", "flashcard003", "flashcard002"];
+    const startKeyboardDrag = async () => {
+      fireEvent.keyDown(source, { code: "Space", key: " " });
+      await expect
+        .poll(() =>
+          filmstripCard(strip, "flashcard002").hasAttribute("data-interaction-drag-placeholder"),
+        )
+        .toBe(true);
+      await expect
+        .poll(() => pair.authoring.host.querySelector("[data-interaction-drag-overlay]"))
+        .not.toBeNull();
+    };
 
+    source.focus({ preventScroll: true });
+    await startKeyboardDrag();
     fireEvent.keyDown(source, { code: "ArrowLeft", key: "ArrowLeft" });
-    await nextLayoutFrames(2);
-    expect(filmstripVisualOrder(strip)).toEqual(["flashcard002", "flashcard001", "flashcard003"]);
+    await expect
+      .poll(() => filmstripVisualOrder(strip))
+      .toEqual(["flashcard002", "flashcard001", "flashcard003"]);
+    expect(flashcardCardOrder(pair.authoring.editor)).toEqual(originalOrder);
 
     await userEvent.keyboard("{Escape}");
     await waitForCondition(
       () => !pair.authoring.host.querySelector("[data-interaction-drag-overlay]"),
     );
-    expect(flashcardCardOrder(pair.authoring.editor)).toEqual([
-      "flashcard001",
-      "flashcard002",
-      "flashcard003",
-    ]);
-    await waitForCondition(() => document.activeElement === source);
-    expect(document.activeElement).toBe(source);
+    await expect.poll(() => filmstripVisualOrder(strip)).toEqual(originalOrder);
+    expect(flashcardCardOrder(pair.authoring.editor)).toEqual(originalOrder);
+    await expect.poll(() => document.activeElement).toBe(source);
 
-    fireEvent.keyDown(source, { code: "Space", key: " " });
-    await nextLayoutFrames(2);
+    await startKeyboardDrag();
     fireEvent.keyDown(source, { code: "ArrowRight", key: "ArrowRight" });
-    await nextLayoutFrames(2);
+    await expect.poll(() => filmstripVisualOrder(strip)).toEqual(movedRight);
+    expect(flashcardCardOrder(pair.authoring.editor)).toEqual(originalOrder);
     fireEvent.keyDown(source, { code: "Space", key: " " });
-    await waitForCondition(
-      () =>
-        flashcardCardOrder(pair.authoring.editor).join("|") ===
-        "flashcard001|flashcard003|flashcard002",
-    );
-    expect(document.activeElement).toBe(source);
+    await expect.poll(() => flashcardCardOrder(pair.authoring.editor)).toEqual(movedRight);
+    await expect.poll(() => document.activeElement).toBe(source);
   });
 });
 
