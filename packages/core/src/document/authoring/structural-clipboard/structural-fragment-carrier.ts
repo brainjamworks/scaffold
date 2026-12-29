@@ -1,3 +1,5 @@
+import createDOMPurify from "dompurify";
+
 import {
   SCAFFOLD_STRUCTURAL_FRAGMENT_MIME,
   decodeStructuralFragment,
@@ -110,19 +112,31 @@ export function readStructuralFragmentClipboard(
     return invalid("carrier_bytes_exceeded");
   }
 
-  let parsed: Document;
+  const selector = `[${SCAFFOLD_STRUCTURAL_FRAGMENT_MARKER_ATTRIBUTE}]`;
+  let parsed: Element | null;
+  let originalCount = 0;
+  let exact = false;
   try {
-    parsed = new DOMParser().parseFromString(html, "text/html");
+    const purifier = createDOMPurify(window);
+    if (!purifier.isSupported) return invalid("invalid_html_marker");
+    // Check the original shape before sanitization can strip extra attributes or children.
+    purifier.addHook("beforeSanitizeElements", (node) => {
+      if (!(node instanceof HTMLBodyElement)) return;
+      const markers = node.querySelectorAll(selector);
+      originalCount = markers.length;
+      exact = originalCount === 1 && isExactMarker(markers.item(0));
+    });
+    // Keep leading templates in the body. Only read a scalar from the sanitized tree.
+    parsed = purifier.sanitize(html, { FORCE_BODY: true, RETURN_DOM: true });
   } catch {
     return invalid("invalid_html_marker");
   }
 
-  const markers = parsed.querySelectorAll(`[${SCAFFOLD_STRUCTURAL_FRAGMENT_MARKER_ATTRIBUTE}]`);
-  if (markers.length === 0) return { status: "absent" };
-  if (markers.length !== 1) return invalid("duplicate_html_marker");
-
-  const marker = markers.item(0);
-  if (!isExactMarker(marker)) return invalid("invalid_html_marker");
+  if (!parsed) return invalid("invalid_html_marker");
+  if (originalCount === 0) return { status: "absent" };
+  if (originalCount !== 1) return invalid("duplicate_html_marker");
+  const marker = parsed.querySelector(selector);
+  if (!exact || !marker || !isExactMarker(marker)) return invalid("invalid_html_marker");
 
   const payload = marker.getAttribute(SCAFFOLD_STRUCTURAL_FRAGMENT_PAYLOAD_ATTRIBUTE);
   if (!payload) return invalid("invalid_html_marker");

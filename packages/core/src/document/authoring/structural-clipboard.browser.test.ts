@@ -374,6 +374,15 @@ describe("structural clipboard in a real browser", () => {
     ).toEqual({ status: "invalid", reason });
   });
 
+  it("rejects a marker whose extra attribute would be removed during sanitization", () => {
+    const clipboard = new DataTransfer();
+    const html = markerHtml(btoa(encodedCoreBlock()));
+    clipboard.setData("text/html", html.replace("<template ", '<template unknown="extra" '));
+    expect(
+      readStructuralFragmentClipboard(clipboard, AUTHORING_STRUCTURAL_CLIPBOARD_LIMITS),
+    ).toEqual({ status: "invalid", reason: "invalid_html_marker" });
+  });
+
   it("gives malformed custom MIME precedence over a valid HTML fallback", () => {
     const clipboard = new DataTransfer();
     writeStructuralFragmentClipboard(

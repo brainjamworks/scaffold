@@ -145,6 +145,17 @@ describe("structural fragment clipboard carrier", () => {
     });
   });
 
+  it("rejects extra marker attributes even when sanitization removes them", () => {
+    const clipboard = writtenHtmlClipboard();
+    const html = clipboard.getData("text/html").replace("<template ", '<template unknown="extra" ');
+    clipboard.setData("text/html", html);
+
+    expect(readStructuralFragmentClipboard(clipboard, CARRIER_LIMITS)).toEqual({
+      status: "invalid",
+      reason: "invalid_html_marker",
+    });
+  });
+
   it("rejects an HTML marker that is no longer inert and empty", () => {
     const clipboard = writtenHtmlClipboard();
     const html = clipboard
