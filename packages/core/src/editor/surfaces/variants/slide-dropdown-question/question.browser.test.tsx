@@ -61,9 +61,13 @@ describe("full-slide Dropdown runtime geometry", () => {
       expect(focal.getBoundingClientRect().width).toBeLessThan(
         stage.getBoundingClientRect().width * 0.8,
       );
-      expect(select.getBoundingClientRect().width).toBeGreaterThanOrEqual(
-        focal.getBoundingClientRect().width - 12,
-      );
+      // A stable scrollbar gutter consumes layout width on hosts with classic scrollbars.
+      const style = getComputedStyle(focal);
+      const padding = parseFloat(style.paddingInlineStart) + parseFloat(style.paddingInlineEnd);
+      const scale = focal.getBoundingClientRect().width / focal.offsetWidth;
+      const availableWidth = (focal.clientWidth - padding) * scale;
+      expect(padding * scale).toBeLessThanOrEqual(12);
+      expect(Math.abs(select.getBoundingClientRect().width - availableWidth)).toBeLessThan(1);
       expect(trigger.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
       expect(stage.scrollHeight).toBeLessThanOrEqual(stage.clientHeight + 1);
       expect(
