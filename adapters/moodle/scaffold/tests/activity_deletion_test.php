@@ -16,7 +16,6 @@
 
 namespace mod_scaffold;
 
-
 /**
  * Verifies complete activity-owned data deletion.
  *

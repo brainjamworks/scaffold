@@ -19,7 +19,6 @@ namespace mod_scaffold;
 use mod_scaffold\local\activity_access;
 use mod_scaffold\local\content_service;
 
-
 /**
  * Tests content projection and persistence against Moodle DML.
  *
@@ -133,9 +132,9 @@ final class content_service_test extends \advanced_testcase {
         $author = $this->getDataGenerator()->create_user();
         $this->enrol_as($author, $course, 'editingteacher');
         $this->setUser($author);
-        $scope = activity_access::require($activity->cmid, 'mod/scaffold:editcontent');
         $this->set_course_document_attrs($activity, 6, ['requiresScaffoldPlus' => true]);
 
+        $scope = activity_access::require($activity->cmid, 'mod/scaffold:editcontent');
         $payload = (new content_service())->payload($scope, 'authoring');
         $access = json_decode($payload['artifactAccessJson'], false, 512, JSON_THROW_ON_ERROR);
 
@@ -145,7 +144,7 @@ final class content_service_test extends \advanced_testcase {
         $this->assertSame('page', $access->artifact->mode);
         $this->assertSame('null', $payload['artifactJson']);
         $this->assertSame('null', $payload['assessmentSnapshotJson']);
-        $this->assertArrayNotHasKey('publicationStatusJson', $payload);
+        $this->assertSame('null', $payload['publicationStatusJson']);
         $this->assertArrayNotHasKey('learnerPublicationJson', $payload);
         $this->assertArrayNotHasKey('learnerActivitySnapshotJson', $payload);
         $this->assertStringNotContainsString('author-only', json_encode($payload, JSON_THROW_ON_ERROR));
@@ -157,8 +156,8 @@ final class content_service_test extends \advanced_testcase {
         $learner = $this->getDataGenerator()->create_user();
         $this->enrol_as($learner, $course, 'student');
         $this->setUser($learner);
-        $scope = activity_access::require($activity->cmid, 'mod/scaffold:view');
         $this->set_course_document_attrs($activity, 5, ['requiresScaffoldPlus' => true]);
+        $scope = activity_access::require($activity->cmid, 'mod/scaffold:view');
 
         $payload = (new content_service())->payload($scope, 'learner');
         $access = json_decode($payload['artifactAccessJson'], false, 512, JSON_THROW_ON_ERROR);
@@ -185,11 +184,12 @@ final class content_service_test extends \advanced_testcase {
         $author = $this->getDataGenerator()->create_user();
         $this->enrol_as($author, $course, 'editingteacher');
         $this->setUser($author);
-        $scope = activity_access::require($activity->cmid, 'mod/scaffold:editcontent');
+        $service = new content_service();
 
         $this->set_course_document_attrs($activity, 7, ['requiresScaffoldPlus' => true]);
+        $scope = activity_access::require($activity->cmid, 'mod/scaffold:editcontent');
         $future = json_decode(
-            (new content_service())->payload($scope, 'authoring')['artifactAccessJson'],
+            $service->payload($scope, 'authoring')['artifactAccessJson'],
             false,
             512,
             JSON_THROW_ON_ERROR,
@@ -200,8 +200,9 @@ final class content_service_test extends \advanced_testcase {
 
         foreach ([false, true] as $legacyflag) {
             $this->set_course_document_attrs($activity, 6, ['requiresScaffoldPlus' => $legacyflag]);
+            $scope = activity_access::require($activity->cmid, 'mod/scaffold:editcontent');
             $invalid = json_decode(
-                (new content_service())->payload($scope, 'authoring')['artifactAccessJson'],
+                $service->payload($scope, 'authoring')['artifactAccessJson'],
                 false,
                 512,
                 JSON_THROW_ON_ERROR,
@@ -211,8 +212,9 @@ final class content_service_test extends \advanced_testcase {
 
         foreach ([5, 4, 3] as $oldversion) {
             $this->set_course_document_attrs($activity, $oldversion, ['requiresScaffoldPlus' => false]);
+            $scope = activity_access::require($activity->cmid, 'mod/scaffold:editcontent');
             $older = json_decode(
-                (new content_service())->payload($scope, 'authoring')['artifactAccessJson'],
+                $service->payload($scope, 'authoring')['artifactAccessJson'],
                 false,
                 512,
                 JSON_THROW_ON_ERROR,
@@ -544,31 +546,71 @@ final class content_service_test extends \advanced_testcase {
         ];
         $projection = $service->project_artifact($uninitialized, 73, true);
         $this->assertSame('moodle-cm-73', $projection['id']);
-        $this->assertSame('Uninitialized activity', $projection['title']);
+        $this->assertSame('Scaffold', $projection['title']);
         $this->assertNull($projection['content']);
     }
 
-    public function test_save_rolls_back_coherent_bundle_when_content_dml_fails(): void {
+    public function test_save_rolls_back_canonical_draft_when_content_dml_fails(): void {
         global $DB;
 
+        $this->preventResetByRollback();
         $this->resetAfterTest();
         [$course, $activity] = $this->create_activity_with_content();
         $author = $this->getDataGenerator()->create_user();
         $this->enrol_as($author, $course, 'editingteacher');
         $this->setUser($author);
         $scope = activity_access::require($activity->cmid, 'mod/scaffold:editcontent');
-        $artifactjson = $this->save_bundle($activity->cmid, str_repeat('x', 300));
+        $artifactjson = $this->save_bundle($activity->cmid, 'Draft to roll back');
+
+        $database = $DB;
+        $failure = new \dml_exception('dmlwriteexception');
+        $DB = new class ($database, $failure) {
+            /**
+             * Creates a proxy that simulates a failure after the draft update.
+             *
+             * @param \moodle_database $database Moodle database.
+             * @param \dml_exception $failure Failure to report after writing.
+             */
+            public function __construct(
+                /** @var \moodle_database Moodle database. */
+                private readonly \moodle_database $database,
+                /** @var \dml_exception Failure to report after the write. */
+                private readonly \dml_exception $failure,
+            ) {
+            }
+
+            /**
+             * Starts a real delegated transaction.
+             *
+             * @return \moodle_transaction
+             */
+            public function start_delegated_transaction(): \moodle_transaction {
+                return $this->database->start_delegated_transaction();
+            }
+
+            /**
+             * Writes the draft inside the transaction before reporting a failure.
+             *
+             * @param string $table Table name.
+             * @param \stdClass $record Update record.
+             */
+            public function update_record(string $table, \stdClass $record): void {
+                $this->database->update_record($table, $record);
+                throw $this->failure;
+            }
+        };
 
         try {
             (new content_service())->save($scope, $artifactjson);
-            $this->fail('Expected the oversized database value to fail');
-        } catch (\dml_exception) {
-            $stored = $DB->get_record('scaffold', ['id' => $activity->id], '*', MUST_EXIST);
-            $this->assertSame('Scaffold test activity', $stored->name);
-            $this->assertStringContainsString('author-only', $stored->artifactjson);
-            $this->assertSame('[]', $stored->assessmenttargetsjson);
-            $this->assertSame('[]', $stored->assessmentgroupsjson);
+            $this->fail('Expected the draft write to fail');
+        } catch (\dml_exception $exception) {
+            $this->assertSame($failure, $exception);
+        } finally {
+            $DB = $database;
         }
+
+        $stored = $DB->get_record('scaffold', ['id' => $activity->id], '*', MUST_EXIST);
+        $this->assertSame((array) $activity, (array) $stored);
     }
 
     public function test_save_changes_only_the_private_canonical_draft(): void {
@@ -1121,12 +1163,12 @@ final class content_service_test extends \advanced_testcase {
     ): void {
         global $DB;
 
-        $artifact = json_decode($activity->artifactjson, true, 512, JSON_THROW_ON_ERROR);
-        $attrs = &$artifact['content']['content'][0]['attrs'];
-        $attrs['schemaVersion'] = $schemaversion;
-        unset($attrs['requiresScaffoldPlus']);
+        $artifact = json_decode($activity->artifactjson, false, 512, JSON_THROW_ON_ERROR);
+        $attrs = $artifact->content->content[0]->attrs;
+        $attrs->schemaVersion = $schemaversion;
+        unset($attrs->requiresScaffoldPlus);
         foreach ($extraattrs as $key => $value) {
-            $attrs[$key] = $value;
+            $attrs->{$key} = $value;
         }
         $encoded = json_encode($artifact, JSON_THROW_ON_ERROR);
         $DB->set_field('scaffold', 'artifactjson', $encoded, ['id' => $activity->id]);

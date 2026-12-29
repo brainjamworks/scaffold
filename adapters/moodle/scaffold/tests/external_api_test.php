@@ -29,7 +29,6 @@ use mod_scaffold\external\start_quiz_attempt;
 use mod_scaffold\external\submit_quiz_question;
 use mod_scaffold\event\statement_received;
 
-
 /**
  * Tests Moodle external-function declarations, context, and outcomes.
  *
@@ -118,7 +117,7 @@ final class external_api_test extends \advanced_testcase {
         $this->resetAfterTest(true);
         [$cmid] = $this->create_activity('after_each_answer', false);
         $this->setUser(null);
-        $this->expectException(\required_capability_exception::class);
+        $this->expectException(\core\exception\require_login_exception::class);
         accept_learning_event::execute($cmid, $this->learning_event($cmid));
     }
 
@@ -247,7 +246,7 @@ final class external_api_test extends \advanced_testcase {
         [$cmid, $user, $scaffoldid] = $this->create_activity('after_each_answer', true);
         $this->setUser($user);
 
-        $started = start_quiz_attempt::execute($cmid, 'quiz-1');
+        $started = start_quiz_attempt::execute($cmid, 'quiz-0000001');
         $this->assertTrue($started['success']);
         $startedoutcome = $this->decode($started['outcomeJson']);
         $attemptid = $startedoutcome->quizAttempt->attemptId;
@@ -257,9 +256,9 @@ final class external_api_test extends \advanced_testcase {
         $submitted = submit_quiz_question::execute(
             $cmid,
             $attemptid,
-            'quiz-1',
-            'question-1',
-            '{"kind":"single-select","optionId":"option-b"}',
+            'quiz-0000001',
+            'question-001',
+            '{"kind":"single-select","optionId":"option-b-001"}',
             0,
         );
         $this->assertTrue($submitted['success']);
@@ -267,13 +266,13 @@ final class external_api_test extends \advanced_testcase {
         $this->assertSame('completed', $submittedoutcome->quizAttempt->status);
         $this->assertSame(
             1,
-            $submittedoutcome->problemsByTargetId->{'question-1'}->attemptNumber,
+            $submittedoutcome->problemsByTargetId->{'question-001'}->attemptNumber,
         );
 
         $revealed = reveal_quiz_answers::execute(
             $cmid,
             $attemptid,
-            'quiz-1',
+            'quiz-0000001',
         );
         $revealedoutcome = $this->decode($revealed['outcomeJson']);
         $this->assertTrue($revealedoutcome->quizAttempt->answerReviewAuthorized);
@@ -291,24 +290,24 @@ final class external_api_test extends \advanced_testcase {
         $this->resetAfterTest(true);
         [$cmid, $user] = $this->create_activity('after_quiz', true);
         $this->setUser($user);
-        $started = start_quiz_attempt::execute($cmid, 'quiz-1');
+        $started = start_quiz_attempt::execute($cmid, 'quiz-0000001');
         $attemptid = $this->decode($started['outcomeJson'])->quizAttempt->attemptId;
 
         $finished = finish_quiz_attempt::execute(
             $cmid,
             $attemptid,
-            'quiz-1',
-            '{"question-1":{"kind":"single-select","optionId":"option-b"}}',
+            'quiz-0000001',
+            '{"question-001":{"kind":"single-select","optionId":"option-b-001"}}',
         );
         $this->assertTrue($finished['success']);
         $outcome = $this->decode($finished['outcomeJson']);
         $this->assertSame('completed', $outcome->quizAttempt->status);
         $this->assertSame(
-            ['question-1'],
+            ['question-001'],
             array_keys(get_object_vars($outcome->problemsByTargetId)),
         );
 
-        $revealed = reveal_quiz_answers::execute($cmid, $attemptid, 'quiz-1');
+        $revealed = reveal_quiz_answers::execute($cmid, $attemptid, 'quiz-0000001');
         $this->assertTrue(
             $this->decode($revealed['outcomeJson'])
                 ->quizAttempt
@@ -323,8 +322,8 @@ final class external_api_test extends \advanced_testcase {
 
         $result = reveal_hint::execute(
             $cmid,
-            'artifact:moodle-cm-' . $cmid . '/block:question-1',
-            'question-1',
+            'artifact:moodle-cm-' . $cmid . '/block:question-001',
+            'question-001',
             'single-select',
             1,
         );
@@ -605,7 +604,7 @@ final class external_api_test extends \advanced_testcase {
         try {
             \core_external\external_api::validate_parameters(
                 start_quiz_attempt::execute_parameters(),
-                ['cmid' => [], 'groupid' => 'quiz-1'],
+                ['cmid' => [], 'groupid' => 'quiz-0000001'],
             );
             $this->fail('Invalid external parameter type was accepted');
         } catch (\invalid_parameter_exception) {
@@ -616,7 +615,7 @@ final class external_api_test extends \advanced_testcase {
         $this->enrol_as($teacher, $course, 'teacher');
         $this->setUser($teacher);
         $this->expectException(\required_capability_exception::class);
-        start_quiz_attempt::execute($cmid, 'quiz-1');
+        start_quiz_attempt::execute($cmid, 'quiz-0000001');
     }
 
     public function test_invalid_quiz_json_failure_propagates_without_state_change(): void {
@@ -625,7 +624,7 @@ final class external_api_test extends \advanced_testcase {
         $this->resetAfterTest(true);
         [$cmid, $user, $scaffoldid] = $this->create_activity('after_quiz', true);
         $this->setUser($user);
-        $started = start_quiz_attempt::execute($cmid, 'quiz-1');
+        $started = start_quiz_attempt::execute($cmid, 'quiz-0000001');
         $attemptid = $this->decode($started['outcomeJson'])->quizAttempt->attemptId;
         $before = $DB->get_record('scaffold_assessment_state', [
             'scaffoldid' => $scaffoldid,
@@ -633,7 +632,7 @@ final class external_api_test extends \advanced_testcase {
         ], '*', MUST_EXIST);
 
         try {
-            finish_quiz_attempt::execute($cmid, $attemptid, 'quiz-1', '[]');
+            finish_quiz_attempt::execute($cmid, $attemptid, 'quiz-0000001', '[]');
             $this->fail('List-shaped quiz response map was accepted');
         } catch (\invalid_parameter_exception) {
             $this->addToAssertionCount(1);
@@ -826,7 +825,7 @@ final class external_api_test extends \advanced_testcase {
             ],
             'object' => [
                 'objectType' => 'Activity',
-                'id' => 'https://learning.example.test/artifacts/artifact-1/questions/question-1',
+                'id' => 'https://learning.example.test/artifacts/artifact-1/questions/question-001',
             ],
         ], $overrides), JSON_THROW_ON_ERROR);
     }
@@ -839,16 +838,16 @@ final class external_api_test extends \advanced_testcase {
     private function target(): array {
         return [
             'schemaVersion' => 2,
-            'targetId' => 'question-1',
-            'blockId' => 'question-1',
+            'targetId' => 'question-001',
+            'blockId' => 'question-001',
             'blockType' => 'mcq',
             'interaction' => [
                 'kind' => 'single-select',
-                'options' => [['id' => 'option-a'], ['id' => 'option-b']],
+                'options' => [['id' => 'option-a-001'], ['id' => 'option-b-001']],
             ],
             'assessment' => [
                 'kind' => 'single-select',
-                'correctOptionId' => 'option-b',
+                'correctOptionId' => 'option-b-001',
                 'feedbackByOptionId' => (object) [],
             ],
             'settings' => [
@@ -871,8 +870,8 @@ final class external_api_test extends \advanced_testcase {
         return [
             'schemaVersion' => 2,
             'kind' => 'quiz',
-            'groupId' => 'quiz-1',
-            'targetIds' => ['question-1'],
+            'groupId' => 'quiz-0000001',
+            'targetIds' => ['question-001'],
             'settings' => [
                 'allowBacktracking' => false,
                 'reviewTiming' => $reviewtiming,
@@ -912,7 +911,7 @@ final class external_api_test extends \advanced_testcase {
                         ],
                         [
                             'type' => 'mcq',
-                            'attrs' => ['id' => 'question-1'],
+                            'attrs' => ['id' => 'question-001'],
                             'content' => [['type' => 'assessment_hint']],
                         ],
                     ],

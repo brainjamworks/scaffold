@@ -27,7 +27,6 @@ use mod_scaffold\local\assessment_state_repository;
 use mod_scaffold\local\grade_publication_repository;
 use mod_scaffold\local\learner_activity_repository;
 
-
 /**
  * Privacy provider for the Scaffold activity module.
  *

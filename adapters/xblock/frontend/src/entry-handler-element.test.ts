@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import type { AssessmentLearnerSnapshot, LearnerActivitySnapshot } from "@scaffold/contracts";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { createXBlockBridgeFailureResponse, createXBlockBridgeRequest } from "./bridge/protocol";
 import { readSupportedInitPayload } from "./inner/read-supported-init-payload";
@@ -119,6 +119,17 @@ const learnerData: ScaffoldXBlockOuterData = {
     },
   } satisfies LearnerActivitySnapshot,
 };
+
+beforeEach(() => {
+  // Student mounts retry grade delivery even when the test only reads iframe options.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ success: true, deliveryStatus: null }),
+    })),
+  );
+});
 
 afterEach(() => {
   document.body.innerHTML = "";

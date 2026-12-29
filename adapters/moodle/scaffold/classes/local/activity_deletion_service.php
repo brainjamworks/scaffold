@@ -16,7 +16,6 @@
 
 namespace mod_scaffold\local;
 
-
 /**
  * Deletes data owned by a Scaffold activity.
  *

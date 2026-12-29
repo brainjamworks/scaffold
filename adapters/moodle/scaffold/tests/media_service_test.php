@@ -18,7 +18,6 @@ namespace mod_scaffold;
 
 use mod_scaffold\local\media_service;
 
-
 /**
  * Tests managed media against Moodle's File API.
  *

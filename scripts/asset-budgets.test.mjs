@@ -155,6 +155,7 @@ test("preloads and commented or non-module scripts cannot replace the entry", (t
   for (const html of [
     '<link rel="modulepreload" href="./assets/main-v1.js">',
     '<!-- <script type="module" src="./assets/main-v1.js"></script> -->',
+    '<scr<!-- comment -->ipt type="module" src="./assets/main-v1.js"></script>',
     '<script type="application/json" src="./assets/main-v1.js"></script>',
   ]) {
     put("index.html", html);

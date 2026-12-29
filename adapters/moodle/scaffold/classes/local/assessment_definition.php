@@ -16,7 +16,6 @@
 
 namespace mod_scaffold\local;
 
-
 /**
  * Provides the canonical assessment definition.
  *

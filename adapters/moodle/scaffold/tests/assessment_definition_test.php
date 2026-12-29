@@ -18,7 +18,6 @@ namespace mod_scaffold;
 
 use mod_scaffold\local\assessment_definition;
 
-
 /**
  * Tests grade-relevant assessment definition identity.
  *

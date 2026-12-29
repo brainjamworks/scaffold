@@ -16,7 +16,6 @@
 
 namespace mod_scaffold\local;
 
-
 /**
  * Resolves the identity of a Scaffold artifact.
  *

@@ -18,7 +18,6 @@ namespace mod_scaffold;
 
 use mod_scaffold\local\grade_item_publisher;
 
-
 /**
  * Tests activity grade-item publication independently from learner grades.
  *
@@ -214,16 +213,16 @@ final class grade_item_publisher_test extends \advanced_testcase {
     private function target(bool $isgraded): array {
         return [
             'schemaVersion' => 2,
-            'targetId' => 'question-1',
-            'blockId' => 'question-1',
+            'targetId' => 'question-001',
+            'blockId' => 'question-001',
             'blockType' => 'mcq',
             'interaction' => [
                 'kind' => 'single-select',
-                'options' => [['id' => 'a'], ['id' => 'b']],
+                'options' => [['id' => 'option-a-001'], ['id' => 'option-b-001']],
             ],
             'assessment' => [
                 'kind' => 'single-select',
-                'correctOptionId' => 'b',
+                'correctOptionId' => 'option-b-001',
                 'feedbackByOptionId' => (object) [],
             ],
             'settings' => [

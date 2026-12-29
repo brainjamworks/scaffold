@@ -23,7 +23,6 @@ use core_privacy\local\request\userlist;
 use core_privacy\local\request\writer;
 use core_privacy\tests\request\approved_contextlist;
 
-
 /**
  * Verifies the Scaffold privacy inventory and request handling.
  *

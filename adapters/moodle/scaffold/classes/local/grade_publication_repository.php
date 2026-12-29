@@ -16,7 +16,6 @@
 
 namespace mod_scaffold\local;
 
-
 /**
  * Persists grade publication state.
  *

@@ -21,7 +21,6 @@ use mod_scaffold\local\artifact_identity;
 use mod_scaffold\local\grade_publication_repository;
 use mod_scaffold\local\grade_publisher;
 
-
 /**
  * Verifies learner publication against Moodle gradebook state.
  *
@@ -330,7 +329,7 @@ final class grade_publisher_test extends \advanced_testcase {
             (int) $user->id,
             artifact_identity::for_course_module((int) $cm->id),
             static function (\stdClass $snapshot): \stdClass {
-                $snapshot->problems->{'question-1'}->submissionResult->score = (object) ['scaled' => 1];
+                $snapshot->problems->{'question-001'}->submissionResult->score = (object) ['scaled' => 1];
                 return $snapshot;
             },
         );
@@ -387,7 +386,7 @@ final class grade_publisher_test extends \advanced_testcase {
             (int) $user->id,
             artifact_identity::for_course_module((int) $cm->id),
             static function (\stdClass $snapshot): \stdClass {
-                $snapshot->problems->{'question-1'}->submissionResult->score = (object) ['scaled' => 1];
+                $snapshot->problems->{'question-001'}->submissionResult->score = (object) ['scaled' => 1];
                 return $snapshot;
             },
         );
@@ -562,8 +561,8 @@ final class grade_publisher_test extends \advanced_testcase {
             (int) $user->id,
             artifact_identity::for_course_module((int) $cm->id),
             static function (\stdClass $snapshot) use ($score): \stdClass {
-                $snapshot->problems->{'question-1'} = (object) [
-                    'response' => (object) ['kind' => 'single-select', 'optionId' => 'option-a'],
+                $snapshot->problems->{'question-001'} = (object) [
+                    'response' => (object) ['kind' => 'single-select', 'optionId' => 'option-a-001'],
                     'submitted' => true,
                     'attemptNumber' => 1,
                     'hintsShown' => 0,
@@ -658,16 +657,16 @@ final class grade_publisher_test extends \advanced_testcase {
         course_add_cm_to_section($course, $cmid, 0);
         $target = [
             'schemaVersion' => 2,
-            'targetId' => 'question-1',
-            'blockId' => 'question-1',
+            'targetId' => 'question-001',
+            'blockId' => 'question-001',
             'blockType' => 'mcq',
             'interaction' => [
                 'kind' => 'single-select',
-                'options' => [['id' => 'option-a'], ['id' => 'option-b']],
+                'options' => [['id' => 'option-a-001'], ['id' => 'option-b-001']],
             ],
             'assessment' => [
                 'kind' => 'single-select',
-                'correctOptionId' => 'option-b',
+                'correctOptionId' => 'option-b-001',
                 'feedbackByOptionId' => (object) [],
             ],
             'settings' => [

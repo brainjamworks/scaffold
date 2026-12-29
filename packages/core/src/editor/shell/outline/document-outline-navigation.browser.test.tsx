@@ -1520,12 +1520,17 @@ function galleryContent(): JSONContent {
 }
 
 function galleryItem(itemId: EmbeddedNodeId, alt: string): JSONContent {
+  const url = new URL(
+    "/src/editor/blocks/figure-composition/testing/gallery-image.svg",
+    window.location.origin,
+  );
+  url.searchParams.set("item", itemId);
   return {
     type: "gallery_item",
     attrs: {
       id: itemId,
       data: {
-        image: { mode: "external", src: `https://example.com/${itemId}.jpg`, alt },
+        image: { mode: "external", src: url.href, alt },
         caption: { type: "doc", content: [{ type: "paragraph" }] },
       },
     },

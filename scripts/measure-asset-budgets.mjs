@@ -104,8 +104,10 @@ function localReference(from, url) {
 
 function htmlReferences(source, file, modules, stylesheets) {
   const references = [];
-  const markup = source.replace(/<!--[\s\S]*?-->/g, "");
-  for (const [tag] of markup.matchAll(/<(?:script|link|img|source|audio|video|iframe)\b[^>]*>/gi)) {
+  for (const [tag] of source.matchAll(
+    /<!--[\s\S]*?(?:-->|$)|<(?:script|link|img|source|audio|video|iframe)\b[^>]*>/gi,
+  )) {
+    if (tag.startsWith("<!--")) continue;
     const attributes = new Map();
     for (const match of tag.matchAll(/\s([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)) {
       const name = match[1].toLowerCase();

@@ -954,10 +954,7 @@ describe("PortableSceneV1 standalone contract", () => {
 
     // Prototype pollution own keys from JSON.parse must be rejected by BOTH APIs
     const protoScene = JSON.parse(
-      JSON.stringify(createMinimalValidSceneFixture()).replace(
-        "{",
-        '{"__proto__":{"polluted":true},',
-      ),
+      JSON.stringify({ ...createMinimalValidSceneFixture(), ["__proto__"]: { polluted: true } }),
     ) as unknown;
     const protoDiagnostics = assertBothRejectIdentically(protoScene);
     expect(protoDiagnostics).toContainEqual(

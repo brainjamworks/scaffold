@@ -16,7 +16,6 @@
 
 namespace mod_scaffold\local;
 
-
 /**
  * Validates plugin JSON against packaged schemas.
  *

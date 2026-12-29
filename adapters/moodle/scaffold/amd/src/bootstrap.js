@@ -72,6 +72,7 @@ export const init = (rootId, config) => {
             if (isCurrent()) {
                 bundle.mountMoodle(root, config, callMoodle);
             }
+            return undefined;
         })
         .catch((error) => {
             if (!isCurrent()) {

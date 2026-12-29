@@ -18,7 +18,6 @@ namespace mod_scaffold;
 
 use mod_scaffold\local\assessment_state_repository;
 
-
 /**
  * Tests canonical assessment state persistence with Moodle DML and locks.
  *
@@ -183,7 +182,7 @@ final class assessment_state_repository_test extends \advanced_testcase {
             (int) $user->id,
             $artifactid,
             static function (\stdClass $snapshot): \stdClass {
-                $snapshot->problems->{'question-1'} = self::problem();
+                $snapshot->problems->{'question-001'} = self::problem();
                 return $snapshot;
             },
         );
@@ -216,7 +215,7 @@ final class assessment_state_repository_test extends \advanced_testcase {
                 (int) $user->id,
                 $artifactid,
                 static function (\stdClass $snapshot): never {
-                    $snapshot->problems->{'question-1'} = self::problem();
+                    $snapshot->problems->{'question-001'} = self::problem();
                     throw new \RuntimeException('simulated mutation failure');
                 },
             );
@@ -289,7 +288,7 @@ final class assessment_state_repository_test extends \advanced_testcase {
             (int) $user->id,
             $artifactid,
             static function (\stdClass $snapshot): \stdClass {
-                $snapshot->problems->{'question-1'} = self::problem();
+                $snapshot->problems->{'question-001'} = self::problem();
                 return $snapshot;
             },
         );
@@ -326,7 +325,7 @@ final class assessment_state_repository_test extends \advanced_testcase {
             (int) $user->id,
             $artifactid,
             static function (\stdClass $snapshot): \stdClass {
-                $snapshot->quizzes->{'quiz-later'} = self::attempt(
+                $snapshot->quizzes->{'quiz-later01'} = self::attempt(
                     'attempt-later',
                     '2100-01-01T00:00:00.000000Z',
                 );
@@ -380,7 +379,7 @@ final class assessment_state_repository_test extends \advanced_testcase {
             (int) $user->id,
             $artifactid,
             static function (\stdClass $snapshot): \stdClass {
-                $snapshot->problems->{'question-1'} = self::problem();
+                $snapshot->problems->{'question-001'} = self::problem();
                 return $snapshot;
             },
         );
@@ -410,7 +409,7 @@ final class assessment_state_repository_test extends \advanced_testcase {
                 (int) $user->id,
                 $artifactid,
                 static function (\stdClass $snapshot): \stdClass {
-                    $snapshot->problems->{'question-2'} = self::problem();
+                    $snapshot->problems->{'question-002'} = self::problem();
                     return $snapshot;
                 },
             );
@@ -497,7 +496,7 @@ final class assessment_state_repository_test extends \advanced_testcase {
         return (object) [
             'attemptId' => $attemptid,
             'status' => 'in_progress',
-            'currentTargetId' => 'question-1',
+            'currentTargetId' => 'question-001',
             'submittedTargetIds' => [],
             'startedAt' => '2099-12-31T23:00:00.000000Z',
             'finishedAt' => null,

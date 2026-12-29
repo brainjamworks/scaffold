@@ -23,7 +23,6 @@ use mod_scaffold\local\artifact_identity;
 use mod_scaffold\local\content_service;
 use mod_scaffold\local\quiz_expiry_reconciler;
 
-
 /**
  * Verifies server-authoritative Quiz expiry against real Moodle DML and locks.
  *
@@ -45,10 +44,10 @@ final class quiz_expiry_test extends \advanced_testcase {
             (int) $user->id,
             $artifactid,
             static function (\stdClass $snapshot): \stdClass {
-                $snapshot->quizzes->{'quiz-due-graded'} = self::attempt(
+                $snapshot->quizzes->{'quiz-graded0'} = self::attempt(
                     'attempt-lazy',
                     '2026-07-18T09:59:59.000000Z',
-                    'quiz-due-graded-question-1',
+                    'quiz-graded1',
                 );
                 return $snapshot;
             },
@@ -114,8 +113,8 @@ final class quiz_expiry_test extends \advanced_testcase {
         );
         $payload = $service->payload($learnerscope, 'learner');
         $snapshot = json_decode($payload['assessmentSnapshotJson'], false, 512, JSON_THROW_ON_ERROR);
-        $this->assertSame('expired', $snapshot->quizzes->{'quiz-due-graded'}->status);
-        $this->assertSame('passed', $snapshot->quizzes->{'quiz-due-graded'}->successStatus);
+        $this->assertSame('expired', $snapshot->quizzes->{'quiz-graded0'}->status);
+        $this->assertSame('passed', $snapshot->quizzes->{'quiz-graded0'}->successStatus);
         $this->assertSame([[false, (int) $scaffold->id, (int) $user->id, $artifactid]], $gradecalls);
         $this->assertSame([
             [false, (int) $scaffold->id, (int) $cm->id, (int) $user->id],
@@ -138,10 +137,10 @@ final class quiz_expiry_test extends \advanced_testcase {
             (int) $user->id,
             $artifactid,
             static function (\stdClass $snapshot): \stdClass {
-                $snapshot->quizzes->{'quiz-due-graded'} = self::attempt(
+                $snapshot->quizzes->{'quiz-graded0'} = self::attempt(
                     'attempt-command',
                     '2026-07-18T09:59:59.000000Z',
-                    'quiz-due-graded-question-1',
+                    'quiz-graded1',
                 );
                 return $snapshot;
             },
@@ -173,9 +172,9 @@ final class quiz_expiry_test extends \advanced_testcase {
         $result = $service->submit_quiz_question(
             $scope,
             'attempt-command',
-            'quiz-due-graded',
-            'quiz-due-graded-question-1',
-            ['kind' => 'single-select', 'optionId' => 'option-b'],
+            'quiz-graded0',
+            'quiz-graded1',
+            ['kind' => 'single-select', 'optionId' => 'option-b-001'],
             0,
         );
         $this->assertSame('expired', $result['outcome']->quizAttempt->status);
@@ -203,20 +202,20 @@ final class quiz_expiry_test extends \advanced_testcase {
             (int) $user->id,
             $artifactid,
             static function (\stdClass $snapshot): \stdClass {
-                $snapshot->quizzes->{'quiz-due-graded'} = self::attempt(
+                $snapshot->quizzes->{'quiz-graded0'} = self::attempt(
                     'attempt-due-graded',
                     '2026-07-18T09:59:59.000000Z',
-                    'quiz-due-graded-question-1',
+                    'quiz-graded1',
                 );
-                $snapshot->quizzes->{'quiz-due-ungraded'} = self::attempt(
+                $snapshot->quizzes->{'quiz-ungrad0'} = self::attempt(
                     'attempt-due-ungraded',
                     '2026-07-18T10:00:00.000000Z',
-                    'quiz-due-ungraded-question-1',
+                    'quiz-ungrad1',
                 );
-                $snapshot->quizzes->{'quiz-future'} = self::attempt(
+                $snapshot->quizzes->{'quiz-future0'} = self::attempt(
                     'attempt-future',
                     '2026-07-18T10:10:00.000000Z',
-                    'quiz-future-question-1',
+                    'quiz-future1',
                 );
                 return $snapshot;
             },
@@ -231,7 +230,7 @@ final class quiz_expiry_test extends \advanced_testcase {
 
         $this->assertTrue($outcome->changed);
         $this->assertSame(2, $outcome->staterevision);
-        $this->assertSame(['quiz-due-graded', 'quiz-due-ungraded'], $outcome->expiredgroupids);
+        $this->assertSame(['quiz-graded0', 'quiz-ungrad0'], $outcome->expiredgroupids);
         $this->assertTrue($outcome->graderequired);
         $this->assertTrue($outcome->completionrequired);
         $row = $DB->get_record('scaffold_assessment_state', [
@@ -239,12 +238,12 @@ final class quiz_expiry_test extends \advanced_testcase {
             'userid' => $user->id,
         ], '*', MUST_EXIST);
         $snapshot = json_decode((string) $row->snapshotjson, false, 512, JSON_THROW_ON_ERROR);
-        $this->assertSame('expired', $snapshot->quizzes->{'quiz-due-graded'}->status);
-        $this->assertSame('expired', $snapshot->quizzes->{'quiz-due-ungraded'}->status);
-        $this->assertSame('passed', $snapshot->quizzes->{'quiz-due-graded'}->successStatus);
-        $this->assertSame('failed', $snapshot->quizzes->{'quiz-due-ungraded'}->successStatus);
-        $this->assertSame('in_progress', $snapshot->quizzes->{'quiz-future'}->status);
-        $this->assertNull($snapshot->quizzes->{'quiz-future'}->successStatus);
+        $this->assertSame('expired', $snapshot->quizzes->{'quiz-graded0'}->status);
+        $this->assertSame('expired', $snapshot->quizzes->{'quiz-ungrad0'}->status);
+        $this->assertSame('passed', $snapshot->quizzes->{'quiz-graded0'}->successStatus);
+        $this->assertSame('failed', $snapshot->quizzes->{'quiz-ungrad0'}->successStatus);
+        $this->assertSame('in_progress', $snapshot->quizzes->{'quiz-future0'}->status);
+        $this->assertNull($snapshot->quizzes->{'quiz-future0'}->successStatus);
         $this->assertSame(strtotime('2026-07-18T10:10:00.000000Z'), (int) $row->nextquizexpiry);
 
         $before = serialize($row);
@@ -263,8 +262,8 @@ final class quiz_expiry_test extends \advanced_testcase {
             (int) $user->id,
             $artifactid,
             static function (\stdClass $current): \stdClass {
-                if ($current->quizzes->{'quiz-due-graded'}->status === 'in_progress') {
-                    $current->quizzes->{'quiz-due-graded'}->currentTargetId = null;
+                if ($current->quizzes->{'quiz-graded0'}->status === 'in_progress') {
+                    $current->quizzes->{'quiz-graded0'}->currentTargetId = null;
                 }
                 return $current;
             },
@@ -284,10 +283,10 @@ final class quiz_expiry_test extends \advanced_testcase {
             'artifactId' => $artifactid,
             'problems' => (object) [],
             'quizzes' => (object) [
-                'quiz-due-graded' => self::attempt(
+                'quiz-graded0' => self::attempt(
                     'attempt-corrupt',
                     'not-a-deadline',
-                    'quiz-due-graded-question-1',
+                    'quiz-graded1',
                 ),
             ],
         ];
@@ -389,14 +388,14 @@ final class quiz_expiry_test extends \advanced_testcase {
         course_add_cm_to_section($course, $cmid, 0);
         $scaffold = $DB->get_record('scaffold', ['id' => $scaffoldid], '*', MUST_EXIST);
         $targets = [];
-        foreach (['quiz-due-graded', 'quiz-due-ungraded', 'quiz-future'] as $groupid) {
-            $targets[] = self::target($groupid . '-question-1');
-            $targets[] = self::target($groupid . '-question-2');
+        foreach (['quiz-graded0', 'quiz-ungrad0', 'quiz-future0'] as $groupid) {
+            $targets[] = self::target(substr($groupid, 0, 11) . '1');
+            $targets[] = self::target(substr($groupid, 0, 11) . '2');
         }
         $groups = [
-            self::group('quiz-due-graded', true, 'after_each_answer', 0.0),
-            self::group('quiz-due-ungraded', false, 'after_quiz', 0.5),
-            self::group('quiz-future', true, 'after_quiz', null),
+            self::group('quiz-graded0', true, 'after_each_answer', 0.0),
+            self::group('quiz-ungrad0', false, 'after_quiz', 0.5),
+            self::group('quiz-future0', true, 'after_quiz', null),
         ];
         $DB->set_field('scaffold', 'assessmenttargetsjson', json_encode($targets, JSON_THROW_ON_ERROR), [
             'id' => $scaffoldid,
@@ -423,11 +422,11 @@ final class quiz_expiry_test extends \advanced_testcase {
             'blockType' => 'mcq',
             'interaction' => [
                 'kind' => 'single-select',
-                'options' => [['id' => 'option-a'], ['id' => 'option-b']],
+                'options' => [['id' => 'option-a-001'], ['id' => 'option-b-001']],
             ],
             'assessment' => [
                 'kind' => 'single-select',
-                'correctOptionId' => 'option-b',
+                'correctOptionId' => 'option-b-001',
                 'feedbackByOptionId' => (object) [],
             ],
             'settings' => [
@@ -459,7 +458,7 @@ final class quiz_expiry_test extends \advanced_testcase {
             'schemaVersion' => 2,
             'kind' => 'quiz',
             'groupId' => $groupid,
-            'targetIds' => [$groupid . '-question-1', $groupid . '-question-2'],
+            'targetIds' => [substr($groupid, 0, 11) . '1', substr($groupid, 0, 11) . '2'],
             'settings' => [
                 'allowBacktracking' => false,
                 'reviewTiming' => $reviewtiming,

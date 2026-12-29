@@ -86,9 +86,9 @@ async function checkAdapterEntries() {
     if (!matchesInputs)
       failures.push(`error ${adapter}-learner-build-entries: review inputs in ${file}`);
 
-    const markup = (await readFile(html, "utf8")).replace(/<!--[\s\S]*?-->/g, "");
-    const scripts = [...markup.matchAll(/<script\b([^>]*)>/gi)].filter(([, attrs]) =>
-      /(?:^|\s)type\s*=\s*["']module["']/i.test(attrs),
+    const markup = await readFile(html, "utf8");
+    const scripts = [...markup.matchAll(/<!--[\s\S]*?(?:-->|$)|<script\b([^>]*)>/gi)].filter(
+      ([, attrs]) => attrs !== undefined && /(?:^|\s)type\s*=\s*["']module["']/i.test(attrs),
     );
     const src = scripts[0]?.[1].match(/(?:^|\s)src\s*=\s*["']([^"']+)["']/i)?.[1];
     if (scripts.length !== 1 || !src || path.posix.join(directory, src) !== inner) {

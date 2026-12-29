@@ -21,7 +21,6 @@ use mod_scaffold\local\artifact_identity;
 use mod_scaffold\local\quiz_expiry_reconciler;
 use mod_scaffold\task\reconcile_quiz_expiry;
 
-
 /**
  * Verifies bounded scheduled Quiz expiry recovery against Moodle DML.
  *
@@ -315,8 +314,8 @@ final class quiz_expiry_task_test extends \advanced_testcase {
             'showdescription' => 0,
         ]);
         course_add_cm_to_section($course, $cmid, 0);
-        $targets = [self::target('question-1')];
-        $groups = [self::group('quiz-due-graded')];
+        $targets = [self::target('question-001')];
+        $groups = [self::group('quiz-graded0')];
         $DB->set_field('scaffold', 'assessmenttargetsjson', json_encode($targets, JSON_THROW_ON_ERROR), [
             'id' => $scaffoldid,
         ]);
@@ -350,7 +349,7 @@ final class quiz_expiry_task_test extends \advanced_testcase {
             $userid,
             $artifactid,
             static function (\stdClass $snapshot) use ($attemptid, $expiresat): \stdClass {
-                $snapshot->quizzes->{'quiz-due-graded'} = self::attempt($attemptid, $expiresat);
+                $snapshot->quizzes->{'quiz-graded0'} = self::attempt($attemptid, $expiresat);
                 return $snapshot;
             },
         );
@@ -379,7 +378,7 @@ final class quiz_expiry_task_test extends \advanced_testcase {
                 'snapshotVersion' => 2,
                 'artifactId' => $artifactid,
                 'problems' => (object) [],
-                'quizzes' => (object) ['quiz-due-graded' => $attempt],
+                'quizzes' => (object) ['quiz-graded0' => $attempt],
             ], JSON_THROW_ON_ERROR);
         return (int) $DB->insert_record('scaffold_assessment_state', (object) [
             'scaffoldid' => $scaffoldid,
@@ -430,7 +429,7 @@ final class quiz_expiry_task_test extends \advanced_testcase {
             ['scaffoldid' => $scaffold->id, 'userid' => $user->id],
             MUST_EXIST,
         ), false, 512, JSON_THROW_ON_ERROR);
-        return $snapshot->quizzes->{'quiz-due-graded'};
+        return $snapshot->quizzes->{'quiz-graded0'};
     }
 
     /**
@@ -521,11 +520,11 @@ final class quiz_expiry_task_test extends \advanced_testcase {
             'blockType' => 'mcq',
             'interaction' => [
                 'kind' => 'single-select',
-                'options' => [['id' => 'option-a'], ['id' => 'option-b']],
+                'options' => [['id' => 'option-a-001'], ['id' => 'option-b-001']],
             ],
             'assessment' => [
                 'kind' => 'single-select',
-                'correctOptionId' => 'option-b',
+                'correctOptionId' => 'option-b-001',
                 'feedbackByOptionId' => (object) [],
             ],
             'settings' => [
@@ -549,7 +548,7 @@ final class quiz_expiry_task_test extends \advanced_testcase {
             'schemaVersion' => 2,
             'kind' => 'quiz',
             'groupId' => $groupid,
-            'targetIds' => ['question-1'],
+            'targetIds' => ['question-001'],
             'settings' => [
                 'allowBacktracking' => false,
                 'reviewTiming' => 'after_each_answer',
@@ -573,7 +572,7 @@ final class quiz_expiry_task_test extends \advanced_testcase {
         return (object) [
             'attemptId' => $attemptid,
             'status' => 'in_progress',
-            'currentTargetId' => 'question-1',
+            'currentTargetId' => 'question-001',
             'submittedTargetIds' => [],
             'startedAt' => '2026-07-18T09:00:00.000000Z',
             'finishedAt' => null,

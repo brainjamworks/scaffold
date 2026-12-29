@@ -16,7 +16,6 @@
 
 namespace mod_scaffold\local;
 
-
 /**
  * Represents an authorised Scaffold activity scope.
  *

@@ -806,7 +806,7 @@ test("CI executes each selected frontend check without optional steps or partial
     architecture: ["vp run verify:architecture"],
     artifacts: ["vp run verify:artifacts"],
     tooling: ["vp run verify:tooling"],
-    "workspace-tests": ["vp run --filter '!@scaffold/core' test"],
+    "workspace-tests": ["vp run --concurrency-limit 2 --filter '!@scaffold/core' test"],
     "core-unit": [
       'vp exec --filter @scaffold/core -- vp test run --project unit --shard "${{ matrix.shard }}"',
     ],

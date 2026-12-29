@@ -101,8 +101,8 @@ final class restore_scaffold_test extends advanced_testcase {
         $snapshot = json_decode($assessment->snapshotjson, false, 512, JSON_THROW_ON_ERROR);
         $this->assertSame(2, $snapshot->snapshotVersion);
         $this->assertSame($artifactid, $snapshot->artifactId);
-        $this->assertSame('expired', $snapshot->quizzes->{'stable-group-id'}->status);
-        $this->assertNull($snapshot->quizzes->{'stable-group-id'}->successStatus);
+        $this->assertSame('expired', $snapshot->quizzes->{'stablegrp001'}->status);
+        $this->assertNull($snapshot->quizzes->{'stablegrp001'}->successStatus);
         $this->assertNull($assessment->nextquizexpiry);
         $this->assertSame(2, (int) $assessment->staterevision);
         $learneractivity = json_decode((string) $DB->get_field(
@@ -199,7 +199,7 @@ final class restore_scaffold_test extends advanced_testcase {
             'snapshotVersion' => 1,
             'artifactId' => 'moodle-cm-41',
             'problems' => (object) [
-                'stable-target-id' => (object) [
+                'stabletgt001' => (object) [
                     'response' => null,
                     'attemptNumber' => 0,
                     'hintsShown' => 0,
@@ -215,7 +215,7 @@ final class restore_scaffold_test extends advanced_testcase {
 
         $this->assertSame(2, $repaired->snapshotVersion);
         $this->assertSame('moodle-cm-92', $repaired->artifactId);
-        $this->assertSame(['stable-target-id'], array_keys(get_object_vars($repaired->problems)));
+        $this->assertSame(['stabletgt001'], array_keys(get_object_vars($repaired->problems)));
     }
 
     public function test_repairs_learner_activity_artifact_identity_without_changing_block_records(): void {
@@ -495,10 +495,10 @@ final class restore_scaffold_test extends advanced_testcase {
             'artifactId' => $artifactid,
             'problems' => (object) [],
             'quizzes' => (object) [
-                'stable-group-id' => (object) [
+                'stablegrp001' => (object) [
                     'attemptId' => 'stable-attempt-id',
                     'status' => 'in_progress',
-                    'currentTargetId' => 'stable-target-id',
+                    'currentTargetId' => 'stabletgt001',
                     'submittedTargetIds' => [],
                     'startedAt' => gmdate('Y-m-d\\TH:i:s', $now - 120) . '.000000Z',
                     'finishedAt' => null,
@@ -639,16 +639,16 @@ final class restore_scaffold_test extends advanced_testcase {
     private static function target(): array {
         return [
             'schemaVersion' => 2,
-            'targetId' => 'stable-target-id',
+            'targetId' => 'stabletgt001',
             'blockId' => 'stableblk001',
             'blockType' => 'mcq',
             'interaction' => [
                 'kind' => 'single-select',
-                'options' => [['id' => 'option-a'], ['id' => 'option-b']],
+                'options' => [['id' => 'option-a-001'], ['id' => 'option-b-001']],
             ],
             'assessment' => [
                 'kind' => 'single-select',
-                'correctOptionId' => 'option-b',
+                'correctOptionId' => 'option-b-001',
                 'feedbackByOptionId' => (object) [],
             ],
             'settings' => [
@@ -670,8 +670,8 @@ final class restore_scaffold_test extends advanced_testcase {
         return [
             'schemaVersion' => 2,
             'kind' => 'quiz',
-            'groupId' => 'stable-group-id',
-            'targetIds' => ['stable-target-id'],
+            'groupId' => 'stablegrp001',
+            'targetIds' => ['stabletgt001'],
             'settings' => [
                 'allowBacktracking' => false,
                 'reviewTiming' => 'after_each_answer',

@@ -1011,7 +1011,19 @@ function createAdapterStore(adapterName, artifactId, fixture) {
   };
 }
 
-function renderMoodleHostPage({ origin, width, height, learnerId }) {
+const hostSizingScript = `<script>
+  (() => {
+    const query = new URLSearchParams(location.search);
+    for (const dimension of ["width", "height"]) {
+      const value = Number(query.get(dimension));
+      if (Number.isFinite(value) && value >= 160 && value <= 2400) {
+        document.documentElement.style.setProperty("--host-" + dimension, Math.round(value) + "px");
+      }
+    }
+  })();
+</script>`;
+
+function renderMoodleHostPage({ origin }) {
   const bootstrapConfig = {
     cmid: MOODLE_CMID,
     scaffoldid: MOODLE_SCAFFOLD_ID,
@@ -1027,6 +1039,7 @@ function renderMoodleHostPage({ origin, width, height, learnerId }) {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    ${hostSizingScript}
     <title>Simulated Moodle Constrained Host</title>
     <link rel="stylesheet" href="/mod/scaffold/styles.css" />
     <style>
@@ -1039,10 +1052,10 @@ function renderMoodleHostPage({ origin, width, height, learnerId }) {
         padding: 12px;
       }
       #host-constrained-viewport {
-        width: ${width}px;
-        max-width: ${width}px;
-        height: ${height}px;
-        max-height: ${height}px;
+        width: var(--host-width, 360px);
+        max-width: var(--host-width, 360px);
+        height: var(--host-height, 280px);
+        max-height: var(--host-height, 280px);
         overflow-y: auto;
         overflow-x: hidden;
         background: #ffffff;
@@ -1060,7 +1073,7 @@ function renderMoodleHostPage({ origin, width, height, learnerId }) {
     <script type="module">
       import "/mod/scaffold/public/moodle-ui.js";
 
-      const learnerId = ${JSON.stringify(learnerId)};
+      const learnerId = new URLSearchParams(location.search).get("learner") || "learner-a";
       const config = ${JSON.stringify(bootstrapConfig)};
       const root = document.getElementById("scaffold-moodle-root");
 
@@ -1097,13 +1110,14 @@ function renderMoodleHostPage({ origin, width, height, learnerId }) {
 </html>`;
 }
 
-function renderXBlockHostPage({ width, height, learnerId }) {
+function renderXBlockHostPage() {
   return `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="csrf-token" content="${SIMULATED_XBLOCK_CSRF_TOKEN}" />
+    ${hostSizingScript}
     <title>Simulated Open edX XBlock Constrained Host</title>
     <style>
       html, body {
@@ -1115,10 +1129,10 @@ function renderXBlockHostPage({ width, height, learnerId }) {
         padding: 12px;
       }
       #host-constrained-viewport {
-        width: ${width}px;
-        max-width: ${width}px;
-        height: ${height}px;
-        max-height: ${height}px;
+        width: var(--host-width, 360px);
+        max-width: var(--host-width, 360px);
+        height: var(--host-height, 280px);
+        max-height: var(--host-height, 280px);
         overflow-y: auto;
         overflow-x: hidden;
         background: #ffffff;
@@ -1139,7 +1153,7 @@ function renderXBlockHostPage({ width, height, learnerId }) {
     <script src="/xblock/static/student.js"></script>
     <script>
       (async function bootSimulatedXBlock() {
-        const learnerId = ${JSON.stringify(learnerId)};
+        const learnerId = new URLSearchParams(location.search).get("learner") || "learner-a";
         const root = document.getElementById("scaffold-xblock-root");
         const initResponse = await fetch("/api/xblock/student-init?learner=" + encodeURIComponent(learnerId));
         if (!initResponse.ok) {
@@ -1165,7 +1179,7 @@ function renderXBlockHostPage({ width, height, learnerId }) {
       })().catch((error) => {
         console.error(error);
         const root = document.getElementById("scaffold-xblock-root");
-        if (root) root.textContent = String(error);
+        if (root) root.textContent = "Scaffold could not be loaded.";
       });
     </script>
   </body>
@@ -1273,13 +1287,9 @@ async function serveStaticFile(response, rootDir, relativePath) {
       return;
     }
     response.writeHead(500);
-    response.end(String(error));
+    console.error(error);
+    response.end("Could not serve the requested file.");
   }
-}
-
-function parseDimension(raw, fallback) {
-  const parsed = Number(raw);
-  return Number.isFinite(parsed) && parsed >= 160 && parsed <= 2400 ? Math.round(parsed) : fallback;
 }
 
 /**
@@ -1828,24 +1838,20 @@ export async function startLmsLearnerBundleHarness() {
       const learnerId = url.searchParams.get("learner") || "learner-a";
 
       if (request.method === "GET" && pathname === "/moodle/view") {
-        const width = parseDimension(url.searchParams.get("width"), 360);
-        const height = parseDimension(url.searchParams.get("height"), 280);
         response.writeHead(200, {
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "no-store",
         });
-        response.end(renderMoodleHostPage({ origin, width, height, learnerId }));
+        response.end(renderMoodleHostPage({ origin }));
         return;
       }
 
       if (request.method === "GET" && pathname === "/xblock/student") {
-        const width = parseDimension(url.searchParams.get("width"), 360);
-        const height = parseDimension(url.searchParams.get("height"), 280);
         response.writeHead(200, {
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "no-store",
         });
-        response.end(renderXBlockHostPage({ width, height, learnerId }));
+        response.end(renderXBlockHostPage());
         return;
       }
 
@@ -1924,7 +1930,8 @@ export async function startLmsLearnerBundleHarness() {
       response.writeHead(404);
       response.end("Not found");
     } catch (error) {
-      sendJson(response, 500, { ok: false, success: false, error: String(error) });
+      console.error(error);
+      sendJson(response, 500, { ok: false, success: false, error: "Harness request failed." });
     }
   };
 

@@ -16,7 +16,6 @@
 
 namespace mod_scaffold\local;
 
-
 /**
  * Resolves and authorises access to a Scaffold activity.
  *

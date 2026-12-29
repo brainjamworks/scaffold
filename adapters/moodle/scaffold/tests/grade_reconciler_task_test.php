@@ -20,7 +20,6 @@ use mod_scaffold\local\grade_publication_repository;
 use mod_scaffold\local\grade_reconciler;
 use mod_scaffold\task\reconcile_assessment_grades;
 
-
 /**
  * Tests indexed grade recovery and scheduled aggregate reporting.
  *

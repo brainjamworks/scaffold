@@ -757,7 +757,7 @@ final class page_activity_lifecycle_test extends \advanced_testcase {
         );
         $this->assertSame(
             COMPLETION_TRACKING_AUTOMATIC,
-            (new \completion_info($course))->is_enabled($cm),
+            (int) (new \completion_info($course))->is_enabled($cm),
         );
 
         return [$course, $activity, $cm];

@@ -458,7 +458,9 @@ jobs:
         run: tar -xzf .tmp/package-builds/package-builds.tgz
 
       - name: Test non-Core workspaces
-        run: vp run --filter '!@scaffold/core' test
+        env:
+          VITEST_MAX_WORKERS: "2"
+        run: vp run --concurrency-limit 2 --filter '!@scaffold/core' test
 
   xblock-runtime:
     name: XBlock runtime (Python ${{ matrix.python }}, XBlock ${{ matrix.xblock }}, ${{ matrix.host }})

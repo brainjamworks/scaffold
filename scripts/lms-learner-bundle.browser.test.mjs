@@ -888,6 +888,16 @@ await describe("Built Moodle & XBlock learner bundles in real Chromium (local si
 
   for (const config of ADAPTER_CONFIGS) {
     await describe(config.label, async () => {
+      await it("serves the same host HTML for different learners and viewport sizes", async () => {
+        const defaultPage = await fetch(harness.urlFor(config.adapter));
+        const customPage = await fetch(
+          harness.urlFor(config.adapter, { width: 480, height: 640, learner: "learner-b" }),
+        );
+        assert.equal(defaultPage.status, 200);
+        assert.equal(customPage.status, 200);
+        assert.equal(await customPage.text(), await defaultPage.text());
+      });
+
       await it("shows a generic fallback for a missing managed image and makes a fresh lookup on retry", async () => {
         const store = harness[config.adapter];
         store.reset();

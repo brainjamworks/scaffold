@@ -18,7 +18,6 @@ namespace mod_scaffold;
 
 use mod_scaffold\local\grade_publication_repository;
 
-
 /**
  * Verifies normalized learner grade-publication storage against Moodle DML.
  *
