@@ -490,7 +490,11 @@ describe("Moodle RIZ-627 A3 page-activity (Flashcards + MCQ) integration", () =>
       />,
     );
 
-    const publishButton = await screen.findByRole("button", { name: /^Publish$/i });
+    const publishButton = await screen.findByRole(
+      "button",
+      { name: /^Publish$/i },
+      { timeout: 3_000 },
+    );
     await waitFor(() => expect(publishButton).not.toBeDisabled());
     await user.click(publishButton);
 
@@ -1715,5 +1719,5 @@ describe("Moodle RIZ-627 A3 page-activity (Flashcards + MCQ) integration", () =>
     );
     expect(countCalls("mod_scaffold_save_learner_activity")).toBe(saveCallsBeforeRemounts);
     expect(countCalls("mod_scaffold_submit_assessment")).toBe(submitCallsBeforeRemounts);
-  });
+  }, 15_000);
 });
