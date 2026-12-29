@@ -358,7 +358,8 @@ jobs:
     needs: [classify, build]
     if: ${{ needs.classify.outputs.code == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Allow for cold browser installs, the Chromium shard and its follow-up suites.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
